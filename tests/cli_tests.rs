@@ -143,24 +143,13 @@ fn free_symbols_are_printed_symbolically() {
     assert_eq!(eval("x^2"), "x^2");
     assert_eq!(eval("2a"), "2*a");
     assert_eq!(eval("a^2+b^2"), "a^2+b^2");
-    assert_eq!(eval("a-(b-c)"), "a-(b-c)");
     assert_eq!(eval("a*(b+c)"), "a*(b+c)");
     assert_eq!(eval("(-a)^2"), "(-a)^2");
     assert_eq!(eval("-a^2"), "-a^2");
     assert_eq!(eval("1/(a-a)"), "1/(a-a)");
     assert_eq!(eval("a mod b"), "a mod b");
-    // Computable parts are still computed, associative chains folded.
-    assert_eq!(eval("2/3*a+1"), "2/3*a+1");
-    assert_eq!(eval("a*1/3"), "a/3");
-    assert_eq!(eval("sqrt(a)+1+2"), "sqrt(a)+3");
-    assert_eq!(eval("a*2*3"), "6*a");
-    assert_eq!(eval("a^2+3*2"), "a^2+6");
-    assert_eq!(eval("1/3*3*a"), "a");
-    assert_eq!(eval("a*1"), "a");
-    assert_eq!(eval("0*a"), "0");
-    assert_eq!(eval("(a+b)/2"), "(a+b)/2");
     // `pi` stays symbolic next to a free symbol, and is a number without one.
-    assert_eq!(eval("pi*a"), "pi*a");
+    assert_eq!(eval("pi*a"), "a*pi");
     assert_eq!(eval("pi/3"), "1.047197551");
     assert_eq!(eval("sin(a)"), "sin(a)");
     // A symbol bound with `:=` is substituted; an unknown function with a free
@@ -170,6 +159,55 @@ fn free_symbols_are_printed_symbolically() {
     // …but an unknown function on plain numbers is still an error.
     assert!(eval("foo(2)").starts_with("error:"));
     assert!(run("a := 5\nfoo(a)\n:quit\n")[1].starts_with("error:"));
+}
+
+#[test]
+fn like_terms_are_collected() {
+    assert_eq!(eval("a+2a"), "3*a");
+    assert_eq!(eval("a+a"), "2*a");
+    assert_eq!(eval("2a+3a+4a"), "9*a");
+    assert_eq!(eval("x+2*x"), "3*x");
+    assert_eq!(eval("a+a+a"), "3*a");
+    assert_eq!(eval("a-a"), "0");
+    assert_eq!(eval("a+b-a"), "b");
+    assert_eq!(eval("a+(-b)"), "a-b");
+    assert_eq!(eval("a-b-c"), "a-b-c");
+    assert_eq!(eval("a-(b-c)"), "a-b+c");
+    assert_eq!(eval("sqrt(a)+1+2"), "sqrt(a)+3");
+    assert_eq!(eval("1/2+1/3"), "5/6");
+    assert_eq!(eval("2*a*3"), "6*a");
+    assert_eq!(eval("sin(a)+sin(a)"), "2*sin(a)");
+    assert_eq!(eval("a^2+3*2"), "a^2+6");
+    // Constants trail a sum, like Maple.
+    assert_eq!(eval("2/3*a+1"), "2/3*a+1");
+    assert_eq!(eval("1+2*a+3"), "2*a+4");
+}
+
+#[test]
+fn common_factors_are_extracted() {
+    assert_eq!(eval("(a+b)+2*(a+b)"), "3*(a+b)");
+    assert_eq!(eval("a*b+a*c"), "a*(b+c)");
+    assert_eq!(eval("a^2+a^2"), "2*a^2");
+    assert_eq!(eval("a*(a+b)+a*c"), "a*(a+b+c)");
+    assert_eq!(eval("x*(a+b)+x*(c+d)"), "x*(a+b+c+d)");
+    assert_eq!(eval("a+2*(a+3)"), "3*a+6");
+    // The rest stays an expression instead of being flattened into a number.
+    assert_eq!(eval("a*(a+b)+a"), "a*(a+b+1)");
+}
+
+#[test]
+fn repeated_factors_become_powers() {
+    assert_eq!(eval("a*a"), "a^2");
+    assert_eq!(eval("a*a*a"), "a^3");
+    assert_eq!(eval("a^2*a"), "a^3");
+    assert_eq!(eval("(a+b)*(a+b)"), "(a+b)^2");
+    assert_eq!(eval("(a+b)^2"), "(a+b)^2");
+    assert_eq!(eval("a^(-b)"), "a^(-b)");
+    assert_eq!(eval("a/0"), "a/0");
+    assert_eq!(eval("a*1"), "a");
+    assert_eq!(eval("0*a"), "0");
+    assert_eq!(eval("a*1/3"), "a/3");
+    assert_eq!(eval("1/3*3*a"), "a");
 }
 
 #[test]
