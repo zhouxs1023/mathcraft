@@ -52,16 +52,64 @@ fn arithmetic_follows_precedence() {
     assert_eq!(eval("2^10"), "1024");
     assert_eq!(eval("2^3^2"), "512");
     assert_eq!(eval("-2^2"), "-4");
-    assert_eq!(eval("(1+1/2)^2"), "2.25");
+    assert_eq!(eval("1.5^2"), "2.25");
+}
+
+#[test]
+fn rational_arithmetic_stays_exact() {
+    // The headline behaviour: `1/3` is a number, not 0.3333333333.
+    assert_eq!(eval("1/3"), "1/3");
+    assert_eq!(eval("1/7"), "1/7");
+    assert_eq!(eval("1/3+1/6"), "1/2");
+    assert_eq!(eval("1/3*3"), "1");
+    assert_eq!(eval("2/4"), "1/2");
+    assert_eq!(eval("6/4"), "3/2");
+    assert_eq!(eval("2/3^2"), "2/9");
+    assert_eq!(eval("(1+1/2)^2"), "9/4");
+    assert_eq!(eval("(1/3)^3"), "1/27");
+    assert_eq!(eval("-1/3"), "-1/3");
+    // Beyond the range of i64, still exact.
+    assert_eq!(eval("3^40"), "12157665459056928801");
+    assert_eq!(eval("20!"), "2432902008176640000");
+}
+
+#[test]
+fn exact_roots_and_negation() {
+    assert_eq!(eval("sqrt(4)"), "2");
+    assert_eq!(eval("sqrt(9/16)"), "3/4");
+    assert_eq!(eval("4^(1/2)"), "2");
+    assert_eq!(eval("8^(1/3)"), "2");
+    assert_eq!(eval("(1/8)^(1/3)"), "1/2");
+    assert_eq!(eval("27^(-1/3)"), "3");
+    assert_eq!(eval("nroot(27,3)"), "3");
+    assert_eq!(eval("(-8)^(1/3)"), "-2");
+    assert_eq!(eval("sqrt(2)"), "1.414213562");
+    assert_eq!(eval("2^(1/2)"), "1.414213562");
+}
+
+#[test]
+fn decimal_literals_stay_floating_point() {
+    assert_eq!(eval("0.1+0.2"), "0.3");
+    assert_eq!(eval("1/3+0.5"), "0.8333333333");
+    assert_eq!(eval("1/0.0000001"), "10000000");
+}
+
+#[test]
+fn infix_mod_operator() {
+    assert_eq!(eval("10 mod 3"), "1");
+    assert_eq!(eval("-10 mod 3"), "2");
+    assert_eq!(eval("10 % 3"), "1");
+    assert_eq!(eval("2 + 10 mod 3 * 4"), "6");
+    assert_eq!(eval("mod(10,3)"), "1");
 }
 
 #[test]
 fn transcendental_functions_need_no_variables() {
     assert_eq!(eval("sin(pi/2)"), "1");
     assert_eq!(eval("cos(pi/3)"), "0.5");
-    assert_eq!(eval("sqrt(2)"), "1.414213562");
-    assert_eq!(eval("ln(e)"), "1");
     assert_eq!(eval("sqrt(2)^2"), "2");
+    assert_eq!(eval("ln(e)"), "1");
+    assert_eq!(eval("sin(1/3)"), "0.3271946968");
 }
 
 #[test]
@@ -74,8 +122,10 @@ fn implicit_multiplication_and_factorial() {
 
 #[test]
 fn digits_command_controls_precision() {
-    let lines = run(":digits 15\n1/7\n:quit\n");
-    assert_eq!(lines[1], "0.142857142857143");
+    let lines = run(":digits 15\nsqrt(2)\n1/3\n:quit\n");
+    assert_eq!(lines[1], "1.4142135623731");
+    // Exact results ignore :digits — they are not rounded.
+    assert_eq!(lines[2], "1/3");
 }
 
 #[test]
