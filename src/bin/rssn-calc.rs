@@ -25,22 +25,30 @@
 //! 2. [`to_source`] — a token pass inserts the implicit `*` that Maple-style
 //!    notation omits (`2pi`, `2(3+4)`, `(1+2)(3+4)`) and rewrites the postfix
 //!    factorial `!` into a `fact(...)` call.
-//! 3. [`parse_expression`] — the library's `nom` parser lowers the text into the
-//!    hash-consed DAG.
-//! 4. [`eval_dag`] — an iterative (heap-bounded) evaluator walks the DAG and
-//!    resolves operators, built-in math functions and named constants. No
-//!    variables ever need to be defined: `pi`, `e`, `tau`, … are constants, and
-//!    everything else must be a closed expression.
+//! 3. [`parse_with_table`] — the library's `nom` parser lowers the text into
+//!    the hash-consed DAG.
+//! 4. [`lower`] — the DAG becomes a term tree (numbers, constants, symbols,
+//!    operator and function applications).
+//! 5. [`collapse`] / [`render`] — every part of the tree without a free symbol
+//!    is evaluated numerically and printed; anything that still holds one is
+//!    printed in infix form. No variable ever needs to be defined: `pi`, `e`,
+//!    `tau`, … are constants, and `a/b` simply comes back as `a/b`.
 //!
 //! Numbers are **exact** whenever the answer is rational: `1/3` stays `1/3`,
-//! `2/4` reduces to `1/2`, `sqrt(4)` is `2` and `3^40` prints in full. Decimal
-//! literals and irrational results (transcendants, `sqrt(2)`) fall back to IEEE
-//! `f64` and are shown with `:digits` significant digits.
+//! `2/4` reduces to `1/2`, `sqrt(4)` is `2` and `3^40` prints in full. A literal
+//! written with a decimal point is inexact, so `1./3` is `0.3333333333`, and so
+//! is anything derived from it or from an irrational result like `sqrt(2)`.
+//!
+//! Symbols are optional, and an expression that still contains one is printed
+//! back in infix form with everything computable already computed: `a/b` stays
+//! `a/b`, `2/3*a+1` becomes `2/3*a+1`, and `sqrt(a)+1+2` becomes `sqrt(a)+3`.
 //!
 //! [`normalize`]: fn.normalize.html
 //! [`to_source`]: fn.to_source.html
 //! [`parse_with_table`]: https://docs.rs/rssn-advanced
-//! [`eval_dag`]: fn.eval_dag.html
+//! [`lower`]: fn.lower.html
+//! [`collapse`]: fn.collapse.html
+//! [`render`]: fn.render.html
 
 use std::cmp::Ordering;
 use std::collections::HashMap;
@@ -60,6 +68,21 @@ const DEFAULT_DIGITS: usize = 10;
 // ===========================================================================
 
 fn main() {
+    // Collapsing and rendering walk the term tree recursively, and a long
+    // expression such as `1+1+1+...` nests one level per term. The Windows main
+    // thread only gets 1 MiB of stack, so run the REPL on a roomy worker.
+    match std::thread::Builder::new()
+        .stack_size(64 * 1024 * 1024)
+        .spawn(run)
+    {
+        Ok(worker) => {
+            let _ = worker.join();
+        }
+        Err(_) => run(),
+    }
+}
+
+fn run() {
     let cli: Vec<String> = std::env::args_os()
         .skip(1)
         .map(|a| a.to_string_lossy().into_owned())
@@ -152,13 +175,13 @@ fn interactive() {
         // (unbalanced parentheses, unterminated argument list, ...).
         match env.prepare(&combined) {
             Prepared::Incomplete => pending = combined,
-            outcome => {
+            Prepared::Done(Ok(text)) => {
                 pending.clear();
-                match outcome {
-                    Prepared::Incomplete => unreachable!("handled above"),
-                    Prepared::Done(Ok(v)) => println!("{}", format_value(&v, env.digits)),
-                    Prepared::Done(Err(msg)) => println!("error: {msg}   [in `{combined}`]"),
-                }
+                println!("{text}");
+            }
+            Prepared::Done(Err(msg)) => {
+                pending.clear();
+                println!("error: {msg}   [in `{combined}`]");
             }
         }
     }
@@ -200,9 +223,12 @@ fn command(cmd: &str, env: &mut Env) -> Flow {
             } else {
                 let mut names: Vec<&String> = env.vars.keys().collect();
                 names.sort();
-                for n in names {
-                    let v = env.vars[n];
-                    println!("{n} = {}", format_value(&v, env.digits));
+                for name in names {
+                    let term = env.vars[name].clone();
+                    let shown = env
+                        .display(&term)
+                        .unwrap_or_else(|_| "<error>".to_owned());
+                    println!("{name} = {shown}");
                 }
             }
             Flow::Continue
@@ -243,11 +269,30 @@ Numbers
     20!            -> 2432902008176640000
     sqrt(4)        -> 2               sqrt(9/16) -> 3/4
     (1/8)^(1/3)    -> 1/2
-  Decimal literals and irrational results fall back to floating point, printed
-  with :digits significant digits (default 10):
+  A literal with a decimal point is inexact, and a result that has one is a
+  float, printed with :digits significant digits (default 10):
+    1./3           -> 0.3333333333
+    1/3.           -> 0.3333333333
     1/3+0.5        -> 0.8333333333
     0.1+0.2        -> 0.3
     sqrt(2)        -> 1.414213562
+
+Symbols
+  Symbols are never required; an expression that still contains one is printed
+  back in infix form, with everything computable already computed:
+    a/b            -> a/b
+    2a             -> 2*a
+    a^2+b^2        -> a^2+b^2
+    a^(-b)         -> a^(-b)
+    2/3*a+1        -> 2/3*a+1
+    a*1/3          -> a/3
+    sqrt(a)+1+2    -> sqrt(a)+3
+    a*2*3          -> 6*a
+    a mod b        -> a mod b
+    sin(a)         -> sin(a)
+  pi and the other constants behave like numbers once no symbol is left
+  (pi/3 -> 1.047197551) and stay symbolic while one is (pi*a -> pi*a).
+    a := 5 ; a/b   -> 5/b            (`:=` binds a symbol to a value)
 
 Constants
   pi, e, tau, phi, catalan, euler, inf, nan
@@ -280,7 +325,7 @@ Examples
 
 /// Session state: assigned variables and display precision.
 struct Env {
-    vars: HashMap<String, Value>,
+    vars: HashMap<String, Term>,
     digits: usize,
 }
 
@@ -292,25 +337,23 @@ impl Env {
         }
     }
 
-    /// Resolves a bare symbol: assigned variable, then built-in constant.
-    fn resolve(&self, name: &str) -> Result<Value, String> {
-        if let Some(v) = self.vars.get(name) {
-            return Ok(*v);
+    /// Resolves a bare symbol: an assigned value, a built-in constant, or a
+    /// free symbol that is printed back symbolically (`a/b` stays `a/b`).
+    fn resolve(&self, name: &str) -> Term {
+        if let Some(term) = self.vars.get(name) {
+            return term.clone();
         }
-        if let Some(v) = lookup_const(name) {
-            return Ok(Value::Float(v));
+        if let Some(canonical) = constant_name(name) {
+            return Term::Const(canonical);
         }
-        Err(format!(
-            "undefined symbol `{name}` — this calculator evaluates closed expressions \
-             (use a constant such as pi/e, or store a value with `{name} := value`)"
-        ))
+        Term::Var(name.to_owned())
     }
 
     /// Runs one complete input line and prints the outcome (batch mode).
     fn run(&mut self, src: &str) {
         match self.prepare(src) {
             Prepared::Incomplete => println!("error: incomplete expression"),
-            Prepared::Done(Ok(v)) => println!("{}", format_value(&v, self.digits)),
+            Prepared::Done(Ok(text)) => println!("{text}"),
             Prepared::Done(Err(msg)) => println!("error: {msg}"),
         }
     }
@@ -320,18 +363,29 @@ impl Env {
     fn prepare(&mut self, src: &str) -> Prepared {
         let outcome = match split_assignment(src) {
             Some((name, rhs)) => match evaluate(rhs, self) {
-                Ok(v) => {
-                    self.vars.insert(name.to_owned(), v);
-                    Ok(v)
+                Ok(term) => {
+                    let text = self.display(&term);
+                    self.vars.insert(name.to_owned(), term);
+                    text
                 }
                 Err(e) => Err(e),
             },
-            None => evaluate(src, self),
+            None => evaluate(src, self).and_then(|term| self.display(&term)),
         };
         match outcome {
-            Ok(v) => Prepared::Done(Ok(v)),
+            Ok(text) => Prepared::Done(Ok(text)),
             Err(EvalError::Fatal(msg)) => Prepared::Done(Err(msg)),
             Err(EvalError::Incomplete) => Prepared::Incomplete,
+        }
+    }
+
+    /// Collapses what it can, and falls back to infix output when free symbols
+    /// are left (`a/b`, `sqrt(a)+1`).
+    fn display(&self, term: &Term) -> Result<String, EvalError> {
+        match collapse(term) {
+            Ok(Some(value)) => Ok(format_value(&value, self.digits)),
+            Ok(None) => Ok(render(term, self.digits)),
+            Err(msg) => Err(EvalError::Fatal(msg)),
         }
     }
 }
@@ -341,7 +395,7 @@ enum Prepared {
     /// The REPL must read another line before this input can be evaluated.
     Incomplete,
     /// Terminal outcome of the line.
-    Done(Result<Value, String>),
+    Done(Result<String, String>),
 }
 
 enum EvalError {
@@ -380,11 +434,11 @@ fn split_assignment(src: &str) -> Option<(&str, &str)> {
 }
 
 // ===========================================================================
-// Evaluation pipeline: text -> DAG -> f64
+// Evaluation pipeline: text -> DAG -> term -> printed answer
 // ===========================================================================
 
-/// Normalized text → DAG → value.
-fn evaluate(src: &str, env: &Env) -> Result<Value, EvalError> {
+/// Normalized text → DAG → symbolic term.
+fn evaluate(src: &str, env: &Env) -> Result<Term, EvalError> {
     let normalized = normalize(src);
     let normalized = normalized.trim();
     let normalized = normalized.strip_suffix(';').unwrap_or(normalized).trim();
@@ -395,14 +449,17 @@ fn evaluate(src: &str, env: &Env) -> Result<Value, EvalError> {
     let prepared = to_source(normalized);
     let mut builder = DagBuilder::new();
     match parse_with_table(&prepared, &mut builder, &precedence_table()) {
-        Ok(root) => eval_dag(&builder, root, env),
+        Ok(root) => Ok(lower(&builder, root, env)),
         Err(e) => {
             let message = e.message.to_ascii_lowercase();
-            if message.contains("end of input")
+            // Only an error sitting at the very end of the input means "keep
+            // typing"; `1..2` fails on a stray dot and must be reported at once.
+            let at_end = e.span.offset >= prepared.len();
+            let wants_more = message.contains("end of input")
                 || message.contains("incomplete")
-                || message.contains("expected ','")
-                || message.contains("expected closing")
-            {
+                || ((message.contains("expected ','") || message.contains("expected closing"))
+                    && at_end);
+            if wants_more {
                 Err(EvalError::Incomplete)
             } else {
                 Err(EvalError::Fatal(e.to_string()))
@@ -419,16 +476,20 @@ fn precedence_table() -> PrecedenceTable {
     table
 }
 
-/// Walks the DAG with an explicit stack (heap-bounded, never recurses).
-fn eval_dag(builder: &DagBuilder, root: DagNodeId, env: &Env) -> Result<Value, EvalError> {
+/// Lowers a DAG into a structural term tree — no arithmetic happens here.
+///
+/// Keeping the structure is what lets `a/b` come back as `a/b` instead of an
+/// error: arithmetic is applied later, and only to the parts of the tree that
+/// have no free symbols left.
+fn lower(builder: &DagBuilder, root: DagNodeId, env: &Env) -> Term {
     let arena = builder.arena();
     let mut stack: Vec<(DagNodeId, usize)> = Vec::new();
-    let mut values: Vec<Value> = Vec::new();
+    let mut done: Vec<Term> = Vec::new();
     stack.push((root, 0));
 
     while let Some(&(id, cursor)) = stack.last() {
         let Some(node) = arena.get(id) else {
-            return Err(EvalError::Fatal("corrupt DAG: dangling node".to_owned()));
+            continue;
         };
         let kids = node.children.as_slice();
 
@@ -442,52 +503,307 @@ fn eval_dag(builder: &DagBuilder, root: DagNodeId, env: &Env) -> Result<Value, E
         }
 
         stack.pop();
-        let split = values.len().saturating_sub(kids.len());
-        let value = reduce(node, &values[split..], builder, env).map_err(EvalError::Fatal)?;
-        values.truncate(split);
-        values.push(value);
+        let split = done.len().saturating_sub(kids.len());
+        let children = done.split_off(split);
+        done.push(term_of(node, children, builder, env));
     }
 
-    Ok(values.pop().unwrap_or(Value::Float(f64::NAN)))
+    done.pop().unwrap_or(Term::Num(Value::Float(f64::NAN)))
 }
 
-fn reduce(
-    node: &DagNode,
-    args: &[Value],
-    builder: &DagBuilder,
-    env: &Env,
-) -> Result<Value, String> {
+fn term_of(node: &DagNode, children: Vec<Term>, builder: &DagBuilder, env: &Env) -> Term {
     match node.kind {
-        // An integral literal is exact; a decimal literal stays a float, which
-        // mirrors Maple (`1/3` is `1/3`, `0.1` is `0.1`).
-        SymbolKind::Constant(v) => Ok(Value::literal(v)),
+        SymbolKind::Constant(v) => Term::Num(Value::literal(v)),
         SymbolKind::Variable(sym) => {
             let name = builder.registry().name(sym).unwrap_or("?");
             env.resolve(name)
         }
-        SymbolKind::Operator(op) => apply_op(op, args),
+        SymbolKind::Operator(op) => Term::Op(op, children),
         SymbolKind::Function(fid) => {
             let name = builder.function_name(fid).unwrap_or("<anonymous>");
-            call_builtin(name, args)
+            Term::Call(name.to_owned(), children)
         }
-        SymbolKind::ControlFlow(_) => {
-            Err("control-flow nodes cannot be typed at the prompt".to_owned())
+        SymbolKind::ControlFlow(_) => Term::Call("<control-flow>".to_owned(), children),
+    }
+}
+
+// ===========================================================================
+// Symbolic terms
+// ===========================================================================
+
+/// A lowered expression: either a number or a fragment that still needs to be
+/// shown back to the user.
+#[derive(Clone, Debug)]
+enum Term {
+    /// A fully reduced number (exact rational or float).
+    Num(Value),
+    /// A named constant: `pi`, `e`, `tau`, … Collapses to its float value once
+    /// no free symbol remains in the expression.
+    Const(&'static str),
+    /// A free symbol: `a` in `a/b`.
+    Var(String),
+    /// An operator applied to already-lowered operands.
+    Op(OpKind, Vec<Term>),
+    /// A function applied to already-lowered arguments.
+    Call(String, Vec<Term>),
+}
+
+/// Evaluates `term` when it contains no free symbols.
+///
+/// `Ok(None)` means "there is a free symbol, keep it symbolic"; `Err` carries
+/// a user-facing message (unknown function, wrong arity, …).
+fn collapse(term: &Term) -> Result<Option<Value>, String> {
+    match term {
+        Term::Num(value) => Ok(Some(*value)),
+        Term::Const(name) => Ok(Some(Value::Float(constant_value(name)))),
+        Term::Var(_) => Ok(None),
+        Term::Op(op, children) => {
+            let Some(args) = collapse_all(children)? else {
+                return Ok(None);
+            };
+            let a = args.first().copied().unwrap_or(Value::Float(f64::NAN));
+            let b = args.get(1).copied().unwrap_or(Value::Float(f64::NAN));
+            Ok(Some(match op {
+                OpKind::Add => a.add(b),
+                OpKind::Sub => a.sub(b),
+                OpKind::Mul => a.mul(b),
+                OpKind::Div => a.div(b),
+                OpKind::Pow => power(a, b),
+                OpKind::Mod => floor_mod(a, b),
+                OpKind::Neg => a.neg(),
+            }))
+        }
+        Term::Call(name, children) => {
+            let Some(args) = collapse_all(children)? else {
+                return Ok(None);
+            };
+            call_builtin(name, &args).map(Some)
         }
     }
 }
 
-fn apply_op(op: OpKind, args: &[Value]) -> Result<Value, String> {
-    let a = args.first().copied().unwrap_or(Value::Float(f64::NAN));
-    let b = args.get(1).copied().unwrap_or(Value::Float(f64::NAN));
-    Ok(match op {
-        OpKind::Add => a.add(b),
-        OpKind::Sub => a.sub(b),
-        OpKind::Mul => a.mul(b),
-        OpKind::Div => a.div(b),
-        OpKind::Pow => power(a, b),
-        OpKind::Mod => floor_mod(a, b),
-        OpKind::Neg => a.neg(),
+/// Evaluates every child, or bails out with `None` as soon as one of them
+/// still holds a free symbol.
+fn collapse_all(terms: &[Term]) -> Result<Option<Vec<Value>>, String> {
+    let mut args = Vec::with_capacity(terms.len());
+    for term in terms {
+        match collapse(term)? {
+            Some(value) => args.push(value),
+            None => return Ok(None),
+        }
+    }
+    Ok(Some(args))
+}
+
+/// Binding power used when printing; children weaker than their parent get
+/// parentheses so the output parses back to the same expression.
+const PREC_ADD: u8 = 1;
+const PREC_MUL: u8 = 2;
+const PREC_NEG: u8 = 3;
+const PREC_POW: u8 = 4;
+const PREC_ATOM: u8 = 5;
+
+fn precedence_of(term: &Term) -> u8 {
+    match term {
+        Term::Op(OpKind::Add | OpKind::Sub, _) => PREC_ADD,
+        Term::Op(OpKind::Mul | OpKind::Div | OpKind::Mod, _) => PREC_MUL,
+        Term::Op(OpKind::Neg, _) => PREC_NEG,
+        Term::Op(OpKind::Pow, _) => PREC_POW,
+        // `mod` reaches us as a function call but prints as an infix word
+        // operator, so it binds like `*`.
+        Term::Call(name, args) if name == "mod" && args.len() == 2 => PREC_MUL,
+        _ => PREC_ATOM,
+    }
+}
+
+/// Prints a symbolic expression in infix form, reducing every subtree that has
+/// no free symbols to a number (`a/3*2` prints as `a/3*2`, `sqrt(a)+1+2` as
+/// `sqrt(a)+3`).
+fn render(term: &Term, digits: usize) -> String {
+    render_at(term, 0, digits)
+}
+
+/// Splits an associative chain (`+…+` or `*…*`) into the leaves that evaluate
+/// to a number and the ones that stay symbolic.
+///
+/// `pi` and friends stay symbolic on purpose: `pi*a` must not turn into
+/// `3.141592654*a`. They still collapse when the whole expression is numeric,
+/// because that happens in [`collapse`] before rendering starts.
+fn flatten(op: OpKind, term: &Term) -> (Vec<Value>, Vec<&Term>) {
+    let mut leaves = Vec::new();
+    collect(op, term, &mut leaves);
+    let mut numbers = Vec::new();
+    let mut symbolic = Vec::new();
+    for leaf in leaves {
+        if matches!(leaf, Term::Const(_)) {
+            symbolic.push(leaf);
+            continue;
+        }
+        match collapse(leaf) {
+            Ok(Some(value)) => numbers.push(value),
+            _ => symbolic.push(leaf),
+        }
+    }
+    (numbers, symbolic)
+}
+
+fn collect<'a>(op: OpKind, term: &'a Term, out: &mut Vec<&'a Term>) {
+    if let Term::Op(kind, args) = term
+        && *kind == op
+    {
+        for arg in args {
+            collect(op, arg, out);
+        }
+        return;
+    }
+    out.push(term);
+}
+
+/// Renders a chain of sums, folding every numeric leaf into one constant that
+/// trails the symbols (`sqrt(a)+1+2` becomes `sqrt(a)+3`).
+fn render_sum(symbolic: &[&Term], sum: Value, digits: usize) -> String {
+    let mut out = String::new();
+    for term in symbolic {
+        if let Term::Op(OpKind::Neg, args) = term {
+            let zero = Term::Num(Value::from_int(0));
+            let operand: &Term = args.first().unwrap_or(&zero);
+            out.push('-');
+            out.push_str(&render_at(operand, PREC_NEG, digits));
+        } else {
+            if !out.is_empty() {
+                out.push('+');
+            }
+            out.push_str(&render_at(term, PREC_ADD, digits));
+        }
+    }
+    // Compare the *printed* constant: a folded `0.9999999999999999` shows as
+    // `1` and must not turn into `1*a`.
+    let constant = format_value(&sum, digits);
+    if constant != "0" || out.is_empty() {
+        if !out.is_empty() {
+            out.push('+');
+        }
+        out.push_str(&constant);
+    }
+    out
+}
+/// Renders a chain of products, folding the numeric leaves into one leading
+/// constant (`a*1/3` becomes `a/3`, `a*2*3` becomes `6*a`).
+fn render_product(symbolic: &[&Term], product: Value, digits: usize) -> String {
+    let constant = format_value(&product, digits);
+    if symbolic.is_empty() || constant == "0" {
+        return constant;
+    }
+    let mut out = String::new();
+    if constant != "1" {
+        out.push_str(&constant);
+    }
+    for term in symbolic {
+        if !out.is_empty() {
+            out.push('*');
+        }
+        out.push_str(&render_at(term, PREC_MUL, digits));
+    }
+    out
+}
+
+fn render_at(term: &Term, min_prec: u8, digits: usize) -> String {
+    let text = match term {
+        Term::Num(value) => format_value(value, digits),
+        Term::Const(name) => (*name).to_owned(),
+        Term::Var(name) => name.clone(),
+        Term::Call(name, args) => {
+            let rendered: Vec<String> = args
+                .iter()
+                .map(|arg| render_at(arg, PREC_ATOM, digits))
+                .collect();
+            // `mod` is a function node but reads as a word operator.
+            if name == "mod" && args.len() == 2 {
+                format!(
+                    "{} mod {}",
+                    render_at(&args[0], PREC_MUL + 1, digits),
+                    render_at(&args[1], PREC_MUL + 1, digits)
+                )
+            } else {
+                format!("{name}({})", rendered.join(", "))
+            }
+        }
+        Term::Op(op @ (OpKind::Add | OpKind::Mul), _) => {
+            let (numbers, symbolic) = flatten(*op, term);
+            let is_mul = *op == OpKind::Mul;
+            let folded = if is_mul {
+                numbers.iter().fold(Value::from_int(1), |acc, v| acc.mul(*v))
+            } else {
+                numbers.iter().fold(Value::from_int(0), |acc, v| acc.add(*v))
+            };
+            // `0*a` is `0`, whatever else is in the chain.
+            if is_mul && folded == Value::from_int(0) {
+                return "0".to_owned();
+            }
+            let identity = if is_mul {
+                Value::from_int(1)
+            } else {
+                Value::from_int(0)
+            };
+            // `a*1` and `a+0` print as `a`, so the symbol's own precedence
+            // applies instead of the operator's.
+            if symbolic.len() == 1 && numbers.iter().all(|v| *v == identity) {
+                return render_at(symbolic[0], min_prec, digits);
+            }
+            if is_mul {
+                render_product(&symbolic, folded, digits)
+            } else {
+                render_sum(&symbolic, folded, digits)
+            }
+        }
+        Term::Op(op, args) => {
+            let a = args.first();
+            let b = args.get(1);
+            let left = |p: u8, d: usize| a.map_or_else(String::new, |t| render_at(t, p, d));
+            let right = |p: u8, d: usize| b.map_or_else(String::new, |t| render_at(t, p, d));
+            match op {
+                OpKind::Sub => format!("{}-{}", left(PREC_ADD + 1, digits), right(PREC_ADD + 1, digits)),
+                OpKind::Div => format!("{}/{}", left(PREC_MUL + 1, digits), right(PREC_MUL + 1, digits)),
+                OpKind::Mod => format!("{} mod {}", left(PREC_MUL + 1, digits), right(PREC_MUL + 1, digits)),
+                OpKind::Pow => format!("{}^{}", left(PREC_POW + 1, digits), right(PREC_POW, digits)),
+                OpKind::Neg => format!("-{}", left(PREC_NEG, digits)),
+                OpKind::Add | OpKind::Mul => unreachable!("handled above"),
+            }
+        }
+    };
+
+    if precedence_of(term) < min_prec {
+        format!("({text})")
+    } else {
+        text
+    }
+}
+
+fn constant_name(name: &str) -> Option<&'static str> {
+    Some(match name {
+        "pi" | "Pi" | "PI" | "Pi_" => "pi",
+        "e" | "E" => "e",
+        "tau" | "Tau" | "Tau_" => "tau",
+        "phi" | "Phi" | "Golden" | "golden" => "phi",
+        "catalan" | "Catalan" => "catalan",
+        "euler" | "Euler" => "euler",
+        "inf" | "Inf" | "infinity" | "Infinity" | "INF" => "infinity",
+        "nan" | "NaN" | "NAN" => "nan",
+        _ => return None,
     })
+}
+
+fn constant_value(canonical: &str) -> f64 {
+    match canonical {
+        "pi" => std::f64::consts::PI,
+        "e" => std::f64::consts::E,
+        "tau" => std::f64::consts::TAU,
+        "phi" => 1.618_033_988_749_895_f64,
+        "catalan" => 0.915_965_594_177_219_f64,
+        "euler" => 0.577_215_664_901_533_f64,
+        "infinity" => f64::INFINITY,
+        _ => f64::NAN,
+    }
 }
 
 // ===========================================================================
@@ -500,7 +816,7 @@ fn apply_op(op: OpKind, args: &[Value]) -> Result<Value, String> {
 /// instead of decaying into `0.3333333333`. Anything irrational (or too large
 /// for `i128`) degrades to [`Value::Float`], which carries the IEEE value the
 /// transcendants produce — the same exact/inexact split Maple uses.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 enum Value {
     Exact(Rat),
     Float(f64),
@@ -862,20 +1178,6 @@ fn integer_nth_root(v: u128, n: u32) -> Option<u128> {
     Some(low)
 }
 
-fn lookup_const(name: &str) -> Option<f64> {
-    Some(match name {
-        "pi" | "Pi" | "PI" | "Pi_" => std::f64::consts::PI,
-        "e" | "E" => std::f64::consts::E,
-        "tau" | "Tau" | "Tau_" => std::f64::consts::TAU,
-        "phi" | "Phi" | "Golden" | "golden" => 1.618_033_988_749_895_f64,
-        "catalan" | "Catalan" => 0.915_965_594_177_219_f64,
-        "euler" | "Euler" => 0.577_215_664_901_533_f64,
-        "inf" | "Inf" | "infinity" | "Infinity" | "INF" => f64::INFINITY,
-        "nan" | "NaN" | "NAN" => f64::NAN,
-        _ => return None,
-    })
-}
-
 #[allow(clippy::too_many_lines)]
 fn call_builtin(name: &str, args: &[Value]) -> Result<Value, String> {
     let n = args.len();
@@ -893,6 +1195,11 @@ fn call_builtin(name: &str, args: &[Value]) -> Result<Value, String> {
     let y = b.to_f64();
 
     Ok(match name {
+        // Internal marker for decimal literals: always inexact.
+        "__dec" => {
+            arity(1)?;
+            Value::from_f64(x)
+        }
         // --- trigonometry -------------------------------------------------
         "sin" | "sine" => {
             arity(1)?;
@@ -1482,19 +1789,28 @@ fn to_source(src: &str) -> String {
 
         // `mod` is a word operator, not a factor: `10 mod 3`, never `10*mod*3`.
         let is_keyword = token.kind == Kind::Ident && is_word_operator(&token.text);
-        if pre[i] {
-            out.push_str("fact(");
-        }
         if !is_keyword && !after_keyword && needs_star(previous, token.kind) {
             out.push('*');
         }
         // Word operators need a real token boundary: `10 mod 3`, not `10mod 3`.
-        if (is_keyword || after_keyword)
-            && out.ends_with(|c: char| c.is_alphanumeric() || c == '_')
+        if (is_keyword || after_keyword) && out.ends_with(|c: char| c.is_alphanumeric() || c == '_')
         {
             out.push(' ');
         }
+        if pre[i] {
+            out.push_str("fact(");
+        }
+        // `1.` and `1e3` are inexact by construction; the DAG only stores f64,
+        // so the marker carries that information across the parser.
+        let decimal = token.kind == Kind::Number && is_inexact_literal(&token.text);
+        if decimal {
+            out.push_str(DECIMAL_MARKER);
+            out.push('(');
+        }
         out.push_str(&token.text);
+        if decimal {
+            out.push(')');
+        }
         previous = Some(if post[i] {
             out.push(')');
             Kind::RParen
@@ -1506,6 +1822,16 @@ fn to_source(src: &str) -> String {
     }
 
     out
+}
+
+/// Wraps decimal literals so the evaluator keeps them inexact (`1./3` is a
+/// float, `1/3` is a fraction). It is a parser-level construct only and is
+/// always collapsed away before the result is shown.
+const DECIMAL_MARKER: &str = "__dec";
+
+/// True for literals written with a decimal point or an exponent.
+fn is_inexact_literal(text: &str) -> bool {
+    text.contains('.') || text.contains('e') || text.contains('E')
 }
 
 /// Identifiers that act as infix operators and therefore never take an

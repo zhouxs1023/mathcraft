@@ -136,9 +136,53 @@ fn variables_can_be_assigned_but_are_never_required() {
 }
 
 #[test]
-fn undefined_symbol_is_reported() {
-    let answer = eval("x^2");
-    assert!(answer.starts_with("error:"), "got `{answer}`");
+fn free_symbols_are_printed_symbolically() {
+    // Rule 5: `a/b` needs no variable definitions, it just comes back as `a/b`.
+    assert_eq!(eval("a/b"), "a/b");
+    assert_eq!(eval("a"), "a");
+    assert_eq!(eval("x^2"), "x^2");
+    assert_eq!(eval("2a"), "2*a");
+    assert_eq!(eval("a^2+b^2"), "a^2+b^2");
+    assert_eq!(eval("a-(b-c)"), "a-(b-c)");
+    assert_eq!(eval("a*(b+c)"), "a*(b+c)");
+    assert_eq!(eval("(-a)^2"), "(-a)^2");
+    assert_eq!(eval("-a^2"), "-a^2");
+    assert_eq!(eval("1/(a-a)"), "1/(a-a)");
+    assert_eq!(eval("a mod b"), "a mod b");
+    // Computable parts are still computed, associative chains folded.
+    assert_eq!(eval("2/3*a+1"), "2/3*a+1");
+    assert_eq!(eval("a*1/3"), "a/3");
+    assert_eq!(eval("sqrt(a)+1+2"), "sqrt(a)+3");
+    assert_eq!(eval("a*2*3"), "6*a");
+    assert_eq!(eval("a^2+3*2"), "a^2+6");
+    assert_eq!(eval("1/3*3*a"), "a");
+    assert_eq!(eval("a*1"), "a");
+    assert_eq!(eval("0*a"), "0");
+    assert_eq!(eval("(a+b)/2"), "(a+b)/2");
+    // `pi` stays symbolic next to a free symbol, and is a number without one.
+    assert_eq!(eval("pi*a"), "pi*a");
+    assert_eq!(eval("pi/3"), "1.047197551");
+    assert_eq!(eval("sin(a)"), "sin(a)");
+    // A symbol bound with `:=` is substituted; an unknown function with a free
+    // symbol is echoed rather than rejected.
+    let lines = run("foo(a)\na := 5\na/b\n:quit\n");
+    assert_eq!(lines, vec!["foo(a)", "5", "5/b"]);
+    // …but an unknown function on plain numbers is still an error.
+    assert!(eval("foo(2)").starts_with("error:"));
+    assert!(run("a := 5\nfoo(a)\n:quit\n")[1].starts_with("error:"));
+}
+
+#[test]
+fn decimal_literals_make_a_result_inexact() {
+    // Rules 1-4: one decimal point anywhere turns the division into a float.
+    assert_eq!(eval("1/3"), "1/3");
+    assert_eq!(eval("1./3"), "0.3333333333");
+    assert_eq!(eval("1/3."), "0.3333333333");
+    assert_eq!(eval("1./3."), "0.3333333333");
+    assert_eq!(eval("1.0/3"), "0.3333333333");
+    assert_eq!(eval("1e3/3"), "333.3333333");
+    assert_eq!(eval("(1+2)/3"), "1");
+    assert_eq!(eval("2."), "2");
 }
 
 #[test]
