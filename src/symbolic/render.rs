@@ -1,0 +1,231 @@
+//! Turning values and terms back into text.
+//!
+//! [`format_value`] prints a [`Value`] the way Maple does: exact rationals in
+//! full (`1/3`, `20!`), integers without a decimal point, and floats with the
+//! requested number of significant digits.
+//!
+//! [`render`] is the symbolic side. [`raw_render`] walks a term structurally
+//! while [`render_at`] adds the parentheses that precedence requires, so output
+//! always re-parses to the same expression (`(-a)^2`, `a^(-b)`, `a^(1/2)`).
+//! A factor that is itself a sum is simplified first (`sqrt(a)+3`).
+
+use crate::dag::symbol::OpKind;
+
+use crate::symbolic::pipeline::Term;
+use crate::symbolic::simplify::simplify;
+use crate::symbolic::value::Value;
+
+/// Binding power of `+` and `-`.
+pub const PREC_ADD: u8 = 1;
+/// Binding power of `*`, `/` and `mod`.
+pub const PREC_MUL: u8 = 2;
+/// Binding power of unary `-`.
+pub const PREC_NEG: u8 = 3;
+/// Binding power of `^`.
+pub const PREC_POW: u8 = 4;
+/// Binding power of anything needing no parentheses as a factor.
+pub const PREC_ATOM: u8 = 5;
+
+/// How tightly `term` binds, which decides whether it needs parentheses.
+pub fn precedence_of(term: &Term) -> u8 {
+    match term {
+        Term::Op(OpKind::Add | OpKind::Sub, _) => PREC_ADD,
+        Term::Op(OpKind::Mul | OpKind::Div | OpKind::Mod, _) => PREC_MUL,
+        Term::Op(OpKind::Neg, _) => PREC_NEG,
+        Term::Op(OpKind::Pow, _) => PREC_POW,
+        // `mod` reaches us as a function call but prints as an infix word
+        // operator, so it binds like `*`.
+        Term::Call(name, args) if name == "mod" && args.len() == 2 => PREC_MUL,
+        _ => PREC_ATOM,
+    }
+}
+
+/// Prints a symbolic expression, simplifying it first: like terms collected,
+/// numeric factors folded, common factors extracted.
+///
+/// `a+2*a` becomes `3*a` and `(a+b)+2*(a+b)` becomes `3*(a+b)`.
+pub fn render(term: &Term, digits: usize) -> String {
+    render_at(term, 0, digits)
+}
+
+/// Renders `term` and parenthesises it when it binds looser than
+/// `min_prec`, so the output always re-parses to the same expression.
+pub fn render_at(term: &Term, min_prec: u8, digits: usize) -> String {
+    let text = simplify(term, digits);
+    if precedence_of(term) < min_prec {
+        format!("({text})")
+    } else {
+        text
+    }
+}
+
+
+/// A factor of a product: simplified when it is a sum, parenthesised when it
+/// binds looser than `*`. Never re-simplifies the whole product, so printing
+/// cannot recurse into itself.
+pub fn factor_text(term: &Term, digits: usize) -> String {
+    let text = match term {
+        Term::Op(OpKind::Add | OpKind::Sub, _) => simplify(term, digits),
+        _ => raw_render(term, digits),
+    };
+    if precedence_of(term) < PREC_MUL {
+        format!("({text})")
+    } else {
+        text
+    }
+}
+
+/// Structural printer for an already normalised term.
+pub fn raw_render(term: &Term, digits: usize) -> String {
+    match term {
+        Term::Num(value) => format_value(value, digits),
+        Term::Const(name) => (*name).to_owned(),
+        Term::Var(name) => name.clone(),
+        Term::Call(name, args) => {
+            // `mod` is a function node but reads as a word operator.
+            if name == "mod" && args.len() == 2 {
+                format!(
+                    "{} mod {}",
+                    factor_text(&args[0], digits),
+                    factor_text(&args[1], digits)
+                )
+            } else {
+                let parts: Vec<String> = args.iter().map(|arg| factor_text(arg, digits)).collect();
+                format!("{name}({})", parts.join(", "))
+            }
+        }
+        Term::Op(op, args) => {
+            let first = args.first();
+            let second = args.get(1);
+            let left =
+                |prec: u8, d: usize| first.map_or_else(String::new, |t| raw_at(t, prec, d));
+            let right =
+                |prec: u8, d: usize| second.map_or_else(String::new, |t| raw_at(t, prec, d));
+            match op {
+                OpKind::Add => format!(
+                    "{}+{}",
+                    left(PREC_ADD, digits),
+                    right(PREC_ADD + 1, digits)
+                ),
+                OpKind::Sub => format!(
+                    "{}-{}",
+                    left(PREC_ADD + 1, digits),
+                    right(PREC_ADD + 1, digits)
+                ),
+                OpKind::Mul => format!(
+                    "{}*{}",
+                    left(PREC_MUL, digits),
+                    right(PREC_MUL + 1, digits)
+                ),
+                OpKind::Div => format!(
+                    "{}/{}",
+                    left(PREC_MUL + 1, digits),
+                    right(PREC_MUL + 1, digits)
+                ),
+                OpKind::Mod => format!(
+                    "{} mod {}",
+                    left(PREC_MUL + 1, digits),
+                    right(PREC_MUL + 1, digits)
+                ),
+                OpKind::Pow => {
+                    // A fractional exponent needs its own brackets: `a^1/2`
+                    // would otherwise read as `(a^1)/2`.
+                    let exponent = match second {
+                        Some(Term::Num(Value::Exact(r))) if r.den != 1 => {
+                            format!("({})", format_value(&Value::Exact(*r), digits))
+                        }
+                        Some(term) => raw_at(term, PREC_POW, digits),
+                        None => String::new(),
+                    };
+                    format!("{}^{}", left(PREC_POW + 1, digits), exponent)
+                }
+                OpKind::Neg => format!("-{}", left(PREC_NEG, digits)),
+            }
+        }
+    }
+}
+
+/// Structural printer plus the parentheses `min_prec` asks for.
+pub fn raw_at(term: &Term, min_prec: u8, digits: usize) -> String {
+    let text = raw_render(term, digits);
+    if precedence_of(term) < min_prec {
+        format!("({text})")
+    } else {
+        text
+    }
+}
+
+/// Simplifies any term into its shortest infix form.
+
+
+/// Formats a result the way Maple prints it.
+///
+/// Exact rationals keep their exact form (`1/3`, `1024`, `20!` in full);
+/// floating-point results print with `digits` significant digits, exact
+/// integers without a decimal point, and switch to scientific notation outside
+/// `1e-9 ..= 1e15`.
+pub fn format_value(value: &Value, digits: usize) -> String {
+    if let Value::Exact(r) = value {
+        return if r.den == 1 {
+            r.num.to_string()
+        } else {
+            format!("{}/{}", r.num, r.den)
+        };
+    }
+
+    let v = value.to_f64();
+    if v.is_nan() {
+        return "undefined".to_owned();
+    }
+    if v.is_infinite() {
+        return if v.is_sign_positive() {
+            "infinity".to_owned()
+        } else {
+            "-infinity".to_owned()
+        };
+    }
+    let magnitude = v.abs();
+    if v == v.trunc() && (i64::MIN as f64..=i64::MAX as f64).contains(&v) {
+        // Exact integer: no exponent, no trailing `.0`.
+        #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+        return format!("{}", v as i64);
+    }
+    let precision = digits.clamp(1, 17) - 1;
+    if magnitude >= 1e15 || (magnitude > 0.0 && magnitude < 1e-9) {
+        return format!("{v:.precision$e}");
+    }
+
+    let scientific = format!("{v:.precision$e}");
+    let Some((mantissa, exponent)) = scientific.split_once('e') else {
+        return scientific;
+    };
+    let exponent: i32 = exponent.parse().unwrap_or(0);
+    let mut significant: String = mantissa.chars().filter(char::is_ascii_digit).collect();
+    while significant.len() > 1 && significant.ends_with('0') {
+        significant.pop();
+    }
+
+    let point = exponent + 1;
+    let mut out = String::new();
+    if v.is_sign_negative() {
+        out.push('-');
+    }
+    if point <= 0 {
+        out.push_str("0.");
+        for _ in 0..(-point) {
+            out.push('0');
+        }
+        out.push_str(&significant);
+    } else if point as usize >= significant.len() {
+        out.push_str(&significant);
+        for _ in 0..(point as usize - significant.len()) {
+            out.push('0');
+        }
+    } else {
+        let split = point as usize;
+        out.push_str(&significant[..split]);
+        out.push('.');
+        out.push_str(&significant[split..]);
+    }
+    out
+}

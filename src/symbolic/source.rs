@@ -1,0 +1,312 @@
+//! Text preparation: from what you type to what the parser can read.
+//!
+//! [`normalize`] folds Unicode math notation (`×`, `÷`, `π`, `√`, `²`, …) into
+//! ASCII. [`to_source`] tokenises the line and inserts the implicit `*` that
+//! Maple-style notation omits (`2pi`, `3(4+5)`, `(1+2)(3+4)`, `2sin(pi/4)`),
+//! expands postfix factorial (`3!`, `(1+2)!`) and radicals (`√2`), and wraps
+//! decimal literals in the internal [`DECIMAL_MARKER`] so the evaluator can
+//! tell `1` from `1.` — the DAG only stores `f64`, where the two are
+//! indistinguishable.
+
+/// Folds Unicode math notation into the ASCII subset the parser understands.
+pub fn normalize(src: &str) -> String {
+    let mut out = String::with_capacity(src.len() + 8);
+    for c in src.chars() {
+        match c {
+            '\u{d7}' | '\u{b7}' | '\u{22c5}' | '\u{2217}' | '\u{2a}' => out.push('*'),
+            '\u{f7}' => out.push('/'),
+            '\u{2212}' | '\u{2013}' | '\u{2014}' => out.push('-'),
+            '\u{3c0}' => out.push_str("pi"),
+            '\u{3a0}' => out.push_str("Pi"),
+            '\u{b2}' => out.push_str("^2"),
+            '\u{b3}' => out.push_str("^3"),
+            '\u{b9}' => out.push_str("^1"),
+            '\u{ff0c}' => out.push(','),
+            '\u{ff08}' => out.push('('),
+            '\u{ff09}' => out.push(')'),
+            '\u{ff1a}' => out.push(':'),
+            other => out.push(other),
+        }
+    }
+    out
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+/// The lexical class of a token.
+pub enum Kind {
+    /// A decimal or scientific literal, such as `1`, `0.5` or `1e3`.
+    Number,
+    /// An identifier: a symbol or a function name.
+    Ident,
+    /// A single-character operator: `+ - * / ^ % !`.
+    Op,
+    /// An opening parenthesis.
+    LParen,
+    /// A closing parenthesis.
+    RParen,
+    /// An argument separator.
+    Comma,
+    /// `√` / `∛` — a radical prefix that takes one operand.
+    Root,
+}
+
+/// One token of the input line.
+pub struct Token {
+    /// What kind of token this is.
+    kind: Kind,
+    /// The exact source text of the token.
+    text: String,
+}
+
+/// Splits a line into tokens, folding `√` / `∛` into radical prefixes.
+pub fn tokenize(src: &str) -> Vec<Token> {
+    let chars: Vec<char> = src.chars().collect();
+    let mut tokens = Vec::new();
+    let mut i = 0;
+    while i < chars.len() {
+        let c = chars[i];
+        if c.is_whitespace() {
+            i += 1;
+            continue;
+        }
+
+        // Radical prefix.
+        let root = match c {
+            '\u{221a}' => Some("sqrt"),
+            '\u{221b}' => Some("cbrt"),
+            _ => None,
+        };
+        if let Some(name) = root {
+            tokens.push(Token {
+                kind: Kind::Root,
+                text: name.to_owned(),
+            });
+            i += 1;
+            continue;
+        }
+
+        // Number, including an optional exponent (`1.5e-3`).
+        if c.is_ascii_digit()
+            || (c == '.' && chars.get(i + 1).is_some_and(char::is_ascii_digit))
+        {
+            let start = i;
+            while i < chars.len() && (chars[i].is_ascii_digit() || chars[i] == '.') {
+                i += 1;
+            }
+            if i < chars.len() && (chars[i] == 'e' || chars[i] == 'E') {
+                let mut j = i + 1;
+                if j < chars.len() && (chars[j] == '+' || chars[j] == '-') {
+                    j += 1;
+                }
+                if j < chars.len() && chars[j].is_ascii_digit() {
+                    while j < chars.len() && chars[j].is_ascii_digit() {
+                        j += 1;
+                    }
+                    i = j;
+                }
+            }
+            tokens.push(Token {
+                kind: Kind::Number,
+                text: chars[start..i].iter().collect(),
+            });
+            continue;
+        }
+
+        // Identifier.
+        if c.is_alphabetic() || c == '_' {
+            let start = i;
+            while i < chars.len() && (chars[i].is_alphanumeric() || chars[i] == '_') {
+                i += 1;
+            }
+            tokens.push(Token {
+                kind: Kind::Ident,
+                text: chars[start..i].iter().collect(),
+            });
+            continue;
+        }
+
+        let kind = match c {
+            '(' => Kind::LParen,
+            ')' => Kind::RParen,
+            ',' => Kind::Comma,
+            _ => Kind::Op,
+        };
+        tokens.push(Token {
+            kind,
+            text: c.to_string(),
+        });
+        i += 1;
+    }
+    tokens
+}
+
+/// Inserts the implicit `*` of Maple-style notation, expands `√x` / `n!`, and
+/// returns a string the library parser accepts.
+pub fn to_source(src: &str) -> String {
+    let tokens = tokenize(src);
+    let (pre, post, skip) = mark_factorials(&tokens);
+
+    let mut out = String::with_capacity(src.len() + 16);
+    let mut previous: Option<Kind> = None;
+    let mut after_keyword = false;
+    let mut i = 0;
+
+    while i < tokens.len() {
+        let token = &tokens[i];
+        if skip[i] {
+            i += 1;
+            continue;
+        }
+
+        // `√x` / `∛x`: a radical binds the single token that follows it.
+        if token.kind == Kind::Root {
+            match tokens.get(i + 1).map(|t| t.kind) {
+                Some(Kind::LParen) => {
+                    out.push_str(&token.text);
+                    out.push('(');
+                    previous = None;
+                    i += 2;
+                }
+                Some(Kind::Number | Kind::Ident) => {
+                    out.push_str(&token.text);
+                    out.push('(');
+                    out.push_str(&tokens[i + 1].text);
+                    out.push(')');
+                    previous = Some(Kind::RParen);
+                    i += 2;
+                }
+                _ => {
+                    out.push_str(&token.text);
+                    out.push('(');
+                    previous = None;
+                    i += 1;
+                }
+            }
+            after_keyword = false;
+            continue;
+        }
+
+        // `mod` is a word operator, not a factor: `10 mod 3`, never `10*mod*3`.
+        let is_keyword = token.kind == Kind::Ident && is_word_operator(&token.text);
+        if !is_keyword && !after_keyword && needs_star(previous, token.kind) {
+            out.push('*');
+        }
+        // Word operators need a real token boundary: `10 mod 3`, not `10mod 3`.
+        if (is_keyword || after_keyword) && out.ends_with(|c: char| c.is_alphanumeric() || c == '_')
+        {
+            out.push(' ');
+        }
+        if pre[i] {
+            out.push_str("fact(");
+        }
+        // `1.` and `1e3` are inexact by construction; the DAG only stores f64,
+        // so the marker carries that information across the parser.
+        let decimal = token.kind == Kind::Number && is_inexact_literal(&token.text);
+        if decimal {
+            out.push_str(DECIMAL_MARKER);
+            out.push('(');
+        }
+        out.push_str(&token.text);
+        if decimal {
+            out.push(')');
+        }
+        previous = Some(if post[i] {
+            out.push(')');
+            Kind::RParen
+        } else {
+            token.kind
+        });
+        after_keyword = is_keyword;
+        i += 1;
+    }
+
+    out
+}
+
+/// Wraps decimal literals so the evaluator keeps them inexact (`1./3` is a
+/// float, `1/3` is a fraction). It is a parser-level construct only and is
+/// always collapsed away before the result is shown.
+pub const DECIMAL_MARKER: &str = "__dec";
+
+/// True for literals written with a decimal point or an exponent.
+pub fn is_inexact_literal(text: &str) -> bool {
+    text.contains('.') || text.contains('e') || text.contains('E')
+}
+
+/// Identifiers that act as infix operators and therefore never take an
+/// implicit `*` on either side.
+pub const fn is_word_operator(text: &str) -> bool {
+    text.eq_ignore_ascii_case("mod")
+}
+
+/// Locates postfix factorials and plans how to wrap them in `fact(...)`.
+///
+/// `pre[i]` emits `fact(` before token `i`, `post[i]` emits `)` after it, and
+/// `skip[i]` drops a consumed `!`. `(1+2)!` wraps the matching `(` token, not
+/// the `)` token, so the whole group survives.
+pub fn mark_factorials(tokens: &[Token]) -> (Vec<bool>, Vec<bool>, Vec<bool>) {
+    let mut pre = vec![false; tokens.len()];
+    let mut post = vec![false; tokens.len()];
+    let mut skip = vec![false; tokens.len()];
+
+    // Match every `(` with its `)` so a factorial can wrap the opening one.
+    let mut opens: Vec<usize> = Vec::new();
+    let mut close_of = vec![usize::MAX; tokens.len()];
+    let mut open_of = vec![usize::MAX; tokens.len()];
+    for (i, token) in tokens.iter().enumerate() {
+        match token.kind {
+            Kind::LParen => opens.push(i),
+            Kind::RParen => {
+                if let Some(open) = opens.pop() {
+                    close_of[open] = i;
+                    open_of[i] = open;
+                }
+            }
+            _ => {}
+        }
+    }
+
+    for i in 0..tokens.len() {
+        let bang = tokens
+            .get(i + 1)
+            .is_some_and(|t| t.kind == Kind::Op && t.text == "!");
+        if !bang {
+            continue;
+        }
+        match tokens[i].kind {
+            Kind::Number => {
+                pre[i] = true;
+                post[i] = true;
+                skip[i + 1] = true;
+            }
+            Kind::RParen => {
+                let open = open_of[i];
+                if open != usize::MAX {
+                    pre[open] = true;
+                    post[i] = true;
+                    skip[i + 1] = true;
+                }
+            }
+            _ => {}
+        }
+    }
+
+    (pre, post, skip)
+}
+
+/// True when two adjacent tokens must be joined by `*` (`2pi`, `3(4)`, `(a)(b)`).
+/// An identifier followed by `(` is a function call, never a product.
+pub const fn needs_star(previous: Option<Kind>, current: Kind) -> bool {
+    let Some(previous) = previous else {
+        return false;
+    };
+    let ends_value = matches!(previous, Kind::Number | Kind::Ident | Kind::RParen);
+    if !ends_value {
+        return false;
+    }
+    match current {
+        Kind::Number | Kind::Ident => true,
+        Kind::LParen => !matches!(previous, Kind::Ident),
+        _ => false,
+    }
+}

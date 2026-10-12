@@ -1,0 +1,35 @@
+//! Maple-style calculator engine.
+//!
+//! These are the layers behind the `rssn-calc` binary, kept in the library so
+//! they can be unit-tested and reused:
+//!
+//! | Module | Layer |
+//! |--------|-------|
+//! | [`source`] | Unicode folding, implicit multiplication, factorial, radicals |
+//! | [`pipeline`] | text -> DAG -> [`Term`], plus the numeric [`collapse`] |
+//! | [`value`] | exact rational arithmetic with a float fallback |
+//! | [`builtins`] | the built-in function library |
+//! | [`simplify`] | like terms, common factors, powers |
+//! | [`render`] | Maple-style formatting and precedence printing |
+//!
+//! ```no_run
+//! use rssn_advanced::symbolic::pipeline::{evaluate, Term};
+//! use rssn_advanced::symbolic::render::render;
+//!
+//! // Nothing is defined: `1/3` stays exact, `a+2a` simplifies to `3*a`.
+//! let no_symbols = |_name: &str| Term::Var("x".to_owned());
+//!
+//! assert_eq!(render(&evaluate("1/3", no_symbols).expect("parses"), 10), "1/3");
+//! assert_eq!(render(&evaluate("a+2a", no_symbols).expect("parses"), 10), "3*a");
+//! ```
+
+pub mod builtins;
+pub mod pipeline;
+pub mod render;
+pub mod simplify;
+pub mod source;
+pub mod value;
+
+pub use pipeline::{EvalError, Term, evaluate};
+pub use render::{format_value, render};
+pub use value::{Rat, Value};

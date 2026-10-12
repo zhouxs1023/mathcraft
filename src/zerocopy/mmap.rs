@@ -206,7 +206,7 @@ mod linux {
 
 #[cfg(target_os = "windows")]
 mod win {
-    use super::*;
+    use super::StorageError;
     use std::os::windows::io::AsRawHandle;
     use windows_sys::Win32::Foundation::{CloseHandle, HANDLE};
     use windows_sys::Win32::Security::SECURITY_ATTRIBUTES;

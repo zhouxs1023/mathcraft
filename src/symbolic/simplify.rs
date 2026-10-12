@@ -1,0 +1,534 @@
+//! Symbolic simplification.
+//!
+//! Every summand is first turned into a [`Product`] — a numeric coefficient
+//! plus a sorted, de-duplicated factor list — and a sum is then handled in
+//! three steps:
+//!
+//! 1. the outermost `+` chain is split with each operand kept whole, so a
+//!    shared factor such as `(a+b)` is still visible on both sides;
+//! 2. factors common to every term are extracted, and if only coefficients are
+//!    left they are added (`(a+b)+2*(a+b)` -> `3*(a+b)`); otherwise what is
+//!    left stays an expression (`a*(a+b)+a` -> `a*(a+b+1)`);
+//! 3. when nothing is shared, sums inside products are distributed and like
+//!    terms are grouped by a canonical key, cancelling zero coefficients.
+//!
+//! Repeated factors are folded into powers on the way through [`Product::finish`]
+//! (`a*a*a` -> `a^3`), and factors are ordered canonically (`a*pi`, `a*b^2`).
+//!
+//! ```text
+//! a+2a          -> 3*a
+//! a*b+a*c       -> a*(b+c)
+//! sqrt(a)+1+2   -> sqrt(a)+3
+//! ```
+
+use crate::dag::symbol::OpKind;
+
+use crate::symbolic::pipeline::{Term, collapse};
+use crate::symbolic::render::{PREC_ATOM, factor_text, format_value, raw_render, render_at};
+use crate::symbolic::value::Value;
+
+/// A multiplicative term: a numeric coefficient times a sorted list of factors.
+///
+/// `2*a*b` is `coeff 2, factors [a, b]`. `a/3` is `coeff 1/3, factors [a]`,
+/// while `a/b` keeps its division whole because `b` is not a number.
+#[derive(Clone)]
+pub struct Product {
+    coeff: Value,
+    factors: Vec<Term>,
+}
+
+impl Product {
+    /// The product `1`, the neutral start.
+    pub const fn one() -> Self {
+        Self {
+            coeff: Value::from_int(1),
+            factors: Vec::new(),
+        }
+    }
+
+    /// Decomposes a term; anything that is not plain multiplication stays whole.
+    pub fn of(term: &Term) -> Self {
+        match term {
+            Term::Num(value) => Self {
+                coeff: *value,
+                factors: Vec::new(),
+            },
+            Term::Op(OpKind::Mul, args) => {
+                let mut product = Self::one();
+                for arg in args {
+                    product.absorb(arg);
+                }
+                product.finish();
+                product
+            }
+            Term::Op(OpKind::Neg, args) => {
+                let mut product = args.first().map_or_else(Self::one, Self::of);
+                product.coeff = product.coeff.neg();
+                product
+            }
+            Term::Op(OpKind::Div, args) if args.len() == 2 => {
+                // `x/3` moves the 3 into the coefficient; `a/b` and `a/0` do
+                // not divide.
+                let (Some(top), Some(bottom)) = (args.first(), args.get(1)) else {
+                    unreachable!("arity checked by the guard");
+                };
+                let numerator = Self::of(top);
+                let denominator = Self::of(bottom);
+                if !numerator.factors.is_empty()
+                    && denominator.factors.is_empty()
+                    && denominator.coeff != Value::from_int(0)
+                {
+                    let mut product = numerator;
+                    product.coeff = product.coeff.div(denominator.coeff);
+                    product.finish();
+                    product
+                } else {
+                    Self::atomic(term)
+                }
+            }
+            _ => Self::atomic(term),
+        }
+    }
+
+    /// Keeps a term whole, as a single factor.
+    pub fn atomic(term: &Term) -> Self {
+        Self {
+            coeff: Value::from_int(1),
+            factors: vec![term.clone()],
+        }
+    }
+
+    /// Merges one operand of a product into this one.
+    pub fn absorb(&mut self, term: &Term) {
+        match term {
+            Term::Num(value) => self.coeff = self.coeff.mul(*value),
+            Term::Op(OpKind::Mul, args) => {
+                for arg in args {
+                    self.absorb(arg);
+                }
+            }
+            Term::Op(OpKind::Neg, args) => {
+                self.coeff = self.coeff.neg();
+                if let Some(arg) = args.first() {
+                    self.absorb(arg);
+                }
+            }
+            other => self.push_factor(other),
+        }
+    }
+
+    /// Adds a factor, folding anything that turns out to be a plain number into
+    /// the coefficient (`sqrt(4)*a` is `2*a`).
+    pub fn push_factor(&mut self, term: &Term) {
+        // `pi` and friends stay symbolic: `pi*a` is `pi*a`, not `3.14…*a`.
+        if matches!(term, Term::Const(_)) {
+            self.factors.push(term.clone());
+            return;
+        }
+        match collapse(term) {
+            Ok(Some(value)) => self.coeff = self.coeff.mul(value),
+            _ => self.factors.push(term.clone()),
+        }
+    }
+
+    /// Canonical factor order, then repeated factors become powers
+    /// (`a*a*a` is `a^3`).
+    pub fn finish(&mut self) {
+        self.factors.sort_by(|a, b| {
+            (rank_of(a), term_key(a)).cmp(&(rank_of(b), term_key(b)))
+        });
+        let mut merged: Vec<Term> = Vec::with_capacity(self.factors.len());
+        for factor in std::mem::take(&mut self.factors) {
+            let existing = merged
+                .iter_mut()
+                .find(|last| base_key(last) == base_key(&factor));
+            match existing {
+                Some(slot) => {
+                    let (base, exponent) = power_parts(slot);
+                    let (_, added) = power_parts(&factor);
+                    *slot = Term::Op(
+                        OpKind::Pow,
+                        vec![base, Term::Num(Value::from_int(exponent + added))],
+                    );
+                }
+                None => merged.push(factor),
+            }
+        }
+        self.factors = merged;
+    }
+
+    /// Removes the factor at `position` from this product.
+    #[must_use]
+pub fn without(&self, position: usize) -> Self {
+        let mut factors = self.factors.clone();
+        factors.remove(position);
+        let mut product = Self {
+            coeff: self.coeff,
+            factors,
+        };
+        product.finish();
+        product
+    }
+
+    /// Renders the product, placing a fractional coefficient where it reads
+    /// best: `a/3` rather than `1/3*a`.
+    pub fn display(&self, digits: usize) -> String {
+        let body = self
+            .factors
+            .iter()
+            .map(|factor| factor_text(factor, digits))
+            .collect::<Vec<String>>()
+            .join("*");
+
+        if let Value::Exact(r) = &self.coeff
+            && r.den != 1
+            && r.num.abs() == 1
+        {
+            let sign = if r.num < 0 { "-" } else { "" };
+            return format!("{sign}{body}/{}", r.den);
+        }
+
+        let number = format_value(&self.coeff, digits);
+        if self.factors.is_empty() || number == "0" {
+            number
+        } else if number == "1" {
+            body
+        } else if number == "-1" {
+            format!("-{body}")
+        } else {
+            format!("{number}*{body}")
+        }
+    }
+}
+
+/// Splits a sum into signed products: `a-b+c` yields `a`, `-b`, `c`.
+///
+/// With `expand_sums` off, only the outermost `+` chain is split and each of
+/// its operands stays whole, so `(a+b)+2*(a+b)` still exposes `(a+b)` as a
+/// factor on both sides. When nothing turns out to be shared,
+/// [`distribute`] expands those sums in a second pass.
+pub fn collect_sum(term: &Term, positive: bool, expand_sums: bool, out: &mut Vec<Product>) {
+    match term {
+        Term::Op(OpKind::Add, args) => {
+            for arg in args {
+                if expand_sums {
+                    collect_sum(arg, positive, expand_sums, out);
+                } else {
+                    out.push(signed_product(arg, positive));
+                }
+            }
+        }
+        Term::Op(OpKind::Sub, args) => {
+            if let (Some(first), Some(second)) = (args.first(), args.get(1)) {
+                collect_sum(first, positive, expand_sums, out);
+                collect_sum(second, !positive, expand_sums, out);
+            }
+        }
+        Term::Op(OpKind::Neg, args) => {
+            if let Some(arg) = args.first() {
+                collect_sum(arg, !positive, expand_sums, out);
+            }
+        }
+        leaf => out.push(signed_product(leaf, positive)),
+    }
+}
+
+/// `term` as a product, with its coefficient negated when it is subtracted.
+pub fn signed_product(term: &Term, positive: bool) -> Product {
+    let mut product = Product::of(term);
+    if !positive {
+        product.coeff = product.coeff.neg();
+    }
+    product
+}
+
+/// Multiplies a sum factor out: `2*(a+b)` becomes the terms `2*a` and `2*b`.
+pub fn distribute(product: &Product) -> Vec<Product> {
+    let position = product.factors.iter().position(|factor| {
+        matches!(
+            factor,
+            Term::Op(OpKind::Add | OpKind::Sub | OpKind::Neg, _)
+        )
+    });
+    let Some(position) = position else {
+        return vec![product.clone()];
+    };
+
+    let mut terms = Vec::new();
+    collect_sum(&product.factors[position], true, true, &mut terms);
+    terms
+        .into_iter()
+        .map(|term| {
+            let mut merged = product.without(position);
+            merged.coeff = merged.coeff.mul(term.coeff);
+            merged.factors.extend(term.factors);
+            merged.finish();
+            merged
+        })
+        .collect()
+}
+
+/// Factor keys every product has in common.
+///
+/// Factors are normalised (one entry per base), so every key occurs at most
+/// once per product.
+pub fn common_factors(products: &[Product]) -> Vec<String> {
+    if products.len() < 2 {
+        return Vec::new();
+    }
+    let mut shared: Vec<String> = products[0]
+        .factors
+        .iter()
+        .map(term_key)
+        .collect::<Vec<String>>();
+    for product in &products[1..] {
+        shared.retain(|key| product.factors.iter().any(|f| term_key(f) == *key));
+    }
+    shared
+}
+
+/// Peels a shared factor off every product: `(a+b) + 2*(a+b)` leaves `1` and `2`.
+pub fn split_common(products: &[Product], shared: &[String]) -> (Vec<Term>, Vec<Product>) {
+    let mut common: Vec<Term> = Vec::new();
+    for key in shared {
+        if let Some(position) = products[0].factors.iter().position(|f| term_key(f) == *key) {
+            common.push(products[0].factors[position].clone());
+        }
+    }
+
+    let mut remainders = Vec::with_capacity(products.len());
+    for product in products {
+        let mut remainder = product.clone();
+        for key in shared {
+            if let Some(position) = remainder
+                .factors
+                .iter()
+                .position(|factor| term_key(factor) == *key)
+            {
+                remainder = remainder.without(position);
+            }
+        }
+        remainders.push(remainder);
+    }
+    (common, remainders)
+}
+
+/// Builds the term `p1 + p2 + …` for a list of products.
+pub fn sum_term(products: &[Product]) -> Term {
+    let mut iter = products.iter().map(product_term);
+    let Some(first) = iter.next() else {
+        return Term::Num(Value::from_int(0));
+    };
+    iter.fold(first, |acc, next| Term::Op(OpKind::Add, vec![acc, next]))
+}
+
+/// Rebuilds the term a product came from.
+/// Rebuilds the term a product came from.
+pub fn product_term(product: &Product) -> Term {
+    let mut factors = product.factors.clone();
+    if product.coeff != Value::from_int(1) {
+        factors.insert(0, Term::Num(product.coeff));
+    }
+    match factors.len() {
+        0 => Term::Num(Value::from_int(1)),
+        1 => factors.remove(0),
+        _ => Term::Op(OpKind::Mul, factors),
+    }
+}
+
+/// Whether a value is negative, without materialising `-value`.
+pub fn is_negative(value: &Value) -> bool {
+    match value {
+        Value::Exact(r) => r.num < 0,
+        Value::Float(f) => *f < 0.0,
+    }
+}
+
+/// Sums products: shared factors first, then like terms after expansion.
+pub fn simplify_sum(products: Vec<Product>, digits: usize) -> String {
+    if products.len() > 1 {
+        let shared = common_factors(&products);
+        if !shared.is_empty() {
+            let (common, remainders) = split_common(&products, &shared);
+            let mut factored = Product {
+                coeff: Value::from_int(1),
+                factors: common,
+            };
+            factored.finish();
+            if remainders.iter().all(|r| r.factors.is_empty()) {
+                // `a + 2*a` — only coefficients are left, so they add up:
+                // `3*a`.
+                factored.coeff = remainders
+                    .iter()
+                    .fold(Value::from_int(0), |acc, r| acc.add(r.coeff));
+                return factored.display(digits);
+            }
+            // `a*(a+b) + a` — the rest is still an expression: `a*((a+b)+1)`.
+            let rest = if remainders.len() == 1 {
+                render_at(&product_term(&remainders[0]), PREC_ATOM, digits)
+            } else {
+                format!("({})", simplify(&sum_term(&remainders), digits))
+            };
+            if factored.factors.is_empty() {
+                return rest;
+            }
+            let head: String = factored
+                .factors
+                .iter()
+                .map(|factor| factor_text(factor, digits))
+                .collect::<Vec<String>>()
+                .join("*");
+            return format!("{head}*{rest}");
+        }
+    }
+
+    // No shared factor: expand sums so like terms can meet, then group.
+    let mut expanded: Vec<Product> = Vec::new();
+    for product in &products {
+        expanded.extend(distribute(product));
+    }
+
+    let mut groups: Vec<Product> = Vec::new();
+    for product in expanded {
+        let key = product_key(&product);
+        match groups.iter_mut().find(|group| product_key(group) == key) {
+            Some(group) => group.coeff = group.coeff.add(product.coeff),
+            None => groups.push(product),
+        }
+    }
+    groups.retain(|group| group.coeff != Value::from_int(0) || group.factors.is_empty());
+    if groups.is_empty() {
+        return "0".to_owned();
+    }
+    if groups.len() == 1 {
+        return groups[0].display(digits);
+    }
+
+    // Constants trail a sum, the way Maple orders them: `2*a+1`, not `1+2*a`.
+    groups.sort_by(|a, b| {
+        (a.factors.is_empty(), product_key(a)).cmp(&(b.factors.is_empty(), product_key(b)))
+    });
+    let mut out = String::new();
+    for (index, group) in groups.iter().enumerate() {
+        let negative = is_negative(&group.coeff) && !group.factors.is_empty();
+        let group = if negative {
+            Product {
+                coeff: group.coeff.neg(),
+                factors: group.factors.clone(),
+            }
+        } else {
+            group.clone()
+        };
+        if index > 0 {
+            out.push(if negative { '-' } else { '+' });
+        } else if negative {
+            out.push('-');
+        }
+        out.push_str(&group.display(digits));
+    }
+    out
+}
+
+/// A canonical string; two products with the same key are like terms.
+pub fn product_key(product: &Product) -> String {
+    product
+        .factors
+        .iter()
+        .map(term_key)
+        .collect::<Vec<String>>()
+        .join("|")
+}
+
+/// A factor of a product: simplified when it is a sum, parenthesised when it
+/// binds looser than `*`. Never re-simplifies the whole product, so printing
+/// cannot recurse into itself.
+
+pub fn simplify(term: &Term, digits: usize) -> String {
+    if let Term::Op(OpKind::Add | OpKind::Sub, _) = term {
+        let mut products = Vec::new();
+        collect_sum(term, true, false, &mut products);
+        return simplify_sum(products, digits);
+    }
+    // `a mod b` is a call node that reads as an infix word operator.
+    if let Term::Call(name, args) = term
+        && name == "mod"
+        && args.len() == 2
+    {
+        return raw_render(term, digits);
+    }
+    Product::of(term).display(digits)
+}
+
+/// The identity of a factor for merging purposes: `a^3` merges with `a^4`
+/// because both are powers of `a`.
+/// The identity of a factor for merging purposes: `a^3` merges with `a^4`
+/// because both are powers of `a`.
+pub fn base_key(term: &Term) -> String {
+    term_key(&power_parts(term).0)
+}
+
+/// The base and exponent of a power term, or the term itself with exponent 1.
+///
+/// Only small positive integer exponents are unwrapped; anything else keeps
+/// the `a^b` shape so `a^(1/2)` is never mistaken for a plain square.
+pub fn power_parts(term: &Term) -> (Term, i128) {
+    if let Term::Op(OpKind::Pow, args) = term
+        && let (Some(base), Some(exponent)) = (args.first(), args.get(1))
+        && let Term::Num(Value::Exact(r)) = exponent
+        && (1_i128..=64).contains(&r.num)
+    {
+        return (base.clone(), r.num);
+    }
+    (term.clone(), 1)
+}
+
+/// A canonical string for a term; two terms with the same key are identical.
+pub fn term_key(term: &Term) -> String {
+    match term {
+        Term::Num(value) => format!("n{}", format_value(value, 17)),
+        Term::Const(name) => format!("c{name}"),
+        Term::Var(name) => format!("v{name}"),
+        Term::Op(op, args) => {
+            let mut key = format!("o{}(", symbol_of(*op));
+            for arg in args {
+                key.push_str(&term_key(arg));
+                key.push(',');
+            }
+            key.push(')');
+            key
+        }
+        Term::Call(name, args) => {
+            let mut key = format!("f{name}(");
+            for arg in args {
+                key.push_str(&term_key(arg));
+                key.push(',');
+            }
+            key.push(')');
+            key
+        }
+    }
+}
+
+/// The character a structural key uses for an operator.
+pub const fn symbol_of(op: OpKind) -> char {
+    match op {
+        OpKind::Add => '+',
+        OpKind::Sub => '-',
+        OpKind::Mul => '*',
+        OpKind::Div => '/',
+        OpKind::Pow => '^',
+        OpKind::Mod => '%',
+        OpKind::Neg => '~',
+    }
+}
+
+/// Print order: symbols first, then constants, powers, calls, and the rest.
+pub const fn rank_of(term: &Term) -> u8 {
+    match term {
+        Term::Var(_) => 0,
+        Term::Const(_) => 1,
+        Term::Op(OpKind::Pow, _) => 2,
+        Term::Call(_, _) => 3,
+        _ => 4,
+    }
+}

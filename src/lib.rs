@@ -234,6 +234,48 @@
 // Module Declarations
 // =========================================================================
 
+/// Maple-style calculator engine.
+///
+/// Exact rational arithmetic ([`symbolic::value`]), symbolic simplification
+/// ([`symbolic::simplify`]) and Maple-compatible output
+/// ([`symbolic::render`]), layered over the parser and the DAG:
+///
+/// ```text
+/// text --symbolic::source--> parser --pipeline--> Term
+///   --collapse--> Value        (no free symbols left)
+///   --simplify/render--> text  (free symbols kept: `a+2a` -> `3*a`)
+/// ```
+///
+/// This is the engine behind the `rssn-calc` binary; it lives in the library so
+/// it can be unit-tested and reused by other front-ends.
+#[allow(
+    // The calculator indexes vectors it built itself and does exact integer
+    // arithmetic on small values; both are deliberate here.
+    clippy::arithmetic_side_effects,
+    clippy::indexing_slicing,
+    clippy::implicit_clone,
+    clippy::needless_pass_by_value,
+    clippy::too_many_lines,
+    // `Rat` reports overflow through `Option`, which the operator traits cannot
+    // express, so the inherent methods keep their names.
+    clippy::should_implement_trait,
+    // Numeric kernels: the casts are exact by construction and the polynomial
+    // forms of erf/gamma are written the way their references state them.
+    clippy::cast_possible_wrap,
+    clippy::cast_precision_loss,
+    clippy::float_cmp,
+    clippy::many_single_char_names,
+    clippy::single_match_else,
+    clippy::suboptimal_flops,
+    clippy::while_float,
+    clippy::missing_errors_doc,
+    clippy::missing_panics_doc,
+    clippy::must_use_candidate,
+    clippy::single_call_fn,
+    reason = "calculator internals: exact integer math, numeric kernels, small self-built vectors"
+)]
+pub mod symbolic;
+
 /// Inline-assembly preset suite (AVX2 / AES-NI / scalar fallback).
 ///
 /// Each preset is a 4-lane `f64` kernel emitted via `core::arch::asm!`

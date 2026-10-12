@@ -212,9 +212,7 @@ impl DedupMap {
 
     /// Clears the deduplication map.
     pub fn clear(&mut self) {
-        for slot in &mut self.slots {
-            *slot = Slot::Empty;
-        }
+        self.slots.fill(Slot::Empty);
         self.len = 0;
     }
 }
