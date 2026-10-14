@@ -252,7 +252,7 @@ Commands
   :quit / :q            exit
 
 Operators (highest precedence first)
-  ^                     power (right associative)
+  ^ **                  power (right associative)
   * / %                 multiply, divide, floored remainder
   + -                   add, subtract
   -x                    negation
@@ -277,7 +277,10 @@ Numbers
     1/3.           -> 0.3333333333
     1/3+0.5        -> 0.8333333333
     0.1+0.2        -> 0.3
-    sqrt(2)        -> 1.414213562
+    sqrt(2)        -> sqrt(2)          (an irrational answer stays exact)
+    (-8)^(1/2)     -> 2*I*sqrt(2)
+    sqrt(-4)       -> 2*I              (I is the imaginary unit)
+    0^-1           -> division by zero
 
 Symbols
   Symbols are never required; an expression that still contains one is
@@ -292,7 +295,7 @@ Symbols
   Like terms are collected, common factors pulled out and repeated factors
   turned into powers, the way Maple does it:
     a+2a           -> 3*a            2a+3a+4a -> 9*a
-    1/2+1/3        -> 5/6            sqrt(a)+1+2 -> sqrt(a)+3
+    a/2+1/3        -> 5/6            sqrt(a)+1+2 -> sqrt(a)+3
     (a+b)+2*(a+b)  -> 3*(a+b)        a*b+a*c    -> a*(b+c)
     a^2+a^2        -> 2*a^2          a*a*a      -> a^3
     a*1/3          -> a/3            a-a        -> 0
@@ -302,7 +305,7 @@ Symbols
     a := 5 ; a/b   -> 5/b            (`:=` binds a symbol to a value)
 
 Constants
-  pi, e, tau, phi, catalan, euler, inf, nan
+  pi, e, tau, phi, catalan, euler, inf, nan, I
   (also Pi, PI, E, Tau, Phi, Infinity)
 
 Functions

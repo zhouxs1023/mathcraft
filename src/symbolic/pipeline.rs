@@ -18,9 +18,9 @@ use crate::dag::node::{DagNode, DagNodeId};
 use crate::dag::symbol::{OpKind, SymbolKind};
 use crate::parser::{PrecedenceTable, parse_with_table};
 
-use crate::symbolic::builtins::{call_builtin, constant_value};
+use crate::symbolic::builtins::{call_builtin, constant_symbol};
 use crate::symbolic::source::{normalize, to_source};
-use crate::symbolic::value::{Value, floor_mod, power};
+use crate::symbolic::value::{Value, floor_mod, power_checked};
 
 /// Normalized text → DAG → symbolic term.
 pub fn evaluate<F>(src: &str, resolve: F) -> Result<Term, EvalError>
@@ -155,7 +155,7 @@ pub enum Term {
 pub fn collapse(term: &Term) -> Result<Option<Value>, String> {
     match term {
         Term::Num(value) => Ok(Some(*value)),
-        Term::Const(name) => Ok(Some(Value::Float(constant_value(name)))),
+        Term::Const(name) => Ok(Some(constant_symbol(name))),
         Term::Var(_) => Ok(None),
         Term::Op(op, children) => {
             let Some(args) = collapse_all(children)? else {
@@ -163,15 +163,17 @@ pub fn collapse(term: &Term) -> Result<Option<Value>, String> {
             };
             let a = args.first().copied().unwrap_or(Value::Float(f64::NAN));
             let b = args.get(1).copied().unwrap_or(Value::Float(f64::NAN));
-            Ok(Some(match op {
+            let value = match op {
                 OpKind::Add => a.add(b),
                 OpKind::Sub => a.sub(b),
                 OpKind::Mul => a.mul(b),
                 OpKind::Div => a.div(b),
-                OpKind::Pow => power(a, b),
+                // `0^-1` is a division by zero, the error Maple reports.
+                OpKind::Pow => power_checked(a, b)?,
                 OpKind::Mod => floor_mod(a, b),
                 OpKind::Neg => a.neg(),
-            }))
+            };
+            Ok(Some(value))
         }
         Term::Call(name, children) => {
             let Some(args) = collapse_all(children)? else {

@@ -9,9 +9,21 @@
 //! indistinguishable.
 
 /// Folds Unicode math notation into the ASCII subset the parser understands.
+///
+/// `**` is folded to `^` so both spellings of exponentiation reach the same
+/// operator; a lone `*` stays a multiplication, which keeps `2**3` and `2*3`
+/// distinguishable.
 pub fn normalize(src: &str) -> String {
     let mut out = String::with_capacity(src.len() + 8);
-    for c in src.chars() {
+    let chars: Vec<char> = src.chars().collect();
+    let mut i = 0;
+    while i < chars.len() {
+        let c = chars[i];
+        if c == '*' && chars.get(i + 1) == Some(&'*') {
+            out.push('^');
+            i += 2;
+            continue;
+        }
         match c {
             '\u{d7}' | '\u{b7}' | '\u{22c5}' | '\u{2217}' | '\u{2a}' => out.push('*'),
             '\u{f7}' => out.push('/'),
@@ -27,6 +39,7 @@ pub fn normalize(src: &str) -> String {
             '\u{ff1a}' => out.push(':'),
             other => out.push(other),
         }
+        i += 1;
     }
     out
 }
@@ -274,7 +287,9 @@ pub fn mark_factorials(tokens: &[Token]) -> (Vec<bool>, Vec<bool>, Vec<bool>) {
             continue;
         }
         match tokens[i].kind {
-            Kind::Number => {
+            // `a!` is a symbolic factorial: it must survive to the renderer
+            // instead of collapsing to a number.
+            Kind::Number | Kind::Ident => {
                 pre[i] = true;
                 post[i] = true;
                 skip[i + 1] = true;

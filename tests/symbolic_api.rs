@@ -70,7 +70,15 @@ fn value_layer_arithmetic() {
     assert_eq!(format_value(&third.add(sixth), 10), "1/2");
     assert_eq!(format_value(&third.mul(third), 10), "1/9");
     assert_eq!(format_value(&third.neg(), 10), "-1/3");
-    assert_eq!(format_value(&third.sqrt(), 10), "0.5773502692");
+    // An irrational root stays a radical, the way Maple keeps `sqrt(2)`.
+    assert_eq!(format_value(&third.sqrt(), 10), "sqrt(3)/3");
+    assert_eq!(format_value(&Value::from_int(2).sqrt(), 10), "sqrt(2)");
+    assert_eq!(
+        format_value(&Value::from_int(2).sqrt().mul(Value::from_int(2).sqrt()), 10),
+        "2"
+    );
+    assert_eq!(format_value(&Value::from_int(-8).sqrt(), 10), "2*I*sqrt(2)");
+    assert_eq!(format_value(&Value::I.mul(Value::from_int(2)), 10), "2*I");
     assert_eq!(format_value(&Value::from_int(20).factorial(), 10), "2432902008176640000");
     // A float operand drags the whole expression back into binary arithmetic.
     let inexact = Value::from_f64(1.0);

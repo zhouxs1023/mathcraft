@@ -80,11 +80,41 @@ fn exact_roots_and_negation() {
     assert_eq!(eval("4^(1/2)"), "2");
     assert_eq!(eval("8^(1/3)"), "2");
     assert_eq!(eval("(1/8)^(1/3)"), "1/2");
-    assert_eq!(eval("27^(-1/3)"), "3");
+    assert_eq!(eval("27^(-1/3)"), "1/3");
     assert_eq!(eval("nroot(27,3)"), "3");
     assert_eq!(eval("(-8)^(1/3)"), "-2");
-    assert_eq!(eval("sqrt(2)"), "1.414213562");
-    assert_eq!(eval("2^(1/2)"), "1.414213562");
+    // Irrational roots stay exact, the way Maple prints them.
+    assert_eq!(eval("sqrt(2)"), "sqrt(2)");
+    assert_eq!(eval("2^(1/2)"), "sqrt(2)");
+    assert_eq!(eval("sqrt(8)"), "2*sqrt(2)");
+    assert_eq!(eval("sqrt(2)^2"), "2");
+    assert_eq!(eval("sqrt(8)/sqrt(2)"), "2");
+    assert_eq!(eval("1+sqrt(2)"), "1+sqrt(2)");
+    assert_eq!(eval("sqrt(2)/2"), "sqrt(2)/2");
+    assert_eq!(eval("(1+sqrt(2))*(1-sqrt(2))"), "-1");
+    // A radical raised to an integer power stays in Q(√d).
+    assert_eq!(eval("sqrt(2)^3"), "2*sqrt(2)");
+    assert_eq!(eval("(1+sqrt(2))^2"), "3+2*sqrt(2)");
+}
+
+#[test]
+fn results_that_leave_the_reals_use_i() {
+    // Maple answers `2*I*sqrt(2)`, not a wrong real number.
+    assert_eq!(eval("(-8)^(1/2)"), "2*I*sqrt(2)");
+    assert_eq!(eval("sqrt(-4)"), "2*I");
+    assert_eq!(eval("sqrt(-8)"), "2*I*sqrt(2)");
+    assert_eq!(eval("(2*I)^2"), "-4");
+    assert_eq!(eval("1/I"), "-I");
+}
+
+#[test]
+fn zero_to_a_negative_power_is_an_error() {
+    let lines = run("0^-1\n:quit\n");
+    assert!(
+        lines[0].contains("division by zero"),
+        "expected a division by zero, got `{}`",
+        lines[0]
+    );
 }
 
 #[test]
@@ -118,12 +148,18 @@ fn implicit_multiplication_and_factorial() {
     assert_eq!(eval("(1+2)(3+4)"), "21");
     assert_eq!(eval("3!"), "6");
     assert_eq!(eval("(1+2)!"), "6");
+    // A non-integer argument goes through Gamma, exactly as in Maple.
+    assert_eq!(eval("0.5!"), "0.8862269255");
+    // A symbolic factorial survives and prints the way it was typed.
+    assert_eq!(eval("a!"), "a!");
+    assert_eq!(eval("(a+b)!"), "(a+b)!");
+    assert_eq!(eval("fact(a)"), "a!");
 }
 
 #[test]
 fn digits_command_controls_precision() {
-    let lines = run(":digits 15\nsqrt(2)\n1/3\n:quit\n");
-    assert_eq!(lines[1], "1.4142135623731");
+    let lines = run(":digits 15\n1./3\n1/3\n:quit\n");
+    assert_eq!(lines[1], "0.333333333333333");
     // Exact results ignore :digits — they are not rounded.
     assert_eq!(lines[2], "1/3");
 }
@@ -251,6 +287,6 @@ fn unicode_math_symbols_are_accepted() {
     assert_eq!(eval("2\u{d7}3"), "6");
     assert_eq!(eval("2\u{b2}"), "4");
     assert_eq!(eval("\u{3c0}"), "3.141592654");
-    assert_eq!(eval("\u{221a}2"), "1.414213562");
+    assert_eq!(eval("\u{221a}2"), "sqrt(2)");
     assert_eq!(eval("\u{221a}(9+16)"), "5");
 }

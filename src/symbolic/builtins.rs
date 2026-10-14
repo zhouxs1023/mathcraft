@@ -11,13 +11,16 @@
 
 use std::cmp::Ordering;
 
-use crate::symbolic::value::{Value, floor_mod, power};
+use crate::symbolic::value::{Value, floor_mod, power_checked};
 
 /// The canonical name of a built-in constant, if `name` is one.
 /// `Pi`, `PI` and `pi` all map to `"pi"`, so the symbolic layer can print
 /// the name back rather than a decimal.
 pub fn constant_name(name: &str) -> Option<&'static str> {
     Some(match name {
+        // The imaginary unit. Maple is case-sensitive here: `I` is the unit
+        // while `i` stays an ordinary index symbol.
+        "I" | "I_" | "ImaginaryUnit" => "I",
         "pi" | "Pi" | "PI" | "Pi_" => "pi",
         "e" | "E" => "e",
         "tau" | "Tau" | "Tau_" => "tau",
@@ -28,6 +31,17 @@ pub fn constant_name(name: &str) -> Option<&'static str> {
         "nan" | "NaN" | "NAN" => "nan",
         _ => return None,
     })
+}
+
+/// The [`Value`] a canonical constant name stands for.
+///
+/// The imaginary unit is not an IEEE double, so it gets its own answer; every
+/// other constant is a plain float.
+pub fn constant_symbol(canonical: &str) -> Value {
+    if canonical == "I" {
+        return Value::I;
+    }
+    Value::Float(constant_value(canonical))
 }
 
 /// The IEEE value of a canonical constant name from [`constant_name`].
@@ -168,11 +182,11 @@ pub fn call_builtin(name: &str, args: &[Value]) -> Result<Value, String> {
         }
         "pow" => {
             arity(2)?;
-            power(a, b)
+            power_checked(a, b)?
         }
         "nroot" => {
             arity(2)?;
-            power(a, Value::from_int(1).div(b))
+            power_checked(a, Value::from_int(1).div(b))?
         }
         // --- rounding / misc ----------------------------------------------
         "abs" => {

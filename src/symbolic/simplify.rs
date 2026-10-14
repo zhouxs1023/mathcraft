@@ -340,7 +340,13 @@ pub fn product_term(product: &Product) -> Term {
 pub fn is_negative(value: &Value) -> bool {
     match value {
         Value::Exact(r) => r.num < 0,
+        Value::Radical(a) => {
+            a.rational_part().num < 0
+                || (a.rational_part().num == 0 && a.surd_coefficient().num < 0)
+        }
         Value::Float(f) => *f < 0.0,
+        Value::Complex(re, _) => re.rational_part().num < 0,
+        Value::FloatComplex(re, _) => *re < 0.0,
     }
 }
 

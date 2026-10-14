@@ -13,7 +13,7 @@ use crate::dag::symbol::OpKind;
 
 use crate::symbolic::pipeline::Term;
 use crate::symbolic::simplify::simplify;
-use crate::symbolic::value::Value;
+use crate::symbolic::value::{Algebraic, Rat, Value};
 
 /// Binding power of `+` and `-`.
 pub const PREC_ADD: u8 = 1;
@@ -89,6 +89,9 @@ pub fn raw_render(term: &Term, digits: usize) -> String {
                     factor_text(&args[0], digits),
                     factor_text(&args[1], digits)
                 )
+            } else if (name == "fact" || name == "factorial") && args.len() == 1 {
+                // `a!` reads better than `fact(a)`, and `a!` re-parses as itself.
+                format!("{}!", factor_text(&args[0], digits))
             } else {
                 let parts: Vec<String> = args.iter().map(|arg| factor_text(arg, digits)).collect();
                 format!("{name}({})", parts.join(", "))
@@ -165,15 +168,131 @@ pub fn raw_at(term: &Term, min_prec: u8, digits: usize) -> String {
 /// integers without a decimal point, and switch to scientific notation outside
 /// `1e-9 ..= 1e15`.
 pub fn format_value(value: &Value, digits: usize) -> String {
-    if let Value::Exact(r) = value {
-        return if r.den == 1 {
-            r.num.to_string()
-        } else {
-            format!("{}/{}", r.num, r.den)
-        };
+    match value {
+        Value::Exact(r) => return rat_text(*r),
+        Value::Radical(a) => return algebraic_text(*a),
+        Value::Complex(re, im) => return complex_text(*re, *im),
+        Value::FloatComplex(re, im) => {
+            return float_complex_text(*re, *im, digits)
+                .unwrap_or_else(|| format_float(*re, digits));
+        }
+        Value::Float(_) => {}
     }
 
-    let v = value.to_f64();
+    format_float(value.to_f64(), digits)
+}
+
+/// A rational exactly as Maple writes it: `1024`, `-1/3`.
+fn rat_text(r: Rat) -> String {
+    if r.den == 1 {
+        r.num.to_string()
+    } else {
+        format!("{}/{}", r.num, r.den)
+    }
+}
+
+/// `rational + coeff*√radicand` in Maple's order: `sqrt(2)`, `1+2*sqrt(3)`,
+/// `2-sqrt(2)`, `sqrt(2)/2`.
+fn algebraic_text(a: Algebraic) -> String {
+    let rational = a.rational_part();
+    let surd = a.surd_coefficient();
+    let radicand = a.radicand();
+    if surd.num == 0 || radicand <= 1 {
+        return rat_text(rational);
+    }
+
+    let negative = rational.num < 0 || (rational.num == 0 && surd.num < 0);
+    let magnitude = surd.num.unsigned_abs() as i128;
+    let coefficient = if magnitude == 1 && surd.den == 1 {
+        String::new()
+    } else if surd.den == 1 {
+        format!("{magnitude}*")
+    } else {
+        format!("{magnitude}/{}*", surd.den)
+    };
+    // `sqrt(2)/2` reads better than `(1/2)*sqrt(2)`.
+    let radical = if surd.den == 1 {
+        format!("{coefficient}sqrt({radicand})")
+    } else if magnitude == 1 {
+        format!("sqrt({radicand})/{}", surd.den)
+    } else {
+        format!("{magnitude}*sqrt({radicand})/{}", surd.den)
+    };
+
+    match (rational.num, negative) {
+        (_, true) => format!("-{radical}"),
+        (0, false) => radical,
+        _ => format!("{}{}{}", rat_text(rational), if negative { "-" } else { "+" }, radical),
+    }
+}
+
+/// The imaginary unit in Maple's spelling: `2*I`, `2*I*sqrt(2)`, `-I`.
+fn imaginary_unit_text(im: Algebraic) -> String {
+    let surd = im.surd_coefficient();
+    let sign = |negative: bool| if negative { "-" } else { "" };
+    if surd.num != 0 && im.radicand() > 1 {
+        let magnitude = surd.num.unsigned_abs() as i128;
+        let lead = sign(surd.num < 0);
+        return match (magnitude == 1 && surd.den == 1, surd.den == 1) {
+            (true, _) => format!("{lead}I*sqrt({})", im.radicand()),
+            (_, true) => format!("{lead}{magnitude}*I*sqrt({})", im.radicand()),
+            _ => format!("{lead}({}/{})*I*sqrt({})", magnitude, surd.den, im.radicand()),
+        };
+    }
+    if im.is_rational() && im.radicand() <= 1 {
+        let rational = im.rational_part();
+        let lead = sign(rational.num < 0);
+        let magnitude = rational.num.unsigned_abs() as i128;
+        return match (magnitude == 1 && rational.den == 1, rational.den == 1) {
+            (true, _) => format!("{lead}I"),
+            (_, true) => format!("{lead}{magnitude}*I"),
+            _ => format!("({})*I", rat_text(rational)),
+        };
+    }
+    format!("({})*I", algebraic_text(im))
+}
+
+/// `re + im*I`, dropping whichever part is zero the way Maple does.
+fn complex_text(re: Algebraic, im: Algebraic) -> String {
+    if im.is_zero() {
+        return algebraic_text(re);
+    }
+    if re.is_zero() {
+        return imaginary_unit_text(im);
+    }
+    format!("{}{}", algebraic_text(re), signed_imaginary(im))
+}
+
+/// The same imaginary part with its sign already attached.
+fn signed_imaginary(im: Algebraic) -> String {
+    let text = imaginary_unit_text(im);
+    if text.starts_with('-') {
+        text
+    } else {
+        format!("+{text}")
+    }
+}
+
+/// An inexact complex value, or `None` when the imaginary part rounds away.
+fn float_complex_text(re: f64, im: f64, digits: usize) -> Option<String> {
+    if im == 0.0 {
+        return None;
+    }
+    let im_text = format_float(im, digits);
+    if re == 0.0 {
+        return Some(format!("({im_text})*I"));
+    }
+    let re_text = format_float(re, digits);
+    Some(if im_text.starts_with('-') {
+        format!("{re_text}{im_text}*I")
+    } else {
+        format!("{re_text}+{im_text}*I")
+    })
+}
+
+/// Floats with the requested number of significant digits, exact integers
+/// without a decimal point, and scientific notation outside `1e-9 ..= 1e15`.
+fn format_float(v: f64, digits: usize) -> String {
     if v.is_nan() {
         return "undefined".to_owned();
     }
