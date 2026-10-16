@@ -92,6 +92,13 @@ pub fn raw_render(term: &Term, digits: usize) -> String {
             } else if (name == "fact" || name == "factorial") && args.len() == 1 {
                 // `a!` reads better than `fact(a)`, and `a!` re-parses as itself.
                 format!("{}!", factor_text(&args[0], digits))
+            } else if name == "log" && args.len() == 2 {
+                // The two-argument form is Maple's subscripted logarithm.
+                format!(
+                    "log[{}]({})",
+                    factor_text(&args[0], digits),
+                    factor_text(&args[1], digits)
+                )
             } else {
                 let parts: Vec<String> = args.iter().map(|arg| factor_text(arg, digits)).collect();
                 format!("{name}({})", parts.join(", "))

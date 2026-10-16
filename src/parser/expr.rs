@@ -207,14 +207,29 @@ fn parse_atom<'a>(
         return Ok((rem, node_id));
     }
 
-    // 4. Function call `identifier '(' args ')'` or plain variable.
+    // 4. Function call `identifier '(' args ')'`, indexed `log[b](x)`, or
+    // plain variable.
     if let Ok((rem, name)) = ws(parse_identifier)(input) {
-        // Peek for '(' to distinguish function call from variable.
-        if let Ok((mut cur, _)) = ws(parse_char('('))(rem) {
+        // Optional subscript(s): `log[10](100)` binds the base first, so the
+        // callee receives `log(10, 100)` and keeps Maple's argument order.
+        let mut cursor = rem;
+        let mut subscript: Vec<DagNodeId> = Vec::new();
+        while let Ok((rest, _)) = ws(parse_char('['))(cursor) {
             if depth >= MAX_PAREN_DEPTH {
                 return Err(too_deep(input));
             }
-            let mut args: Vec<DagNodeId> = Vec::new();
+            let (rest, index) = parse_expr_climbing(rest, builder, 0, depth + 1)?;
+            let (rest, _) = ws(parse_char(']'))(rest)?;
+            subscript.push(index);
+            cursor = rest;
+        }
+
+        // Peek for '(' to distinguish function call from variable.
+        if let Ok((mut cur, _)) = ws(parse_char('('))(cursor) {
+            if depth >= MAX_PAREN_DEPTH {
+                return Err(too_deep(input));
+            }
+            let mut args = subscript;
             // Handle zero-arg call: `f()`.
             if let Ok((after_close, _)) = ws(parse_char(')'))(cur) {
                 cur = after_close;
@@ -240,7 +255,8 @@ fn parse_atom<'a>(
             let node_id = builder.function_call(fn_id, &args);
             return Ok((cur, node_id));
         }
-        // Plain variable.
+        // Plain variable — a subscript without a call is left in place, so the
+        // caller reports it as a trailing token.
         let node_id = builder.variable(name);
         return Ok((rem, node_id));
     }
@@ -380,13 +396,27 @@ fn parse_atom_with_table<'a>(
         return Ok((rem, node_id));
     }
 
-    // 4. Function call `identifier '(' args ')'` or plain variable.
+    // 4. Function call `identifier '(' args ')'`, indexed `log[b](x)`, or
+    // plain variable.
     if let Ok((rem, name)) = ws(parse_identifier)(input) {
-        if let Ok((mut cur, _)) = ws(parse_char('('))(rem) {
+        let mut cursor = rem;
+        let mut subscript: Vec<DagNodeId> = Vec::new();
+        while let Ok((rest, _)) = ws(parse_char('['))(cursor) {
             if depth >= MAX_PAREN_DEPTH {
                 return Err(too_deep(input));
             }
-            let mut args: Vec<DagNodeId> = Vec::new();
+            let (rest, index) =
+                parse_expr_climbing_with_table(rest, builder, 0, depth + 1, table)?;
+            let (rest, _) = ws(parse_char(']'))(rest)?;
+            subscript.push(index);
+            cursor = rest;
+        }
+
+        if let Ok((mut cur, _)) = ws(parse_char('('))(cursor) {
+            if depth >= MAX_PAREN_DEPTH {
+                return Err(too_deep(input));
+            }
+            let mut args = subscript;
             if let Ok((after_close, _)) = ws(parse_char(')'))(cur) {
                 cur = after_close;
             } else {

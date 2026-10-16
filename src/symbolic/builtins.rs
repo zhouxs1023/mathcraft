@@ -6,12 +6,13 @@
 //! (`abs`, `floor`, `min`, `gcd`, `mod`, `fact`, …).
 //!
 //! [`gamma`] and [`erf`] are local approximations because `f64::tgamma` is
-//! still unstable in `std`. [`constant_name`] and [`constant_value`] back the
-//! named constants (`pi`, `e`, `tau`, …).
+//! still unstable in `std`; [`erf`] is evaluated as an incomplete gamma, so it
+//! is accurate to ~1e-15. [`constant_name`] and [`constant_value`] back the
+//! named constants (`pi`, `e`, `tau`, `gamma`, …).
 
 use std::cmp::Ordering;
 
-use crate::symbolic::value::{Value, floor_mod, power_checked};
+use crate::symbolic::value::{Rat, Value, floor_mod, power_checked};
 
 /// The canonical name of a built-in constant, if `name` is one.
 /// `Pi`, `PI` and `pi` all map to `"pi"`, so the symbolic layer can print
@@ -27,6 +28,9 @@ pub fn constant_name(name: &str) -> Option<&'static str> {
         "phi" | "Phi" | "Golden" | "golden" => "phi",
         "catalan" | "Catalan" => "catalan",
         "euler" | "Euler" => "euler",
+        // Maple spells Euler's constant `gamma`; the Gamma *function* is the
+        // separately named `GAMMA` (see [`call_builtin`]).
+        "gamma" | "EulerGamma" | "eulergamma" => "gamma",
         "inf" | "Inf" | "infinity" | "Infinity" | "INF" => "infinity",
         "nan" | "NaN" | "NAN" => "nan",
         _ => return None,
@@ -53,6 +57,8 @@ pub fn constant_value(canonical: &str) -> f64 {
         "phi" => 1.618_033_988_749_895_f64,
         "catalan" => 0.915_965_594_177_219_f64,
         "euler" => 0.577_215_664_901_533_f64,
+        // Euler–Mascheroni constant, as Maple's `gamma`.
+        "gamma" => 0.577_215_664_901_532_9_f64,
         "infinity" => f64::INFINITY,
         _ => f64::NAN,
     }
@@ -159,10 +165,16 @@ pub fn call_builtin(name: &str, args: &[Value]) -> Result<Value, String> {
             arity(1)?;
             Value::from_f64(x.exp_m1())
         }
-        "ln" | "log" => {
-            arity(1)?;
-            Value::from_f64(x.ln())
-        }
+        // `ln(x)` and `log(x)` are the natural log; `log[b](x)` — which the
+        // parser flattens to two arguments — is the logarithm in base `b`.
+        "ln" | "log" => match n {
+            1 => Value::from_f64(x.ln()),
+            2 if name == "log" => Value::from_f64(y.ln() / x.ln()),
+            _ => {
+                let expects = if name == "log" { "1 or 2" } else { "1" };
+                return Err(format!("`{name}` expects {expects} argument(s), got {n}"));
+            }
+        },
         "log10" | "lg" => {
             arity(1)?;
             Value::from_f64(x.log10())
@@ -229,13 +241,31 @@ pub fn call_builtin(name: &str, args: &[Value]) -> Result<Value, String> {
             arity(1)?;
             Value::from_f64(erf(x))
         }
-        "gamma" => {
+        // Maple's Gamma function is `GAMMA`; `gamma` (bare) is Euler's
+        // constant, but `gamma(x)` still reads as the function here.
+        "GAMMA" | "gamma" => {
             arity(1)?;
             Value::from_f64(gamma(x))
+        }
+        // `evalf(x)` / `evalf(x, n)` force a floating-point view. `f64` caps
+        // the meaningful precision at ~15–17 digits, so `n` is accepted and
+        // ignored beyond that.
+        "evalf" => {
+            if n != 1 && n != 2 {
+                return Err(format!("`evalf` expects 1 or 2 argument(s), got {n}"));
+            }
+            match a {
+                Value::Complex(re, im) => Value::FloatComplex(re.to_f64(), im.to_f64()),
+                _ => Value::Float(a.to_f64()),
+            }
         }
         "fact" | "factorial" => {
             arity(1)?;
             a.factorial()
+        }
+        "binomial" => {
+            arity(2)?;
+            binomial_value(a, b)
         }
         // --- multi-argument ------------------------------------------------
         "min" => fold(args, cmp_values, Ordering::Less)?,
@@ -251,6 +281,16 @@ pub fn call_builtin(name: &str, args: &[Value]) -> Result<Value, String> {
         "rem" => {
             arity(2)?;
             Value::from_f64(x % y)
+        }
+        // Maple's integer quotient/remainder: `iquo` truncates toward zero and
+        // `irem` keeps the dividend's sign (`-7 = iquo(-7,2)*2 + irem(-7,2)`).
+        "iquo" => {
+            arity(2)?;
+            iquo_value(a, b)
+        }
+        "irem" => {
+            arity(2)?;
+            irem_value(a, b)
         }
         "gcd" => {
             arity(2)?;
@@ -313,18 +353,85 @@ pub fn gamma(x: f64) -> f64 {
     (2.0 * std::f64::consts::PI).sqrt() * t.powf(z + 0.5) * series * (-t).exp()
 }
 
-/// Error function, Abramowitz & Stegun 7.1.26 (|error| < 1.5e-7).
+/// `ln Γ(1/2) = ln(√π)`, the constant both incomplete-gamma helpers need.
+const LN_SQRT_PI: f64 = 0.572_364_942_924_700_1;
+
+/// Error function, evaluated as the regularised lower incomplete gamma
+/// `P(1/2, x²)`: a power series for small `|x|` and a continued fraction for
+/// large `|x|`. Accurate to about 1e-15, far better than the old
+/// Abramowitz–Stegun 7.1.26 fit (which was limited to 1.5e-7).
 pub fn erf(x: f64) -> f64 {
-    let sign = if x < 0.0 { -1.0 } else { 1.0 };
-    let z = x.abs();
-    let t = 1.0 / (1.0 + 0.327_591_1 * z);
-    let y = 1.0
-        - (((((1.061_405_429 * t - 1.453_152_027) * t) + 1.421_413_741) * t - 0.284_496_736)
-            * t
-            + 0.254_829_592)
-            * t
-            * (-z * z).exp();
-    sign * y
+    if x.is_nan() {
+        return f64::NAN;
+    }
+    if x == 0.0 {
+        return x;
+    }
+    if x.is_infinite() {
+        return x.signum();
+    }
+    let z = x * x;
+    if z.is_infinite() {
+        // `x²` overflowed — the tail of `erf` is 1 to every precision.
+        return x.signum();
+    }
+    let tail = if z < 1.5 { gser(z) } else { 1.0 - gcf(z) };
+    x.signum() * tail
+}
+
+/// `P(1/2, x)` by its convergent power series, for `x < a + 1 = 1.5`.
+///
+/// `P(a,x) = x^a e^-x / Γ(a) · Σ x^n / (a(a+1)…(a+n))`.
+fn gser(x: f64) -> f64 {
+    const A: f64 = 0.5;
+    const ITMAX: usize = 500;
+    const EPS: f64 = 1e-16;
+
+    let mut ap = A;
+    let mut sum = 1.0 / A;
+    let mut del = sum;
+    for _ in 0..ITMAX {
+        ap += 1.0;
+        del *= x / ap;
+        sum += del;
+        if del.abs() < sum.abs() * EPS {
+            break;
+        }
+    }
+    sum * (-x + A * x.ln() - LN_SQRT_PI).exp()
+}
+
+/// `Q(1/2, x) = 1 - P(1/2, x)` by its continued fraction (modified Lentz),
+/// for `x >= a + 1 = 1.5`.
+fn gcf(x: f64) -> f64 {
+    const A: f64 = 0.5;
+    const ITMAX: usize = 500;
+    const EPS: f64 = 1e-16;
+    const FPMIN: f64 = 1e-300;
+
+    let mut b = x + 1.0 - A;
+    let mut c = 1.0 / FPMIN;
+    let mut d = 1.0 / b;
+    let mut h = d;
+    for i in 1..=ITMAX {
+        let an = -(i as f64) * (i as f64 - A);
+        b += 2.0;
+        d = an * d + b;
+        if d.abs() < FPMIN {
+            d = FPMIN;
+        }
+        c = b + an / c;
+        if c.abs() < FPMIN {
+            c = FPMIN;
+        }
+        d = 1.0 / d;
+        let delta = d * c;
+        h *= delta;
+        if (delta - 1.0).abs() < EPS {
+            break;
+        }
+    }
+    (-x + A * x.ln() - LN_SQRT_PI).exp() * h
 }
 
 /// Folds `args` keeping the extreme element under `cmp`.
@@ -362,14 +469,80 @@ pub fn cmp_values(a: Value, b: Value) -> Ordering {
         .unwrap_or(Ordering::Equal)
 }
 
-/// `-1`, `0` or `1`, staying exact.
+/// `-1`, `0` or `1`, staying exact. `sign(0)` is `0`, as in Maple.
 pub fn sign_value(v: Value) -> Value {
-    let sign = v.to_f64().signum();
+    let x = v.to_f64();
+    if x.is_nan() {
+        return Value::Float(f64::NAN);
+    }
+    if x == 0.0 {
+        // Covers both `0` and `-0.0`; `f64::signum` would wrongly say `1`.
+        return Value::from_int(0);
+    }
+    let sign = x.signum();
     if sign.is_finite() {
         #[allow(clippy::cast_possible_truncation)]
         return Value::from_int(sign as i128);
     }
     Value::Float(sign)
+}
+
+/// `binomial(n, k)` / `n choose k`: exact for integer arguments (including a
+/// negative `n`, via the falling factorial), Gamma-based otherwise.
+pub fn binomial_value(n: Value, k: Value) -> Value {
+    if let (Value::Exact(nr), Value::Exact(kr)) = (n, k)
+        && nr.den == 1
+        && kr.den == 1
+    {
+        if kr.num < 0 {
+            return Value::from_int(0);
+        }
+        if kr.num <= 4096
+            && let Some(value) = binomial_exact(nr, kr.num)
+        {
+            return Value::Exact(value);
+        }
+    }
+    let (n, k) = (n.to_f64(), k.to_f64());
+    Value::from_f64(gamma(n + 1.0) / (gamma(k + 1.0) * gamma(n - k + 1.0)))
+}
+
+/// `n(n-1)…(n-k+1) / k!` on exact rationals, or `None` on `i128` overflow.
+fn binomial_exact(n: Rat, k: i128) -> Option<Rat> {
+    let mut numerator = Rat::from_int(1);
+    let mut i = 0_i128;
+    while i < k {
+        numerator = numerator.mul(n.sub(Rat::from_int(i))?)?;
+        i += 1;
+    }
+    let mut denominator = Rat::from_int(1);
+    let mut j = 2_i128;
+    while j <= k {
+        denominator = denominator.mul(Rat::from_int(j))?;
+        j += 1;
+    }
+    numerator.div(denominator)
+}
+
+/// `iquo(a, b)`: the quotient truncated toward zero.
+pub fn iquo_value(a: Value, b: Value) -> Value {
+    if let (Value::Exact(x), Value::Exact(y)) = (a, b)
+        && x.den == 1
+        && y.den == 1
+    {
+        if y.num == 0 {
+            return Value::Float(f64::NAN);
+        }
+        return Value::from_int(x.num / y.num);
+    }
+    let (x, y) = (a.to_f64(), b.to_f64());
+    Value::from_f64((x / y).trunc())
+}
+
+/// `irem(a, b)`: the remainder of truncated division, carrying `a`'s sign.
+pub fn irem_value(a: Value, b: Value) -> Value {
+    let quotient = iquo_value(a, b);
+    a.sub(quotient.mul(b))
 }
 
 /// `gcd` on integers; anything non-integral falls back to the float version.

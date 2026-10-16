@@ -305,7 +305,7 @@ Symbols
     a := 5 ; a/b   -> 5/b            (`:=` binds a symbol to a value)
 
 Constants
-  pi, e, tau, phi, catalan, euler, inf, nan, I
+  pi, e, tau, phi, catalan, gamma (Euler's constant), euler, inf, nan, I
   (also Pi, PI, E, Tau, Phi, Infinity)
 
 Functions
@@ -314,8 +314,15 @@ Functions
   asinh acosh atanh
   exp ln log log2 log10 expm1
   atan2 min max mod rem pow nroot hypot gcd lcm
-  gamma fact factorial erf radians degrees
+  binomial irem iquo evalf
+  GAMMA fact factorial erf radians degrees
   (sin/asin/... also accept the long names sinh->asinh etc.)
+  log[b](x) is the logarithm base b: log[10](100) -> 2
+
+Notes
+  mod is floored (the result carries the divisor's sign): -10 mod 3 -> 2
+  irem/iquo are truncated: -7 = iquo(-7,2)*2 + irem(-7,2) -> -3 and -1
+  evalf(x) forces a float (f64 caps the precision at ~15-17 digits)
 
 Examples
   2+3*4                -> 14

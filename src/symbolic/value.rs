@@ -256,18 +256,17 @@ impl Value {
         }
     }
 
-    /// Floored remainder — `mod(10, 3) = 1`, `mod(-10, 3) = 2`.
+    /// Floored remainder — `mod(10, 3) = 1`, `mod(-10, 3) = 2`,
+    /// `mod(-10, -3) = -1`. The result carries the divisor's sign, the way
+    /// Maple's `mod` does.
     #[must_use]
     pub fn floor_mod(self, other: Self) -> Self {
         match (self, other) {
             (Self::Exact(a), Self::Exact(b)) => a
                 .floor_mod(b)
-                .map_or_else(|| Self::Float(a.to_f64() % b.to_f64()), Self::Exact),
+                .map_or_else(|| Self::Float(float_floor_mod(a.to_f64(), b.to_f64())), Self::Exact),
             _ if self.is_complex() || other.is_complex() => Self::Float(f64::NAN),
-            _ => {
-                let (x, y) = (self.to_f64(), other.to_f64());
-                Self::Float(x - y * (x / y).floor())
-            }
+            _ => Self::Float(float_floor_mod(self.to_f64(), other.to_f64())),
         }
     }
 
@@ -543,18 +542,32 @@ impl Algebraic {
     /// Multiplies, or `None` for mismatched radicals.
     ///
     /// `(a + c√d)(b + e√d) = (ab + ced) + (ae + cb)√d`
+    ///
+    /// Two *pure* surds in different fields still combine, because
+    /// `c√d · e√f = ce√(df)` — that is what makes `sqrt(2)*sqrt(3)` equal
+    /// `sqrt(6)` instead of falling back to `2.449489743…`. Anything else that
+    /// mixes fields (for example `(1+√2)*(1+√3)`) cannot be written in `Q(√d)`
+    /// and yields `None`, so the caller falls back to a float.
     #[must_use]
     pub fn mul(self, other: Self) -> Option<Self> {
-        let radicand = Self::shared_radicand(self.radicand, other.radicand)?;
-        let scale = Rat::from_int(i128::from(radicand));
-        let (a_r, a_c) = self.parts_of(radicand);
-        let (b_r, b_c) = other.parts_of(radicand);
-        let cross = a_c.mul(b_c)?.mul(scale)?;
-        Some(Self::compose(
-            a_r.mul(b_r)?.add(cross)?,
-            a_r.mul(b_c)?.add(a_c.mul(b_r)?)?,
-            radicand,
-        ))
+        if let Some(radicand) = Self::shared_radicand(self.radicand, other.radicand) {
+            let scale = Rat::from_int(i128::from(radicand));
+            let (a_r, a_c) = self.parts_of(radicand);
+            let (b_r, b_c) = other.parts_of(radicand);
+            let cross = a_c.mul(b_c)?.mul(scale)?;
+            return Some(Self::compose(
+                a_r.mul(b_r)?.add(cross)?,
+                a_r.mul(b_c)?.add(a_c.mul(b_r)?)?,
+                radicand,
+            ));
+        }
+        if self.rational.num != 0 || other.rational.num != 0 {
+            return None;
+        }
+        let product = u128::from(self.radicand).checked_mul(u128::from(other.radicand))?;
+        let (square, rest) = split_square(product);
+        let square = Rat::from_int(i128::try_from(square).ok()?);
+        Some(Self::surd(self.coeff.mul(other.coeff)?.mul(square)?, rest))
     }
 
     /// Divides by multiplying with the conjugate, so `√2/√2` is exactly `1`.
@@ -630,6 +643,20 @@ impl Algebraic {
         } else {
             value
         }
+    }
+}
+
+/// `floor(a / b)` on integers, with `b` allowed to be negative.
+///
+/// `i128` division truncates toward zero, so one correction step is needed
+/// whenever the remainder's sign disagrees with the divisor's.
+const fn floor_div(a: i128, b: i128) -> i128 {
+    let quotient = a / b;
+    let remainder = a % b;
+    if remainder != 0 && (remainder < 0) != (b < 0) {
+        quotient - 1
+    } else {
+        quotient
     }
 }
 
@@ -813,6 +840,12 @@ pub fn floor_mod(x: Value, y: Value) -> Value {
     x.floor_mod(y)
 }
 
+/// Floored remainder on IEEE doubles, so the exact and inexact paths agree:
+/// `x - y*floor(x/y)` takes the sign of `y`.
+fn float_floor_mod(x: f64, y: f64) -> f64 {
+    x - y * (x / y).floor()
+}
+
 /// A fully reduced rational number: `den > 0`, `gcd(|num|, den) == 1`.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct Rat {
@@ -904,14 +937,16 @@ impl Rat {
     }
 
     /// `x mod y` with Maple semantics (result carries the divisor's sign).
+    ///
+    /// Built from a *floored* quotient, so `mod(-10, -3)` is `-1` rather than
+    /// the `2` a Euclidean remainder would give.
     pub fn floor_mod(self, other: Self) -> Option<Self> {
         if other.num == 0 {
             return None;
         }
-        // floor(self/other) via euclidean division, so -10 mod 3 = 2.
         let numerator = self.num.checked_mul(other.den)?;
         let denominator = self.den.checked_mul(other.num)?;
-        let floored = Self::from_int(numerator.div_euclid(denominator));
+        let floored = Self::from_int(floor_div(numerator, denominator));
         self.sub(other.mul(floored)?)
     }
 

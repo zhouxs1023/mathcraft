@@ -95,6 +95,10 @@ fn exact_roots_and_negation() {
     // A radical raised to an integer power stays in Q(√d).
     assert_eq!(eval("sqrt(2)^3"), "2*sqrt(2)");
     assert_eq!(eval("(1+sqrt(2))^2"), "3+2*sqrt(2)");
+    // Surds in different fields merge instead of collapsing to a decimal.
+    assert_eq!(eval("sqrt(2)*sqrt(3)"), "sqrt(6)");
+    assert_eq!(eval("sqrt(2)*sqrt(6)"), "2*sqrt(3)");
+    assert_eq!(eval("2*sqrt(2)*sqrt(3)"), "2*sqrt(6)");
 }
 
 #[test]
@@ -275,11 +279,64 @@ fn special_values_are_named() {
 fn special_functions() {
     assert_eq!(eval("gamma(5)"), "24");
     assert_eq!(eval("gamma(0.5)"), "1.772453851");
-    assert_eq!(eval("erf(1)"), "0.8427006897");
+    assert_eq!(eval("GAMMA(5)"), "24");
+    // `erf` now runs as an incomplete gamma, not the 1e-7 polynomial fit.
+    assert_eq!(eval("erf(1)"), "0.8427007929");
+    assert_eq!(eval("erf(2)"), "0.995322265");
+    assert_eq!(eval("erf(0)"), "0");
     assert_eq!(eval("hypot(3,4)"), "5");
     assert_eq!(eval("gcd(48,18)"), "6");
     assert_eq!(eval("nroot(-27,3)"), "-3");
     assert_eq!(eval("(-5)!"), "undefined");
+    // Bare `gamma` is Maple's Euler–Mascheroni constant, not the function.
+    assert_eq!(eval("gamma"), "0.5772156649");
+}
+
+#[test]
+fn sign_is_zero_at_zero() {
+    // `f64::signum` would answer `1` here; Maple answers `0`.
+    assert_eq!(eval("sign(0)"), "0");
+    assert_eq!(eval("sign(-0)"), "0");
+    assert_eq!(eval("sign(0.0)"), "0");
+    assert_eq!(eval("sign(-3.5)"), "-1");
+    assert_eq!(eval("sign(2)"), "1");
+}
+
+#[test]
+fn new_maple_functions() {
+    assert_eq!(eval("binomial(5,2)"), "10");
+    assert_eq!(eval("binomial(6,3)"), "20");
+    assert_eq!(eval("binomial(52,5)"), "2598960");
+    assert_eq!(eval("binomial(-1,3)"), "-1");
+    assert_eq!(eval("binomial(5,-1)"), "0");
+
+    // `iquo` truncates toward zero; `irem` carries the dividend's sign.
+    assert_eq!(eval("iquo(7,2)"), "3");
+    assert_eq!(eval("irem(7,2)"), "1");
+    assert_eq!(eval("iquo(-7,2)"), "-3");
+    assert_eq!(eval("irem(-7,2)"), "-1");
+    assert_eq!(eval("iquo(7,-2)"), "-3");
+    assert_eq!(eval("irem(7,-2)"), "1");
+
+    // `log[b](x)` flattens to `log(b, x)`.
+    assert_eq!(eval("log[10](100)"), "2");
+    assert_eq!(eval("log[2](8)"), "3");
+    assert_eq!(eval("log[2](65536)"), "16");
+
+    // `evalf` forces the floating-point view of an exact value.
+    assert_eq!(eval("evalf(1/3)"), "0.3333333333");
+    assert_eq!(eval("evalf(2)"), "2");
+    assert_eq!(eval("evalf(1/3, 5)"), "0.3333333333");
+}
+
+#[test]
+fn floored_mod_matches_maple() {
+    // The result always carries the divisor's sign.
+    assert_eq!(eval("-10 mod 3"), "2");
+    assert_eq!(eval("10 mod -3"), "-2");
+    assert_eq!(eval("-10 mod -3"), "-1");
+    assert_eq!(eval("mod(-10,-3)"), "-1");
+    assert_eq!(eval("-10.5 mod 3"), "1.5");
 }
 
 #[test]
