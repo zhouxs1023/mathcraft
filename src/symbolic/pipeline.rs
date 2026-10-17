@@ -242,7 +242,7 @@ fn exact_trig(name: &str, children: &[Term]) -> Option<Value> {
 }
 
 /// The exact `(sin, cos)` of `multiple*pi`, for the special angles.
-fn exact_sin_cos(multiple: Rat) -> Option<(Value, Value)> {
+pub(crate) fn exact_sin_cos(multiple: Rat) -> Option<(Value, Value)> {
     // Fold the angle into `[0, 2*pi)`.
     let period = multiple.den.checked_mul(2)?;
     let rem = multiple.num.rem_euclid(period);
@@ -284,7 +284,7 @@ fn reference_sincos(a: Rat) -> Option<(Value, Value)> {
 }
 
 /// A value that is `r*pi` for some rational `r`, or `None`.
-fn pi_multiple(term: &Term) -> Option<Rat> {
+pub(crate) fn pi_multiple(term: &Term) -> Option<Rat> {
     match term {
         Term::Const("pi") => Some(Rat::from_int(1)),
         Term::Op(OpKind::Neg, args) => pi_multiple(args.first()?)?.neg(),

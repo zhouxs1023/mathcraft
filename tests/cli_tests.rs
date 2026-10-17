@@ -383,10 +383,31 @@ fn evalf_keeps_the_requested_precision() {
         eval("evalf(ln(-1), 30)"),
         "3.14159265358979323846264338328*I"
     );
-    assert_eq!(eval("evalf(exp(I*pi/3), 20)"), "0.5+0.86602540378443864676*I");
+    assert_eq!(
+        eval("evalf(exp(I*pi/3), 20)"),
+        "0.5+0.86602540378443864676*I"
+    );
     assert_eq!(eval("evalf((1+I)^2, 20)"), "2*I");
     assert_eq!(eval("evalf(abs(3+4*I), 20)"), "5");
     assert_eq!(eval("evalf(I^I, 20)"), "0.20787957635076190855");
+}
+
+#[test]
+fn evalf_is_exact_at_pi_multiples() {
+    // The decimal `pi` would leave `sin(pi)` at `6e-28`; the special angles
+    // are answered exactly, real and imaginary alike.
+    assert_eq!(eval("evalf(sin(pi), 10)"), "0");
+    assert_eq!(eval("evalf(cos(pi/2), 20)"), "0");
+    assert_eq!(eval("evalf(tan(pi), 20)"), "0");
+    assert_eq!(eval("evalf(sin(2*pi), 20)"), "0");
+    assert_eq!(eval("evalf(cos(pi), 20)"), "-1");
+    assert_eq!(eval("evalf(sin(pi/6), 20)"), "0.5");
+    assert_eq!(eval("evalf(sin(pi/4), 20)"), "0.7071067811865475244");
+    // Euler's identity, on its own and inside a larger expression.
+    assert_eq!(eval("evalf(exp(I*pi), 20)"), "-1");
+    assert_eq!(eval("evalf(exp(2*I*pi), 20)"), "1");
+    assert_eq!(eval("evalf(exp(I*pi) + 1, 20)"), "0");
+    assert_eq!(eval("evalf(sinh(I*pi), 20)"), "0");
 }
 
 #[test]

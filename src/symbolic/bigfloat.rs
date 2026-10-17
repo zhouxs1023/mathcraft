@@ -49,7 +49,7 @@ use bigdecimal::num_traits::{One, Signed, ToPrimitive, Zero};
 use bigdecimal::{BigDecimal, Context, RoundingMode};
 
 use crate::dag::symbol::OpKind;
-use crate::symbolic::pipeline::Term;
+use crate::symbolic::pipeline::{Term, exact_sin_cos, pi_multiple};
 use crate::symbolic::value::{Algebraic, Value};
 
 /// Extra digits carried through every intermediate result so the final
@@ -572,6 +572,12 @@ fn eval(term: &Term, calc: &Calc) -> Result<Cx, HpError> {
             if name == "evalf" {
                 let inner = args.first().ok_or(HpError::Unsupported)?;
                 return eval(inner, calc);
+            }
+            // `sin(pi)`, `cos(pi/2)`, `tan(pi)`, `exp(I*pi)` and the like are
+            // exactly zero, ±1, a half or a surd: take the exact value rather
+            // than the `pi` approximation's `1e-28` residue.
+            if let Some(exact) = exact_special_cx(name, args, calc) {
+                return exact;
             }
             let values: Result<Vec<Cx>, HpError> = args.iter().map(|t| eval(t, calc)).collect();
             apply_call_cx(name, &values?, calc)
@@ -1139,6 +1145,125 @@ fn apply_call_cx(name: &str, values: &[Cx], calc: &Calc) -> Result<Cx, HpError> 
     }
 }
 
+/// The exact complex value of a call whose argument is a rational multiple of
+/// `pi` — real (`sin(pi/6)`) or purely imaginary (`exp(I*pi)`) — or `None`.
+///
+/// The special angles are the only ones with an exact answer; the series would
+/// otherwise evaluate `sin(pi)` on the decimal approximation of `pi` and leave
+/// a speck near `1e-28` where the answer is a clean `0`.
+fn exact_special_cx(name: &str, args: &[Term], calc: &Calc) -> Option<Result<Cx, HpError>> {
+    let [angle] = args else {
+        return None;
+    };
+    let canonical = match name {
+        "sin" | "sine" => "sin",
+        "cos" | "cosine" => "cos",
+        "tan" | "tangent" => "tan",
+        "sec" | "secant" => "sec",
+        "csc" | "cosecant" => "csc",
+        "cot" | "cotangent" => "cot",
+        "sinh" => "sinh",
+        "cosh" => "cosh",
+        "tanh" => "tanh",
+        "exp" => "exp",
+        _ => return None,
+    };
+
+    // A real angle `r*pi`.
+    if let Some(multiple) = pi_multiple(angle) {
+        let (sin, cos) = exact_sin_cos(multiple)?;
+        let sine = number_cx(sin, calc).ok()?;
+        let cosine = number_cx(cos, calc).ok()?;
+        let one = calc.cx_real(int(1));
+        let divided = |a: &Cx, b: &Cx| calc.cx_div(a, b).ok_or(HpError::Unsupported);
+        return Some(match canonical {
+            "sin" => Ok(sine),
+            "cos" => Ok(cosine),
+            "tan" => divided(&sine, &cosine),
+            "sec" => divided(&one, &cosine),
+            "csc" => divided(&one, &sine),
+            "cot" => divided(&cosine, &sine),
+            // `sinh(pi)` and friends have no special value.
+            _ => return None,
+        });
+    }
+
+    // A purely imaginary angle `i*r*pi`: the trig/hyperbolic pair swap.
+    let multiple = imaginary_pi_multiple(angle)?;
+    let (sin, cos) = exact_sin_cos(multiple)?;
+    let sine = number_cx(sin, calc).ok()?;
+    let cosine = number_cx(cos, calc).ok()?;
+    Some(match canonical {
+        // `exp(i*θ) = cos θ + i·sin θ`.
+        "exp" => Ok(calc.cx(cosine.re, sine.re)),
+        // `cosh(i*θ) = cos θ`.
+        "cosh" => Ok(cosine),
+        // `sinh(i*θ) = i·sin θ`.
+        "sinh" => Ok(calc.cx(BigDecimal::zero(), sine.re)),
+        // `tanh(i*θ) = i·tan θ`.
+        "tanh" => calc
+            .cx_div(&calc.cx(BigDecimal::zero(), sine.re), &cosine)
+            .ok_or(HpError::Unsupported),
+        _ => return None,
+    })
+}
+
+/// `Some(r)` when `term` is `I·(r·pi)`, the imaginary mirror of [`pi_multiple`].
+fn imaginary_pi_multiple(term: &Term) -> Option<crate::symbolic::value::Rat> {
+    match term {
+        Term::Op(OpKind::Neg, args) => imaginary_pi_multiple(args.first()?)?.neg(),
+        Term::Op(OpKind::Div, args) if args.len() == 2 => {
+            let top = imaginary_pi_multiple(args.first()?)?;
+            let Term::Num(Value::Exact(bottom)) = args.get(1)? else {
+                return None;
+            };
+            top.div(*bottom)
+        }
+        Term::Op(OpKind::Mul, args) => imaginary_product(args),
+        _ => None,
+    }
+}
+
+/// The rational `r` of a product `I·(r·pi)`, flattening nested products.
+fn imaginary_product(factors: &[Term]) -> Option<crate::symbolic::value::Rat> {
+    let mut flat: Vec<&Term> = Vec::new();
+    for factor in factors {
+        flatten_product(factor, &mut flat);
+    }
+    let mut seen_unit = false;
+    let mut rest: Vec<Term> = Vec::new();
+    for factor in flat {
+        if matches!(factor, Term::Const("I")) {
+            if seen_unit {
+                return None;
+            }
+            seen_unit = true;
+        } else {
+            rest.push(factor.clone());
+        }
+    }
+    if !seen_unit {
+        return None;
+    }
+    let product = match rest.as_slice() {
+        [single] => single.clone(),
+        _ => Term::Op(OpKind::Mul, rest),
+    };
+    pi_multiple(&product)
+}
+
+/// Collects the factors of a product, descending through nested products.
+fn flatten_product<'a>(term: &'a Term, out: &mut Vec<&'a Term>) {
+    match term {
+        Term::Op(OpKind::Mul, args) => {
+            for arg in args {
+                flatten_product(arg, out);
+            }
+        }
+        _ => out.push(term),
+    }
+}
+
 /// Every value's real part, or `None` when any is complex.
 fn all_real(values: &[Cx]) -> Option<Vec<BigDecimal>> {
     values
@@ -1344,13 +1469,31 @@ fn integer_op(a: &BigDecimal, b: &BigDecimal, quotient: bool) -> Result<BigDecim
 /// Renders a complex result the way [`format_value`] does: a real value as a
 /// plain decimal, a pure imaginary as `c*I`, a mixed one as `a+b*I`.
 ///
+/// A component more than `digits` orders of magnitude below the other carries
+/// no significant digits, so it is dropped: `exp(I*pi)` computes `sin(pi)` on
+/// `pi`'s decimal approximation and would otherwise print `-1+6e-28*I`.
+///
 /// [`format_value`]: crate::symbolic::render::format_value
 fn format_complex(value: &Cx, digits: usize) -> String {
-    if value.im.is_zero() {
+    let scale = value.re.abs();
+    let scale = scale.max(value.im.abs());
+    let ten = BigDecimal::new(BigInt::from(1), i64::try_from(digits).unwrap_or(0));
+    let threshold = scale * ten;
+    let keep_real = if value.re.is_zero() {
+        false
+    } else {
+        value.im.is_zero() || value.re.abs() >= threshold
+    };
+    let keep_im = if value.im.is_zero() {
+        false
+    } else {
+        value.re.is_zero() || value.im.abs() >= threshold
+    };
+    if !keep_im {
         return format_decimal(&value.re, digits);
     }
     let imaginary = format_imaginary(&value.im, digits);
-    if value.re.is_zero() {
+    if !keep_real {
         return imaginary;
     }
     let real = format_decimal(&value.re, digits);
