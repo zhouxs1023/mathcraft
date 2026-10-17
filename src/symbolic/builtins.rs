@@ -302,11 +302,11 @@ pub fn call_builtin(name: &str, args: &[Value]) -> Result<Value, String> {
         }
         "re" => {
             arity(1)?;
-            a
+            a.re()
         }
         "im" => {
             arity(1)?;
-            Value::from_int(0)
+            a.im()
         }
         _ => return Err(format!("unknown function `{name}` — try :help")),
     })

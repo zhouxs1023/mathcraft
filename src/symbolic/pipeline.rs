@@ -20,7 +20,7 @@ use crate::parser::{PrecedenceTable, parse_with_table};
 
 use crate::symbolic::builtins::{call_builtin, constant_symbol};
 use crate::symbolic::source::{normalize, to_source};
-use crate::symbolic::value::{Value, floor_mod, power_checked};
+use crate::symbolic::value::{Algebraic, Rat, Value, floor_mod, power_checked};
 
 /// Normalized text → DAG → symbolic term.
 pub fn evaluate<F>(src: &str, resolve: F) -> Result<Term, EvalError>
@@ -176,6 +176,11 @@ pub fn collapse(term: &Term) -> Result<Option<Value>, String> {
             Ok(Some(value))
         }
         Term::Call(name, children) => {
+            // `sin(pi)` is exactly `0` in Maple, not the `1.2e-16` the double
+            // approximation of pi would give.
+            if let Some(value) = exact_trig(name, children) {
+                return Ok(Some(value));
+            }
             let Some(args) = collapse_all(children)? else {
                 return Ok(None);
             };
@@ -195,6 +200,100 @@ pub fn collapse_all(terms: &[Term]) -> Result<Option<Vec<Value>>, String> {
         }
     }
     Ok(Some(args))
+}
+
+/// The exact `sin` or `cos` of an argument that is a rational multiple of `pi`,
+/// or `None` when it is not (or the angle is outside the special table).
+///
+/// Maple answers `sin(pi)` with `0` and `sin(pi/6)` with `1/2`; the double
+/// approximation of pi would give `1.2e-16` and `0.49999999999999994`.
+fn exact_trig(name: &str, children: &[Term]) -> Option<Value> {
+    if name != "sin" && name != "cos" {
+        return None;
+    }
+    let [angle] = children else {
+        return None;
+    };
+    let (sin, cos) = exact_sin_cos(pi_multiple(angle)?)?;
+    Some(if name == "sin" { sin } else { cos })
+}
+
+/// The exact `(sin, cos)` of `multiple*pi`, for the special angles.
+fn exact_sin_cos(multiple: Rat) -> Option<(Value, Value)> {
+    // Fold the angle into `[0, 2*pi)`.
+    let period = multiple.den.checked_mul(2)?;
+    let rem = multiple.num.rem_euclid(period);
+    // Reduce to a reference angle in `[0, pi/2]`, remembering the quadrant.
+    let (reference, sin_negative, cos_negative) = if rem.checked_mul(2)? <= multiple.den {
+        (rem, false, false)
+    } else if rem <= multiple.den {
+        (multiple.den - rem, false, true)
+    } else if rem.checked_mul(2)? <= multiple.den.checked_mul(3)? {
+        (rem - multiple.den, true, true)
+    } else {
+        (period - rem, true, false)
+    };
+    let (mut sin, mut cos) = reference_sincos(Rat::new(reference, multiple.den)?)?;
+    if sin_negative {
+        sin = sin.neg();
+    }
+    if cos_negative {
+        cos = cos.neg();
+    }
+    Some((sin, cos))
+}
+
+/// `(sin, cos)` of `a*pi` for `a` in `[0, 1/2]` (angles from `0` to `pi/2`).
+fn reference_sincos(a: Rat) -> Option<(Value, Value)> {
+    let half = Rat::new(1, 2)?;
+    let surd = |d: u64| Value::algebraic(Algebraic::surd(half, d));
+    Some(match (a.num, a.den) {
+        (0, 1) => (Value::from_int(0), Value::from_int(1)),
+        (1, 6) => (Value::Exact(half), surd(3)),
+        (1, 4) => {
+            let root = surd(2);
+            (root, root)
+        }
+        (1, 3) => (surd(3), Value::Exact(half)),
+        (1, 2) => (Value::from_int(1), Value::from_int(0)),
+        _ => return None,
+    })
+}
+
+/// A value that is `r*pi` for some rational `r`, or `None`.
+fn pi_multiple(term: &Term) -> Option<Rat> {
+    match term {
+        Term::Const("pi") => Some(Rat::from_int(1)),
+        Term::Op(OpKind::Neg, args) => pi_multiple(args.first()?)?.neg(),
+        Term::Op(OpKind::Mul, args) => {
+            let mut rational: Option<Rat> = None;
+            let mut multiple = None;
+            for arg in args {
+                if let Term::Num(Value::Exact(value)) = arg {
+                    rational = Some(match rational {
+                        Some(existing) => existing.mul(*value)?,
+                        None => *value,
+                    });
+                } else {
+                    if multiple.is_some() {
+                        // `pi*pi` is not a rational multiple of pi.
+                        return None;
+                    }
+                    multiple = Some(pi_multiple(arg)?);
+                }
+            }
+            let multiple = multiple?;
+            rational.map_or(Some(multiple), |r| multiple.mul(r))
+        }
+        Term::Op(OpKind::Div, args) if args.len() == 2 => {
+            let top = pi_multiple(args.first()?)?;
+            let Term::Num(Value::Exact(bottom)) = args.get(1)? else {
+                return None;
+            };
+            top.div(*bottom)
+        }
+        _ => None,
+    }
 }
 
 /// Binding power used when printing; children weaker than their parent get

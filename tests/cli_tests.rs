@@ -145,7 +145,7 @@ fn infix_mod_operator() {
 #[test]
 fn transcendental_functions_need_no_variables() {
     assert_eq!(eval("sin(pi/2)"), "1");
-    assert_eq!(eval("cos(pi/3)"), "0.5");
+    assert_eq!(eval("cos(pi/3)"), "1/2");
     assert_eq!(eval("sqrt(2)^2"), "2");
     assert_eq!(eval("ln(e)"), "1");
     assert_eq!(eval("sin(1/3)"), "0.3271946968");
@@ -361,6 +361,42 @@ fn floored_mod_matches_maple() {
     assert_eq!(eval("-10 mod -3"), "-1");
     assert_eq!(eval("mod(-10,-3)"), "-1");
     assert_eq!(eval("-10.5 mod 3"), "1.5");
+}
+
+#[test]
+fn re_and_im_are_exact() {
+    assert_eq!(eval("re(I)"), "0");
+    assert_eq!(eval("im(I)"), "1");
+    assert_eq!(eval("re(2+3*I)"), "2");
+    assert_eq!(eval("im(2+3*I)"), "3");
+    assert_eq!(eval("re(sqrt(2))"), "sqrt(2)");
+    assert_eq!(eval("im(sqrt(2))"), "0");
+}
+
+#[test]
+fn trivial_identities_collapse() {
+    assert_eq!(eval("x + 0"), "x");
+    assert_eq!(eval("x - 0"), "x");
+    assert_eq!(eval("0 + x"), "x");
+    assert_eq!(eval("x/x"), "1");
+    assert_eq!(eval("x^0"), "1");
+    assert_eq!(eval("x^1"), "x");
+}
+
+#[test]
+fn trig_of_pi_multiples_is_exact() {
+    assert_eq!(eval("sin(pi)"), "0");
+    assert_eq!(eval("cos(pi)"), "-1");
+    assert_eq!(eval("sin(pi/2)"), "1");
+    assert_eq!(eval("cos(pi/2)"), "0");
+    assert_eq!(eval("sin(pi/6)"), "1/2");
+    assert_eq!(eval("cos(pi/3)"), "1/2");
+    assert_eq!(eval("sin(pi/4)"), "sqrt(2)/2");
+    assert_eq!(eval("cos(pi/6)"), "sqrt(3)/2");
+    assert_eq!(eval("sin(3*pi)"), "0");
+    assert_eq!(eval("sin(-pi/2)"), "-1");
+    // Anything outside the special table still goes through the float path.
+    assert_eq!(eval("sin(1)"), "0.8414709848");
 }
 
 #[test]

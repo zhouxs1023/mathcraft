@@ -148,16 +148,30 @@ impl Value {
         }
     }
 
-    /// The real part, as Maple's `re` reports it.
+    /// The real part, staying exact, as Maple's `re` reports it.
+    ///
+    /// `re(I)` is `0` and `re(2+3*I)` is `2`; a value that never left the reals
+    /// is its own real part.
     #[must_use]
-    pub fn re(self) -> f64 {
-        self.float_parts().0
+    pub fn re(self) -> Self {
+        match self {
+            Self::Complex(re, _) => Self::algebraic(re),
+            Self::FloatComplex(re, _) => Self::Float(re),
+            real => real,
+        }
     }
 
-    /// The imaginary part, as Maple's `im` reports it.
+    /// The imaginary part, staying exact, as Maple's `im` reports it.
+    ///
+    /// `im(I)` is `1` and `im(2+3*I)` is `3`; a real value has no imaginary
+    /// part.
     #[must_use]
-    pub fn im(self) -> f64 {
-        self.float_parts().1
+    pub fn im(self) -> Self {
+        match self {
+            Self::Complex(_, im) => Self::algebraic(im),
+            Self::FloatComplex(_, im) => Self::Float(im),
+            _ => Self::from_int(0),
+        }
     }
 
     /// The absolute value, staying exact.

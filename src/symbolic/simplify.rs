@@ -74,6 +74,12 @@ impl Product {
                 };
                 let numerator = Self::of(top);
                 let denominator = Self::of(bottom);
+                // `x/x` cancels to `1`, the way Maple simplifies it.
+                if numerator.coeff == denominator.coeff
+                    && product_key(&numerator) == product_key(&denominator)
+                {
+                    return Self::one();
+                }
                 if !numerator.factors.is_empty()
                     && denominator.factors.is_empty()
                     && denominator.coeff != Value::from_int(0)
@@ -84,6 +90,14 @@ impl Product {
                     product
                 } else {
                     Self::atomic(term)
+                }
+            }
+            Term::Op(OpKind::Pow, _) => {
+                let reduced = reduce_power(term);
+                if matches!(reduced, Term::Op(OpKind::Pow, _)) {
+                    Self::atomic(&reduced)
+                } else {
+                    Self::of(&reduced)
                 }
             }
             _ => Self::atomic(term),
@@ -120,6 +134,9 @@ impl Product {
     /// Adds a factor, folding anything that turns out to be a plain number into
     /// the coefficient (`sqrt(4)*a` is `2*a`).
     pub fn push_factor(&mut self, term: &Term) {
+        // Trivial powers disappear before they become factors: `a^1` is `a`
+        // and `a^0` is `1`.
+        let term = &reduce_power(term);
         // `pi` and friends stay symbolic: `pi*a` is `pi*a`, not `3.14…*a`.
         if matches!(term, Term::Const(_)) {
             self.factors.push(term.clone());
@@ -402,7 +419,7 @@ pub fn simplify_sum(products: Vec<Product>, digits: usize) -> String {
             None => groups.push(product),
         }
     }
-    groups.retain(|group| group.coeff != Value::from_int(0) || group.factors.is_empty());
+    groups.retain(|group| !group.coeff.is_zero());
     if groups.is_empty() {
         return "0".to_owned();
     }
@@ -471,6 +488,27 @@ pub fn simplify(term: &Term, digits: usize) -> String {
 /// because both are powers of `a`.
 pub fn base_key(term: &Term) -> String {
     term_key(&power_parts(term).0)
+}
+
+/// The trivial powers, matching Maple: `a^0` is `1` and `a^1` is `a`.
+///
+/// Only an exact integer exponent is rewritten, so `a^(1/2)` and `a^b` keep
+/// their shape.
+fn reduce_power(term: &Term) -> Term {
+    let Term::Op(OpKind::Pow, args) = term else {
+        return term.clone();
+    };
+    let (Some(base), Some(Term::Num(Value::Exact(exponent)))) = (args.first(), args.get(1)) else {
+        return term.clone();
+    };
+    if exponent.den != 1 {
+        return term.clone();
+    }
+    match exponent.num {
+        0 => Term::Num(Value::from_int(1)),
+        1 => base.clone(),
+        _ => term.clone(),
+    }
 }
 
 /// The base and exponent of a power term, or the term itself with exponent 1.
