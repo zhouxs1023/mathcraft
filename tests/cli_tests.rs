@@ -306,6 +306,38 @@ fn decimal_marker_never_reaches_rendered_output() {
 }
 
 #[test]
+fn arg_and_conjugate_cover_the_complex_plane() {
+    // `arg` is the principal argument in (-pi, pi]; `conjugate` flips `im`.
+    assert_eq!(eval("arg(1)"), "0");
+    assert_eq!(eval("arg(0)"), "0");
+    assert_eq!(eval("arg(-1)"), "3.141592654");
+    assert_eq!(eval("arg(I)"), "1.570796327");
+    assert_eq!(eval("arg(-I)"), "-1.570796327");
+    // atan2(im, re): the quadrant matters, so `3+4*I` is not `4+3*I`.
+    assert_eq!(eval("arg(1+I)"), "0.7853981634");
+    assert_eq!(eval("arg(3+4*I)"), "0.927295218");
+    assert_eq!(eval("arg(4+3*I)"), "0.6435011088");
+    assert_eq!(eval("arg(-1-I)"), "-2.35619449");
+    assert_eq!(eval("arg(-3-4*I)"), "-2.214297436");
+    assert_eq!(eval("conjugate(1+I)"), "1-I");
+    assert_eq!(eval("conjugate(3-4*I)"), "3+4*I");
+    assert_eq!(eval("conjugate(5)"), "5");
+    assert_eq!(eval("conjugate(sqrt(-1))"), "-I");
+    assert_eq!(eval("re(conjugate(3+4*I))"), "3");
+    assert_eq!(eval("im(conjugate(3+4*I))"), "-4");
+    // Arbitrary precision agrees with the double, and the exact angles win.
+    assert_eq!(
+        eval("evalf(arg(3+4*I), 20)"),
+        "0.92729521800161223243"
+    );
+    assert_eq!(eval("evalf(arg(I), 20)"), "1.5707963267948966192");
+    assert_eq!(eval("evalf(arg(-1), 20)"), "3.1415926535897932385");
+    assert_eq!(eval("evalf(arg(exp(I*pi/3)), 20)"), "1.0471975511965977462");
+    assert_eq!(eval("evalf(arg(sqrt(2)+sqrt(2)*I), 20)"), "0.78539816339744830962");
+    assert_eq!(eval("evalf(abs(3+4*I), 20)"), "5");
+}
+
+#[test]
 fn multi_line_input_is_collected() {
     let lines = run("(1+\n2)*(3+\n4)\n:quit\n");
     assert_eq!(lines, vec!["21"]);

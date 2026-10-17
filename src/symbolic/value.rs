@@ -174,6 +174,38 @@ impl Value {
         }
     }
 
+    /// The complex argument in radians.
+    ///
+    /// A negative real is `pi` and everything else on the real axis is `0`;
+    /// the usual complex angles come back as the nearest double, since a
+    /// `Value` cannot hold a symbolic `pi` multiple. `evalf` recomputes the
+    /// argument at full precision in `bigfloat`.
+    #[must_use]
+    pub fn arg(self) -> Self {
+        match self {
+            Self::Complex(re, im) => Self::Float(im.to_f64().atan2(re.to_f64())),
+            Self::FloatComplex(re, im) => Self::Float(im.atan2(re)),
+            Self::Exact(Rat { num: 0, .. }) => Self::from_int(0),
+            Self::Exact(r) => Self::Float(if r.num < 0 { std::f64::consts::PI } else { 0.0 }),
+            Self::Radical(a) => Self::Float(if a.to_f64() < 0.0 {
+                std::f64::consts::PI
+            } else {
+                0.0
+            }),
+            Self::Float(f) => Self::Float(if f < 0.0 { std::f64::consts::PI } else { 0.0 }),
+        }
+    }
+
+    /// The complex conjugate, staying exact. A real value is unchanged.
+    #[must_use]
+    pub fn conjugate(self) -> Self {
+        match self {
+            Self::Complex(re, im) => Self::Complex(re, im.neg()),
+            Self::FloatComplex(re, im) => Self::FloatComplex(re, -im),
+            real => real,
+        }
+    }
+
     /// The absolute value, staying exact.
     #[must_use]
     pub fn abs(self) -> Self {

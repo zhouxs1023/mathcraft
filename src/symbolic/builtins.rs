@@ -335,6 +335,14 @@ pub fn call_builtin(name: &str, args: &[Value]) -> Result<Value, String> {
             arity(1)?;
             a.im()
         }
+        "arg" => {
+            arity(1)?;
+            a.arg()
+        }
+        "conjugate" => {
+            arity(1)?;
+            a.conjugate()
+        }
         _ => return Err(format!("unknown function `{name}` — try :help")),
     })
 }

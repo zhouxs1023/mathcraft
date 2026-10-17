@@ -1853,6 +1853,11 @@ fn apply_call(name: &str, values: &[BigDecimal], calc: &Calc) -> Result<BigDecim
         "pow" => binary(values, |a, b| power(a, b, calc)),
         "nroot" => binary(values, |x, n| nroot(x, n, calc)),
         "abs" => unary(values, |x| Ok(x.abs())),
+        // A real argument has argument 0 or pi and is its own conjugate.
+        "arg" => unary(values, |x| {
+            Ok(if x.is_negative() { pi(calc) } else { BigDecimal::zero() })
+        }),
+        "conjugate" => unary(values, |x| Ok(x.clone())),
         "sign" | "signum" | "sgn" => unary(values, |x| Ok(sign(x))),
         "floor" => unary(values, |x| Ok(floor(x))),
         "ceil" => unary(values, |x| Ok(ceil(x))),
@@ -1944,6 +1949,8 @@ fn apply_call_cx(name: &str, values: &[Cx], calc: &Calc) -> Result<Cx, HpError> 
         "pow" => binary_cx(values, |a, b| calc.cx_power(a, b)),
         "nroot" => binary_cx(values, |z, n| calc.cx_nroot(z, real_int(n)?)),
         "abs" => unary_cx(values, |z| Ok(calc.cx_real(calc.cx_abs(z)))),
+        "arg" => unary_cx(values, |z| Ok(calc.cx_real(calc.cx_arg(z)))),
+        "conjugate" => unary_cx(values, |z| Ok(calc.cx(z.re.clone(), -z.im.clone()))),
         "hypot" => binary_cx(values, |a, b| {
             calc.cx_sqrt(&calc.cx_add(&calc.cx_mul(a, a), &calc.cx_mul(b, b)))
         }),
