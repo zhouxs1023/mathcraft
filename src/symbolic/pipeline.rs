@@ -225,20 +225,47 @@ pub fn collapse_all(terms: &[Term]) -> Result<Option<Vec<Value>>, String> {
     Ok(Some(args))
 }
 
-/// The exact `sin` or `cos` of an argument that is a rational multiple of `pi`,
-/// or `None` when it is not (or the angle is outside the special table).
+/// The exact `sin`/`cos`/`tan`/`cot`/`sec`/`csc` of an argument that is a
+/// rational multiple of `pi`, or `None` when it is not (or the angle is outside
+/// the special table).
 ///
 /// Maple answers `sin(pi)` with `0` and `sin(pi/6)` with `1/2`; the double
-/// approximation of pi would give `1.2e-16` and `0.49999999999999994`.
+/// approximation of pi would give `1.2e-16` and `0.49999999999999994`. The
+/// reciprocal functions share their originals' poles, so `tan(pi/2)` is
+/// `undefined` rather than the `1.6e16` the double would print.
 fn exact_trig(name: &str, children: &[Term]) -> Option<Value> {
-    if name != "sin" && name != "cos" {
-        return None;
-    }
+    let name = match name {
+        "sin" => "sin",
+        "cos" => "cos",
+        "tan" | "tangent" => "tan",
+        "cot" | "cotangent" => "cot",
+        "sec" | "secant" => "sec",
+        "csc" | "cosecant" => "csc",
+        _ => return None,
+    };
     let [angle] = children else {
         return None;
     };
     let (sin, cos) = exact_sin_cos(pi_multiple(angle)?)?;
-    Some(if name == "sin" { sin } else { cos })
+    Some(match name {
+        "sin" => sin,
+        "cos" => cos,
+        "tan" => divide_or_undefined(sin, cos),
+        "cot" => divide_or_undefined(cos, sin),
+        "sec" => divide_or_undefined(Value::from_int(1), cos),
+        "csc" => divide_or_undefined(Value::from_int(1), sin),
+        _ => return None,
+    })
+}
+
+/// `a / b`, or `undefined` when `b` is zero — the pole of `tan`, `sec`, `csc`
+/// or `cot` at a multiple of `pi`.
+fn divide_or_undefined(a: Value, b: Value) -> Value {
+    if b.is_zero() {
+        Value::Float(f64::NAN)
+    } else {
+        a.div(b)
+    }
 }
 
 /// The exact `(sin, cos)` of `multiple*pi`, for the special angles.
@@ -286,6 +313,9 @@ fn reference_sincos(a: Rat) -> Option<(Value, Value)> {
 /// A value that is `r*pi` for some rational `r`, or `None`.
 pub(crate) fn pi_multiple(term: &Term) -> Option<Rat> {
     match term {
+        // A literal zero is `0*pi`, which puts `csc(0)` and `cot(0)` on the
+        // same special-angle path as their `pi`-multiple siblings.
+        Term::Num(Value::Exact(value)) if value.num == 0 => Some(*value),
         Term::Const("pi") => Some(Rat::from_int(1)),
         Term::Op(OpKind::Neg, args) => pi_multiple(args.first()?)?.neg(),
         Term::Op(OpKind::Mul, args) => {

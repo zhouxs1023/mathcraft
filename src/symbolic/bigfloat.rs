@@ -71,6 +71,11 @@ enum HpError {
     /// such as `erf`, an operation that only makes sense on the reals
     /// (`floor` of a complex), or an argument no series converges on.
     Unsupported,
+    /// The term hits a pole where the two-sided limit diverges — `tan(pi/2)`,
+    /// `cot(pi)`, `csc(0)` — and Maple answers `undefined`. Unlike the other
+    /// variants this is a real answer, so [`render`] prints it rather than
+    /// falling back to the `f64` path, which would print a colossal speck.
+    Undefined,
 }
 
 /// Evaluates `term` at arbitrary precision when it calls `evalf`, returning
@@ -82,9 +87,11 @@ enum HpError {
 /// `f64` answer waiting in the normal path, so they are handed straight back.
 pub fn render(term: &Term, default_digits: usize) -> Option<String> {
     let digits = requested_digits(term, default_digits)?;
-    evaluate(term, digits)
-        .ok()
-        .map(|value| format_complex(&value, digits))
+    match evaluate(term, digits) {
+        Ok(value) => Some(format_complex(&value, digits)),
+        Err(HpError::Undefined) => Some("undefined".to_owned()),
+        Err(HpError::Free | HpError::Unsupported) => None,
+    }
 }
 
 /// The significant digits `term` asks `evalf` for, or `default` when it never
@@ -1023,10 +1030,34 @@ fn apply_call(name: &str, values: &[BigDecimal], calc: &Calc) -> Result<BigDecim
         "log2" => unary(values, |x| Ok(calc.div(&ln(x, calc)?, &ln2(calc)))),
         "sin" | "sine" => unary(values, |x| Ok(sin(x, calc))),
         "cos" | "cosine" => unary(values, |x| Ok(cos(x, calc))),
-        "tan" | "tangent" => unary(values, |x| Ok(calc.div(&sin(x, calc), &cos(x, calc)))),
-        "sec" | "secant" => unary(values, |x| Ok(calc.div(&int(1), &cos(x, calc)))),
-        "csc" | "cosecant" => unary(values, |x| Ok(calc.div(&int(1), &sin(x, calc)))),
-        "cot" | "cotangent" => unary(values, |x| Ok(calc.div(&cos(x, calc), &sin(x, calc)))),
+        "tan" | "tangent" => unary(values, |x| {
+            let cosine = cos(x, calc);
+            if cosine.is_zero() {
+                return Err(HpError::Undefined);
+            }
+            Ok(calc.div(&sin(x, calc), &cosine))
+        }),
+        "sec" | "secant" => unary(values, |x| {
+            let cosine = cos(x, calc);
+            if cosine.is_zero() {
+                return Err(HpError::Undefined);
+            }
+            Ok(calc.div(&int(1), &cosine))
+        }),
+        "csc" | "cosecant" => unary(values, |x| {
+            let sine = sin(x, calc);
+            if sine.is_zero() {
+                return Err(HpError::Undefined);
+            }
+            Ok(calc.div(&int(1), &sine))
+        }),
+        "cot" | "cotangent" => unary(values, |x| {
+            let sine = sin(x, calc);
+            if sine.is_zero() {
+                return Err(HpError::Undefined);
+            }
+            Ok(calc.div(&cos(x, calc), &sine))
+        }),
         "asin" | "arcsin" => unary(values, |x| asin(x, calc)),
         "acos" | "arccos" => unary(values, |x| {
             Ok(calc.sub(&calc.div(&pi(calc), &int(2)), &asin(x, calc)?))
@@ -1103,19 +1134,19 @@ fn apply_call_cx(name: &str, values: &[Cx], calc: &Calc) -> Result<Cx, HpError> 
         "cos" | "cosine" => unary_cx(values, |z| Ok(calc.cx_cos(z))),
         "tan" | "tangent" => unary_cx(values, |z| {
             calc.cx_div(&calc.cx_sin(z), &calc.cx_cos(z))
-                .ok_or(HpError::Unsupported)
+                .ok_or(HpError::Undefined)
         }),
         "sec" | "secant" => unary_cx(values, |z| {
             calc.cx_div(&calc.cx_real(int(1)), &calc.cx_cos(z))
-                .ok_or(HpError::Unsupported)
+                .ok_or(HpError::Undefined)
         }),
         "csc" | "cosecant" => unary_cx(values, |z| {
             calc.cx_div(&calc.cx_real(int(1)), &calc.cx_sin(z))
-                .ok_or(HpError::Unsupported)
+                .ok_or(HpError::Undefined)
         }),
         "cot" | "cotangent" => unary_cx(values, |z| {
             calc.cx_div(&calc.cx_cos(z), &calc.cx_sin(z))
-                .ok_or(HpError::Unsupported)
+                .ok_or(HpError::Undefined)
         }),
         "asin" | "arcsin" => unary_cx(values, |z| calc.cx_asin(z)),
         "acos" | "arccos" => unary_cx(values, |z| calc.cx_acos(z)),
@@ -1124,7 +1155,7 @@ fn apply_call_cx(name: &str, values: &[Cx], calc: &Calc) -> Result<Cx, HpError> 
         "cosh" => unary_cx(values, |z| Ok(calc.cx_cosh(z))),
         "tanh" => unary_cx(values, |z| {
             calc.cx_div(&calc.cx_sinh(z), &calc.cx_cosh(z))
-                .ok_or(HpError::Unsupported)
+                .ok_or(HpError::Undefined)
         }),
         "asinh" | "arcsinh" => unary_cx(values, |z| calc.cx_asinh(z)),
         "acosh" | "arccosh" => unary_cx(values, |z| calc.cx_acosh(z)),
@@ -1175,7 +1206,7 @@ fn exact_special_cx(name: &str, args: &[Term], calc: &Calc) -> Option<Result<Cx,
         let sine = number_cx(sin, calc).ok()?;
         let cosine = number_cx(cos, calc).ok()?;
         let one = calc.cx_real(int(1));
-        let divided = |a: &Cx, b: &Cx| calc.cx_div(a, b).ok_or(HpError::Unsupported);
+        let divided = |a: &Cx, b: &Cx| calc.cx_div(a, b).ok_or(HpError::Undefined);
         return Some(match canonical {
             "sin" => Ok(sine),
             "cos" => Ok(cosine),
@@ -1203,7 +1234,7 @@ fn exact_special_cx(name: &str, args: &[Term], calc: &Calc) -> Option<Result<Cx,
         // `tanh(i*θ) = i·tan θ`.
         "tanh" => calc
             .cx_div(&calc.cx(BigDecimal::zero(), sine.re), &cosine)
-            .ok_or(HpError::Unsupported),
+            .ok_or(HpError::Undefined),
         _ => return None,
     })
 }
