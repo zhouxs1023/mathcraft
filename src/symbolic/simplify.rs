@@ -459,7 +459,8 @@ pub fn simplify_sum(products: Vec<Product>, digits: usize) -> String {
     });
     let mut out = String::new();
     for (index, group) in groups.iter().enumerate() {
-        let negative = is_negative(&group.coeff) && !group.factors.is_empty();
+        let factored = !group.factors.is_empty();
+        let negative = is_negative(&group.coeff) && factored;
         let group = if negative {
             Product {
                 coeff: group.coeff.neg(),
@@ -468,12 +469,22 @@ pub fn simplify_sum(products: Vec<Product>, digits: usize) -> String {
         } else {
             group.clone()
         };
+        let body = group.display(digits);
+        // A factored term had its coefficient negated above, so the sign is
+        // ours to place. A bare constant keeps its own sign in `body` — `x+(-1)`
+        // is `x-1`, and it is never negated, which would corrupt a complex
+        // constant like `-1+2*I`.
+        let self_negative = !factored && body.starts_with('-');
         if index > 0 {
-            out.push(if negative { '-' } else { '+' });
+            if negative {
+                out.push('-');
+            } else if factored || !self_negative {
+                out.push('+');
+            }
         } else if negative {
             out.push('-');
         }
-        out.push_str(&group.display(digits));
+        out.push_str(&body);
     }
     out
 }

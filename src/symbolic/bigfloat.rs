@@ -50,6 +50,7 @@ use bigdecimal::{BigDecimal, Context, RoundingMode};
 
 use crate::dag::symbol::OpKind;
 use crate::symbolic::pipeline::{Term, exact_sin_cos, pi_multiple};
+use crate::symbolic::render as symbolic_render;
 use crate::symbolic::value::{Algebraic, Value};
 
 /// Extra digits carried through every intermediate result so the final
@@ -81,16 +82,24 @@ enum HpError {
 /// Evaluates `term` at arbitrary precision when it calls `evalf`, returning
 /// the printed result.
 ///
-/// `None` means the caller should fall back: either the term has no `evalf`
-/// call, or it holds something this path cannot reach — a free symbol, or a
-/// function with no local series such as `erf`. Those all have an exact or
-/// `f64` answer waiting in the normal path, so they are handed straight back.
+/// `None` means the caller should fall back: the term has no `evalf` call, or
+/// it holds something this path cannot reach — a function with no local series
+/// such as `erf`. Those have an exact or `f64` answer waiting in the normal
+/// path, so they are handed straight back. A free symbol does not fall back:
+/// the numeric sub-parts still evaluate and the symbol is kept.
 pub fn render(term: &Term, default_digits: usize) -> Option<String> {
     let digits = requested_digits(term, default_digits)?;
     match evaluate(term, digits) {
         Ok(value) => Some(format_complex(&value, digits)),
         Err(HpError::Undefined) => Some("undefined".to_owned()),
-        Err(HpError::Free | HpError::Unsupported) => None,
+        // A free symbol does not stop `evalf`: the numeric sub-parts still
+        // evaluate, so `evalf(x+pi, 5)` prints `x+3.1416` rather than echoing
+        // the call. The rebuilt term renders through the symbolic printer.
+        Err(HpError::Free) => {
+            let rebuilt = partial(term, digits);
+            Some(symbolic_render::render(&rebuilt, digits))
+        }
+        Err(HpError::Unsupported) => None,
     }
 }
 
@@ -142,6 +151,54 @@ fn collect(term: &Term, found: &mut bool, best: &mut Option<usize>) {
             }
         }
         Term::Num(_) | Term::Const(_) | Term::Var(_) => {}
+    }
+}
+
+/// Rewrites an `evalf` term whose answer is not fully numeric: the `evalf`
+/// wrapper is dropped and every maximal sub-term free of symbols becomes its
+/// float value, so `evalf(x+pi, 5)` prints `x+3.1416` rather than echoing the
+/// call. A sub-term that cannot be evaluated is left exactly as written.
+fn partial(term: &Term, digits: usize) -> Term {
+    match evaluate(term, digits) {
+        Ok(value) => return term_of_cx(&value),
+        Err(HpError::Free) => {}
+        Err(HpError::Undefined | HpError::Unsupported) => return term.clone(),
+    }
+    match term {
+        Term::Call(name, args) if name == "evalf" => args
+            .first()
+            .map_or_else(|| term.clone(), |inner| partial(inner, digits)),
+        Term::Call(name, args) => {
+            let children = args.iter().map(|arg| partial(arg, digits)).collect();
+            Term::Call(name.clone(), children)
+        }
+        // An exact exponent stays exact — Maple leaves `x^2` alone — but its
+        // base, and any non-integer exponent such as `x^pi`, evaluate normally.
+        Term::Op(OpKind::Pow, args) if args.len() == 2 => {
+            let base = partial(&args[0], digits);
+            let exponent = if matches!(&args[1], Term::Num(Value::Exact(_))) {
+                args[1].clone()
+            } else {
+                partial(&args[1], digits)
+            };
+            Term::Op(OpKind::Pow, vec![base, exponent])
+        }
+        Term::Op(op, args) => {
+            let children = args.iter().map(|arg| partial(arg, digits)).collect();
+            Term::Op(*op, children)
+        }
+        Term::Num(_) | Term::Const(_) | Term::Var(_) => term.clone(),
+    }
+}
+
+/// A complex decimal as a term: a real float, or a float-complex.
+fn term_of_cx(value: &Cx) -> Term {
+    let re = value.re.to_f64().unwrap_or(f64::NAN);
+    if value.im.is_zero() {
+        Term::Num(Value::Float(re))
+    } else {
+        let im = value.im.to_f64().unwrap_or(f64::NAN);
+        Term::Num(Value::FloatComplex(re, im))
     }
 }
 
