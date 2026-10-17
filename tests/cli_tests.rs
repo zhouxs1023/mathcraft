@@ -130,6 +130,10 @@ fn results_that_leave_the_reals_use_i() {
     assert_eq!(eval("sqrt(-8)"), "2*I*sqrt(2)");
     assert_eq!(eval("(2*I)^2"), "-4");
     assert_eq!(eval("1/I"), "-I");
+    // A negative *decimal* root is imaginary too, not `NaN`.
+    assert_eq!(eval("sqrt(-0.5)"), "0.7071067812*I");
+    assert_eq!(eval("sqrt(-0.25)"), "0.5*I");
+    assert_eq!(eval("(-0.5)^0.5"), "0.7071067812*I");
 }
 
 #[test]
@@ -367,6 +371,14 @@ fn evalf_keeps_the_requested_precision() {
     // Exact integers come back exact.
     assert_eq!(eval("evalf(2^100, 20)"), "1.2676506002282294015e30");
     assert_eq!(eval("evalf(10!/7!)"), "720");
+    // A complex result keeps its shape and honours the digit count as far as an
+    // `f64` can.
+    assert_eq!(eval("evalf(I, 5)"), "I");
+    assert_eq!(eval("evalf(2*I, 5)"), "2*I");
+    assert_eq!(eval("evalf(1+I, 5)"), "1+I");
+    assert_eq!(eval("evalf(pi*I, 10)"), "3.141592654*I");
+    assert_eq!(eval("evalf(sqrt(-2), 5)"), "1.4142*I");
+    assert_eq!(eval("evalf(sqrt(-2), 20)"), "1.4142135623730951*I");
 }
 
 #[test]

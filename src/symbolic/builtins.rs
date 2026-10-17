@@ -256,6 +256,9 @@ pub fn call_builtin(name: &str, args: &[Value]) -> Result<Value, String> {
             }
             match a {
                 Value::Complex(re, im) => Value::FloatComplex(re.to_f64(), im.to_f64()),
+                // A complex value is already floating; `to_f64` would answer
+                // `NaN` for it, which printed as `undefined`.
+                Value::FloatComplex(..) => a,
                 _ => Value::Float(a.to_f64()),
             }
         }

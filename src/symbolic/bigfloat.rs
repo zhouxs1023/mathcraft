@@ -80,6 +80,17 @@ pub fn render(term: &Term, default_digits: usize) -> Option<String> {
         .map(|value| format_decimal(&value, digits))
 }
 
+/// The significant digits `term` asks `evalf` for, or `default` when it never
+/// mentions `evalf`.
+///
+/// The caller's `f64` fallback uses this so an inexact value that arbitrary
+/// precision cannot reach — a complex result, for instance — is still printed
+/// to the digits `evalf` requested rather than the session default.
+#[must_use]
+pub fn digits_for(term: &Term, default: usize) -> usize {
+    requested_digits(term, default).unwrap_or(default)
+}
+
 /// The number of significant digits to compute, or `None` when `term` never
 /// mentions `evalf`.
 ///

@@ -333,7 +333,15 @@ impl Value {
             Self::Radical(a) => a
                 .sqrt()
                 .map_or_else(|| Self::Float(a.to_f64().sqrt()), Self::algebraic),
-            Self::Float(f) => Self::Float(f.sqrt()),
+            Self::Float(f) => {
+                // A negative double has an imaginary root, the way `sqrt(-0.5)`
+                // is `0.7071…*I` rather than `NaN`.
+                if f < 0.0 {
+                    Self::FloatComplex(0.0, (-f).sqrt())
+                } else {
+                    Self::Float(f.sqrt())
+                }
+            }
             Self::Complex(re, im) => {
                 let (x, y) = (re.to_f64(), im.to_f64());
                 let (real, imaginary) = sqrt_parts(x, y);

@@ -401,7 +401,10 @@ impl Env {
             return Ok(text);
         }
         match collapse(term) {
-            Ok(Some(value)) => Ok(format_value(&value, self.digits)),
+            Ok(Some(value)) => Ok(format_value(
+                &value,
+                bigfloat::digits_for(term, self.digits),
+            )),
             Ok(None) => Ok(render(term, self.digits)),
             Err(msg) => Err(EvalError::Fatal(msg)),
         }

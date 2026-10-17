@@ -285,15 +285,22 @@ fn float_complex_text(re: f64, im: f64, digits: usize) -> Option<String> {
     if im == 0.0 {
         return None;
     }
+    // Match the exact spelling: `1*I` reads as `I`, and a float coefficient
+    // never needs the parentheses that an exact rational one does.
     let im_text = format_float(im, digits);
+    let imaginary = match im_text.as_str() {
+        "1" => "I".to_owned(),
+        "-1" => "-I".to_owned(),
+        _ => format!("{im_text}*I"),
+    };
     if re == 0.0 {
-        return Some(format!("({im_text})*I"));
+        return Some(imaginary);
     }
     let re_text = format_float(re, digits);
-    Some(if im_text.starts_with('-') {
-        format!("{re_text}{im_text}*I")
+    Some(if imaginary.starts_with('-') {
+        format!("{re_text}{imaginary}")
     } else {
-        format!("{re_text}+{im_text}*I")
+        format!("{re_text}+{imaginary}")
     })
 }
 
