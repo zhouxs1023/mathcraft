@@ -513,3 +513,53 @@ fn negative_base_rational_powers_take_the_real_root() {
     assert_eq!(eval("evalf((-8)^(2/3), 30)"), "4");
     assert_eq!(eval("evalf((-32)^(3/5), 20)"), "-8");
 }
+
+#[test]
+fn trig_poles_answer_undefined() {
+    // A zero cosine or sine is a real pole, not an f64 speck.
+    assert_eq!(eval("tan(pi/2)"), "undefined");
+    assert_eq!(eval("sec(pi/2)"), "undefined");
+    assert_eq!(eval("csc(pi)"), "undefined");
+    assert_eq!(eval("csc(0)"), "undefined");
+    assert_eq!(eval("cot(0)"), "undefined");
+    assert_eq!(eval("cot(pi)"), "undefined");
+    // `sec` and `cot` still have real values at the angles their partners miss.
+    assert_eq!(eval("sec(0)"), "1");
+    assert_eq!(eval("cot(pi/2)"), "0");
+    // The same poles survive `evalf`, which used to return a decimal speck.
+    assert_eq!(eval("evalf(tan(pi/2), 20)"), "undefined");
+    assert_eq!(eval("evalf(cot(pi), 20)"), "undefined");
+    assert_eq!(eval("evalf(csc(0), 20)"), "undefined");
+    assert_eq!(eval("evalf(1/0, 20)"), "infinity");
+}
+
+#[test]
+fn evalf_keeps_free_symbols_symbolic() {
+    // The numeric parts are evaluated; the symbolic ones are left alone.
+    assert_eq!(eval("evalf(x+pi, 5)"), "x+3.1416");
+    assert_eq!(eval("evalf(x^2, 5)"), "x^2");
+    assert_eq!(eval("evalf(x+1.5, 5)"), "x+1.5");
+}
+
+#[test]
+fn special_functions_hold_arbitrary_precision() {
+    assert_eq!(eval("evalf(erf(1), 20)"), "0.84270079294971486934");
+    assert_eq!(eval("evalf(erfc(1), 20)"), "0.15729920705028513066");
+    assert_eq!(eval("evalf(catalan, 20)"), "0.91596559417721901505");
+    assert_eq!(eval("evalf(euler, 20)"), "0.57721566490153286061");
+    // Bare `gamma` is Euler's constant, not the factorial function.
+    assert_eq!(eval("evalf(gamma, 20)"), "0.57721566490153286061");
+    // `GAMMA` and `Beta` keep the half-integer identities.
+    assert_eq!(eval("GAMMA(0.5)"), "1.772453851");
+    assert_eq!(eval("Beta(0.5,0.5)"), "3.141592654");
+    assert_eq!(eval("GAMMA(0)"), "undefined");
+    assert_eq!(
+        eval("evalf(GAMMA(0.5), 30)"),
+        "1.77245385090551602729816748334"
+    );
+    assert_eq!(
+        eval("evalf(Beta(0.5,0.5), 30)"),
+        "3.14159265358979323846264338328"
+    );
+    assert_eq!(eval("evalf(GAMMA(-0.5), 20)"), "-3.5449077018110320546");
+}
