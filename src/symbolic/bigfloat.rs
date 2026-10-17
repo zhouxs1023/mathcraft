@@ -51,7 +51,7 @@ use bigdecimal::{BigDecimal, Context, RoundingMode};
 use crate::dag::symbol::OpKind;
 use crate::symbolic::pipeline::{Term, exact_sin_cos, pi_multiple};
 use crate::symbolic::render as symbolic_render;
-use crate::symbolic::value::{Algebraic, Value};
+use crate::symbolic::value::{Algebraic, Rat, Value};
 
 /// Extra digits carried through every intermediate result so the final
 /// rounding to the requested precision is correct.
@@ -621,6 +621,32 @@ fn int(n: i64) -> BigDecimal {
     BigDecimal::from(n)
 }
 
+/// The exact rational a purely exact term stands for, or `None` when the term is
+/// not a rational constant (a float, a radical, a `pi` multiple, a symbol, …).
+///
+/// This keeps `(-8)^(1/3)` on the real branch: the exponent `1/3` is still an
+/// exact rational in the tree even though `evalf` would otherwise turn it into
+/// a decimal and route the power through the complex principal branch.
+fn exact_rational(term: &Term) -> Option<Rat> {
+    match term {
+        Term::Num(Value::Exact(rational)) => Some(*rational),
+        Term::Op(OpKind::Neg, args) if args.len() == 1 => exact_rational(&args[0])?.neg(),
+        Term::Op(OpKind::Add, args) if args.len() == 2 => {
+            exact_rational(&args[0])?.add(exact_rational(&args[1])?)
+        }
+        Term::Op(OpKind::Sub, args) if args.len() == 2 => {
+            exact_rational(&args[0])?.sub(exact_rational(&args[1])?)
+        }
+        Term::Op(OpKind::Mul, args) if args.len() == 2 => {
+            exact_rational(&args[0])?.mul(exact_rational(&args[1])?)
+        }
+        Term::Op(OpKind::Div, args) if args.len() == 2 => {
+            exact_rational(&args[0])?.div(exact_rational(&args[1])?)
+        }
+        _ => None,
+    }
+}
+
 /// Dispatches one lowered term.
 fn eval(term: &Term, calc: &Calc) -> Result<Cx, HpError> {
     match term {
@@ -628,9 +654,41 @@ fn eval(term: &Term, calc: &Calc) -> Result<Cx, HpError> {
         Term::Const(name) => constant_cx(name, calc),
         Term::Var(_) => Err(HpError::Free),
         Term::Op(op, args) => {
-            let a = args.first().map(|t| eval(t, calc)).transpose()?;
-            let b = args.get(1).map(|t| eval(t, calc)).transpose()?;
-            apply_op_cx(*op, a, b, calc)
+            match *op {
+                OpKind::Pow if args.len() == 2 => {
+                    // Try to preserve exact rational exponents for negative bases
+                    // so that (-8)^(1/3) gives the real root (-2), matching Maple.
+                    let base_term = &args[0];
+                    let exp_term = &args[1];
+                    if let Some(rat) = exact_rational(exp_term)
+                        && rat.den != 1
+                    {
+                        let base_cx = eval(base_term, calc)?;
+                        if base_cx.im.is_zero() && base_cx.re.is_negative() {
+                            let neg_base = -base_cx.re;
+                            let abs_pow = nroot(
+                                &power(&neg_base, &BigDecimal::from(rat.num), calc)
+                                    .unwrap_or_else(|_| BigDecimal::zero()),
+                                &BigDecimal::from(rat.den),
+                                calc,
+                            )
+                            .unwrap_or_else(|_| BigDecimal::zero());
+                            if rat.den % 2 == 1 {
+                                let signed = if rat.num % 2 == 0 { abs_pow } else { -abs_pow };
+                                return Ok(Cx::real(signed));
+                            }
+                        }
+                    }
+                    let a = eval(base_term, calc)?;
+                    let b = eval(exp_term, calc)?;
+                    apply_op_cx(*op, Some(a), Some(b), calc)
+                }
+                _ => {
+                    let a = args.first().map(|t| eval(t, calc)).transpose()?;
+                    let b = args.get(1).map(|t| eval(t, calc)).transpose()?;
+                    apply_op_cx(*op, a, b, calc)
+                }
+            }
         }
         Term::Call(name, args) => {
             if name == "evalf" {

@@ -464,3 +464,14 @@ fn unicode_math_symbols_are_accepted() {
     assert_eq!(eval("\u{221a}2"), "sqrt(2)");
     assert_eq!(eval("\u{221a}(9+16)"), "5");
 }
+
+#[test]
+fn negative_base_rational_powers_take_the_real_root() {
+    // An exact rational exponent with an odd denominator keeps the real root,
+    // matching `(-8)^(1/3) = -2`; a float exponent follows the principal branch.
+    assert_eq!(eval("(-8)^(1/3)"), "-2");
+    assert_eq!(eval("(-27)^(2/3)"), "9");
+    assert_eq!(eval("evalf((-8)^(1/3), 30)"), "-2");
+    assert_eq!(eval("evalf((-8)^(2/3), 30)"), "4");
+    assert_eq!(eval("evalf((-32)^(3/5), 20)"), "-8");
+}
