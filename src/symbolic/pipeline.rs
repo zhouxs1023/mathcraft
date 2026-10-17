@@ -19,7 +19,7 @@ use crate::dag::symbol::{OpKind, SymbolKind};
 use crate::parser::{PrecedenceTable, parse_with_table};
 
 use crate::symbolic::builtins::{call_builtin, constant_symbol};
-use crate::symbolic::source::{normalize, to_source};
+use crate::symbolic::source::{DECIMAL_MARKER, normalize, to_source};
 use crate::symbolic::value::{Algebraic, Rat, Value, floor_mod, power_checked};
 
 /// Normalized text → DAG → symbolic term.
@@ -121,6 +121,16 @@ where
         SymbolKind::Operator(op) => Term::Op(op, children),
         SymbolKind::Function(fid) => {
             let name = builder.function_name(fid).unwrap_or("<anonymous>");
+            // The decimal-literal marker only pins the value's exactness; it is
+            // never shown, so it goes away the moment the DAG is lowered. The
+            // DAG stores `f64`, so `Value::literal` alone would turn `1.` back
+            // into the exact `1`.
+            if name == DECIMAL_MARKER
+                && children.len() == 1
+                && let Some(Term::Num(value)) = children.first()
+            {
+                return Term::Num(Value::from_f64(value.to_f64()));
+            }
             Term::Call(name.to_owned(), children)
         }
         SymbolKind::ControlFlow(_) => Term::Call("<control-flow>".to_owned(), children),

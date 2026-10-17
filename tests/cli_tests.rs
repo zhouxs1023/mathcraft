@@ -289,6 +289,23 @@ fn decimal_literals_make_a_result_inexact() {
 }
 
 #[test]
+fn decimal_marker_never_reaches_rendered_output() {
+    // The internal `__dec` marker pins exactness but is never shown, so a
+    // decimal literal next to a free symbol still reads as a plain number.
+    assert_eq!(eval("x+1.5"), "x+1.5");
+    assert_eq!(eval("1.5+x"), "x+1.5");
+    assert_eq!(eval("x-1.5"), "x-1.5");
+    assert_eq!(eval("x*2.5"), "2.5*x");
+    assert_eq!(eval("x+1e3"), "x+1000");
+    assert_eq!(eval("x+1.5+2.5"), "x+4");
+    // Inexactness survives the marker's removal: a float still makes the
+    // division inexact, while the exact form stays a rational.
+    assert_eq!(eval("1./3"), "0.3333333333");
+    assert_eq!(eval("1/3"), "1/3");
+    assert_eq!(eval("2."), "2");
+}
+
+#[test]
 fn multi_line_input_is_collected() {
     let lines = run("(1+\n2)*(3+\n4)\n:quit\n");
     assert_eq!(lines, vec!["21"]);
