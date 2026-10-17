@@ -313,7 +313,9 @@ Functions
   exp ln log log2 log10 expm1
   atan2 min max mod rem pow nroot hypot gcd lcm
   binomial irem iquo evalf
-  GAMMA fact factorial erf radians degrees
+  GAMMA fact factorial erf erfc Beta radians degrees
+  re im arg conjugate            (complex parts)
+  BesselJ BesselY BesselI BesselK (real order, arbitrary precision)
   (sin/asin/... also accept the long names sinh->asinh etc.)
   log[b](x) is the logarithm base b: log[10](100) -> 2
 
