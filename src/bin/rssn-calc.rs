@@ -51,10 +51,10 @@
 //! [`Term`]: pipeline.Term.html
 //! [`Env`]: struct.Env.html
 
-
 use std::collections::HashMap;
 use std::io::{self, BufRead, Write};
 
+use rssn_advanced::symbolic::bigfloat;
 use rssn_advanced::symbolic::builtins::constant_name;
 use rssn_advanced::symbolic::pipeline::collapse;
 use rssn_advanced::symbolic::render::{format_value, render};
@@ -227,9 +227,7 @@ fn command(cmd: &str, env: &mut Env) -> Flow {
                 names.sort();
                 for name in names {
                     let term = env.vars[name].clone();
-                    let shown = env
-                        .display(&term)
-                        .unwrap_or_else(|_| "<error>".to_owned());
+                    let shown = env.display(&term).unwrap_or_else(|_| "<error>".to_owned());
                     println!("{name} = {shown}");
                 }
             }
@@ -387,8 +385,7 @@ impl Env {
                 }
                 Err(e) => Err(e),
             },
-            None => evaluate(src, |name| self.resolve(name))
-                .and_then(|term| self.display(&term)),
+            None => evaluate(src, |name| self.resolve(name)).and_then(|term| self.display(&term)),
         };
         match outcome {
             Ok(text) => Prepared::Done(Ok(text)),
@@ -400,6 +397,9 @@ impl Env {
     /// Collapses what it can, and falls back to infix output when free symbols
     /// are left (`a/b`, `sqrt(a)+1`).
     fn display(&self, term: &Term) -> Result<String, EvalError> {
+        if let Some(text) = bigfloat::render(term, self.digits) {
+            return Ok(text);
+        }
         match collapse(term) {
             Ok(Some(value)) => Ok(format_value(&value, self.digits)),
             Ok(None) => Ok(render(term, self.digits)),

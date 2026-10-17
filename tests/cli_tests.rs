@@ -32,7 +32,12 @@ fn run(input: &str) -> Vec<String> {
         .map(|line| {
             // Strip the REPL prompts (`>>> ` and the `... ` continuation).
             let after_primary = line.rsplit(">>> ").next().unwrap_or(line);
-            after_primary.rsplit("... ").next().unwrap_or(after_primary).trim().to_owned()
+            after_primary
+                .rsplit("... ")
+                .next()
+                .unwrap_or(after_primary)
+                .trim()
+                .to_owned()
         })
         .filter(|answer| !answer.is_empty())
         .collect()
@@ -326,7 +331,26 @@ fn new_maple_functions() {
     // `evalf` forces the floating-point view of an exact value.
     assert_eq!(eval("evalf(1/3)"), "0.3333333333");
     assert_eq!(eval("evalf(2)"), "2");
-    assert_eq!(eval("evalf(1/3, 5)"), "0.3333333333");
+    // The second argument is how many significant digits to keep.
+    assert_eq!(eval("evalf(1/3, 5)"), "0.33333");
+}
+
+#[test]
+fn evalf_keeps_the_requested_precision() {
+    assert_eq!(eval("evalf(Pi, 30)"), "3.14159265358979323846264338328");
+    assert_eq!(eval("evalf(sqrt(2), 20)"), "1.4142135623730950488");
+    assert_eq!(eval("evalf(1/3, 30)"), "0.333333333333333333333333333333");
+    assert_eq!(eval("evalf(e, 25)"), "2.718281828459045235360287");
+    assert_eq!(eval("evalf(ln(2), 30)"), "0.693147180559945309417232121458");
+    assert_eq!(eval("evalf(sin(1), 20)"), "0.84147098480789650665");
+    // Beyond the ~17 digits an f64 can hold.
+    assert_eq!(eval("evalf(Pi, 100)").len(), 101);
+
+    // A decimal literal stays inexact but keeps the requested precision too.
+    assert_eq!(eval("evalf(pi + 0.5, 20)"), "3.6415926535897932385");
+    // Exact integers come back exact.
+    assert_eq!(eval("evalf(2^100, 20)"), "1.2676506002282294015e30");
+    assert_eq!(eval("evalf(10!/7!)"), "720");
 }
 
 #[test]

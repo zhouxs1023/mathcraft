@@ -23,6 +23,7 @@
 //! assert_eq!(render(&evaluate("a+2a", no_symbols).expect("parses"), 10), "3*a");
 //! ```
 
+pub mod bigfloat;
 pub mod builtins;
 pub mod pipeline;
 pub mod render;
