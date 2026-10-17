@@ -13,9 +13,15 @@
 //! end, to the requested precision — the same trick Maple uses so that the last
 //! printed digit is correct.
 //!
-//! When a term cannot be evaluated to arbitrary precision — a free symbol, a
-//! complex value, or a function with no local series such as `erf` — [`render`]
-//! returns `None` and the caller falls back to the `f64` path.
+//! Complex values are carried as a small [`Cx`] pair of real decimals, so
+//! `evalf(exp(I*pi/3), 20)` and `evalf(ln(-1), 30)` keep their precision too.
+//! A purely real term stays on the original real path — its arithmetic is
+//! never touched — and the complex formulas are only reached when a real
+//! operand has no real answer (a negative square root, `asin` out of range).
+//!
+//! When a term cannot be evaluated to arbitrary precision — a free symbol, or a
+//! function with no local series such as `erf` — [`render`] returns `None` and
+//! the caller falls back to the `f64` path.
 
 #![allow(
     clippy::arithmetic_side_effects,
@@ -31,7 +37,9 @@
     clippy::too_many_lines,
     clippy::module_name_repetitions,
     clippy::missing_panics_doc,
-    clippy::return_self_not_must_use
+    clippy::return_self_not_must_use,
+    clippy::unused_self,
+    clippy::missing_const_for_fn
 )]
 
 use std::num::NonZeroU64;
@@ -42,7 +50,7 @@ use bigdecimal::{BigDecimal, Context, RoundingMode};
 
 use crate::dag::symbol::OpKind;
 use crate::symbolic::pipeline::Term;
-use crate::symbolic::value::Value;
+use crate::symbolic::value::{Algebraic, Value};
 
 /// Extra digits carried through every intermediate result so the final
 /// rounding to the requested precision is correct.
@@ -59,9 +67,9 @@ const MAX_TERMS: u64 = 5_000_000;
 enum HpError {
     /// The term still holds a free symbol: keep it symbolic.
     Free,
-    /// No arbitrary-precision path exists — a value outside the reals
-    /// (`sqrt(-2)`), a function with no local series such as `erf`, or an
-    /// argument no series converges on.
+    /// No arbitrary-precision path exists — a function with no local series
+    /// such as `erf`, an operation that only makes sense on the reals
+    /// (`floor` of a complex), or an argument no series converges on.
     Unsupported,
 }
 
@@ -69,15 +77,14 @@ enum HpError {
 /// the printed result.
 ///
 /// `None` means the caller should fall back: either the term has no `evalf`
-/// call, or it holds something this path cannot reach — a free symbol, a value
-/// outside the reals (`sqrt(-2)`), a function with no local series such as
-/// `erf`, or an argument no series converges on. Those all have an exact or
+/// call, or it holds something this path cannot reach — a free symbol, or a
+/// function with no local series such as `erf`. Those all have an exact or
 /// `f64` answer waiting in the normal path, so they are handed straight back.
 pub fn render(term: &Term, default_digits: usize) -> Option<String> {
     let digits = requested_digits(term, default_digits)?;
     evaluate(term, digits)
         .ok()
-        .map(|value| format_decimal(&value, digits))
+        .map(|value| format_complex(&value, digits))
 }
 
 /// The significant digits `term` asks `evalf` for, or `default` when it never
@@ -131,8 +138,9 @@ fn collect(term: &Term, found: &mut bool, best: &mut Option<usize>) {
     }
 }
 
-/// Evaluates `term` to a decimal carrying `digits` correct significant digits.
-fn evaluate(term: &Term, digits: usize) -> Result<BigDecimal, HpError> {
+/// Evaluates `term` to a complex decimal carrying `digits` correct significant
+/// digits.
+fn evaluate(term: &Term, digits: usize) -> Result<Cx, HpError> {
     let precision = u64::try_from(digits)
         .unwrap_or(u64::MAX)
         .saturating_add(GUARD);
@@ -191,60 +199,427 @@ impl Calc {
     }
 }
 
+/// A value of the arbitrary-precision field: `re + im*I`.
+///
+/// A real result keeps `im` at exactly zero, so the existing real series remain
+/// the fast path and a purely real term never touches the complex formulas.
+#[derive(Clone)]
+struct Cx {
+    re: BigDecimal,
+    im: BigDecimal,
+}
+
+impl Cx {
+    fn real(re: BigDecimal) -> Self {
+        Self {
+            re,
+            im: BigDecimal::zero(),
+        }
+    }
+
+    fn zero() -> Self {
+        Self::real(BigDecimal::zero())
+    }
+
+    fn is_real(&self) -> bool {
+        self.im.is_zero()
+    }
+}
+
+/// The elementary functions and arithmetic on [`Cx`].
+///
+/// Each function falls back to the real helper when its argument is real, so
+/// `exp`, `sin`, `sqrt` and friends answer exactly as the real path always did.
+impl Calc {
+    fn cx(&self, re: BigDecimal, im: BigDecimal) -> Cx {
+        Cx { re, im }
+    }
+
+    fn cx_real(&self, re: BigDecimal) -> Cx {
+        Cx::real(re)
+    }
+
+    fn cx_add(&self, a: &Cx, b: &Cx) -> Cx {
+        Cx {
+            re: self.add(&a.re, &b.re),
+            im: self.add(&a.im, &b.im),
+        }
+    }
+
+    fn cx_neg(&self, a: &Cx) -> Cx {
+        Cx {
+            re: -a.re.clone(),
+            im: -a.im.clone(),
+        }
+    }
+
+    fn cx_sub(&self, a: &Cx, b: &Cx) -> Cx {
+        self.cx_add(a, &self.cx_neg(b))
+    }
+
+    fn cx_mul(&self, a: &Cx, b: &Cx) -> Cx {
+        Cx {
+            re: self.sub(&self.mul(&a.re, &b.re), &self.mul(&a.im, &b.im)),
+            im: self.add(&self.mul(&a.re, &b.im), &self.mul(&a.im, &b.re)),
+        }
+    }
+
+    /// Multiplies by the real scalar `s`.
+    fn cx_scale(&self, s: &BigDecimal, z: &Cx) -> Cx {
+        Cx {
+            re: self.mul(s, &z.re),
+            im: self.mul(s, &z.im),
+        }
+    }
+
+    /// `a / b`, or `None` when `b` is zero.
+    fn cx_div(&self, a: &Cx, b: &Cx) -> Option<Cx> {
+        let norm = self.add(&self.mul(&b.re, &b.re), &self.mul(&b.im, &b.im));
+        if norm.is_zero() {
+            return None;
+        }
+        let re = self.div(
+            &self.add(&self.mul(&a.re, &b.re), &self.mul(&a.im, &b.im)),
+            &norm,
+        );
+        let im = self.div(
+            &self.sub(&self.mul(&a.im, &b.re), &self.mul(&a.re, &b.im)),
+            &norm,
+        );
+        Some(Cx { re, im })
+    }
+
+    /// `|z|`, the modulus, which is always real.
+    fn cx_abs(&self, z: &Cx) -> BigDecimal {
+        let square = self.add(&self.mul(&z.re, &z.re), &self.mul(&z.im, &z.im));
+        self.sqrt(&square).unwrap_or_else(BigDecimal::zero)
+    }
+
+    /// `arg(z)` in `(-π, π]`.
+    fn cx_arg(&self, z: &Cx) -> BigDecimal {
+        let half_pi = self.div(&pi(self), &int(2));
+        if z.im.is_zero() {
+            return if z.re.is_negative() {
+                pi(self)
+            } else {
+                BigDecimal::zero()
+            };
+        }
+        if z.re.is_zero() {
+            return if z.im.is_negative() {
+                -half_pi
+            } else {
+                half_pi
+            };
+        }
+        let angle = atan(&self.div(&z.im, &z.re), self);
+        if z.re.is_positive() {
+            angle
+        } else if z.im.is_positive() {
+            self.add(&angle, &pi(self))
+        } else {
+            self.sub(&angle, &pi(self))
+        }
+    }
+
+    /// `e^z = e^a·(cos b + i·sin b)`.
+    fn cx_exp(&self, z: &Cx) -> Cx {
+        if z.im.is_zero() {
+            return self.cx_real(self.exp(&z.re));
+        }
+        let scale = self.exp(&z.re);
+        self.cx(
+            self.mul(&scale, &cos(&z.im, self)),
+            self.mul(&scale, &sin(&z.im, self)),
+        )
+    }
+
+    /// `ln(z) = ln|z| + i·arg(z)`, the principal branch.
+    fn cx_ln(&self, z: &Cx) -> Result<Cx, HpError> {
+        if z.im.is_zero() {
+            if z.re.is_zero() {
+                return Err(HpError::Unsupported);
+            }
+            if z.re.is_negative() {
+                return Ok(self.cx(ln(&(-z.re.clone()), self)?, pi(self)));
+            }
+            return Ok(self.cx_real(ln(&z.re, self)?));
+        }
+        let modulus = self.cx_abs(z);
+        if modulus.is_zero() {
+            return Err(HpError::Unsupported);
+        }
+        Ok(self.cx(ln(&modulus, self)?, self.cx_arg(z)))
+    }
+
+    /// The principal square root.
+    fn cx_sqrt(&self, z: &Cx) -> Result<Cx, HpError> {
+        if z.im.is_zero() {
+            if z.re.is_negative() {
+                let root = self.sqrt(&(-z.re.clone())).ok_or(HpError::Unsupported)?;
+                return Ok(self.cx(BigDecimal::zero(), root));
+            }
+            return Ok(self.cx_real(self.sqrt(&z.re).ok_or(HpError::Unsupported)?));
+        }
+        let modulus = self.cx_abs(z);
+        let two = int(2);
+        let re = self
+            .sqrt(&self.div(&self.add(&modulus, &z.re), &two))
+            .ok_or(HpError::Unsupported)?;
+        let im = self
+            .sqrt(&self.div(&self.sub(&modulus, &z.re), &two))
+            .ok_or(HpError::Unsupported)?;
+        let im = if z.im.is_negative() { -im } else { im };
+        Ok(self.cx(re, im))
+    }
+
+    /// `sin(a+bi) = sin a·cosh b + i·cos a·sinh b`.
+    fn cx_sin(&self, z: &Cx) -> Cx {
+        if z.im.is_zero() {
+            return self.cx_real(sin(&z.re, self));
+        }
+        self.cx(
+            self.mul(&sin(&z.re, self), &cosh(&z.im, self)),
+            self.mul(&cos(&z.re, self), &sinh(&z.im, self)),
+        )
+    }
+
+    /// `cos(a+bi) = cos a·cosh b − i·sin a·sinh b`.
+    fn cx_cos(&self, z: &Cx) -> Cx {
+        if z.im.is_zero() {
+            return self.cx_real(cos(&z.re, self));
+        }
+        self.cx(
+            self.mul(&cos(&z.re, self), &cosh(&z.im, self)),
+            -self.mul(&sin(&z.re, self), &sinh(&z.im, self)),
+        )
+    }
+
+    /// `sinh(a+bi) = sinh a·cos b + i·cosh a·sin b`.
+    fn cx_sinh(&self, z: &Cx) -> Cx {
+        if z.im.is_zero() {
+            return self.cx_real(sinh(&z.re, self));
+        }
+        self.cx(
+            self.mul(&sinh(&z.re, self), &cos(&z.im, self)),
+            self.mul(&cosh(&z.re, self), &sin(&z.im, self)),
+        )
+    }
+
+    /// `cosh(a+bi) = cosh a·cos b + i·sinh a·sin b`.
+    fn cx_cosh(&self, z: &Cx) -> Cx {
+        if z.im.is_zero() {
+            return self.cx_real(cosh(&z.re, self));
+        }
+        self.cx(
+            self.mul(&cosh(&z.re, self), &cos(&z.im, self)),
+            self.mul(&sinh(&z.re, self), &sin(&z.im, self)),
+        )
+    }
+
+    /// `asin(z) = −i·ln(i·z + √(1 − z²))`.
+    fn cx_asin(&self, z: &Cx) -> Result<Cx, HpError> {
+        if z.im.is_zero() && z.re.abs() <= int(1) {
+            return Ok(self.cx_real(asin(&z.re, self)?));
+        }
+        let i = self.cx(BigDecimal::zero(), int(1));
+        let one = self.cx_real(int(1));
+        let iz = self.cx_mul(&i, z);
+        let square = self.cx_mul(z, z);
+        let root = self.cx_sqrt(&self.cx_sub(&one, &square))?;
+        let logged = self.cx_ln(&self.cx_add(&iz, &root))?;
+        // `−i·(p + q·i) = q − p·i`.
+        Ok(self.cx(logged.im, -logged.re))
+    }
+
+    /// `acos(z) = π/2 − asin(z)`.
+    fn cx_acos(&self, z: &Cx) -> Result<Cx, HpError> {
+        let half_pi = self.cx_real(self.div(&pi(self), &int(2)));
+        Ok(self.cx_sub(&half_pi, &self.cx_asin(z)?))
+    }
+
+    /// `atan(z) = (i/2)·(ln(1 − i·z) − ln(1 + i·z))`.
+    fn cx_atan(&self, z: &Cx) -> Result<Cx, HpError> {
+        if z.im.is_zero() {
+            return Ok(self.cx_real(atan(&z.re, self)));
+        }
+        let i = self.cx(BigDecimal::zero(), int(1));
+        let one = self.cx_real(int(1));
+        let iz = self.cx_mul(&i, z);
+        let left = self.cx_ln(&self.cx_sub(&one, &iz))?;
+        let right = self.cx_ln(&self.cx_add(&one, &iz))?;
+        let difference = self.cx_sub(&left, &right);
+        let half = self.div(&int(1), &int(2));
+        // `(i/2)·(p + q·i) = −q/2 + (p/2)·i`.
+        Ok(self.cx(
+            self.mul(&half, &(-difference.im.clone())),
+            self.mul(&half, &difference.re),
+        ))
+    }
+
+    /// `asinh(z) = ln(z + √(z² + 1))`.
+    fn cx_asinh(&self, z: &Cx) -> Result<Cx, HpError> {
+        if z.im.is_zero() {
+            return Ok(self.cx_real(asinh(&z.re, self)));
+        }
+        let one = self.cx_real(int(1));
+        let square = self.cx_mul(z, z);
+        let root = self.cx_sqrt(&self.cx_add(&square, &one))?;
+        self.cx_ln(&self.cx_add(z, &root))
+    }
+
+    /// `acosh(z) = ln(z + √(z − 1)·√(z + 1))`.
+    fn cx_acosh(&self, z: &Cx) -> Result<Cx, HpError> {
+        if z.im.is_zero() && z.re >= int(1) {
+            return Ok(self.cx_real(acosh(&z.re, self)?));
+        }
+        let one = self.cx_real(int(1));
+        let left = self.cx_sqrt(&self.cx_sub(z, &one))?;
+        let right = self.cx_sqrt(&self.cx_add(z, &one))?;
+        let root = self.cx_mul(&left, &right);
+        self.cx_ln(&self.cx_add(z, &root))
+    }
+
+    /// `atanh(z) = ½·(ln(1 + z) − ln(1 − z))`.
+    fn cx_atanh(&self, z: &Cx) -> Result<Cx, HpError> {
+        if z.im.is_zero() && z.re.abs() < int(1) {
+            return Ok(self.cx_real(atanh(&z.re, self)?));
+        }
+        let one = self.cx_real(int(1));
+        let left = self.cx_ln(&self.cx_add(&one, z))?;
+        let right = self.cx_ln(&self.cx_sub(&one, z))?;
+        let difference = self.cx_sub(&left, &right);
+        let half = self.div(&int(1), &int(2));
+        Ok(self.cx_scale(&half, &difference))
+    }
+
+    /// `z^n` by repeated squaring, the complex mirror of [`int_power`].
+    fn cx_int_power(&self, base: &Cx, exponent: i64) -> Cx {
+        let negative = exponent < 0;
+        let mut remaining = exponent.unsigned_abs();
+        let mut result = self.cx_real(int(1));
+        let mut square = base.clone();
+        while remaining > 0 {
+            if remaining & 1 == 1 {
+                result = self.cx_mul(&result, &square);
+            }
+            remaining >>= 1;
+            if remaining > 0 {
+                square = self.cx_mul(&square, &square);
+            }
+        }
+        if negative {
+            self.cx_div(&self.cx_real(int(1)), &result)
+                .unwrap_or_else(Cx::zero)
+        } else {
+            result
+        }
+    }
+
+    /// `z^w`: an integer exponent by squaring, the rest through `e^(w·ln z)`.
+    fn cx_power(&self, base: &Cx, exponent: &Cx) -> Result<Cx, HpError> {
+        if exponent.im.is_zero()
+            && exponent.re.is_integer()
+            && let Some(e) = exponent.re.to_i64()
+        {
+            if base.re.is_zero() && base.im.is_zero() {
+                return if e > 0 {
+                    Ok(Cx::zero())
+                } else {
+                    Err(HpError::Unsupported)
+                };
+            }
+            return Ok(self.cx_int_power(base, e));
+        }
+        if base.re.is_zero() && base.im.is_zero() {
+            return if exponent.im.is_zero() && exponent.re.is_positive() {
+                Ok(Cx::zero())
+            } else {
+                Err(HpError::Unsupported)
+            };
+        }
+        let logged = self.cx_ln(base)?;
+        Ok(self.cx_exp(&self.cx_mul(exponent, &logged)))
+    }
+
+    /// The principal `degree`-th root.
+    fn cx_nroot(&self, z: &Cx, degree: i64) -> Result<Cx, HpError> {
+        if z.im.is_zero() {
+            return Ok(self.cx_real(nroot(&z.re, &int(degree), self)?));
+        }
+        let reciprocal = self.cx_real(self.div(&int(1), &int(degree)));
+        self.cx_power(z, &reciprocal)
+    }
+}
+
 /// The integer `n` as a decimal.
 fn int(n: i64) -> BigDecimal {
     BigDecimal::from(n)
 }
 
 /// Dispatches one lowered term.
-fn eval(term: &Term, calc: &Calc) -> Result<BigDecimal, HpError> {
+fn eval(term: &Term, calc: &Calc) -> Result<Cx, HpError> {
     match term {
-        Term::Num(value) => number(*value, calc),
-        Term::Const(name) => constant(name, calc),
+        Term::Num(value) => number_cx(*value, calc),
+        Term::Const(name) => constant_cx(name, calc),
         Term::Var(_) => Err(HpError::Free),
         Term::Op(op, args) => {
             let a = args.first().map(|t| eval(t, calc)).transpose()?;
             let b = args.get(1).map(|t| eval(t, calc)).transpose()?;
-            apply_op(*op, a, b, calc)
+            apply_op_cx(*op, a, b, calc)
         }
         Term::Call(name, args) => {
             if name == "evalf" {
                 let inner = args.first().ok_or(HpError::Unsupported)?;
                 return eval(inner, calc);
             }
-            let values: Result<Vec<BigDecimal>, HpError> =
-                args.iter().map(|t| eval(t, calc)).collect();
-            apply_call(name, &values?, calc)
+            let values: Result<Vec<Cx>, HpError> = args.iter().map(|t| eval(t, calc)).collect();
+            apply_call_cx(name, &values?, calc)
         }
     }
 }
 
-/// A literal value as a decimal.
+/// A literal value as a complex decimal.
+fn number_cx(value: Value, calc: &Calc) -> Result<Cx, HpError> {
+    match value {
+        Value::Exact(_) | Value::Radical(_) | Value::Float(_) => Ok(Cx::real(number(value, calc)?)),
+        Value::Complex(re, im) => Ok(calc.cx(
+            algebraic_to_decimal(re, calc)?,
+            algebraic_to_decimal(im, calc)?,
+        )),
+        Value::FloatComplex(re, im) => Ok(calc.cx(float(re)?, float(im)?)),
+    }
+}
+
+/// A real literal value as a decimal.
 fn number(value: Value, calc: &Calc) -> Result<BigDecimal, HpError> {
     match value {
         Value::Exact(r) => Ok(calc.div(&BigDecimal::from(r.num), &BigDecimal::from(r.den))),
-        Value::Radical(a) => {
-            let rational = a.rational_part();
-            let base = calc.div(
-                &BigDecimal::from(rational.num),
-                &BigDecimal::from(rational.den),
-            );
-            let coeff = a.surd_coefficient();
-            let radicand = a.radicand();
-            if coeff.num == 0 || radicand <= 1 {
-                return Ok(base);
-            }
-            let root = calc
-                .sqrt(&BigDecimal::from(radicand))
-                .ok_or(HpError::Unsupported)?;
-            let scale = BigDecimal::from(coeff.num);
-            let root = calc.mul(&scale, &root);
-            let root = calc.div(&root, &BigDecimal::from(coeff.den));
-            Ok(calc.add(&base, &root))
-        }
+        Value::Radical(a) => algebraic_to_decimal(a, calc),
         Value::Float(f) => float(f),
         Value::Complex(_, _) | Value::FloatComplex(_, _) => Err(HpError::Unsupported),
     }
+}
+
+/// A `rational + coeff·√radicand` value as a decimal at the working precision.
+fn algebraic_to_decimal(a: Algebraic, calc: &Calc) -> Result<BigDecimal, HpError> {
+    let rational = a.rational_part();
+    let base = calc.div(
+        &BigDecimal::from(rational.num),
+        &BigDecimal::from(rational.den),
+    );
+    let coeff = a.surd_coefficient();
+    let radicand = a.radicand();
+    if coeff.num == 0 || radicand <= 1 {
+        return Ok(base);
+    }
+    let root = calc
+        .sqrt(&BigDecimal::from(radicand))
+        .ok_or(HpError::Unsupported)?;
+    let scale = BigDecimal::from(coeff.num);
+    let root = calc.mul(&scale, &root);
+    let root = calc.div(&root, &BigDecimal::from(coeff.den));
+    Ok(calc.add(&base, &root))
 }
 
 /// A double as a decimal, or [`HpError::Unsupported`] for `nan`/`infinity`.
@@ -286,6 +661,44 @@ fn apply_op(
     }
 }
 
+/// Applies a `+ - * / ^ mod` operator in the complex field.
+///
+/// Real operands go through the real [`apply_op`] first, so their arithmetic
+/// is bit-for-bit what it was; the complex arms only run when a real answer
+/// does not exist (`sqrt(-2)`, a negative base with a fractional exponent).
+fn apply_op_cx(op: OpKind, a: Option<Cx>, b: Option<Cx>, calc: &Calc) -> Result<Cx, HpError> {
+    if let Some(left) = &a
+        && left.is_real()
+        && b.as_ref().is_none_or(Cx::is_real)
+        && let Ok(result) = apply_op(
+            op,
+            Some(left.re.clone()),
+            b.as_ref().map(|z| z.re.clone()),
+            calc,
+        )
+    {
+        return Ok(Cx::real(result));
+    }
+    let left = a.ok_or(HpError::Unsupported)?;
+    match op {
+        OpKind::Neg => Ok(calc.cx_neg(&left)),
+        OpKind::Add => Ok(calc.cx_add(&left, &b.ok_or(HpError::Unsupported)?)),
+        OpKind::Sub => Ok(calc.cx_sub(&left, &b.ok_or(HpError::Unsupported)?)),
+        OpKind::Mul => Ok(calc.cx_mul(&left, &b.ok_or(HpError::Unsupported)?)),
+        OpKind::Div => calc
+            .cx_div(&left, &b.ok_or(HpError::Unsupported)?)
+            .ok_or(HpError::Unsupported),
+        OpKind::Pow => calc.cx_power(&left, &b.ok_or(HpError::Unsupported)?),
+        OpKind::Mod => {
+            let right = b.ok_or(HpError::Unsupported)?;
+            if !left.is_real() || !right.is_real() {
+                return Err(HpError::Unsupported);
+            }
+            floored_mod(&left.re, &right.re, calc).map(Cx::real)
+        }
+    }
+}
+
 /// A named constant at the working precision.
 fn constant(name: &str, calc: &Calc) -> Result<BigDecimal, HpError> {
     match name {
@@ -296,10 +709,18 @@ fn constant(name: &str, calc: &Calc) -> Result<BigDecimal, HpError> {
             let root = calc.sqrt(&int(5)).ok_or(HpError::Unsupported)?;
             Ok(calc.div(&calc.add(&int(1), &root), &int(2)))
         }
-        // `I`, `catalan`, `euler`, `gamma`, `infinity` and `nan` have no
+        // `catalan`, `euler`, `gamma`, `infinity` and `nan` have no
         // arbitrary-precision series, so they fall through to the `f64` path.
         _ => Err(HpError::Unsupported),
     }
+}
+
+/// A named constant as a complex decimal; only the imaginary unit is new.
+fn constant_cx(name: &str, calc: &Calc) -> Result<Cx, HpError> {
+    if name == "I" {
+        return Ok(calc.cx(BigDecimal::zero(), int(1)));
+    }
+    Ok(Cx::real(constant(name, calc)?))
 }
 
 /// `π` by Machin's formula, `16·atan(1/5) − 4·atan(1/239)`.
@@ -636,6 +1057,127 @@ fn apply_call(name: &str, values: &[BigDecimal], calc: &Calc) -> Result<BigDecim
     }
 }
 
+/// Dispatches a function call in the complex field, mirroring [`apply_call`].
+///
+/// A call whose arguments are all real and whose real answer exists is handed
+/// to [`apply_call`] unchanged. Everything else — a genuinely complex argument,
+/// or a real argument with no real answer such as `sqrt(-2)` — is computed by
+/// the complex formulas.
+fn apply_call_cx(name: &str, values: &[Cx], calc: &Calc) -> Result<Cx, HpError> {
+    if let Some(reals) = all_real(values)
+        && let Ok(result) = apply_call(name, &reals, calc)
+    {
+        return Ok(Cx::real(result));
+    }
+    match name {
+        "__dec" => unary_cx(values, |z| Ok(z.clone())),
+        "sqrt" => unary_cx(values, |z| calc.cx_sqrt(z)),
+        "exp" => unary_cx(values, |z| Ok(calc.cx_exp(z))),
+        "expm1" => unary_cx(values, |z| {
+            Ok(calc.cx_sub(&calc.cx_exp(z), &calc.cx_real(int(1))))
+        }),
+        "ln" => unary_cx(values, |z| calc.cx_ln(z)),
+        "log" => match values {
+            [z] => calc.cx_ln(z),
+            [base, z] => calc
+                .cx_div(&calc.cx_ln(z)?, &calc.cx_ln(base)?)
+                .ok_or(HpError::Unsupported),
+            _ => Err(HpError::Unsupported),
+        },
+        "log10" | "lg" => unary_cx(values, |z| {
+            let ten = calc.cx_real(int(10));
+            calc.cx_div(&calc.cx_ln(z)?, &calc.cx_ln(&ten)?)
+                .ok_or(HpError::Unsupported)
+        }),
+        "log2" => unary_cx(values, |z| {
+            calc.cx_div(&calc.cx_ln(z)?, &calc.cx_real(ln2(calc)))
+                .ok_or(HpError::Unsupported)
+        }),
+        "sin" | "sine" => unary_cx(values, |z| Ok(calc.cx_sin(z))),
+        "cos" | "cosine" => unary_cx(values, |z| Ok(calc.cx_cos(z))),
+        "tan" | "tangent" => unary_cx(values, |z| {
+            calc.cx_div(&calc.cx_sin(z), &calc.cx_cos(z))
+                .ok_or(HpError::Unsupported)
+        }),
+        "sec" | "secant" => unary_cx(values, |z| {
+            calc.cx_div(&calc.cx_real(int(1)), &calc.cx_cos(z))
+                .ok_or(HpError::Unsupported)
+        }),
+        "csc" | "cosecant" => unary_cx(values, |z| {
+            calc.cx_div(&calc.cx_real(int(1)), &calc.cx_sin(z))
+                .ok_or(HpError::Unsupported)
+        }),
+        "cot" | "cotangent" => unary_cx(values, |z| {
+            calc.cx_div(&calc.cx_cos(z), &calc.cx_sin(z))
+                .ok_or(HpError::Unsupported)
+        }),
+        "asin" | "arcsin" => unary_cx(values, |z| calc.cx_asin(z)),
+        "acos" | "arccos" => unary_cx(values, |z| calc.cx_acos(z)),
+        "atan" | "arctan" => unary_cx(values, |z| calc.cx_atan(z)),
+        "sinh" => unary_cx(values, |z| Ok(calc.cx_sinh(z))),
+        "cosh" => unary_cx(values, |z| Ok(calc.cx_cosh(z))),
+        "tanh" => unary_cx(values, |z| {
+            calc.cx_div(&calc.cx_sinh(z), &calc.cx_cosh(z))
+                .ok_or(HpError::Unsupported)
+        }),
+        "asinh" | "arcsinh" => unary_cx(values, |z| calc.cx_asinh(z)),
+        "acosh" | "arccosh" => unary_cx(values, |z| calc.cx_acosh(z)),
+        "atanh" | "arctanh" => unary_cx(values, |z| calc.cx_atanh(z)),
+        "pow" => binary_cx(values, |a, b| calc.cx_power(a, b)),
+        "nroot" => binary_cx(values, |z, n| calc.cx_nroot(z, real_int(n)?)),
+        "abs" => unary_cx(values, |z| Ok(calc.cx_real(calc.cx_abs(z)))),
+        "hypot" => binary_cx(values, |a, b| {
+            calc.cx_sqrt(&calc.cx_add(&calc.cx_mul(a, a), &calc.cx_mul(b, b)))
+        }),
+        "radians" => unary_cx(values, |z| {
+            Ok(calc.cx_scale(&calc.div(&pi(calc), &int(180)), z))
+        }),
+        "degrees" => unary_cx(values, |z| {
+            Ok(calc.cx_scale(&calc.div(&int(180), &pi(calc)), z))
+        }),
+        _ => Err(HpError::Unsupported),
+    }
+}
+
+/// Every value's real part, or `None` when any is complex.
+fn all_real(values: &[Cx]) -> Option<Vec<BigDecimal>> {
+    values
+        .iter()
+        .map(|z| z.is_real().then(|| z.re.clone()))
+        .collect()
+}
+
+/// The integer value of a real, integral [`Cx`].
+fn real_int(z: &Cx) -> Result<i64, HpError> {
+    if z.im.is_zero()
+        && z.re.is_integer()
+        && let Some(n) = z.re.to_i64()
+    {
+        return Ok(n);
+    }
+    Err(HpError::Unsupported)
+}
+
+fn unary_cx<F>(values: &[Cx], f: F) -> Result<Cx, HpError>
+where
+    F: FnOnce(&Cx) -> Result<Cx, HpError>,
+{
+    match values {
+        [x] => f(x),
+        _ => Err(HpError::Unsupported),
+    }
+}
+
+fn binary_cx<F>(values: &[Cx], f: F) -> Result<Cx, HpError>
+where
+    F: FnOnce(&Cx, &Cx) -> Result<Cx, HpError>,
+{
+    match values {
+        [x, y] => f(x, y),
+        _ => Err(HpError::Unsupported),
+    }
+}
+
 fn unary<F>(values: &[BigDecimal], f: F) -> Result<BigDecimal, HpError>
 where
     F: FnOnce(&BigDecimal) -> Result<BigDecimal, HpError>,
@@ -797,6 +1339,35 @@ fn integer_op(a: &BigDecimal, b: &BigDecimal, quotient: bool) -> Result<BigDecim
     }
     let value = if quotient { a / b } else { a % b };
     Ok(BigDecimal::from(value))
+}
+
+/// Renders a complex result the way [`format_value`] does: a real value as a
+/// plain decimal, a pure imaginary as `c*I`, a mixed one as `a+b*I`.
+///
+/// [`format_value`]: crate::symbolic::render::format_value
+fn format_complex(value: &Cx, digits: usize) -> String {
+    if value.im.is_zero() {
+        return format_decimal(&value.re, digits);
+    }
+    let imaginary = format_imaginary(&value.im, digits);
+    if value.re.is_zero() {
+        return imaginary;
+    }
+    let real = format_decimal(&value.re, digits);
+    if imaginary.starts_with('-') {
+        format!("{real}{imaginary}")
+    } else {
+        format!("{real}+{imaginary}")
+    }
+}
+
+/// The imaginary part with the unit attached, folding `1*I` to `I`.
+fn format_imaginary(im: &BigDecimal, digits: usize) -> String {
+    match format_decimal(im, digits).as_str() {
+        "1" => "I".to_owned(),
+        "-1" => "-I".to_owned(),
+        text => format!("{text}*I"),
+    }
 }
 
 /// Prints a decimal with `digits` significant digits, trimming trailing zeros

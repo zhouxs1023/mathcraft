@@ -371,14 +371,22 @@ fn evalf_keeps_the_requested_precision() {
     // Exact integers come back exact.
     assert_eq!(eval("evalf(2^100, 20)"), "1.2676506002282294015e30");
     assert_eq!(eval("evalf(10!/7!)"), "720");
-    // A complex result keeps its shape and honours the digit count as far as an
-    // `f64` can.
+    // A complex result keeps its shape and reaches full precision too: the
+    // imaginary layers carry their own real decimals, not an `f64`.
     assert_eq!(eval("evalf(I, 5)"), "I");
     assert_eq!(eval("evalf(2*I, 5)"), "2*I");
     assert_eq!(eval("evalf(1+I, 5)"), "1+I");
     assert_eq!(eval("evalf(pi*I, 10)"), "3.141592654*I");
     assert_eq!(eval("evalf(sqrt(-2), 5)"), "1.4142*I");
-    assert_eq!(eval("evalf(sqrt(-2), 20)"), "1.4142135623730951*I");
+    assert_eq!(eval("evalf(sqrt(-2), 20)"), "1.4142135623730950488*I");
+    assert_eq!(
+        eval("evalf(ln(-1), 30)"),
+        "3.14159265358979323846264338328*I"
+    );
+    assert_eq!(eval("evalf(exp(I*pi/3), 20)"), "0.5+0.86602540378443864676*I");
+    assert_eq!(eval("evalf((1+I)^2, 20)"), "2*I");
+    assert_eq!(eval("evalf(abs(3+4*I), 20)"), "5");
+    assert_eq!(eval("evalf(I^I, 20)"), "0.20787957635076190855");
 }
 
 #[test]
