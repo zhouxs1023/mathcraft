@@ -367,41 +367,62 @@ pub fn is_negative(value: &Value) -> bool {
     }
 }
 
+/// Adds two coefficients, or `None` when they live in different radical fields
+/// (`sqrt(2)` and `sqrt(3)`): such terms then stay apart rather than collapsing
+/// to a decimal, the way Maple keeps `sqrt(2)+sqrt(3)` symbolic.
+fn add_coeff(a: Value, b: Value) -> Option<Value> {
+    if a.is_exact() && b.is_exact() && (a.has_surd() || b.has_surd()) {
+        a.add_exact(b)
+    } else {
+        Some(a.add(b))
+    }
+}
+
 /// Sums products: shared factors first, then like terms after expansion.
 pub fn simplify_sum(products: Vec<Product>, digits: usize) -> String {
     if products.len() > 1 {
         let shared = common_factors(&products);
         if !shared.is_empty() {
             let (common, remainders) = split_common(&products, &shared);
-            let mut factored = Product {
-                coeff: Value::from_int(1),
-                factors: common,
-            };
-            factored.finish();
             if remainders.iter().all(|r| r.factors.is_empty()) {
                 // `a + 2*a` — only coefficients are left, so they add up:
-                // `3*a`.
-                factored.coeff = remainders
+                // `3*a`. Coefficients in different radical fields cannot meet
+                // (`sqrt(2)*I + sqrt(3)*I`); then the sum stays un-factored and
+                // the loop below keeps the terms apart.
+                if let Some(coeff) = remainders
                     .iter()
-                    .fold(Value::from_int(0), |acc, r| acc.add(r.coeff));
-                return factored.display(digits);
-            }
-            // `a*(a+b) + a` — the rest is still an expression: `a*((a+b)+1)`.
-            let rest = if remainders.len() == 1 {
-                render_at(&product_term(&remainders[0]), PREC_ATOM, digits)
+                    .try_fold(Value::from_int(0), |acc, r| add_coeff(acc, r.coeff))
+                {
+                    let mut factored = Product {
+                        coeff,
+                        factors: common,
+                    };
+                    factored.finish();
+                    return factored.display(digits);
+                }
             } else {
-                format!("({})", simplify(&sum_term(&remainders), digits))
-            };
-            if factored.factors.is_empty() {
-                return rest;
+                // `a*(a+b) + a` — the rest is still an expression: `a*((a+b)+1)`.
+                let mut factored = Product {
+                    coeff: Value::from_int(1),
+                    factors: common,
+                };
+                factored.finish();
+                let rest = if remainders.len() == 1 {
+                    render_at(&product_term(&remainders[0]), PREC_ATOM, digits)
+                } else {
+                    format!("({})", simplify(&sum_term(&remainders), digits))
+                };
+                if factored.factors.is_empty() {
+                    return rest;
+                }
+                let head: String = factored
+                    .factors
+                    .iter()
+                    .map(|factor| factor_text(factor, digits))
+                    .collect::<Vec<String>>()
+                    .join("*");
+                return format!("{head}*{rest}");
             }
-            let head: String = factored
-                .factors
-                .iter()
-                .map(|factor| factor_text(factor, digits))
-                .collect::<Vec<String>>()
-                .join("*");
-            return format!("{head}*{rest}");
         }
     }
 
@@ -414,8 +435,13 @@ pub fn simplify_sum(products: Vec<Product>, digits: usize) -> String {
     let mut groups: Vec<Product> = Vec::new();
     for product in expanded {
         let key = product_key(&product);
-        match groups.iter_mut().find(|group| product_key(group) == key) {
-            Some(group) => group.coeff = group.coeff.add(product.coeff),
+        match groups.iter().position(|group| product_key(group) == key) {
+            Some(index) => match add_coeff(groups[index].coeff, product.coeff) {
+                Some(coeff) => groups[index].coeff = coeff,
+                // `sqrt(2)*I + sqrt(3)*I`: the coefficients have no common
+                // field, so the terms stay apart instead of going inexact.
+                None => groups.push(product),
+            },
             None => groups.push(product),
         }
     }

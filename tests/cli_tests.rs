@@ -107,6 +107,22 @@ fn exact_roots_and_negation() {
 }
 
 #[test]
+fn sums_of_unlike_radicals_stay_symbolic() {
+    // Maple keeps sums of unlike surds exact: `Q(√2)` and `Q(√3)` have no
+    // common field, so the sum stays symbolic instead of printing a decimal.
+    assert_eq!(eval("sqrt(2)+sqrt(3)"), "sqrt(2)+sqrt(3)");
+    assert_eq!(eval("sqrt(3)+sqrt(2)"), "sqrt(2)+sqrt(3)");
+    assert_eq!(eval("sqrt(2)-sqrt(3)"), "sqrt(2)-sqrt(3)");
+    // Like surds still fold, and a float on either side still evaluates.
+    assert_eq!(eval("sqrt(2)+sqrt(8)"), "3*sqrt(2)");
+    assert_eq!(eval("sqrt(2)+sqrt(2)"), "2*sqrt(2)");
+    assert_eq!(eval("sqrt(2)+0.5"), "1.914213562");
+    // The same holds once the sum is carried by the imaginary unit.
+    assert_eq!(eval("sqrt(3)*I+sqrt(2)*I"), "sqrt(3)*I+sqrt(2)*I");
+    assert_eq!(eval("I*sqrt(2)+I*sqrt(3)"), "sqrt(2)*I+sqrt(3)*I");
+}
+
+#[test]
 fn results_that_leave_the_reals_use_i() {
     // Maple answers `2*I*sqrt(2)`, not a wrong real number.
     assert_eq!(eval("(-8)^(1/2)"), "2*I*sqrt(2)");

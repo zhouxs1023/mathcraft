@@ -209,6 +209,36 @@ impl Value {
         }
     }
 
+    /// Whether this value is exact — a rational, a radical or an exact complex —
+    /// rather than a binary floating point number.
+    #[must_use]
+    pub const fn is_exact(self) -> bool {
+        matches!(self, Self::Exact(_) | Self::Radical(_) | Self::Complex(..))
+    }
+
+    /// Whether this value carries a square root, which is what can fall outside
+    /// a single exact field (`sqrt(2)+sqrt(3)` lives in neither `Q(√2)` nor
+    /// `Q(√3)`).
+    #[must_use]
+    pub const fn has_surd(self) -> bool {
+        matches!(self, Self::Radical(_) | Self::Complex(..))
+    }
+
+    /// The exact sum, or `None` when the two values share no exact field —
+    /// `sqrt(2)` and `sqrt(3)` cannot be added in either `Q(√2)` or `Q(√3)`.
+    /// Unlike [`Value::add`] this never falls back to a float, so a caller can
+    /// keep the original sum symbolic the way Maple does.
+    #[must_use]
+    pub fn add_exact(self, other: Self) -> Option<Self> {
+        ComplexOp::Add.combine(self.exact_parts()?, other.exact_parts()?)
+    }
+
+    /// The exact difference; see [`Value::add_exact`].
+    #[must_use]
+    pub fn sub_exact(self, other: Self) -> Option<Self> {
+        ComplexOp::Sub.combine(self.exact_parts()?, other.exact_parts()?)
+    }
+
     /// Adds through the LCM, so `1/3 + 1/6` never forms `1/18`.
     #[must_use]
     pub fn add(self, other: Self) -> Self {

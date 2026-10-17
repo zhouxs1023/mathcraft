@@ -148,6 +148,23 @@ pub enum Term {
     Call(String, Vec<Self>),
 }
 
+/// Adds or subtracts two values, keeping an exact sum symbolic (`None`) when
+/// the operands live in different radical fields.
+///
+/// Maple prints `sqrt(2)+sqrt(3)` rather than a decimal, while `sqrt(2)+sqrt(8)`
+/// collapses to `3*sqrt(2)` and `sqrt(2)+0.5` evaluates because a float is
+/// involved. Rationals that overflow `i128` keep the old float fallback.
+fn add_exact_or_symbolic(a: Value, b: Value, subtract: bool) -> Option<Value> {
+    if a.is_exact() && b.is_exact() && (a.has_surd() || b.has_surd()) {
+        return if subtract {
+            a.sub_exact(b)
+        } else {
+            a.add_exact(b)
+        };
+    }
+    Some(if subtract { a.sub(b) } else { a.add(b) })
+}
+
 /// Evaluates `term` when it contains no free symbols.
 ///
 /// `Ok(None)` means "there is a free symbol, keep it symbolic"; `Err` carries
@@ -164,8 +181,14 @@ pub fn collapse(term: &Term) -> Result<Option<Value>, String> {
             let a = args.first().copied().unwrap_or(Value::Float(f64::NAN));
             let b = args.get(1).copied().unwrap_or(Value::Float(f64::NAN));
             let value = match op {
-                OpKind::Add => a.add(b),
-                OpKind::Sub => a.sub(b),
+                OpKind::Add => match add_exact_or_symbolic(a, b, false) {
+                    Some(value) => value,
+                    None => return Ok(None),
+                },
+                OpKind::Sub => match add_exact_or_symbolic(a, b, true) {
+                    Some(value) => value,
+                    None => return Ok(None),
+                },
                 OpKind::Mul => a.mul(b),
                 OpKind::Div => a.div(b),
                 // `0^-1` is a division by zero, the error Maple reports.
