@@ -466,6 +466,44 @@ fn unicode_math_symbols_are_accepted() {
 }
 
 #[test]
+fn bessel_functions_reach_arbitrary_precision() {
+    // The four Bessel families run through the big-float path, matching the
+    // reference values to the requested digits.
+    assert_eq!(eval("evalf(BesselJ(0, 1), 20)"), "0.76519768655796655145");
+    assert_eq!(eval("evalf(BesselJ(2, 3), 20)"), "0.48609126058589107691");
+    assert_eq!(eval("evalf(BesselY(0, 1), 20)"), "0.088256964215676957983");
+    assert_eq!(eval("evalf(BesselY(1, 1), 20)"), "-0.78121282130028871655");
+    assert_eq!(eval("evalf(BesselK(0, 1), 20)"), "0.42102443824070833334");
+    assert_eq!(eval("evalf(BesselK(1, 1), 20)"), "0.60190723019723457474");
+    assert_eq!(eval("evalf(BesselI(0, 1), 20)"), "1.2660658777520083356");
+    // Integer negative orders follow the parity rules.
+    assert_eq!(eval("evalf(BesselJ(-2, 3), 20)"), "0.48609126058589107691");
+    assert_eq!(eval("evalf(BesselI(-2, 3), 20)"), "2.2452124409299511546");
+    assert_eq!(
+        eval("evalf(BesselK(-1, 20), 20)"),
+        "5.8830579695570381792e-10"
+    );
+    // Large arguments leave the series for the asymptotic expansions, so the
+    // cancelled leading terms no longer cost precision.
+    assert_eq!(
+        eval("evalf(BesselJ(0, 100), 20)"),
+        "0.019985850304223122424"
+    );
+    // The `I`/`K` expansion also covers non-integer orders.
+    assert_eq!(
+        eval("evalf(BesselY(0.5, 20), 20)"),
+        "-0.07280690478506184855"
+    );
+    assert_eq!(
+        eval("evalf(BesselK(0.5, 20), 20)"),
+        "5.7763739747074446528e-10"
+    );
+    // The `f64` path handles smaller arguments and rejects `x <= 0` for `Y`.
+    assert_eq!(eval("BesselJ(0,1)"), "0.7651976866");
+    assert_eq!(eval("BesselY(0,-1)"), "undefined");
+}
+
+#[test]
 fn negative_base_rational_powers_take_the_real_root() {
     // An exact rational exponent with an odd denominator keeps the real root,
     // matching `(-8)^(1/3) = -2`; a float exponent follows the principal branch.

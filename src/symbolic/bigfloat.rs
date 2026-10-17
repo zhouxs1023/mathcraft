@@ -1287,6 +1287,406 @@ fn beta_fn(a: &BigDecimal, b: &BigDecimal, calc: &Calc) -> Result<BigDecimal, Hp
     Ok(calc.div(&calc.mul(&ga, &gb), &gab))
 }
 
+/// The argument above which the asymptotic expansions beat the convergent
+/// series, whose cancelled leading terms cost accuracy.
+const BESSEL_ASYMPTOTIC_MIN: f64 = 12.0;
+
+/// Cap on Bessel series terms; the series converge well before this.
+const BESSEL_SERIES_TERMS: i64 = 1000;
+
+/// The relative tolerance a series stops at, a few digits tighter than the
+/// working precision.
+fn series_epsilon(calc: &Calc) -> BigDecimal {
+    let digits = calc.precision.saturating_sub(4);
+    BigDecimal::new(BigInt::from(1), i64::try_from(digits).unwrap_or(30))
+}
+
+/// The integer order of a real decimal, or `None` when it is not an integer.
+fn integer_order_decimal(nu: &BigDecimal) -> Option<i64> {
+    nu.is_integer().then(|| nu.to_i64()).flatten()
+}
+
+/// The asymptotic `(J, Y)` (A&S 9.2.7–9.2.10), used past `BESSEL_ASYMPTOTIC_MIN`.
+fn bessel_asymptotic_jy_hp(
+    nu: &BigDecimal,
+    x: &BigDecimal,
+    calc: &Calc,
+) -> Result<(BigDecimal, BigDecimal), HpError> {
+    let pi_value = pi(calc);
+    let mu = calc.mul(&int(4), &calc.mul(nu, nu));
+    let inv_x = calc.div(&int(1), x);
+    let (mut a, mut step) = (int(1), int(1));
+    let (mut p, mut q) = (int(1), BigDecimal::zero());
+    let mut previous = BigDecimal::zero();
+    for k in 1..=BESSEL_SERIES_TERMS {
+        let kf = int(k);
+        let odd = calc.sub(&calc.mul(&int(2), &kf), &int(1));
+        let factor = calc.div(
+            &calc.sub(&mu, &calc.mul(&odd, &odd)),
+            &calc.mul(&kf, &int(8)),
+        );
+        a = calc.mul(&a, &factor);
+        step = calc.mul(&step, &inv_x);
+        let term = calc.mul(&a, &step);
+        let magnitude = term.abs();
+        if !previous.is_zero() && magnitude > previous {
+            break;
+        }
+        previous = magnitude;
+        if k % 2 == 0 {
+            if (k / 2) % 2 == 0 {
+                p = calc.add(&p, &term);
+            } else {
+                p = calc.sub(&p, &term);
+            }
+        } else if ((k - 1) / 2) % 2 == 0 {
+            q = calc.add(&q, &term);
+        } else {
+            q = calc.sub(&q, &term);
+        }
+    }
+    let omega = calc.sub(
+        &calc.sub(x, &calc.mul(nu, &calc.div(&pi_value, &int(2)))),
+        &calc.div(&pi_value, &int(4)),
+    );
+    let angle_sin = sin(&omega, calc);
+    let angle_cos = cos(&omega, calc);
+    let scale = calc
+        .sqrt(&calc.div(&int(2), &calc.mul(&pi_value, x)))
+        .ok_or(HpError::Unsupported)?;
+    let j = calc.mul(
+        &scale,
+        &calc.sub(&calc.mul(&angle_cos, &p), &calc.mul(&angle_sin, &q)),
+    );
+    let y = calc.mul(
+        &scale,
+        &calc.add(&calc.mul(&angle_sin, &p), &calc.mul(&angle_cos, &q)),
+    );
+    Ok((j, y))
+}
+
+/// The asymptotic `(I, K)` (A&S 9.7.1–9.7.2), used past `BESSEL_ASYMPTOTIC_MIN`.
+fn bessel_asymptotic_ik_hp(
+    nu: &BigDecimal,
+    x: &BigDecimal,
+    calc: &Calc,
+) -> Result<(BigDecimal, BigDecimal), HpError> {
+    let pi_value = pi(calc);
+    let mu = calc.mul(&int(4), &calc.mul(nu, nu));
+    let inv_x = calc.div(&int(1), x);
+    let (mut a, mut step) = (int(1), int(1));
+    let (mut signed, mut unsigned) = (int(1), int(1));
+    let mut previous = BigDecimal::zero();
+    for k in 1..=BESSEL_SERIES_TERMS {
+        let kf = int(k);
+        let odd = calc.sub(&calc.mul(&int(2), &kf), &int(1));
+        let factor = calc.div(
+            &calc.sub(&mu, &calc.mul(&odd, &odd)),
+            &calc.mul(&kf, &int(8)),
+        );
+        a = calc.mul(&a, &factor);
+        step = calc.mul(&step, &inv_x);
+        let term = calc.mul(&a, &step);
+        let magnitude = term.abs();
+        if !previous.is_zero() && magnitude > previous {
+            break;
+        }
+        previous = magnitude;
+        signed = if k % 2 == 0 {
+            calc.add(&signed, &term)
+        } else {
+            calc.sub(&signed, &term)
+        };
+        unsigned = calc.add(&unsigned, &term);
+    }
+    let root = calc
+        .sqrt(&calc.mul(&calc.mul(&int(2), &pi_value), x))
+        .ok_or(HpError::Unsupported)?;
+    let i = calc.div(&calc.mul(&calc.exp(x), &signed), &root);
+    let k = calc.div(
+        &calc.mul(&calc.mul(&pi_value, &calc.exp(&(-x.clone()))), &unsigned),
+        &root,
+    );
+    Ok((i, k))
+}
+
+/// `BesselJ`/`BesselI` of real order by their convergent series.
+///
+/// `alternating` selects `J` (`-x²/4` steps) over `I` (`+x²/4` steps). A
+/// negative argument is real only for an integer order, where the parity
+/// `J_n(-x) = (-1)^n J_n(x)` applies.
+fn bessel_j_or_i_hp(
+    nu: &BigDecimal,
+    x: &BigDecimal,
+    calc: &Calc,
+    alternating: bool,
+) -> Result<BigDecimal, HpError> {
+    if x.is_zero() {
+        return if nu.is_zero() {
+            Ok(int(1))
+        } else if nu.is_positive() {
+            Ok(BigDecimal::zero())
+        } else {
+            Err(HpError::Unsupported)
+        };
+    }
+    if let Some(n) = integer_order_decimal(nu)
+        && n < 0
+    {
+        let value = bessel_j_or_i_hp(&int(n.unsigned_abs() as i64), x, calc, alternating)?;
+        return Ok(if alternating && n % 2 != 0 {
+            -value
+        } else {
+            value
+        });
+    }
+    let mut argument = x.clone();
+    let mut sign = int(1);
+    if x.is_negative() {
+        let Some(n) = nu.to_i64() else {
+            return Err(HpError::Unsupported);
+        };
+        if n % 2 != 0 {
+            sign = int(-1);
+        }
+        argument = -argument;
+    }
+    let value = if argument
+        .to_f64()
+        .is_some_and(|v| v >= BESSEL_ASYMPTOTIC_MIN)
+    {
+        if alternating {
+            bessel_asymptotic_jy_hp(nu, &argument, calc)?.0
+        } else {
+            bessel_asymptotic_ik_hp(nu, &argument, calc)?.0
+        }
+    } else {
+        let half = calc.div(&argument, &int(2));
+        let half_sq = calc.mul(&half, &half);
+        let step_sign = if alternating { int(-1) } else { int(1) };
+        let leading = gamma_fn(&calc.add(nu, &int(1)), calc)?;
+        let mut term = calc.div(&power(&half, nu, calc)?, &leading);
+        let mut sum = term.clone();
+        let mut peak = term.abs();
+        let epsilon = series_epsilon(calc);
+        let mut m = int(1);
+        for _ in 0..BESSEL_SERIES_TERMS {
+            let denominator = calc.mul(&m, &calc.add(&m, nu));
+            let step = calc.mul(&step_sign, &calc.div(&half_sq, &denominator));
+            term = calc.mul(&term, &step);
+            sum = calc.add(&sum, &term);
+            m = calc.add(&m, &int(1));
+            let magnitude = term.abs();
+            peak = peak.max(magnitude.clone());
+            if magnitude <= calc.mul(&epsilon, &peak) {
+                break;
+            }
+        }
+        sum
+    };
+    Ok(calc.mul(&sign, &value))
+}
+
+/// `Y_0(x)` from `(2/π)[(ln(x/2)+γ)J_0 + Σ(-1)^{k+1} H_k (x/2)^{2k}/(k!)²]`.
+fn bessel_y0_hp(x: &BigDecimal, calc: &Calc) -> Result<BigDecimal, HpError> {
+    let half = calc.div(x, &int(2));
+    let half_sq = calc.mul(&half, &half);
+    let log_term = calc.add(&ln(&half, calc)?, &euler_mascheroni(calc));
+    let j0 = bessel_j_or_i_hp(&BigDecimal::zero(), x, calc, true)?;
+    let epsilon = series_epsilon(calc);
+    let mut power_term = int(1);
+    let mut harmonic = BigDecimal::zero();
+    let mut correction = BigDecimal::zero();
+    let mut peak = BigDecimal::zero();
+    let mut k = 1_i64;
+    while k <= BESSEL_SERIES_TERMS {
+        let kf = int(k);
+        power_term = calc.mul(&power_term, &calc.div(&half_sq, &calc.mul(&kf, &kf)));
+        harmonic = calc.add(&harmonic, &calc.div(&int(1), &kf));
+        let term = calc.mul(&harmonic, &power_term);
+        correction = if k % 2 == 1 {
+            calc.add(&correction, &term)
+        } else {
+            calc.sub(&correction, &term)
+        };
+        let magnitude = term.abs();
+        peak = peak.max(magnitude.clone());
+        if magnitude <= calc.mul(&epsilon, &peak) {
+            break;
+        }
+        k += 1;
+    }
+    let inner = calc.add(&calc.mul(&log_term, &j0), &correction);
+    Ok(calc.mul(&calc.div(&int(2), &pi(calc)), &inner))
+}
+
+/// `Y_1(x)` from `(2/π)(ln(x/2)+γ)J_1 - 2/(πx) - (1/π)Σ(-1)^k (H_k+H_{k+1}) (x/2)^{2k+1}/(k!(k+1)!)`.
+fn bessel_y1_hp(x: &BigDecimal, calc: &Calc) -> Result<BigDecimal, HpError> {
+    let half = calc.div(x, &int(2));
+    let half_sq = calc.mul(&half, &half);
+    let log_term = calc.add(&ln(&half, calc)?, &euler_mascheroni(calc));
+    let j1 = bessel_j_or_i_hp(&int(1), x, calc, true)?;
+    let epsilon = series_epsilon(calc);
+    let mut power_term = half;
+    let mut harmonic = BigDecimal::zero();
+    let mut correction = BigDecimal::zero();
+    let mut peak = BigDecimal::zero();
+    let mut k = 0_i64;
+    while k <= BESSEL_SERIES_TERMS {
+        let kf = int(k);
+        let next = calc.add(&harmonic, &calc.div(&int(1), &calc.add(&kf, &int(1))));
+        let term = calc.mul(&calc.add(&harmonic, &next), &power_term);
+        correction = if k % 2 == 0 {
+            calc.add(&correction, &term)
+        } else {
+            calc.sub(&correction, &term)
+        };
+        let magnitude = term.abs();
+        peak = peak.max(magnitude.clone());
+        if magnitude <= calc.mul(&epsilon, &peak) {
+            break;
+        }
+        harmonic = next;
+        let denominator = calc.mul(&calc.add(&kf, &int(1)), &calc.add(&kf, &int(2)));
+        power_term = calc.mul(&power_term, &calc.div(&half_sq, &denominator));
+        k += 1;
+    }
+    let pi_value = pi(calc);
+    let first = calc.mul(&calc.mul(&calc.div(&int(2), &pi_value), &log_term), &j1);
+    let second = calc.div(&int(-2), &calc.mul(&pi_value, x));
+    let third = calc.div(&correction, &pi_value);
+    Ok(calc.sub(&calc.add(&first, &second), &third))
+}
+
+/// `K_0(x)` from `-(ln(x/2)+γ)I_0 + Σ_{k≥1} H_k (x/2)^{2k}/(k!)²`.
+fn bessel_k0_hp(x: &BigDecimal, calc: &Calc) -> Result<BigDecimal, HpError> {
+    let half = calc.div(x, &int(2));
+    let half_sq = calc.mul(&half, &half);
+    let log_term = calc.add(&ln(&half, calc)?, &euler_mascheroni(calc));
+    let i0 = bessel_j_or_i_hp(&BigDecimal::zero(), x, calc, false)?;
+    let epsilon = series_epsilon(calc);
+    let mut power_term = int(1);
+    let mut harmonic = BigDecimal::zero();
+    let mut correction = BigDecimal::zero();
+    let mut peak = BigDecimal::zero();
+    let mut k = 1_i64;
+    while k <= BESSEL_SERIES_TERMS {
+        let kf = int(k);
+        power_term = calc.mul(&power_term, &calc.div(&half_sq, &calc.mul(&kf, &kf)));
+        harmonic = calc.add(&harmonic, &calc.div(&int(1), &kf));
+        let term = calc.mul(&harmonic, &power_term);
+        correction = calc.add(&correction, &term);
+        let magnitude = term.abs();
+        peak = peak.max(magnitude.clone());
+        if magnitude <= calc.mul(&epsilon, &peak) {
+            break;
+        }
+        k += 1;
+    }
+    Ok(calc.sub(&correction, &calc.mul(&log_term, &i0)))
+}
+
+/// `K_1(x)` from `(ln(x/2)+γ)I_1 + 1/x - (1/2)Σ(H_k+H_{k+1}) (x/2)^{2k+1}/(k!(k+1)!)`.
+fn bessel_k1_hp(x: &BigDecimal, calc: &Calc) -> Result<BigDecimal, HpError> {
+    let half = calc.div(x, &int(2));
+    let half_sq = calc.mul(&half, &half);
+    let log_term = calc.add(&ln(&half, calc)?, &euler_mascheroni(calc));
+    let i1 = bessel_j_or_i_hp(&int(1), x, calc, false)?;
+    let epsilon = series_epsilon(calc);
+    let mut power_term = half;
+    let mut harmonic = BigDecimal::zero();
+    let mut correction = BigDecimal::zero();
+    let mut peak = BigDecimal::zero();
+    let mut k = 0_i64;
+    while k <= BESSEL_SERIES_TERMS {
+        let kf = int(k);
+        let next = calc.add(&harmonic, &calc.div(&int(1), &calc.add(&kf, &int(1))));
+        let term = calc.mul(&calc.add(&harmonic, &next), &power_term);
+        correction = calc.add(&correction, &term);
+        let magnitude = term.abs();
+        peak = peak.max(magnitude.clone());
+        if magnitude <= calc.mul(&epsilon, &peak) {
+            break;
+        }
+        harmonic = next;
+        let denominator = calc.mul(&calc.add(&kf, &int(1)), &calc.add(&kf, &int(2)));
+        power_term = calc.mul(&power_term, &calc.div(&half_sq, &denominator));
+        k += 1;
+    }
+    let half_correction = calc.div(&correction, &int(2));
+    let log_part = calc.mul(&log_term, &i1);
+    let reciprocal = calc.div(&int(1), x);
+    Ok(calc.sub(&calc.add(&log_part, &reciprocal), &half_correction))
+}
+
+/// `BesselY(nu, x)` at arbitrary precision. Large arguments use the asymptotic
+/// expansion for any real order; below the threshold only integer orders are
+/// reached, every other case falling back to the `f64` path.
+fn bessel_y_hp(nu: &BigDecimal, x: &BigDecimal, calc: &Calc) -> Result<BigDecimal, HpError> {
+    if !x.is_positive() {
+        return Err(HpError::Unsupported);
+    }
+    if x.to_f64().is_some_and(|v| v >= BESSEL_ASYMPTOTIC_MIN) {
+        return Ok(bessel_asymptotic_jy_hp(nu, x, calc)?.1);
+    }
+    let Some(n) = integer_order_decimal(nu) else {
+        return Err(HpError::Unsupported);
+    };
+    let order = n.unsigned_abs();
+    let value = match order {
+        0 => bessel_y0_hp(x, calc)?,
+        1 => bessel_y1_hp(x, calc)?,
+        _ => {
+            let mut previous = bessel_y0_hp(x, calc)?;
+            let mut current = bessel_y1_hp(x, calc)?;
+            for k in 1..order {
+                let coefficient = calc.div(&calc.mul(&int(2), &int(k as i64)), x);
+                let next = calc.sub(&calc.mul(&coefficient, &current), &previous);
+                previous = current;
+                current = next;
+            }
+            current
+        }
+    };
+    Ok(if n < 0 && order % 2 == 1 {
+        -value
+    } else {
+        value
+    })
+}
+
+/// `BesselK(nu, x)` at arbitrary precision; large arguments use the asymptotic
+/// expansion for any real order, smaller ones the integer-order series, as for
+/// `Y`.
+fn bessel_k_hp(nu: &BigDecimal, x: &BigDecimal, calc: &Calc) -> Result<BigDecimal, HpError> {
+    if !x.is_positive() {
+        return Err(HpError::Unsupported);
+    }
+    if x.to_f64().is_some_and(|v| v >= BESSEL_ASYMPTOTIC_MIN) {
+        return Ok(bessel_asymptotic_ik_hp(nu, x, calc)?.1);
+    }
+    let Some(n) = integer_order_decimal(nu) else {
+        return Err(HpError::Unsupported);
+    };
+    let order = n.unsigned_abs();
+    let value = match order {
+        0 => bessel_k0_hp(x, calc)?,
+        1 => bessel_k1_hp(x, calc)?,
+        _ => {
+            let mut previous = bessel_k0_hp(x, calc)?;
+            let mut current = bessel_k1_hp(x, calc)?;
+            for k in 1..order {
+                let coefficient = calc.div(&calc.mul(&int(2), &int(k as i64)), x);
+                let next = calc.add(&previous, &calc.mul(&coefficient, &current));
+                previous = current;
+                current = next;
+            }
+            current
+        }
+    };
+    Ok(value)
+}
+
 /// `x^y`, exact-integer powers through repeated squaring and the rest through
 /// `exp(y·ln x)`.
 fn power(base: &BigDecimal, exponent: &BigDecimal, calc: &Calc) -> Result<BigDecimal, HpError> {
@@ -1444,6 +1844,12 @@ fn apply_call(name: &str, values: &[BigDecimal], calc: &Calc) -> Result<BigDecim
         "erfc" => unary(values, |x| Ok(erfc(x, calc))),
         "GAMMA" | "gamma" => unary(values, |x| gamma_fn(x, calc)),
         "Beta" | "beta" => binary(values, |a, b| beta_fn(a, b, calc)),
+        // Bessel functions: an arbitrary-precision `J`/`I` (real order) and
+        // integer-order `Y`/`K`; anything else falls back to the `f64` path.
+        "BesselJ" | "besselj" => binary(values, |nu, x| bessel_j_or_i_hp(nu, x, calc, true)),
+        "BesselI" | "besseli" => binary(values, |nu, x| bessel_j_or_i_hp(nu, x, calc, false)),
+        "BesselY" | "bessely" => binary(values, |nu, x| bessel_y_hp(nu, x, calc)),
+        "BesselK" | "besselk" => binary(values, |nu, x| bessel_k_hp(nu, x, calc)),
         "pow" => binary(values, |a, b| power(a, b, calc)),
         "nroot" => binary(values, |x, n| nroot(x, n, calc)),
         "abs" => unary(values, |x| Ok(x.abs())),

@@ -64,7 +64,6 @@ pub fn constant_value(canonical: &str) -> f64 {
     }
 }
 
-
 /// Calls a built-in function by name.
 /// Errors for an unknown name, a wrong argument count, or an unsupported
 /// arity. Transcendants return floats; the rest keep the exactness of
@@ -250,6 +249,27 @@ pub fn call_builtin(name: &str, args: &[Value]) -> Result<Value, String> {
         "Beta" | "beta" => {
             arity(2)?;
             Value::from_f64(gamma(x) * gamma(y) / gamma(x + y))
+        }
+        // --- Bessel functions ---------------------------------------------
+        // `BesselJ(nu, x)` etc.: the first argument is the order, the second
+        // the argument. Integer orders use the series and recurrence; a real
+        // order is allowed for `J`/`I` and, through the connection formulas,
+        // for `Y`/`K`.
+        "BesselJ" | "besselj" => {
+            arity(2)?;
+            Value::from_f64(bessel_j(x, y))
+        }
+        "BesselY" | "bessely" => {
+            arity(2)?;
+            Value::from_f64(bessel_y(x, y))
+        }
+        "BesselI" | "besseli" => {
+            arity(2)?;
+            Value::from_f64(bessel_i(x, y))
+        }
+        "BesselK" | "besselk" => {
+            arity(2)?;
+            Value::from_f64(bessel_k(x, y))
         }
         // `evalf(x)` / `evalf(x, n)` force a floating-point view. `f64` caps
         // the meaningful precision at ~15–17 digits, so `n` is accepted and
@@ -441,6 +461,405 @@ fn gcf(x: f64) -> f64 {
     (-x + A * x.ln() - LN_SQRT_PI).exp() * h
 }
 
+/// Euler–Mascheroni constant, used by the Bessel `Y` and `K` series.
+const EULER_GAMMA: f64 = 0.577_215_664_901_532_9_f64;
+
+/// The cap on Bessel series terms; the series converge long before this for any
+/// argument the `f64` path is asked about.
+const BESSEL_TERMS: usize = 1000;
+
+/// Whether `nu` is an exact integer order.
+fn integer_order(nu: f64) -> Option<i64> {
+    if nu.is_finite() && nu.fract() == 0.0 {
+        // `as` on a large float saturates, which would silently wrap the
+        // recurrence; keep the orders sane.
+        let n = nu as i64;
+        (n.unsigned_abs() <= 4096).then_some(n)
+    } else {
+        None
+    }
+}
+
+/// `J_nu(x)` by its convergent series, for `x > 0`.
+fn bessel_j_series(nu: f64, x: f64) -> f64 {
+    let half = x / 2.0;
+    let mut term = half.powf(nu) / gamma(nu + 1.0);
+    let mut sum = term;
+    for m in 1..=BESSEL_TERMS {
+        let m = m as f64;
+        term *= -(half * half) / (m * (m + nu));
+        sum += term;
+        if term.abs() <= f64::EPSILON * sum.abs() {
+            break;
+        }
+    }
+    sum
+}
+
+/// `I_nu(x)` by its convergent series, for `x > 0`.
+fn bessel_i_series(nu: f64, x: f64) -> f64 {
+    let half = x / 2.0;
+    let mut term = half.powf(nu) / gamma(nu + 1.0);
+    let mut sum = term;
+    for m in 1..=BESSEL_TERMS {
+        let m = m as f64;
+        term *= (half * half) / (m * (m + nu));
+        sum += term;
+        if term.abs() <= f64::EPSILON * sum.abs() {
+            break;
+        }
+    }
+    sum
+}
+
+/// `J_0(x)` for `x > 0`.
+fn bessel_j0_series(x: f64) -> f64 {
+    let hs = (x / 2.0) * (x / 2.0);
+    let mut a = 1.0;
+    let mut sum = 1.0;
+    for k in 1..=BESSEL_TERMS {
+        let k = k as f64;
+        a *= -hs / (k * k);
+        sum += a;
+        if a.abs() <= f64::EPSILON * sum.abs() {
+            break;
+        }
+    }
+    sum
+}
+
+/// `J_1(x)` for `x > 0`.
+fn bessel_j1_series(x: f64) -> f64 {
+    let half = x / 2.0;
+    let hs = half * half;
+    let mut b = half;
+    let mut sum = b;
+    for k in 1..=BESSEL_TERMS {
+        let k = k as f64;
+        b *= -hs / (k * (k + 1.0));
+        sum += b;
+        if b.abs() <= f64::EPSILON * sum.abs() {
+            break;
+        }
+    }
+    sum
+}
+
+/// `I_0(x)` for `x > 0`.
+fn bessel_i0_series(x: f64) -> f64 {
+    let hs = (x / 2.0) * (x / 2.0);
+    let mut a = 1.0;
+    let mut sum = 1.0;
+    for k in 1..=BESSEL_TERMS {
+        let k = k as f64;
+        a *= hs / (k * k);
+        sum += a;
+        if a.abs() <= f64::EPSILON * sum.abs() {
+            break;
+        }
+    }
+    sum
+}
+
+/// `I_1(x)` for `x > 0`.
+fn bessel_i1_series(x: f64) -> f64 {
+    let half = x / 2.0;
+    let hs = half * half;
+    let mut b = half;
+    let mut sum = b;
+    for k in 1..=BESSEL_TERMS {
+        let k = k as f64;
+        b *= hs / (k * (k + 1.0));
+        sum += b;
+        if b.abs() <= f64::EPSILON * sum.abs() {
+            break;
+        }
+    }
+    sum
+}
+
+/// `Y_0(x)` for `x > 0`, from its series.
+fn bessel_y0_series(x: f64) -> f64 {
+    use std::f64::consts::PI;
+    let half = x / 2.0;
+    let hs = half * half;
+    let mut a = 1.0;
+    let mut harmonic = 0.0;
+    let mut correction = 0.0;
+    for k in 1..=BESSEL_TERMS {
+        let kf = k as f64;
+        a *= hs / (kf * kf);
+        harmonic += 1.0 / kf;
+        let term = harmonic * a;
+        correction += if k % 2 == 1 { term } else { -term };
+        if term.abs() <= f64::EPSILON * (1.0 + correction.abs()) {
+            break;
+        }
+    }
+    (2.0 / PI) * ((half.ln() + EULER_GAMMA) * bessel_j0_series(x) + correction)
+}
+
+/// `Y_1(x)` for `x > 0`, from its series.
+fn bessel_y1_series(x: f64) -> f64 {
+    use std::f64::consts::PI;
+    let half = x / 2.0;
+    let hs = half * half;
+    let mut b = half;
+    let mut harmonic = 0.0;
+    let mut correction = 0.0;
+    for k in 0..BESSEL_TERMS {
+        let kf = k as f64;
+        let next = harmonic + 1.0 / (kf + 1.0);
+        let term = (harmonic + next) * b;
+        correction += if k % 2 == 0 { term } else { -term };
+        if term.abs() <= f64::EPSILON * (correction.abs() + 1.0) {
+            break;
+        }
+        harmonic = next;
+        b *= hs / ((kf + 1.0) * (kf + 2.0));
+    }
+    (2.0 / PI) * (half.ln() + EULER_GAMMA) * bessel_j1_series(x) - 2.0 / (PI * x) - correction / PI
+}
+
+/// `K_0(x)` for `x > 0`, from its series.
+fn bessel_k0_series(x: f64) -> f64 {
+    let half = x / 2.0;
+    let hs = half * half;
+    let mut a = 1.0;
+    let mut harmonic = 0.0;
+    let mut correction = 0.0;
+    for k in 1..=BESSEL_TERMS {
+        let kf = k as f64;
+        a *= hs / (kf * kf);
+        harmonic += 1.0 / kf;
+        correction += harmonic * a;
+        if (harmonic * a).abs() <= f64::EPSILON * (correction.abs() + 1.0) {
+            break;
+        }
+    }
+    -(half.ln() + EULER_GAMMA) * bessel_i0_series(x) + correction
+}
+
+/// `K_1(x)` for `x > 0`, from its series.
+fn bessel_k1_series(x: f64) -> f64 {
+    let half = x / 2.0;
+    let hs = half * half;
+    let mut b = half;
+    let mut harmonic = 0.0;
+    let mut correction = 0.0;
+    for k in 0..=BESSEL_TERMS {
+        let kf = k as f64;
+        let next = harmonic + 1.0 / (kf + 1.0);
+        correction += (harmonic + next) * b;
+        if ((harmonic + next) * b).abs() <= f64::EPSILON * (correction.abs() + 1.0) {
+            break;
+        }
+        harmonic = next;
+        b *= hs / ((kf + 1.0) * (kf + 2.0));
+    }
+    (half.ln() + EULER_GAMMA) * bessel_i1_series(x) + 1.0 / x - 0.5 * correction
+}
+
+/// `K_n(x)` for `x > 0`, with `K_{n+1} = K_{n-1} + (2n/x) K_n`.
+fn bessel_k_order(n: i64, x: f64) -> f64 {
+    let order = n.unsigned_abs();
+    let (k0, k1) = (bessel_k0_series(x), bessel_k1_series(x));
+    if order == 0 {
+        return k0;
+    }
+    if order == 1 {
+        return k1;
+    }
+    let mut prev = k0;
+    let mut cur = k1;
+    for k in 1..order {
+        let next = prev + (2.0 * k as f64 / x) * cur;
+        prev = cur;
+        cur = next;
+    }
+    cur
+}
+
+/// The argument above which the asymptotic expansions beat the convergent
+/// series, whose cancelled leading terms cost accuracy.
+const BESSEL_ASYMPTOTIC_MIN: f64 = 12.0;
+
+/// The asymptotic `(J, Y)` (A&S 9.2.7–9.2.10), used for large `x`.
+fn bessel_jy_asymptotic(nu: f64, x: f64) -> (f64, f64) {
+    use std::f64::consts::PI;
+    let mu = 4.0 * nu * nu;
+    let (mut a, mut step) = (1.0, 1.0);
+    let (mut p, mut q) = (1.0, 0.0);
+    let inv_x = 1.0 / x;
+    let mut previous = f64::INFINITY;
+    for k in 1..=BESSEL_TERMS {
+        let kf = k as f64;
+        a *= (mu - (2.0 * kf - 1.0) * (2.0 * kf - 1.0)) / (kf * 8.0);
+        step *= inv_x;
+        let term = a * step;
+        let magnitude = term.abs();
+        if magnitude > previous {
+            break;
+        }
+        previous = magnitude;
+        if k % 2 == 0 {
+            p += if (k / 2) % 2 == 0 { term } else { -term };
+        } else {
+            q += if ((k - 1) / 2) % 2 == 0 { term } else { -term };
+        }
+    }
+    let omega = x - nu * PI / 2.0 - PI / 4.0;
+    let scale = (2.0 / (PI * x)).sqrt();
+    let (sin, cos) = omega.sin_cos();
+    (scale * (cos * p - sin * q), scale * (sin * p + cos * q))
+}
+
+/// The asymptotic `(I, K)` (A&S 9.7.1–9.7.2), used for large `x`.
+fn bessel_ik_asymptotic(nu: f64, x: f64) -> (f64, f64) {
+    use std::f64::consts::PI;
+    let mu = 4.0 * nu * nu;
+    let (mut a, mut step) = (1.0, 1.0);
+    let (mut signed, mut unsigned) = (1.0, 1.0);
+    let inv_x = 1.0 / x;
+    let mut previous = f64::INFINITY;
+    for k in 1..=BESSEL_TERMS {
+        let kf = k as f64;
+        a *= (mu - (2.0 * kf - 1.0) * (2.0 * kf - 1.0)) / (kf * 8.0);
+        step *= inv_x;
+        let term = a * step;
+        let magnitude = term.abs();
+        if magnitude > previous {
+            break;
+        }
+        previous = magnitude;
+        signed += if k % 2 == 0 { term } else { -term };
+        unsigned += term;
+    }
+    let root = (2.0 * PI * x).sqrt();
+    (x.exp() * signed / root, PI * (-x).exp() * unsigned / root)
+}
+
+/// `BesselJ(nu, x)`.
+pub fn bessel_j(nu: f64, x: f64) -> f64 {
+    if nu.is_nan() || x.is_nan() {
+        return f64::NAN;
+    }
+    if x == 0.0 {
+        return if nu == 0.0 {
+            1.0
+        } else if nu > 0.0 {
+            0.0
+        } else {
+            f64::INFINITY
+        };
+    }
+    if let Some(n) = integer_order(nu)
+        && n < 0
+    {
+        let value = bessel_j(-nu, x);
+        return if n.rem_euclid(2) == 0 { value } else { -value };
+    }
+    if x < 0.0 {
+        return integer_order(nu).map_or(f64::NAN, |n| {
+            let sign = if n.rem_euclid(2) == 0 { 1.0 } else { -1.0 };
+            sign * bessel_j(nu, -x)
+        });
+    }
+    if x >= BESSEL_ASYMPTOTIC_MIN {
+        return bessel_jy_asymptotic(nu, x).0;
+    }
+    bessel_j_series(nu, x)
+}
+
+/// `BesselI(nu, x)`.
+pub fn bessel_i(nu: f64, x: f64) -> f64 {
+    if nu.is_nan() || x.is_nan() {
+        return f64::NAN;
+    }
+    if x == 0.0 {
+        return if nu == 0.0 {
+            1.0
+        } else if nu > 0.0 {
+            0.0
+        } else {
+            f64::INFINITY
+        };
+    }
+    if let Some(n) = integer_order(nu)
+        && n < 0
+    {
+        return bessel_i(-nu, x);
+    }
+    if x < 0.0 {
+        return integer_order(nu).map_or(f64::NAN, |n| {
+            let sign = if n.rem_euclid(2) == 0 { 1.0 } else { -1.0 };
+            sign * bessel_i(nu, -x)
+        });
+    }
+    if x >= BESSEL_ASYMPTOTIC_MIN {
+        return bessel_ik_asymptotic(nu, x).0;
+    }
+    bessel_i_series(nu, x)
+}
+
+/// `BesselY(nu, x)`.
+pub fn bessel_y(nu: f64, x: f64) -> f64 {
+    use std::f64::consts::PI;
+    if nu.is_nan() || x.is_nan() || x <= 0.0 {
+        return f64::NAN;
+    }
+    if x >= BESSEL_ASYMPTOTIC_MIN {
+        return bessel_jy_asymptotic(nu, x).1;
+    }
+    if let Some(n) = integer_order(nu) {
+        return bessel_y0_y1(n, x);
+    }
+    // Real order through the connection formula.
+    let (j_nu, j_neg) = (bessel_j_series(nu, x), bessel_j_series(-nu, x));
+    (j_nu * (nu * PI).cos() - j_neg) / (nu * PI).sin()
+}
+
+/// `Y_n` from the `Y_0`/`Y_1` series by upward recurrence.
+fn bessel_y0_y1(n: i64, x: f64) -> f64 {
+    let order = n.unsigned_abs();
+    let (y0, y1) = (bessel_y0_series(x), bessel_y1_series(x));
+    let value = if order == 0 {
+        y0
+    } else if order == 1 {
+        y1
+    } else {
+        let mut prev = y0;
+        let mut cur = y1;
+        for k in 1..order {
+            let next = (2.0 * k as f64 / x) * cur - prev;
+            prev = cur;
+            cur = next;
+        }
+        cur
+    };
+    if n < 0 && order % 2 == 1 {
+        -value
+    } else {
+        value
+    }
+}
+
+/// `BesselK(nu, x)`.
+pub fn bessel_k(nu: f64, x: f64) -> f64 {
+    use std::f64::consts::PI;
+    if nu.is_nan() || x.is_nan() || x <= 0.0 {
+        return f64::NAN;
+    }
+    if x >= BESSEL_ASYMPTOTIC_MIN {
+        return bessel_ik_asymptotic(nu, x).1;
+    }
+    if let Some(n) = integer_order(nu) {
+        return bessel_k_order(n, x);
+    }
+    let (i_nu, i_neg) = (bessel_i_series(nu, x), bessel_i_series(-nu, x));
+    (PI / 2.0) * (i_neg - i_nu) / (nu * PI).sin()
+}
+
 /// Folds `args` keeping the extreme element under `cmp`.
 pub fn fold(
     args: &[Value],
@@ -581,7 +1000,6 @@ pub const fn integer_gcd(mut x: u128, mut y: u128) -> u128 {
     }
     x
 }
-
 
 /// Greatest common divisor on floats, for non-integral arguments.
 pub fn gcd(mut x: f64, mut y: f64) -> f64 {
