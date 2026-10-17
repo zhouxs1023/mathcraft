@@ -779,10 +779,69 @@ fn constant(name: &str, calc: &Calc) -> Result<BigDecimal, HpError> {
             let root = calc.sqrt(&int(5)).ok_or(HpError::Unsupported)?;
             Ok(calc.div(&calc.add(&int(1), &root), &int(2)))
         }
-        // `catalan`, `euler`, `gamma`, `infinity` and `nan` have no
-        // arbitrary-precision series, so they fall through to the `f64` path.
+        "catalan" => Ok(catalan(calc)),
+        // `euler` and Maple's `gamma` are the same Euler–Mascheroni constant.
+        "euler" | "gamma" => Ok(euler_mascheroni(calc)),
+        // `infinity` and `nan` fall through to the `f64` path.
         _ => Err(HpError::Unsupported),
     }
+}
+
+/// Catalan's constant `G`, from
+/// `G = (π/8)·ln(2+√3) + (3/8)·Σ 1/((2n+1)²·C(2n,n))`, whose terms fall off
+/// like `4⁻ⁿ`.
+fn catalan(calc: &Calc) -> BigDecimal {
+    let terms = calc.precision.saturating_mul(2).saturating_add(20);
+    let epsilon = calc.epsilon();
+    let mut binomial = int(1);
+    let mut sum = BigDecimal::zero();
+    let mut n: u64 = 0;
+    while n < terms && n < MAX_TERMS {
+        let odd = int(i64::try_from(2 * n + 1).unwrap_or(i64::MAX));
+        let add = calc.div(&int(1), &calc.mul(&calc.mul(&odd, &odd), &binomial));
+        sum = calc.add(&sum, &add);
+        if add < epsilon {
+            break;
+        }
+        // `C(2n+2, n+1) = C(2n,n)·(2n+2)(2n+1)/(n+1)²`.
+        let numerator = int(i64::try_from((2 * n + 2) * (2 * n + 1)).unwrap_or(i64::MAX));
+        let denominator = int(i64::try_from((n + 1) * (n + 1)).unwrap_or(i64::MAX));
+        binomial = calc.div(&calc.mul(&binomial, &numerator), &denominator);
+        n += 1;
+    }
+    let root = calc.sqrt(&int(3)).unwrap_or_else(BigDecimal::zero);
+    let log = ln(&calc.add(&int(2), &root), calc).unwrap_or_else(|_| BigDecimal::zero());
+    let head = calc.mul(&calc.div(&pi(calc), &int(8)), &log);
+    calc.add(&head, &calc.mul(&calc.div(&int(3), &int(8)), &sum))
+}
+
+/// The Euler–Mascheroni constant `γ` by the Brent–McMillan algorithm,
+/// `γ = S(n)/T(n) − ln n` with `S = Σ (nᵏ/k!)²·Hₖ`, `T = Σ (nᵏ/k!)²`, accurate
+/// to `O(e^(−4n))` — so `n` is taken a little above the requested digits.
+fn euler_mascheroni(calc: &Calc) -> BigDecimal {
+    let n = i64::try_from(calc.precision).unwrap_or(i64::MAX).max(2);
+    let n_bd = int(n);
+    let n_square = calc.mul(&n_bd, &n_bd);
+    let terms = calc.precision.saturating_mul(3).saturating_add(30);
+    let epsilon = calc.epsilon();
+    let mut term = int(1);
+    let mut harmonic = BigDecimal::zero();
+    let mut total = int(1);
+    let mut weighted = BigDecimal::zero();
+    let mut k: u64 = 1;
+    while k < terms && k < MAX_TERMS {
+        let index = int(i64::try_from(k).unwrap_or(i64::MAX));
+        term = calc.div(&calc.mul(&term, &n_square), &calc.mul(&index, &index));
+        if term < epsilon {
+            break;
+        }
+        harmonic = calc.add(&harmonic, &calc.div(&int(1), &index));
+        total = calc.add(&total, &term);
+        weighted = calc.add(&weighted, &calc.mul(&term, &harmonic));
+        k += 1;
+    }
+    let log = ln(&n_bd, calc).unwrap_or_else(|_| BigDecimal::zero());
+    calc.sub(&calc.div(&weighted, &total), &log)
 }
 
 /// A named constant as a complex decimal; only the imaginary unit is new.
