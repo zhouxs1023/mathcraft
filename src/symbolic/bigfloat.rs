@@ -973,6 +973,108 @@ fn reduce_angle(x: &BigDecimal, calc: &Calc) -> BigDecimal {
     calc.sub(x, &calc.mul(&turns, &two_pi))
 }
 
+/// `erf(x)`, odd in `x`, from the Taylor series for `|x| ≤ 2` and the
+/// continued fraction of `erfc` beyond it (there the alternating series
+/// cancels catastrophically).
+fn erf(x: &BigDecimal, calc: &Calc) -> BigDecimal {
+    if x.is_zero() {
+        return BigDecimal::zero();
+    }
+    let negative = x.is_negative();
+    let magnitude = x.abs();
+    let value = if magnitude <= int(2) {
+        erf_taylor(&magnitude, calc)
+    } else {
+        calc.sub(&int(1), &erfc_fraction(&magnitude, calc))
+    };
+    if negative { -value } else { value }
+}
+
+/// `erfc(x) = 1 - erf(x)`, with `erfc(-x) = 2 - erfc(x)`.
+fn erfc(x: &BigDecimal, calc: &Calc) -> BigDecimal {
+    if x.is_zero() {
+        return int(1);
+    }
+    let negative = x.is_negative();
+    let magnitude = x.abs();
+    let value = if magnitude <= int(2) {
+        calc.sub(&int(1), &erf_taylor(&magnitude, calc))
+    } else {
+        erfc_fraction(&magnitude, calc)
+    };
+    if negative {
+        calc.sub(&int(2), &value)
+    } else {
+        value
+    }
+}
+
+/// `erf(x) = (2/√π)·Σ (-1)ⁿ x^(2n+1) / (n!·(2n+1))`, for `x ≥ 0`.
+fn erf_taylor(x: &BigDecimal, calc: &Calc) -> BigDecimal {
+    let square = -calc.mul(x, x);
+    let epsilon = calc.epsilon();
+    let mut term = x.clone();
+    let mut sum = x.clone();
+    let mut n: u64 = 1;
+    while n < MAX_TERMS {
+        term = calc.div(
+            &calc.mul(&term, &square),
+            &int(i64::try_from(n).unwrap_or(i64::MAX)),
+        );
+        let add = calc.div(&term, &int(i64::try_from(2 * n + 1).unwrap_or(i64::MAX)));
+        if add.abs() < epsilon {
+            break;
+        }
+        sum = calc.add(&sum, &add);
+        n += 1;
+    }
+    let sqrt_pi = calc.sqrt(&pi(calc)).unwrap_or_else(BigDecimal::zero);
+    calc.div(&calc.mul(&int(2), &sum), &sqrt_pi)
+}
+
+/// `erfc(x)` for `x > 2` by Laplace's continued fraction,
+/// `erfc x = e^(-x²)/(√π) · 1/(x + ½/(x + 1/(x + 3/2/(x + …))))`,
+/// evaluated with the modified Lentz algorithm.
+fn erfc_fraction(x: &BigDecimal, calc: &Calc) -> BigDecimal {
+    let tiny = calc.epsilon();
+    // `delta` hovers around `1`, so its resolution is one part in `10^precision`
+    // — a stop test against `tiny` (three digits smaller still) would never
+    // fire. Compare against a relative tolerance comfortably above that floor.
+    let scale = i64::try_from(calc.precision.saturating_sub(2)).unwrap_or(i64::MAX);
+    let stop = BigDecimal::new(BigInt::from(1), scale);
+    let mut f = x.clone();
+    if f.is_zero() {
+        f = tiny.clone();
+    }
+    let mut c = f.clone();
+    let mut d = BigDecimal::zero();
+    let mut n: u64 = 1;
+    while n < MAX_TERMS {
+        // The numerators are 1/2, 1, 3/2, 2, …; every partial denominator is x.
+        let a = calc.div(&int(i64::try_from(n).unwrap_or(i64::MAX)), &int(2));
+        d = calc.add(x, &calc.mul(&a, &d));
+        if d.is_zero() {
+            d = tiny.clone();
+        }
+        c = calc.add(x, &calc.div(&a, &c));
+        if c.is_zero() {
+            c = tiny.clone();
+        }
+        // Modified Lentz: `d` carries the reciprocal of the partial denominator
+        // into the next step, so store it before forming the delta.
+        d = calc.div(&int(1), &d);
+        let delta = calc.mul(&c, &d);
+        f = calc.mul(&f, &delta);
+        if calc.sub(&delta, &int(1)).abs() < stop {
+            break;
+        }
+        n += 1;
+    }
+    let exp_neg = calc.exp(&-calc.mul(x, x));
+    let sqrt_pi = calc.sqrt(&pi(calc)).unwrap_or_else(BigDecimal::zero);
+    calc.div(&exp_neg, &calc.mul(&sqrt_pi, &f))
+}
+
 /// `x^y`, exact-integer powers through repeated squaring and the rest through
 /// `exp(y·ln x)`.
 fn power(base: &BigDecimal, exponent: &BigDecimal, calc: &Calc) -> Result<BigDecimal, HpError> {
@@ -1126,6 +1228,8 @@ fn apply_call(name: &str, values: &[BigDecimal], calc: &Calc) -> Result<BigDecim
         "asinh" | "arcsinh" => unary(values, |x| Ok(asinh(x, calc))),
         "acosh" | "arccosh" => unary(values, |x| acosh(x, calc)),
         "atanh" | "arctanh" => unary(values, |x| atanh(x, calc)),
+        "erf" => unary(values, |x| Ok(erf(x, calc))),
+        "erfc" => unary(values, |x| Ok(erfc(x, calc))),
         "pow" => binary(values, |a, b| power(a, b, calc)),
         "nroot" => binary(values, |x, n| nroot(x, n, calc)),
         "abs" => unary(values, |x| Ok(x.abs())),
