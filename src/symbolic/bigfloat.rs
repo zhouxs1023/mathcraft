@@ -1134,6 +1134,101 @@ fn erfc_fraction(x: &BigDecimal, calc: &Calc) -> BigDecimal {
     calc.div(&exp_neg, &calc.mul(&sqrt_pi, &f))
 }
 
+/// `Gamma(z)` at arbitrary precision.
+///
+/// Positive integers come out exactly as `(n-1)!`; everything else uses
+/// Spouge's approximation, with the reflection formula on the left of `1/2`.
+fn gamma_fn(z: &BigDecimal, outer: &Calc) -> Result<BigDecimal, HpError> {
+    if z.is_integer()
+        && let Some(n) = z.to_i64()
+    {
+        if n <= 0 {
+            return Err(HpError::Undefined);
+        }
+        if n <= 1000 {
+            let mut result = BigInt::one();
+            let mut i = BigInt::from(2);
+            let limit = BigInt::from(n);
+            while i < limit {
+                result *= &i;
+                i += 1;
+            }
+            return Ok(BigDecimal::from(result));
+        }
+    }
+
+    // Spouge's sum cancels heavily, so the working precision carries roughly
+    // half again as many digits as the answer needs.
+    let precision = outer.precision.saturating_mul(2).saturating_add(20);
+    let calc = Calc::new(precision);
+    let a = outer.precision.saturating_add(4);
+    let half = BigDecimal::new(BigInt::from(5), 1);
+    let value = if z < &half {
+        // `Gamma(z)·Gamma(1-z) = π / sin(πz)`.
+        let sine = sin(&calc.mul(&pi(&calc), z), &calc);
+        if sine.is_zero() {
+            return Err(HpError::Undefined);
+        }
+        let rest = gamma_spouge(&calc.sub(&int(1), z), &calc, a);
+        calc.div(&pi(&calc), &calc.mul(&sine, &rest))
+    } else {
+        gamma_spouge(z, &calc, a)
+    };
+    Ok(value)
+}
+
+/// Spouge's approximation,
+/// `Γ(z) = (z+a-1)^(z-1/2)·e^(-(z+a-1))·(c₀ + Σ_{k=1}^{a-1} c_k/(z-1+k))`,
+/// with `c₀ = √(2π)` and `c_k = (-1)^(k-1)/(k-1)!·(a-k)^(k-1/2)·e^(a-k)`.
+///
+/// `(a-k)^(k-1/2)` is an integer power over a square root and `e^(a-k)` a
+/// precomputed `e^a` times a running `e^-1`, so no `exp`/`ln` falls inside the
+/// loop (each call there was the whole cost of an earlier version).
+fn gamma_spouge(z: &BigDecimal, calc: &Calc, a: u64) -> BigDecimal {
+    let a_bd = int(i64::try_from(a).unwrap_or(i64::MAX));
+    let two_pi = calc.mul(&pi(calc), &int(2));
+    let c0 = calc.sqrt(&two_pi).unwrap_or_else(BigDecimal::zero);
+    let w = calc.sub(z, &int(1));
+    let half = BigDecimal::new(BigInt::from(5), 1);
+    let exp_a = calc.exp(&a_bd);
+    let inv_e = calc.exp(&int(-1));
+    let mut exp_neg_k = inv_e.clone();
+    let mut factorial = int(1);
+    let mut sum = c0;
+    let mut k: u64 = 1;
+    while k < a && k < MAX_TERMS {
+        let k_bd = int(i64::try_from(k).unwrap_or(i64::MAX));
+        if k > 1 {
+            factorial = calc.mul(&factorial, &int(i64::try_from(k - 1).unwrap_or(i64::MAX)));
+        }
+        let base = calc.sub(&a_bd, &k_bd);
+        let root = calc.sqrt(&base).unwrap_or_else(BigDecimal::zero);
+        let power = int_power(&base, i64::try_from(k).unwrap_or(i64::MAX), calc);
+        let numerator = calc.mul(&calc.mul(&power, &exp_a), &exp_neg_k);
+        let coefficient = calc.div(&numerator, &calc.mul(&root, &factorial));
+        let term = calc.div(&coefficient, &calc.add(&w, &k_bd));
+        if k.is_multiple_of(2) {
+            sum = calc.sub(&sum, &term);
+        } else {
+            sum = calc.add(&sum, &term);
+        }
+        exp_neg_k = calc.mul(&exp_neg_k, &inv_e);
+        k += 1;
+    }
+    let shifted = calc.add(&w, &a_bd);
+    let log = ln(&shifted, calc).unwrap_or_else(|_| BigDecimal::zero());
+    let tail = calc.sub(&calc.mul(&calc.add(&w, &half), &log), &shifted);
+    calc.mul(&calc.exp(&tail), &sum)
+}
+
+/// `Beta(a, b) = Γ(a)·Γ(b) / Γ(a+b)`.
+fn beta_fn(a: &BigDecimal, b: &BigDecimal, calc: &Calc) -> Result<BigDecimal, HpError> {
+    let ga = gamma_fn(a, calc)?;
+    let gb = gamma_fn(b, calc)?;
+    let gab = gamma_fn(&calc.add(a, b), calc)?;
+    Ok(calc.div(&calc.mul(&ga, &gb), &gab))
+}
+
 /// `x^y`, exact-integer powers through repeated squaring and the rest through
 /// `exp(y·ln x)`.
 fn power(base: &BigDecimal, exponent: &BigDecimal, calc: &Calc) -> Result<BigDecimal, HpError> {
@@ -1289,6 +1384,8 @@ fn apply_call(name: &str, values: &[BigDecimal], calc: &Calc) -> Result<BigDecim
         "atanh" | "arctanh" => unary(values, |x| atanh(x, calc)),
         "erf" => unary(values, |x| Ok(erf(x, calc))),
         "erfc" => unary(values, |x| Ok(erfc(x, calc))),
+        "GAMMA" | "gamma" => unary(values, |x| gamma_fn(x, calc)),
+        "Beta" | "beta" => binary(values, |a, b| beta_fn(a, b, calc)),
         "pow" => binary(values, |a, b| power(a, b, calc)),
         "nroot" => binary(values, |x, n| nroot(x, n, calc)),
         "abs" => unary(values, |x| Ok(x.abs())),

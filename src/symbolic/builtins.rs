@@ -247,6 +247,10 @@ pub fn call_builtin(name: &str, args: &[Value]) -> Result<Value, String> {
             arity(1)?;
             Value::from_f64(gamma(x))
         }
+        "Beta" | "beta" => {
+            arity(2)?;
+            Value::from_f64(gamma(x) * gamma(y) / gamma(x + y))
+        }
         // `evalf(x)` / `evalf(x, n)` force a floating-point view. `f64` caps
         // the meaningful precision at ~15–17 digits, so `n` is accepted and
         // ignored beyond that.
