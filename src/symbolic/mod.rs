@@ -9,6 +9,7 @@
 //! | [`pipeline`] | text -> DAG -> [`Term`], plus the numeric [`collapse`] |
 //! | [`value`] | exact rational arithmetic with a float fallback |
 //! | [`builtins`] | the built-in function library |
+//! | [`expand`] | distributing products over sums |
 //! | [`simplify`] | like terms, common factors, powers |
 //! | [`render`] | Maple-style formatting and precedence printing |
 //!
@@ -25,6 +26,7 @@
 
 pub mod bigfloat;
 pub mod builtins;
+pub mod expand;
 pub mod pipeline;
 pub mod render;
 pub mod simplify;

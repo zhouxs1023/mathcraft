@@ -64,6 +64,20 @@ fn symbolic_simplification() {
 }
 
 #[test]
+fn expand_is_public_api() {
+    use rssn_advanced::symbolic::expand;
+
+    let term = evaluate("(x+1)^2", |name| Term::Var(name.to_owned())).expect("parses");
+    let expanded = expand::expand(&term);
+    assert_eq!(render(&expanded, 10), "x^2+2*x+1");
+    // The result still carries the marker that keeps the printer from
+    // collecting it back into a product.
+    assert!(expand::expanded(&expanded).is_some());
+    // Expanding an already-expanded term is a no-op.
+    assert_eq!(render(&expand::expand(&expanded), 10), "x^2+2*x+1");
+}
+
+#[test]
 fn value_layer_arithmetic() {
     let third = Value::Exact(Rat { num: 1, den: 3 });
     let sixth = Value::Exact(Rat { num: 1, den: 6 });

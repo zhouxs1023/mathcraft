@@ -11,8 +11,9 @@
 
 use crate::dag::symbol::OpKind;
 
+use crate::symbolic::expand;
 use crate::symbolic::pipeline::Term;
-use crate::symbolic::simplify::simplify;
+use crate::symbolic::simplify::{simplify, simplify_expanded};
 use crate::symbolic::value::{Algebraic, Rat, Value};
 
 /// Binding power of `+` and `-`.
@@ -28,6 +29,10 @@ pub const PREC_ATOM: u8 = 5;
 
 /// How tightly `term` binds, which decides whether it needs parentheses.
 pub fn precedence_of(term: &Term) -> u8 {
+    // A marker stands for the sum it expanded to, so it binds like that sum.
+    if let Some(content) = expand::expanded(term) {
+        return precedence_of(content);
+    }
     match term {
         Term::Op(OpKind::Add | OpKind::Sub, _) => PREC_ADD,
         Term::Op(OpKind::Mul | OpKind::Div | OpKind::Mod, _) => PREC_MUL,
@@ -77,6 +82,10 @@ pub fn factor_text(term: &Term, digits: usize) -> String {
 
 /// Structural printer for an already normalised term.
 pub fn raw_render(term: &Term, digits: usize) -> String {
+    // A marker prints as the sum it stands for, with nothing factored out.
+    if let Some(content) = expand::expanded(term) {
+        return simplify_expanded(content, digits);
+    }
     match term {
         Term::Num(value) => format_value(value, digits),
         Term::Const(name) => (*name).to_owned(),

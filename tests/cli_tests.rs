@@ -634,6 +634,66 @@ fn evalf_keeps_free_symbols_symbolic() {
 }
 
 #[test]
+fn expand_distributes_products_over_sums() {
+    // Maple's `expand`: every product is multiplied out.
+    assert_eq!(eval("expand((x+1)^2)"), "x^2+2*x+1");
+    assert_eq!(eval("expand(a*(b+c))"), "a*b+a*c");
+    assert_eq!(eval("expand((x+1)*(x-1))"), "x^2-1");
+    assert_eq!(eval("expand((a+b)^2)"), "a^2+b^2+2*a*b");
+    assert_eq!(eval("expand((a+b+c)^2)"), "a^2+b^2+c^2+2*a*b+2*a*c+2*b*c");
+    assert_eq!(eval("expand((x-y)^2)"), "x^2+y^2-2*x*y");
+    assert_eq!(eval("expand((a-b)^3)"), "a^3-b^3+3*a*b^2-3*b*a^2");
+    assert_eq!(eval("expand(2*(x+1))"), "2*x+2");
+    assert_eq!(eval("expand(-(a+b))"), "-a-b");
+
+    // A quotient splits only when the denominator is a single term; a fraction
+    // of two sums stays whole, the way Maple keeps `(a+b)/(c+d)` together.
+    assert_eq!(eval("expand((a+b)/c)"), "a/c+b/c");
+    assert_eq!(eval("expand((a+b)/(c+d))"), "(a+b)/(c+d)");
+    assert_eq!(eval("expand((a+b)*c/d)"), "(a*c)/d+(b*c)/d");
+    assert_eq!(eval("expand(x/y)"), "x/y");
+    assert_eq!(eval("expand(x/0)"), "x/0");
+
+    // Numbers come back as plain numbers.
+    assert_eq!(eval("expand(0)"), "0");
+    assert_eq!(eval("expand(0*x)"), "0");
+    assert_eq!(eval("expand(2)"), "2");
+    assert_eq!(eval("expand(1/2)"), "1/2");
+    assert_eq!(eval("expand((2+4)/3)"), "2");
+    assert_eq!(eval("expand((x+1)/2)"), "x/2+1/2");
+
+    // An expanded sum keeps its shape instead of being re-factored: the plain
+    // `x*y+x` would print as `x*(y+1)`.
+    assert_eq!(eval("x*y+x"), "x*(y+1)");
+    assert_eq!(eval("expand(x*y+x)"), "x+x*y");
+    assert_eq!(eval("a+expand(x*y+x)"), "a+x+x*y");
+    assert_eq!(eval("2*expand(x+1)"), "2*x+2");
+    assert_eq!(eval("expand(expand((x+1)^2))"), "x^2+2*x+1");
+    assert_eq!(eval("expand((x+1)^2)^2"), "6*x^2+4*x^3+x^4+4*x+1");
+
+    // A held call stays held, with its argument expanded.
+    assert_eq!(eval("expand(sin(a+b))"), "sin((a+b))");
+    assert_eq!(eval("expand(a, b)"), "expand(a, b)");
+
+    // Non-positive, fractional and out-of-range powers stay as written.
+    assert_eq!(eval("expand((a+b)^0)"), "1");
+    assert_eq!(eval("expand((a+b)^(-1))"), "(a+b)^-1");
+    assert_eq!(eval("expand((a+b)^(1/2))"), "(a+b)^(1/2)");
+    assert_eq!(eval("expand((x+1)^100)"), "(x+1)^100");
+    assert_eq!(eval("expand((x+1)^65)"), "(x+1)^65");
+    // …while a power at the limit is fully multiplied out: 65 binomial terms.
+    assert_eq!(eval("expand((x+1)^64)").split('+').count(), 65);
+
+    // `evalf` sees through the marker without picking up extra parentheses.
+    assert_eq!(eval("evalf(expand(x*(y+1)), 5)"), "x+x*y");
+    assert_eq!(eval("evalf(expand(2*(x+1.5)), 3)"), "2*x+3");
+
+    // An assignment keeps the expanded shape for later lines.
+    let lines = run("p := expand((x+1)^2)\np\np+1\n:quit\n");
+    assert_eq!(lines, ["x^2+2*x+1", "x^2+2*x+1", "x^2+2*x+2"]);
+}
+
+#[test]
 fn special_functions_hold_arbitrary_precision() {
     assert_eq!(eval("evalf(erf(1), 20)"), "0.84270079294971486934");
     assert_eq!(eval("evalf(erfc(1), 20)"), "0.15729920705028513066");

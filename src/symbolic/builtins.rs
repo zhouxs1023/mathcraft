@@ -347,6 +347,12 @@ pub fn call_builtin(name: &str, args: &[Value]) -> Result<Value, String> {
             arity(1)?;
             a.conjugate()
         }
+        // Symbolic input is distributed while the DAG is lowered, so a numeric
+        // argument has nothing left to do: `expand(2)` is `2`.
+        "expand" => {
+            arity(1)?;
+            a
+        }
         _ => return Err(format!("unknown function `{name}` — try :help")),
     })
 }

@@ -23,6 +23,7 @@
 
 use crate::dag::symbol::OpKind;
 
+use crate::symbolic::expand;
 use crate::symbolic::pipeline::{Term, collapse};
 use crate::symbolic::render::{PREC_ATOM, factor_text, format_value, raw_render, render_at};
 use crate::symbolic::value::Value;
@@ -200,6 +201,7 @@ pub fn without(&self, position: usize) -> Self {
         if let Value::Exact(r) = &self.coeff
             && r.den != 1
             && r.num.abs() == 1
+            && !self.factors.is_empty()
         {
             let sign = if r.num < 0 { "-" } else { "" };
             return format!("{sign}{body}/{}", r.den);
@@ -378,6 +380,49 @@ fn add_coeff(a: Value, b: Value) -> Option<Value> {
     }
 }
 
+/// Groups summands into like terms, cancelling any whose coefficient drops to
+/// zero, and keeps the order they arrived in.
+///
+/// Unlike [`simplify_sum`] this neither distributes nor extracts common
+/// factors: an already expanded sum must stay expanded.
+fn group_summands(summands: Vec<Term>) -> Vec<Product> {
+    let mut groups: Vec<Product> = Vec::new();
+    for term in summands {
+        let product = Product::of(&term);
+        let key = product_key(&product);
+        match groups.iter().position(|group| product_key(group) == key) {
+            Some(index) => match add_coeff(groups[index].coeff, product.coeff) {
+                Some(coeff) => groups[index].coeff = coeff,
+                // `sqrt(2)*I + sqrt(3)*I`: the coefficients have no common
+                // field, so the terms stay apart instead of going inexact.
+                None => groups.push(product),
+            },
+            None => groups.push(product),
+        }
+    }
+    groups.retain(|group| !group.coeff.is_zero());
+    groups
+}
+
+/// The summands of a product that has already been distributed, grouped into
+/// like terms but not reordered — [`expand`] multiplies sums together step by
+/// step and keeps the intermediate order.
+///
+/// [`expand`]: crate::symbolic::expand::expand
+pub fn merge_summands(summands: Vec<Term>) -> Vec<Term> {
+    group_summands(summands).iter().map(product_term).collect()
+}
+
+/// The sum `p1+p2+…` of the given summands, like terms merged and trailing
+/// constants last: `x^2+2*x+1`, the way Maple orders an expansion.
+pub fn collect_summands(summands: Vec<Term>) -> Term {
+    let mut groups = group_summands(summands);
+    groups.sort_by(|a, b| {
+        (a.factors.is_empty(), product_key(a)).cmp(&(b.factors.is_empty(), product_key(b)))
+    });
+    sum_term(&groups)
+}
+
 /// Sums products: shared factors first, then like terms after expansion.
 pub fn simplify_sum(products: Vec<Product>, digits: usize) -> String {
     if products.len() > 1 {
@@ -427,6 +472,12 @@ pub fn simplify_sum(products: Vec<Product>, digits: usize) -> String {
     }
 
     // No shared factor: expand sums so like terms can meet, then group.
+    group_sum(products, digits)
+}
+
+/// Groups the distributed products into like terms and renders them, with
+/// constants trailing the way Maple orders a sum.
+fn group_sum(products: Vec<Product>, digits: usize) -> String {
     let mut expanded: Vec<Product> = Vec::new();
     for product in &products {
         expanded.extend(distribute(product));
@@ -489,6 +540,14 @@ pub fn simplify_sum(products: Vec<Product>, digits: usize) -> String {
     out
 }
 
+/// Renders a term that is already expanded: the sum is grouped and printed
+/// with no common factors pulled out, so `x*y+x` stays `x*y+x`.
+pub fn simplify_expanded(term: &Term, digits: usize) -> String {
+    let mut products = Vec::new();
+    collect_sum(term, true, false, &mut products);
+    group_sum(products, digits)
+}
+
 /// A canonical string; two products with the same key are like terms.
 pub fn product_key(product: &Product) -> String {
     product
@@ -504,6 +563,10 @@ pub fn product_key(product: &Product) -> String {
 /// cannot recurse into itself.
 
 pub fn simplify(term: &Term, digits: usize) -> String {
+    // An expanded sum prints as a sum of products with nothing factored out.
+    if let Some(content) = expand::expanded(term) {
+        return simplify_expanded(content, digits);
+    }
     if let Term::Op(OpKind::Add | OpKind::Sub, _) = term {
         let mut products = Vec::new();
         collect_sum(term, true, false, &mut products);

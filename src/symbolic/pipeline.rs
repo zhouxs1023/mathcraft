@@ -19,6 +19,7 @@ use crate::dag::symbol::{OpKind, SymbolKind};
 use crate::parser::{PrecedenceTable, parse_with_table};
 
 use crate::symbolic::builtins::{call_builtin, constant_symbol};
+use crate::symbolic::expand;
 use crate::symbolic::source::{DECIMAL_MARKER, normalize, to_source};
 use crate::symbolic::value::{Algebraic, Rat, Value, floor_mod, power_checked};
 
@@ -112,13 +113,19 @@ pub fn term_of<F>(
 where
     F: Fn(&str) -> Term,
 {
+    // A child that is already expanded keeps the whole node expanded, so
+    // printing cannot undo what the user asked for: `a+expand(x*y+x)` comes
+    // back as `a+x+x*y`, not as `a+(x*y+x)`.
+    let expanded = children
+        .iter()
+        .any(|child| expand::expanded(child).is_some());
     match node.kind {
         SymbolKind::Constant(v) => Term::Num(Value::literal(v)),
         SymbolKind::Variable(sym) => {
             let name = builder.registry().name(sym).unwrap_or("?");
             resolve(name)
         }
-        SymbolKind::Operator(op) => Term::Op(op, children),
+        SymbolKind::Operator(op) => keep_expanded(Term::Op(op, children), expanded),
         SymbolKind::Function(fid) => {
             let name = builder.function_name(fid).unwrap_or("<anonymous>");
             // The decimal-literal marker only pins the value's exactness; it is
@@ -131,9 +138,29 @@ where
             {
                 return Term::Num(Value::from_f64(value.to_f64()));
             }
-            Term::Call(name.to_owned(), children)
+            // `expand(...)` is evaluated right here, while the structure is
+            // still there to distribute; the marker it returns is what keeps
+            // the printer from re-factoring the result.
+            if name == expand::NAME
+                && children.len() == 1
+                && let Some(child) = children.first()
+            {
+                return expand::expand(child);
+            }
+            keep_expanded(Term::Call(name.to_owned(), children), expanded)
         }
         SymbolKind::ControlFlow(_) => Term::Call("<control-flow>".to_owned(), children),
+    }
+}
+
+/// Re-wraps a lowered node as an expansion when one of its children already
+/// is one, so the whole expression prints expanded rather than only the part
+/// the user marked.
+fn keep_expanded(term: Term, expanded: bool) -> Term {
+    if expanded {
+        expand::expand(&term)
+    } else {
+        term
     }
 }
 

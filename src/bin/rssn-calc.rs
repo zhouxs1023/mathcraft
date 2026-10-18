@@ -301,6 +301,10 @@ Symbols
   pi and the other constants behave like numbers once no symbol is left
   (pi/3 -> 1.047197551) and stay symbolic while one is (a*pi -> a*pi).
     a := 5 ; a/b   -> 5/b            (`:=` binds a symbol to a value)
+  expand() distributes products over sums and keeps the result expanded:
+    expand((x+1)^2)   -> x^2+2*x+1       expand(a*(b+c)) -> a*b+a*c
+    expand((a+b)^2)   -> a^2+b^2+2*a*b   expand(x*y+x)   -> x+x*y
+    expand((x+1)*(x-1)) -> x^2-1         a+expand(x*y+x) -> a+x+x*y
 
 Constants
   pi, e, tau, phi, catalan, gamma (Euler's constant), euler, inf, nan, I
@@ -312,7 +316,7 @@ Functions
   asinh acosh atanh
   exp ln log log2 log10 expm1
   atan2 min max mod rem pow nroot hypot gcd lcm
-  binomial irem iquo evalf
+  binomial irem iquo evalf expand
   GAMMA fact factorial erf erfc Beta radians degrees
   re im arg conjugate            (complex parts)
   BesselJ BesselY BesselI BesselK (real order, arbitrary precision)
