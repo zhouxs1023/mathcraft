@@ -559,7 +559,10 @@ fn f64_bessel_asymptotics_stay_finite_for_large_arguments() {
     for x in ["85", "90", "100", "150", "200"] {
         for f in ["BesselJ", "BesselY", "BesselI", "BesselK"] {
             let expr = format!("{f}(0,{x})");
-            assert!(!eval(&expr).contains("undefined"), "{expr} must stay finite");
+            assert!(
+                !eval(&expr).contains("undefined"),
+                "{expr} must stay finite"
+            );
         }
     }
     // Finite, and still tracking the arbitrary-precision path.
@@ -572,6 +575,24 @@ fn f64_bessel_asymptotics_stay_finite_for_large_arguments() {
     assert_eq!(eval("BesselY(2,50)"), "0.09579316873");
     assert_eq!(eval("BesselI(0,60)"), "5.894077056e24");
     assert_eq!(eval("BesselK(2,50)"), "3.547931839e-23");
+}
+
+#[test]
+fn bessel_short_names_match_the_long_ones() {
+    // `J`/`Y`/`I`/`K` are convenience shorthands for the `Bessel*` names.
+    // Maple itself only offers these through a user-written `alias`.
+    assert_eq!(eval("J(0,1)"), eval("BesselJ(0,1)"));
+    assert_eq!(eval("Y(1,3)"), eval("BesselY(1,3)"));
+    assert_eq!(eval("I(0,3)"), eval("BesselI(0,3)"));
+    assert_eq!(eval("K(0.5,20)"), eval("BesselK(0.5,20)"));
+    // The shorthand takes the same asymptotic path as the long name.
+    assert_eq!(eval("J(0,100)"), eval("BesselJ(0,100)"));
+    assert_eq!(eval("K(0,200)"), eval("BesselK(0,200)"));
+    // A bare `I` is still the imaginary unit, not a Bessel call.
+    assert_eq!(eval("I"), "I");
+    assert_eq!(eval("sqrt(-1)"), "I");
+    assert_eq!(eval("I*I"), "-1");
+    assert_eq!(eval("evalf(x+I,10)"), "x+I");
 }
 
 #[test]

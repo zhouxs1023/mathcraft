@@ -316,6 +316,7 @@ Functions
   GAMMA fact factorial erf erfc Beta radians degrees
   re im arg conjugate            (complex parts)
   BesselJ BesselY BesselI BesselK (real order, arbitrary precision)
+      also spelled J Y I K; a bare I is still the imaginary unit
   (sin/asin/... also accept the long names sinh->asinh etc.)
   log[b](x) is the logarithm base b: log[10](100) -> 2
 

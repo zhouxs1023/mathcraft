@@ -255,19 +255,23 @@ pub fn call_builtin(name: &str, args: &[Value]) -> Result<Value, String> {
         // the argument. Integer orders use the series and recurrence; a real
         // order is allowed for `J`/`I` and, through the connection formulas,
         // for `Y`/`K`.
-        "BesselJ" | "besselj" => {
+        // `J`/`Y`/`I`/`K` are shorthand for the `Bessel*` names. Maple has no
+        // built-in short forms — it expects `alias(J=BesselJ)` — so these are a
+        // convenience deviation. A bare `I` still resolves to the imaginary
+        // unit, because a symbol is not a call.
+        "BesselJ" | "besselj" | "J" => {
             arity(2)?;
             Value::from_f64(bessel_j(x, y))
         }
-        "BesselY" | "bessely" => {
+        "BesselY" | "bessely" | "Y" => {
             arity(2)?;
             Value::from_f64(bessel_y(x, y))
         }
-        "BesselI" | "besseli" => {
+        "BesselI" | "besseli" | "I" => {
             arity(2)?;
             Value::from_f64(bessel_i(x, y))
         }
-        "BesselK" | "besselk" => {
+        "BesselK" | "besselk" | "K" => {
             arity(2)?;
             Value::from_f64(bessel_k(x, y))
         }

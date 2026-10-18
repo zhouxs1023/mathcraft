@@ -1846,16 +1846,20 @@ fn apply_call(name: &str, values: &[BigDecimal], calc: &Calc) -> Result<BigDecim
         "Beta" | "beta" => binary(values, |a, b| beta_fn(a, b, calc)),
         // Bessel functions: an arbitrary-precision `J`/`I` (real order) and
         // integer-order `Y`/`K`; anything else falls back to the `f64` path.
-        "BesselJ" | "besselj" => binary(values, |nu, x| bessel_j_or_i_hp(nu, x, calc, true)),
-        "BesselI" | "besseli" => binary(values, |nu, x| bessel_j_or_i_hp(nu, x, calc, false)),
-        "BesselY" | "bessely" => binary(values, |nu, x| bessel_y_hp(nu, x, calc)),
-        "BesselK" | "besselk" => binary(values, |nu, x| bessel_k_hp(nu, x, calc)),
+        "BesselJ" | "besselj" | "J" => binary(values, |nu, x| bessel_j_or_i_hp(nu, x, calc, true)),
+        "BesselI" | "besseli" | "I" => binary(values, |nu, x| bessel_j_or_i_hp(nu, x, calc, false)),
+        "BesselY" | "bessely" | "Y" => binary(values, |nu, x| bessel_y_hp(nu, x, calc)),
+        "BesselK" | "besselk" | "K" => binary(values, |nu, x| bessel_k_hp(nu, x, calc)),
         "pow" => binary(values, |a, b| power(a, b, calc)),
         "nroot" => binary(values, |x, n| nroot(x, n, calc)),
         "abs" => unary(values, |x| Ok(x.abs())),
         // A real argument has argument 0 or pi and is its own conjugate.
         "arg" => unary(values, |x| {
-            Ok(if x.is_negative() { pi(calc) } else { BigDecimal::zero() })
+            Ok(if x.is_negative() {
+                pi(calc)
+            } else {
+                BigDecimal::zero()
+            })
         }),
         "conjugate" => unary(values, |x| Ok(x.clone())),
         "sign" | "signum" | "sgn" => unary(values, |x| Ok(sign(x))),
