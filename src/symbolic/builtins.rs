@@ -126,9 +126,21 @@ pub fn call_builtin(name: &str, args: &[Value]) -> Result<Value, String> {
             arity(1)?;
             Value::from_f64(x.atan())
         }
-        "atan2" => {
+        "atan2" | "arctan2" => {
             arity(2)?;
             Value::from_f64(x.atan2(y))
+        }
+        "arccot" => {
+            arity(1)?;
+            Value::from_f64(std::f64::consts::FRAC_PI_2 - x.atan())
+        }
+        "arcsec" => {
+            arity(1)?;
+            Value::from_f64((1.0 / x).acos())
+        }
+        "arccsc" => {
+            arity(1)?;
+            Value::from_f64((1.0 / x).asin())
         }
         // --- hyperbolic ---------------------------------------------------
         "sinh" => {
@@ -143,6 +155,28 @@ pub fn call_builtin(name: &str, args: &[Value]) -> Result<Value, String> {
             arity(1)?;
             Value::from_f64(x.tanh())
         }
+        "coth" => {
+            arity(1)?;
+            // The pole at zero is `undefined`, the way `cot(0)` answers.
+            if x == 0.0 {
+                Value::from_f64(f64::NAN)
+            } else {
+                Value::from_f64(1.0 / x.tanh())
+            }
+        }
+        "sech" => {
+            arity(1)?;
+            Value::from_f64(1.0 / x.cosh())
+        }
+        "csch" => {
+            arity(1)?;
+            // `csch` has a pole at zero, the way `csc(0)` answers.
+            if x == 0.0 {
+                Value::from_f64(f64::NAN)
+            } else {
+                Value::from_f64(1.0 / x.sinh())
+            }
+        }
         "asinh" | "arcsinh" => {
             arity(1)?;
             Value::from_f64(x.asinh())
@@ -154,6 +188,18 @@ pub fn call_builtin(name: &str, args: &[Value]) -> Result<Value, String> {
         "atanh" | "arctanh" => {
             arity(1)?;
             Value::from_f64(x.atanh())
+        }
+        "arccoth" => {
+            arity(1)?;
+            Value::from_f64((1.0 / x).atanh())
+        }
+        "arcsech" => {
+            arity(1)?;
+            Value::from_f64((1.0 / x).acosh())
+        }
+        "arccsch" => {
+            arity(1)?;
+            Value::from_f64((1.0 / x).asinh())
         }
         // --- exponentials / logarithms ------------------------------------
         "exp" => {
@@ -207,6 +253,10 @@ pub fn call_builtin(name: &str, args: &[Value]) -> Result<Value, String> {
         "sign" | "sgn" => {
             arity(1)?;
             sign_value(a)
+        }
+        "csgn" => {
+            arity(1)?;
+            csgn_value(a)
         }
         "floor" => {
             arity(1)?;
@@ -331,15 +381,15 @@ pub fn call_builtin(name: &str, args: &[Value]) -> Result<Value, String> {
             arity(2)?;
             lcm_value(a, b)
         }
-        "re" => {
+        "re" | "Re" => {
             arity(1)?;
             a.re()
         }
-        "im" => {
+        "im" | "Im" => {
             arity(1)?;
             a.im()
         }
-        "arg" => {
+        "arg" | "argument" => {
             arity(1)?;
             a.arg()
         }
@@ -933,6 +983,40 @@ pub fn sign_value(v: Value) -> Value {
         return Value::from_int(sign as i128);
     }
     Value::Float(sign)
+}
+
+/// Maple's `csgn`: `-1`, `0` or `1`, staying exact.
+///
+/// On the reals this agrees with [`sign_value`]. A complex number counts as
+/// positive when its real part is positive, or when the real part is zero
+/// and its imaginary part is positive — so `csgn(I)` is `1` and `csgn(-2+I)`
+/// is `-1`.
+pub fn csgn_value(v: Value) -> Value {
+    let pivot = match v {
+        // The real part decides unless it vanishes, and then the imaginary.
+        Value::Complex(re, im) => {
+            if re.is_zero() {
+                im.to_f64()
+            } else {
+                re.to_f64()
+            }
+        }
+        Value::FloatComplex(re, im) => {
+            if re == 0.0 {
+                im
+            } else {
+                re
+            }
+        }
+        real => return sign_value(real),
+    };
+    if pivot.is_nan() {
+        return Value::Float(f64::NAN);
+    }
+    if pivot == 0.0 {
+        return Value::from_int(0);
+    }
+    Value::from_int(if pivot < 0.0 { -1 } else { 1 })
 }
 
 /// `binomial(n, k)` / `n choose k`: exact for integer arguments (including a

@@ -1776,6 +1776,17 @@ fn sign(x: &BigDecimal) -> BigDecimal {
     }
 }
 
+/// `1/x`, or [`HpError::Unsupported`] when `x` is zero.
+///
+/// Inverting zero would panic the decimal context, and the `f64` fallback
+/// then answers for the pole — the same value the plain path prints.
+fn reciprocal(x: &BigDecimal, calc: &Calc) -> Result<BigDecimal, HpError> {
+    if x.is_zero() {
+        return Err(HpError::Unsupported);
+    }
+    Ok(calc.div(&int(1), x))
+}
+
 /// Dispatches a function call, mirroring the names [`call_builtin`] knows.
 ///
 /// [`call_builtin`]: crate::symbolic::builtins::call_builtin
@@ -1840,6 +1851,32 @@ fn apply_call(name: &str, values: &[BigDecimal], calc: &Calc) -> Result<BigDecim
         "asinh" | "arcsinh" => unary(values, |x| Ok(asinh(x, calc))),
         "acosh" | "arccosh" => unary(values, |x| acosh(x, calc)),
         "atanh" | "arctanh" => unary(values, |x| atanh(x, calc)),
+        "arccot" => unary(values, |x| {
+            Ok(calc.sub(&calc.div(&pi(calc), &int(2)), &atan(x, calc)))
+        }),
+        "arcsec" => unary(values, |x| {
+            let inverse = reciprocal(x, calc)?;
+            Ok(calc.sub(&calc.div(&pi(calc), &int(2)), &asin(&inverse, calc)?))
+        }),
+        "arccsc" => unary(values, |x| asin(&reciprocal(x, calc)?, calc)),
+        "coth" => unary(values, |x| {
+            let tangent = calc.div(&sinh(x, calc), &cosh(x, calc));
+            if tangent.is_zero() {
+                return Err(HpError::Unsupported);
+            }
+            Ok(calc.div(&int(1), &tangent))
+        }),
+        "sech" => unary(values, |x| Ok(calc.div(&int(1), &cosh(x, calc)))),
+        "csch" => unary(values, |x| {
+            let sine = sinh(x, calc);
+            if sine.is_zero() {
+                return Err(HpError::Unsupported);
+            }
+            Ok(calc.div(&int(1), &sine))
+        }),
+        "arccoth" => unary(values, |x| atanh(&reciprocal(x, calc)?, calc)),
+        "arcsech" => unary(values, |x| acosh(&reciprocal(x, calc)?, calc)),
+        "arccsch" => unary(values, |x| Ok(asinh(&reciprocal(x, calc)?, calc))),
         "erf" => unary(values, |x| Ok(erf(x, calc))),
         "erfc" => unary(values, |x| Ok(erfc(x, calc))),
         "GAMMA" | "gamma" => unary(values, |x| gamma_fn(x, calc)),
@@ -1854,7 +1891,7 @@ fn apply_call(name: &str, values: &[BigDecimal], calc: &Calc) -> Result<BigDecim
         "nroot" => binary(values, |x, n| nroot(x, n, calc)),
         "abs" => unary(values, |x| Ok(x.abs())),
         // A real argument has argument 0 or pi and is its own conjugate.
-        "arg" => unary(values, |x| {
+        "arg" | "argument" => unary(values, |x| {
             Ok(if x.is_negative() {
                 pi(calc)
             } else {
@@ -1862,7 +1899,10 @@ fn apply_call(name: &str, values: &[BigDecimal], calc: &Calc) -> Result<BigDecim
             })
         }),
         "conjugate" => unary(values, |x| Ok(x.clone())),
+        "re" | "Re" => unary(values, |x| Ok(x.clone())),
+        "im" | "Im" => unary(values, |_| Ok(BigDecimal::zero())),
         "sign" | "signum" | "sgn" => unary(values, |x| Ok(sign(x))),
+        "csgn" => unary(values, |x| Ok(sign(x))),
         "floor" => unary(values, |x| Ok(floor(x))),
         "ceil" => unary(values, |x| Ok(ceil(x))),
         "round" => unary(values, |x| Ok(x.with_scale_round(0, RoundingMode::HalfUp))),
@@ -1950,11 +1990,65 @@ fn apply_call_cx(name: &str, values: &[Cx], calc: &Calc) -> Result<Cx, HpError> 
         "asinh" | "arcsinh" => unary_cx(values, |z| calc.cx_asinh(z)),
         "acosh" | "arccosh" => unary_cx(values, |z| calc.cx_acosh(z)),
         "atanh" | "arctanh" => unary_cx(values, |z| calc.cx_atanh(z)),
+        "arccot" => unary_cx(values, |z| {
+            let half_pi = calc.cx_real(calc.div(&pi(calc), &int(2)));
+            Ok(calc.cx_sub(&half_pi, &calc.cx_atan(z)?))
+        }),
+        "arcsec" => unary_cx(values, |z| {
+            let one = calc.cx_real(int(1));
+            let inverse = calc.cx_div(&one, z).ok_or(HpError::Undefined)?;
+            let half_pi = calc.cx_real(calc.div(&pi(calc), &int(2)));
+            Ok(calc.cx_sub(&half_pi, &calc.cx_asin(&inverse)?))
+        }),
+        "arccsc" => unary_cx(values, |z| {
+            let one = calc.cx_real(int(1));
+            let inverse = calc.cx_div(&one, z).ok_or(HpError::Undefined)?;
+            calc.cx_asin(&inverse)
+        }),
+        "coth" => unary_cx(values, |z| {
+            calc.cx_div(&calc.cx_cosh(z), &calc.cx_sinh(z))
+                .ok_or(HpError::Undefined)
+        }),
+        "sech" => unary_cx(values, |z| {
+            let one = calc.cx_real(int(1));
+            calc.cx_div(&one, &calc.cx_cosh(z))
+                .ok_or(HpError::Undefined)
+        }),
+        "csch" => unary_cx(values, |z| {
+            let one = calc.cx_real(int(1));
+            calc.cx_div(&one, &calc.cx_sinh(z))
+                .ok_or(HpError::Undefined)
+        }),
+        "arccoth" => unary_cx(values, |z| {
+            let one = calc.cx_real(int(1));
+            let inverse = calc.cx_div(&one, z).ok_or(HpError::Undefined)?;
+            calc.cx_atanh(&inverse)
+        }),
+        "arcsech" => unary_cx(values, |z| {
+            let one = calc.cx_real(int(1));
+            let inverse = calc.cx_div(&one, z).ok_or(HpError::Undefined)?;
+            calc.cx_acosh(&inverse)
+        }),
+        "arccsch" => unary_cx(values, |z| {
+            let one = calc.cx_real(int(1));
+            let inverse = calc.cx_div(&one, z).ok_or(HpError::Undefined)?;
+            calc.cx_asinh(&inverse)
+        }),
         "pow" => binary_cx(values, |a, b| calc.cx_power(a, b)),
         "nroot" => binary_cx(values, |z, n| calc.cx_nroot(z, real_int(n)?)),
         "abs" => unary_cx(values, |z| Ok(calc.cx_real(calc.cx_abs(z)))),
-        "arg" => unary_cx(values, |z| Ok(calc.cx_real(calc.cx_arg(z)))),
+        "arg" | "argument" => unary_cx(values, |z| Ok(calc.cx_real(calc.cx_arg(z)))),
         "conjugate" => unary_cx(values, |z| Ok(calc.cx(z.re.clone(), -z.im.clone()))),
+        "re" | "Re" => unary_cx(values, |z| Ok(calc.cx_real(z.re.clone()))),
+        "im" | "Im" => unary_cx(values, |z| Ok(calc.cx_real(z.im.clone()))),
+        "csgn" => unary_cx(values, |z| {
+            let pivot = if z.re.is_zero() {
+                z.im.clone()
+            } else {
+                z.re.clone()
+            };
+            Ok(calc.cx_real(sign(&pivot)))
+        }),
         "hypot" => binary_cx(values, |a, b| {
             calc.cx_sqrt(&calc.cx_add(&calc.cx_mul(a, a), &calc.cx_mul(b, b)))
         }),

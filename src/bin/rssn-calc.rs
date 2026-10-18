@@ -312,13 +312,14 @@ Constants
 
 Functions
   sqrt cbrt abs sign floor ceil round trunc frac
-  sin cos tan sec csc cot asin acos atan sinh cosh tanh
-  asinh acosh atanh
+  sin cos tan sec csc cot sinh cosh tanh coth sech csch
+  arcsin arccos arctan arccot arcsec arccsc asin acos atan
+  arcsinh arccosh arctanh arccoth arcsech arccsch asinh acosh atanh
   exp ln log log2 log10 expm1
-  atan2 min max mod rem pow nroot hypot gcd lcm
+  atan2 arctan2 min max mod rem pow nroot hypot gcd lcm
   binomial irem iquo evalf expand
   GAMMA fact factorial erf erfc Beta radians degrees
-  re im arg conjugate            (complex parts)
+  re Re im Im arg argument conjugate csgn (complex parts)
   BesselJ BesselY BesselI BesselK (real order, arbitrary precision)
       also spelled J Y I K; a bare I is still the imaginary unit
   (sin/asin/... also accept the long names sinh->asinh etc.)

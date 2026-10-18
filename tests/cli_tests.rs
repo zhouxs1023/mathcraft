@@ -405,6 +405,39 @@ fn new_maple_functions() {
 }
 
 #[test]
+fn inverse_trig_and_hyperbolic_names_match_maple() {
+    // `arccot` takes Maple's branch, (0, pi): pi/2 - arctan(x).
+    assert_eq!(eval("arccot(1)"), "0.7853981634");
+    assert_eq!(eval("arccot(0)"), "1.570796327");
+    assert_eq!(eval("arccot(-1)"), "2.35619449");
+    // `arcsec` and `arccsc` invert `sec` and `csc`.
+    assert_eq!(eval("arcsec(1)"), "0");
+    assert_eq!(eval("arcsec(2)"), "1.047197551");
+    assert_eq!(eval("arccsc(2)"), "0.5235987756");
+    // `arctan2(y, x)` is `atan2` under Maple's name and argument order.
+    assert_eq!(eval("arctan2(1,0)"), "1.570796327");
+    assert_eq!(eval("arctan2(1,1)"), "0.7853981634");
+    // The reciprocal hyperbolics beside `sinh`/`cosh`/`tanh`.
+    assert_eq!(eval("sech(0)"), "1");
+    assert_eq!(eval("sech(1)"), "0.6480542737");
+    assert_eq!(eval("csch(1)"), "0.8509181282");
+    assert_eq!(eval("coth(1)"), "1.313035285");
+    // The inverse forms, each the reciprocal identity's answer.
+    assert_eq!(eval("arccoth(2)"), "0.5493061443");
+    assert_eq!(eval("arcsech(0.5)"), "1.316957897");
+    assert_eq!(eval("arccsch(2)"), "0.4812118251");
+    // A symbol argument keeps the call symbolic, as everywhere else.
+    assert_eq!(eval("arccot(a)"), "arccot(a)");
+    assert_eq!(eval("coth(a)"), "coth(a)");
+    // Arbitrary precision carries the whole constant, not just the double.
+    assert_eq!(eval("evalf(arccot(1), 20)"), "0.78539816339744830962");
+    assert_eq!(eval("evalf(arcsec(2), 20)"), "1.0471975511965977462");
+    assert_eq!(eval("evalf(arccoth(2), 20)"), "0.5493061443340548457");
+    assert_eq!(eval("evalf(arccsch(2), 20)"), "0.4812118250596034475");
+    assert_eq!(eval("evalf(coth(1), 20)"), "1.3130352854993313036");
+}
+
+#[test]
 fn evalf_keeps_the_requested_precision() {
     assert_eq!(eval("evalf(Pi, 30)"), "3.14159265358979323846264338328");
     assert_eq!(eval("evalf(sqrt(2), 20)"), "1.4142135623730950488");
@@ -477,6 +510,36 @@ fn re_and_im_are_exact() {
     assert_eq!(eval("im(2+3*I)"), "3");
     assert_eq!(eval("re(sqrt(2))"), "sqrt(2)");
     assert_eq!(eval("im(sqrt(2))"), "0");
+}
+
+#[test]
+fn capital_complex_names_and_csgn_match_maple() {
+    // Maple spells the parts `Re` and `Im`; the lowercase spellings stay.
+    assert_eq!(eval("Re(1+2*I)"), "1");
+    assert_eq!(eval("Im(1+2*I)"), "2");
+    assert_eq!(eval("Re(-3/2)"), "-3/2");
+    assert_eq!(eval("Im(5)"), "0");
+    // `argument` is `arg` under its full name.
+    assert_eq!(eval("argument(1+I)"), "0.7853981634");
+    assert_eq!(eval("argument(-2)"), "3.141592654");
+    assert_eq!(eval("argument(3)"), "0");
+    // `csgn` orders by half-plane: the real part decides, then the imaginary.
+    assert_eq!(eval("csgn(3)"), "1");
+    assert_eq!(eval("csgn(-3)"), "-1");
+    assert_eq!(eval("csgn(0)"), "0");
+    assert_eq!(eval("csgn(1+2*I)"), "1");
+    assert_eq!(eval("csgn(-2+I)"), "-1");
+    assert_eq!(eval("csgn(I)"), "1");
+    assert_eq!(eval("csgn(-I)"), "-1");
+    // Symbolic arguments keep the call, as everywhere else.
+    assert_eq!(eval("Re(a)"), "Re(a)");
+    assert_eq!(eval("csgn(a)"), "csgn(a)");
+    // Arbitrary precision: the complex argument is a full double-free angle.
+    assert_eq!(eval("evalf(Re(3+4*I), 10)"), "3");
+    assert_eq!(eval("evalf(Im(3+4*I), 10)"), "4");
+    assert_eq!(eval("evalf(argument(1+I), 20)"), "0.78539816339744830962");
+    // The complex hyperbolic forms keep their imaginary part at full digits.
+    assert_eq!(eval("evalf(coth(1+I)*tanh(1+I), 15)"), "1");
 }
 
 #[test]
@@ -623,6 +686,27 @@ fn trig_poles_answer_undefined() {
     assert_eq!(eval("evalf(cot(pi), 20)"), "undefined");
     assert_eq!(eval("evalf(csc(0), 20)"), "undefined");
     assert_eq!(eval("evalf(1/0, 20)"), "infinity");
+}
+
+#[test]
+fn hyperbolic_poles_answer_undefined_like_their_trig_twin() {
+    // `coth` and `csch` are as pole-marked at zero as `cot` and `csc`.
+    assert_eq!(eval("coth(0)"), "undefined");
+    assert_eq!(eval("csch(0)"), "undefined");
+    // The inverse forms have no real value at the ends of their domains.
+    assert_eq!(eval("arccsc(0)"), "undefined");
+    assert_eq!(eval("arcsec(0)"), "undefined");
+    assert_eq!(eval("arccoth(0)"), "undefined");
+    // At their own poles the reciprocal inverses grow without bound.
+    assert_eq!(eval("arccoth(1)"), "infinity");
+    assert_eq!(eval("arccoth(-1)"), "-infinity");
+    assert_eq!(eval("arcsech(0)"), "infinity");
+    assert_eq!(eval("arccsch(0)"), "infinity");
+    assert_eq!(eval("arcsech(1)"), "0");
+    // The same answers survive `evalf`.
+    assert_eq!(eval("evalf(coth(0), 10)"), "undefined");
+    assert_eq!(eval("evalf(arccsc(0), 10)"), "undefined");
+    assert_eq!(eval("evalf(arccoth(1), 10)"), "infinity");
 }
 
 #[test]
