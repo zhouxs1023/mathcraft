@@ -115,7 +115,7 @@ where
 {
     // A child that is already expanded keeps the whole node expanded, so
     // printing cannot undo what the user asked for: `a+expand(x*y+x)` comes
-    // back as `a+x+x*y`, not as `a+(x*y+x)`.
+    // back as `x*y+a+x`, not as `a+(x*y+x)`.
     let expanded = children
         .iter()
         .any(|child| expand::expanded(child).is_some());

@@ -29,8 +29,8 @@ use crate::symbolic::value::Value;
 /// The name the user types, and the label of the marker a fully expanded
 /// term carries.
 ///
-/// `expand(a, b)` has two arguments, so it never matches the marker and keeps
-/// the ordinary wrong-arity error.
+/// `expand(a, b)` has two arguments, so it never matches the marker and is
+/// left unevaluated, the way any call the engine cannot fold is.
 pub const NAME: &str = "expand";
 
 /// The largest integer power that is distributed: beyond it the exponent

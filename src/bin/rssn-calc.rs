@@ -303,8 +303,8 @@ Symbols
     a := 5 ; a/b   -> 5/b            (`:=` binds a symbol to a value)
   expand() distributes products over sums and keeps the result expanded:
     expand((x+1)^2)   -> x^2+2*x+1       expand(a*(b+c)) -> a*b+a*c
-    expand((a+b)^2)   -> a^2+b^2+2*a*b   expand(x*y+x)   -> x+x*y
-    expand((x+1)*(x-1)) -> x^2-1         a+expand(x*y+x) -> a+x+x*y
+    expand((a+b)^2)   -> a^2+2*a*b+b^2   expand(x*y+x)   -> x*y+x
+    expand((x+1)*(x-1)) -> x^2-1         a+expand(x*y+x) -> x*y+a+x
 
 Constants
   pi, e, tau, phi, catalan, gamma (Euler's constant), euler, inf, nan, I

@@ -21,6 +21,8 @@
 //! sqrt(a)+1+2   -> sqrt(a)+3
 //! ```
 
+use std::cmp::Ordering;
+
 use crate::dag::symbol::OpKind;
 
 use crate::symbolic::expand;
@@ -472,12 +474,18 @@ pub fn simplify_sum(products: Vec<Product>, digits: usize) -> String {
     }
 
     // No shared factor: expand sums so like terms can meet, then group.
-    group_sum(products, digits)
+    group_sum(products, digits, false)
 }
 
 /// Groups the distributed products into like terms and renders them, with
 /// constants trailing the way Maple orders a sum.
-fn group_sum(products: Vec<Product>, digits: usize) -> String {
+///
+/// With `maple` on, the terms come out in Maple's expansion order instead of
+/// the engine's canonical one: descending total degree, then descending
+/// lexicographic on the variables, so `a^2+2*a*b+b^2` rather than
+/// `a^2+b^2+2*a*b`. Only [`simplify_expanded`] asks for it, so a sum the user
+/// typed keeps the engine's own order.
+fn group_sum(products: Vec<Product>, digits: usize, maple: bool) -> String {
     let mut expanded: Vec<Product> = Vec::new();
     for product in &products {
         expanded.extend(distribute(product));
@@ -505,9 +513,16 @@ fn group_sum(products: Vec<Product>, digits: usize) -> String {
     }
 
     // Constants trail a sum, the way Maple orders them: `2*a+1`, not `1+2*a`.
-    groups.sort_by(|a, b| {
-        (a.factors.is_empty(), product_key(a)).cmp(&(b.factors.is_empty(), product_key(b)))
-    });
+    if maple {
+        groups.sort_by(maple_order);
+        for group in &mut groups {
+            group.factors.sort_by_key(factor_rank);
+        }
+    } else {
+        groups.sort_by(|a, b| {
+            (a.factors.is_empty(), product_key(a)).cmp(&(b.factors.is_empty(), product_key(b)))
+        });
+    }
     let mut out = String::new();
     for (index, group) in groups.iter().enumerate() {
         let factored = !group.factors.is_empty();
@@ -540,12 +555,84 @@ fn group_sum(products: Vec<Product>, digits: usize) -> String {
     out
 }
 
+/// Maple's order for an expanded sum: higher total degree first, ties broken by
+/// the variable exponents read in name order, higher first.
+///
+/// `a^2` outranks `2*a*b`, which outranks `b^2`; a constant comes last. Factors
+/// that are not powers of a variable (`sin(x)`, `1/c`, a bracketed sum) do not
+/// count towards the degree, so such terms sort by the engine's key after the
+/// polynomial ones.
+fn maple_order(a: &Product, b: &Product) -> Ordering {
+    let (degree_a, vars_a) = exponent_vector(a);
+    let (degree_b, vars_b) = exponent_vector(b);
+    degree_b
+        .cmp(&degree_a)
+        .then_with(|| compare_exponents(&vars_a, &vars_b))
+        .then_with(|| a.factors.is_empty().cmp(&b.factors.is_empty()))
+        .then_with(|| product_key(a).cmp(&product_key(b)))
+}
+
+/// Maple's factor order inside one term: powers of a variable come first, in
+/// variable-name order, so the term reads `a^2*b` rather than `b*a^2`; anything
+/// else follows in the engine's canonical order.
+fn factor_rank(term: &Term) -> (u8, String) {
+    let (base, _) = power_parts(term);
+    if let Term::Var(name) = &base {
+        (0, name.clone())
+    } else {
+        (1, base_key(term))
+    }
+}
+
+/// The total degree of a product and its per-variable exponents, by name.
+fn exponent_vector(product: &Product) -> (i128, Vec<(String, i128)>) {
+    let mut vars: Vec<(String, i128)> = Vec::new();
+    let mut degree = 0;
+    for factor in &product.factors {
+        let (base, exponent) = power_parts(factor);
+        if let Term::Var(name) = &base {
+            degree += exponent;
+            match vars.iter_mut().find(|(seen, _)| seen == name) {
+                Some((_, total)) => *total += exponent,
+                None => vars.push((name.clone(), exponent)),
+            }
+        }
+    }
+    vars.sort_by(|a, b| a.0.cmp(&b.0));
+    (degree, vars)
+}
+
+/// Compares two exponent vectors as Maple reads them: walk the variables in
+/// name order and let the first one that differs decide, higher exponent first.
+/// A variable missing on one side counts as exponent zero.
+fn compare_exponents(a: &[(String, i128)], b: &[(String, i128)]) -> Ordering {
+    let (mut i, mut j) = (0, 0);
+    loop {
+        match (a.get(i), b.get(j)) {
+            (Some((name_a, exp_a)), Some((name_b, exp_b))) => match name_a.cmp(name_b) {
+                Ordering::Less => return Ordering::Less,
+                Ordering::Greater => return Ordering::Greater,
+                Ordering::Equal => {
+                    if exp_a != exp_b {
+                        return exp_b.cmp(exp_a);
+                    }
+                    i += 1;
+                    j += 1;
+                }
+            },
+            (Some(_), None) => return Ordering::Less,
+            (None, Some(_)) => return Ordering::Greater,
+            (None, None) => return Ordering::Equal,
+        }
+    }
+}
+
 /// Renders a term that is already expanded: the sum is grouped and printed
 /// with no common factors pulled out, so `x*y+x` stays `x*y+x`.
 pub fn simplify_expanded(term: &Term, digits: usize) -> String {
     let mut products = Vec::new();
     collect_sum(term, true, false, &mut products);
-    group_sum(products, digits)
+    group_sum(products, digits, true)
 }
 
 /// A canonical string; two products with the same key are like terms.

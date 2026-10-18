@@ -635,14 +635,16 @@ fn evalf_keeps_free_symbols_symbolic() {
 
 #[test]
 fn expand_distributes_products_over_sums() {
-    // Maple's `expand`: every product is multiplied out.
+    // Maple's `expand`: every product is multiplied out, and the sum is ordered
+    // the way Maple orders it — higher degree first, then the variables.
     assert_eq!(eval("expand((x+1)^2)"), "x^2+2*x+1");
     assert_eq!(eval("expand(a*(b+c))"), "a*b+a*c");
     assert_eq!(eval("expand((x+1)*(x-1))"), "x^2-1");
-    assert_eq!(eval("expand((a+b)^2)"), "a^2+b^2+2*a*b");
-    assert_eq!(eval("expand((a+b+c)^2)"), "a^2+b^2+c^2+2*a*b+2*a*c+2*b*c");
-    assert_eq!(eval("expand((x-y)^2)"), "x^2+y^2-2*x*y");
-    assert_eq!(eval("expand((a-b)^3)"), "a^3-b^3+3*a*b^2-3*b*a^2");
+    assert_eq!(eval("expand((a+b)^2)"), "a^2+2*a*b+b^2");
+    assert_eq!(eval("expand((a+b+c)^2)"), "a^2+2*a*b+2*a*c+b^2+2*b*c+c^2");
+    assert_eq!(eval("expand((x-y)^2)"), "x^2-2*x*y+y^2");
+    assert_eq!(eval("expand((a-b)^3)"), "a^3-3*a^2*b+3*a*b^2-b^3");
+    assert_eq!(eval("expand((a+b)*(c+d))"), "a*c+a*d+b*c+b*d");
     assert_eq!(eval("expand(2*(x+1))"), "2*x+2");
     assert_eq!(eval("expand(-(a+b))"), "-a-b");
 
@@ -665,11 +667,11 @@ fn expand_distributes_products_over_sums() {
     // An expanded sum keeps its shape instead of being re-factored: the plain
     // `x*y+x` would print as `x*(y+1)`.
     assert_eq!(eval("x*y+x"), "x*(y+1)");
-    assert_eq!(eval("expand(x*y+x)"), "x+x*y");
-    assert_eq!(eval("a+expand(x*y+x)"), "a+x+x*y");
+    assert_eq!(eval("expand(x*y+x)"), "x*y+x");
+    assert_eq!(eval("a+expand(x*y+x)"), "x*y+a+x");
     assert_eq!(eval("2*expand(x+1)"), "2*x+2");
     assert_eq!(eval("expand(expand((x+1)^2))"), "x^2+2*x+1");
-    assert_eq!(eval("expand((x+1)^2)^2"), "6*x^2+4*x^3+x^4+4*x+1");
+    assert_eq!(eval("expand((x+1)^2)^2"), "x^4+4*x^3+6*x^2+4*x+1");
 
     // A held call stays held, with its argument expanded.
     assert_eq!(eval("expand(sin(a+b))"), "sin((a+b))");
@@ -685,7 +687,7 @@ fn expand_distributes_products_over_sums() {
     assert_eq!(eval("expand((x+1)^64)").split('+').count(), 65);
 
     // `evalf` sees through the marker without picking up extra parentheses.
-    assert_eq!(eval("evalf(expand(x*(y+1)), 5)"), "x+x*y");
+    assert_eq!(eval("evalf(expand(x*(y+1)), 5)"), "x*y+x");
     assert_eq!(eval("evalf(expand(2*(x+1.5)), 3)"), "2*x+3");
 
     // An assignment keeps the expanded shape for later lines.
