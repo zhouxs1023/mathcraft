@@ -33,6 +33,7 @@ pub mod simplify;
 pub mod source;
 pub mod value;
 
+pub use expand::{expand, expanded};
 pub use pipeline::{EvalError, Term, evaluate};
 pub use render::{format_value, render};
 pub use value::{Rat, Value};
