@@ -326,14 +326,14 @@ fn arg_and_conjugate_cover_the_complex_plane() {
     assert_eq!(eval("re(conjugate(3+4*I))"), "3");
     assert_eq!(eval("im(conjugate(3+4*I))"), "-4");
     // Arbitrary precision agrees with the double, and the exact angles win.
-    assert_eq!(
-        eval("evalf(arg(3+4*I), 20)"),
-        "0.92729521800161223243"
-    );
+    assert_eq!(eval("evalf(arg(3+4*I), 20)"), "0.92729521800161223243");
     assert_eq!(eval("evalf(arg(I), 20)"), "1.5707963267948966192");
     assert_eq!(eval("evalf(arg(-1), 20)"), "3.1415926535897932385");
     assert_eq!(eval("evalf(arg(exp(I*pi/3)), 20)"), "1.0471975511965977462");
-    assert_eq!(eval("evalf(arg(sqrt(2)+sqrt(2)*I), 20)"), "0.78539816339744830962");
+    assert_eq!(
+        eval("evalf(arg(sqrt(2)+sqrt(2)*I), 20)"),
+        "0.78539816339744830962"
+    );
     assert_eq!(eval("evalf(abs(3+4*I), 20)"), "5");
 }
 
@@ -550,6 +550,28 @@ fn bessel_functions_reach_arbitrary_precision() {
     // The `f64` path handles smaller arguments and rejects `x <= 0` for `Y`.
     assert_eq!(eval("BesselJ(0,1)"), "0.7651976866");
     assert_eq!(eval("BesselY(0,-1)"), "undefined");
+}
+
+#[test]
+fn f64_bessel_asymptotics_stay_finite_for_large_arguments() {
+    // The asymptotic expansions used to overflow one running product while the
+    // other underflowed (`inf * 0`), answering `undefined` past about `x = 85`.
+    for x in ["85", "90", "100", "150", "200"] {
+        for f in ["BesselJ", "BesselY", "BesselI", "BesselK"] {
+            let expr = format!("{f}(0,{x})");
+            assert!(!eval(&expr).contains("undefined"), "{expr} must stay finite");
+        }
+    }
+    // Finite, and still tracking the arbitrary-precision path.
+    assert_eq!(eval("BesselJ(0,100)"), "0.0199858503");
+    assert_eq!(eval("BesselK(0,100)"), "4.656628229e-45");
+    assert_eq!(eval("BesselY(0,100)"), "-0.07724431337");
+    assert_eq!(eval("evalf(BesselJ(0,100), 20)"), "0.019985850304223122424");
+    // The f64 and big-float paths agree where both can answer.
+    assert_eq!(eval("BesselJ(0,30)"), "-0.08636798358");
+    assert_eq!(eval("BesselY(2,50)"), "0.09579316873");
+    assert_eq!(eval("BesselI(0,60)"), "5.894077056e24");
+    assert_eq!(eval("BesselK(2,50)"), "3.547931839e-23");
 }
 
 #[test]

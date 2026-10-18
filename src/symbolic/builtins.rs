@@ -696,17 +696,22 @@ const BESSEL_ASYMPTOTIC_MIN: f64 = 12.0;
 fn bessel_jy_asymptotic(nu: f64, x: f64) -> (f64, f64) {
     use std::f64::consts::PI;
     let mu = 4.0 * nu * nu;
-    let (mut a, mut step) = (1.0, 1.0);
+    // The term is folded into one running product. Keeping the coefficient
+    // and the power of `1/x` apart lets the first overflow to `inf` while the
+    // second underflows to `0`, and `inf * 0` poisons `p`/`q` with NaN — which
+    // is what made `J(0, x)` answer `undefined` for `x` around 85 and up.
+    let mut term = 1.0;
     let (mut p, mut q) = (1.0, 0.0);
     let inv_x = 1.0 / x;
     let mut previous = f64::INFINITY;
     for k in 1..=BESSEL_TERMS {
         let kf = k as f64;
-        a *= (mu - (2.0 * kf - 1.0) * (2.0 * kf - 1.0)) / (kf * 8.0);
-        step *= inv_x;
-        let term = a * step;
+        term *= (mu - (2.0 * kf - 1.0) * (2.0 * kf - 1.0)) / (kf * 8.0) * inv_x;
         let magnitude = term.abs();
-        if magnitude > previous {
+        // Stop at the smallest term of the divergent series, or as soon as the
+        // term stops being representable: adding zeros changes nothing, and
+        // letting a non-finite term through would corrupt the sums.
+        if magnitude > previous || magnitude == 0.0 || !magnitude.is_finite() {
             break;
         }
         previous = magnitude;
@@ -726,17 +731,16 @@ fn bessel_jy_asymptotic(nu: f64, x: f64) -> (f64, f64) {
 fn bessel_ik_asymptotic(nu: f64, x: f64) -> (f64, f64) {
     use std::f64::consts::PI;
     let mu = 4.0 * nu * nu;
-    let (mut a, mut step) = (1.0, 1.0);
+    // See [`bessel_jy_asymptotic`]: one product, not two, or `inf * 0` wins.
+    let mut term = 1.0;
     let (mut signed, mut unsigned) = (1.0, 1.0);
     let inv_x = 1.0 / x;
     let mut previous = f64::INFINITY;
     for k in 1..=BESSEL_TERMS {
         let kf = k as f64;
-        a *= (mu - (2.0 * kf - 1.0) * (2.0 * kf - 1.0)) / (kf * 8.0);
-        step *= inv_x;
-        let term = a * step;
+        term *= (mu - (2.0 * kf - 1.0) * (2.0 * kf - 1.0)) / (kf * 8.0) * inv_x;
         let magnitude = term.abs();
-        if magnitude > previous {
+        if magnitude > previous || magnitude == 0.0 || !magnitude.is_finite() {
             break;
         }
         previous = magnitude;
