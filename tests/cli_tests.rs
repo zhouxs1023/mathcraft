@@ -530,6 +530,33 @@ fn logarithms_follow_maple_onto_the_complex_plane() {
 }
 
 #[test]
+fn direct_transcendentals_follow_maple_onto_the_complex_plane() {
+    // `exp(I*Pi)` is `-1`, not undefined.
+    assert_eq!(eval("exp(I*pi)"), "-1");
+    assert_eq!(eval("exp(1+I)"), "1.46869394+2.287355287*I");
+    assert_eq!(eval("expm1(I)"), "-0.4596976941+0.8414709848*I");
+    // `sin(I)` is `I*sinh(1)` and `cos(I)` is `cosh(1)`.
+    assert_eq!(eval("sin(I)"), "1.175201194*I");
+    assert_eq!(eval("cos(I)"), "1.543080635");
+    assert_eq!(eval("sin(1+I)"), "1.298457581+0.6349639148*I");
+    assert_eq!(eval("cos(1+I)"), "0.8337300251-0.9888977058*I");
+    // The reciprocals and the hyperbolic pair agree with Maple too.
+    assert_eq!(eval("tan(I)"), "0.761594156*I");
+    assert_eq!(eval("cot(I)"), "-1.313035285*I");
+    assert_eq!(eval("sec(I)"), "0.6480542737");
+    assert_eq!(eval("csc(I)"), "-0.8509181282*I");
+    assert_eq!(eval("sinh(I)"), "0.8414709848*I");
+    assert_eq!(eval("cosh(I)"), "0.5403023059");
+    assert_eq!(eval("tanh(I)"), "1.557407725*I");
+    assert_eq!(eval("coth(I)"), "-0.6420926159*I");
+    assert_eq!(eval("sech(I)"), "1.850815718");
+    assert_eq!(eval("csch(I)"), "-1.188395106*I");
+    // Real arguments keep the floating-point path.
+    assert_eq!(eval("exp(-1)"), "0.3678794412");
+    assert_eq!(eval("sin(1)"), "0.8414709848");
+}
+
+#[test]
 fn inverse_trig_and_hyperbolic_names_match_maple() {
     // `arccot` takes Maple's branch, (0, pi): pi/2 - arctan(x).
     assert_eq!(eval("arccot(1)"), "0.7853981634");

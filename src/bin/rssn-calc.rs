@@ -344,6 +344,7 @@ Notes
   evalf(x) forces a float (f64 caps the precision at ~15-17 digits)
   logarithms follow Maple's branch onto the complex plane: ln(-1) -> I*pi,
     ln(3+4*I) -> 1.609437912+0.927295218*I, log10(-1) -> 1.364376354*I
+  so do exp and the direct transcendentals: exp(I*pi) -> -1, sin(I) -> I*sinh(1)
 
 Examples
   2+3*4                -> 14

@@ -99,6 +99,15 @@ pub fn call_builtin(name: &str, args: &[Value]) -> Result<Value, String> {
         }
     }
 
+    // The direct transcendentals reach Maple's complex plane too: `exp(I*Pi)`
+    // is `-1` and `sin(I)` is `I*sinh(1)`. A real argument keeps the
+    // floating-point path below.
+    if a.is_complex()
+        && let Some(value) = complex_transcendental(name, a)
+    {
+        return Ok(value);
+    }
+
     Ok(match name {
         // Internal marker for decimal literals: always inexact.
         "__dec" => {
@@ -449,6 +458,103 @@ fn complex_log(name: &str, value: Value, base: Value, n: usize) -> Value {
         (nre * dre + nim * dim) / square,
         (nim * dre - nre * dim) / square,
     )
+}
+
+/// A complex number as `(real, imaginary)`, for the transcendentals Maple
+/// defines on the whole complex plane.
+mod cx {
+    pub type Z = (f64, f64);
+
+    pub const ONE: Z = (1.0, 0.0);
+
+    pub const fn sub(a: Z, b: Z) -> Z {
+        (a.0 - b.0, a.1 - b.1)
+    }
+
+    pub fn div(a: Z, b: Z) -> Z {
+        let scale = b.0.hypot(b.1);
+        let square = scale * scale;
+        (
+            (a.0 * b.0 + a.1 * b.1) / square,
+            (a.1 * b.0 - a.0 * b.1) / square,
+        )
+    }
+
+    pub fn exp(a: Z) -> Z {
+        let magnitude = a.0.exp();
+        (magnitude * a.1.cos(), magnitude * a.1.sin())
+    }
+
+    pub fn sin(a: Z) -> Z {
+        (a.0.sin() * a.1.cosh(), a.0.cos() * a.1.sinh())
+    }
+
+    pub fn cos(a: Z) -> Z {
+        (a.0.cos() * a.1.cosh(), -a.0.sin() * a.1.sinh())
+    }
+
+    pub fn tan(a: Z) -> Z {
+        div(sin(a), cos(a))
+    }
+
+    pub fn cot(a: Z) -> Z {
+        div(cos(a), sin(a))
+    }
+
+    pub fn sinh(a: Z) -> Z {
+        (a.0.sinh() * a.1.cos(), a.0.cosh() * a.1.sin())
+    }
+
+    pub fn cosh(a: Z) -> Z {
+        (a.0.cosh() * a.1.cos(), a.0.sinh() * a.1.sin())
+    }
+
+    pub fn tanh(a: Z) -> Z {
+        div(sinh(a), cosh(a))
+    }
+
+    pub fn coth(a: Z) -> Z {
+        div(cosh(a), sinh(a))
+    }
+}
+
+/// `exp`, `sin`, `cos` and the rest of the direct transcendentals on a complex
+/// argument, on Maple's branch. `None` for any other name, so the caller keeps
+/// its ordinary path.
+fn complex_transcendental(name: &str, a: Value) -> Option<Value> {
+    use cx::{ONE, Z};
+    let z: Z = a.float_parts();
+    let value = match name {
+        "exp" => cx::exp(z),
+        "expm1" => cx::sub(cx::exp(z), ONE),
+        "sin" | "sine" => cx::sin(z),
+        "cos" | "cosine" => cx::cos(z),
+        "tan" | "tangent" => cx::tan(z),
+        "cot" | "cotangent" => cx::cot(z),
+        "sec" | "secant" => cx::div(ONE, cx::cos(z)),
+        "csc" | "cosecant" => cx::div(ONE, cx::sin(z)),
+        "sinh" => cx::sinh(z),
+        "cosh" => cx::cosh(z),
+        "tanh" => cx::tanh(z),
+        "coth" => cx::coth(z),
+        "sech" => cx::div(ONE, cx::cosh(z)),
+        "csch" => cx::div(ONE, cx::sinh(z)),
+        _ => return None,
+    };
+    // Snap the components that should be zero but carry `cos(pi/2)` noise, so
+    // `exp(I*Pi)` prints `-1` rather than `-1+1.2e-16*I`.
+    let epsilon = 1e-12 * value.0.hypot(value.1);
+    let real = if value.0.abs() < epsilon {
+        0.0
+    } else {
+        value.0
+    };
+    let imaginary = if value.1.abs() < epsilon {
+        0.0
+    } else {
+        value.1
+    };
+    Some(Value::FloatComplex(real, imaginary))
 }
 
 /// Lanczos approximation (g = 7, n = 9); accurate to ~1e-15 for `x > 0`.
