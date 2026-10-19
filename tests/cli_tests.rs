@@ -377,6 +377,110 @@ fn sign_is_zero_at_zero() {
 }
 
 #[test]
+fn signum_and_surd_take_maple_names() {
+    // `signum` is Maple's name for `sign`, and on the complex plane both
+    // follow Maple's `z/|z|` rule.
+    assert_eq!(eval("signum(-3.5)"), "-1");
+    assert_eq!(eval("signum(0)"), "0");
+    assert_eq!(eval("signum(a)"), "signum(a)");
+    assert_eq!(eval("signum(3+4*I)"), "3/5+(4/5)*I");
+    assert_eq!(eval("signum(I)"), "I");
+    assert_eq!(eval("signum(1+2*I)"), "sqrt(5)/5+(2/5)*I*sqrt(5)");
+    assert_eq!(eval("sign(3+4*I)"), "3/5+(4/5)*I");
+    assert_eq!(eval("signum(0.0+0.0*I)"), "0");
+    assert_eq!(eval("evalf(signum(-3.5),5)"), "-1");
+    assert_eq!(eval("evalf(signum(I),10)"), "I");
+    assert_eq!(
+        eval("evalf(signum(1+2*I),12)"),
+        "0.4472135955+0.894427191*I"
+    );
+    // `surd` is Maple's root function: an odd degree keeps the sign of a
+    // negative base, an even degree stays on the principal branch.
+    assert_eq!(eval("surd(27,3)"), "3");
+    assert_eq!(eval("surd(-27,3)"), "-3");
+    assert_eq!(eval("surd(-8,2)"), "2*I*sqrt(2)");
+    assert_eq!(eval("evalf(surd(-8,3),30)"), "-2");
+    assert_eq!(eval("evalf(surd(-8,2),15)"), "2.82842712474619*I");
+}
+
+#[test]
+fn float_complex_zero_stays_a_real() {
+    // `0.0+0.0*I` used to fall through `to_f64` as a NaN and print
+    // `undefined`; a vanished imaginary part is just the real number.
+    assert_eq!(eval("0.0+0.0*I"), "0");
+    assert_eq!(eval("0.0*I+0.0"), "0");
+    assert_eq!(eval("1.0+0.0*I"), "1");
+    assert_eq!(eval("sign(0.0+0.0*I)"), "0");
+}
+
+#[test]
+fn eval_substitutes_and_evaluates_what_it_can() {
+    assert_eq!(eval("eval(x^2+1, x=3)"), "10");
+    assert_eq!(eval("eval(a*x+b, x=3)"), "3*a+b");
+    assert_eq!(eval("eval(x+y, x=2, y=3)"), "5");
+    assert_eq!(eval("eval(x^2, x=y+1)"), "(y+1)^2");
+    // A binding that is not an equation is echoed rather than rejected.
+    assert_eq!(eval("eval(5)"), "5");
+    // Symbols already assigned are read before the substitution.
+    let lines = run("a := 5\neval(a*x, x=2)\n:quit\n");
+    assert_eq!(lines, vec!["5", "10"]);
+}
+
+#[test]
+fn limit_approaches_from_both_sides() {
+    // A continuous point is answered by substitution, keeping it exact.
+    assert_eq!(eval("limit(x^2, x=3)"), "9");
+    assert_eq!(eval("limit(sin(x), x=pi)"), "0");
+    // A 0/0 form is answered by probing both sides.
+    assert_eq!(eval("limit(sin(x)/x, x=0)"), "1");
+    assert_eq!(eval("limit((1-cos(x))/x, x=0)"), "0");
+    // A pole blows up, and both sides have to agree on the sign.
+    assert_eq!(eval("limit(1/x, x=0)"), "undefined");
+    assert_eq!(eval("limit(1/x^2, x=0)"), "infinity");
+    assert_eq!(eval("limit(-1/x^2, x=0)"), "-infinity");
+    // Limits at infinity walk outwards instead of inwards.
+    assert_eq!(eval("limit(1/x, x=infinity)"), "0");
+    assert_eq!(eval("limit(x^2, x=infinity)"), "infinity");
+    assert_eq!(eval("limit(-x^2, x=infinity)"), "-infinity");
+    assert_eq!(eval("limit(sin(x), x=infinity)"), "undefined");
+}
+
+#[test]
+fn solve_reads_degrees_up_to_two() {
+    assert_eq!(eval("solve(x=5, x)"), "5");
+    assert_eq!(eval("solve(2*x-10=0, x)"), "5");
+    assert_eq!(eval("solve(3*x+6, x)"), "-2");
+    // Two roots come back as a set, the way Maple reports them.
+    assert_eq!(eval("solve(x^2=1, x)"), "{1, -1}");
+    assert_eq!(eval("solve(x^2-4, x)"), "{2, -2}");
+    // A double root is one answer; an irrational root stays exact.
+    assert_eq!(eval("solve(x^2-4*x+4, x)"), "2");
+    assert_eq!(eval("solve(x^2-2, x)"), "{sqrt(2), -sqrt(2)}");
+    assert_eq!(eval("evalf(sqrt(2), 10)"), "1.414213562");
+    // Degrees beyond two are not read yet: the call comes back unchanged.
+    assert_eq!(eval("solve(x^3-1, x)"), "solve((x^3-1), x)");
+}
+
+#[test]
+fn simplify_folds_what_became_constant() {
+    assert_eq!(eval("simplify(1+2*3)"), "7");
+    assert_eq!(eval("simplify(2)"), "2");
+    // The printer already collects like terms for the symbolic half.
+    assert_eq!(eval("simplify(x+2*x)"), "3*x");
+}
+
+#[test]
+fn an_equation_stays_an_equation_and_a_lone_name_assigns() {
+    // An equation is a statement, so both sides may well be numbers.
+    assert_eq!(eval("5=2"), "5=2");
+    assert_eq!(eval("sin(x)=0"), "sin(x)=0");
+    assert_eq!(eval("x^2=1"), "x^2=1");
+    // …and a lone name on the left is still the plain form of `:=`.
+    let lines = run("x = 2\nx+1\n:quit\n");
+    assert_eq!(lines, vec!["2", "3"]);
+}
+
+#[test]
 fn new_maple_functions() {
     assert_eq!(eval("binomial(5,2)"), "10");
     assert_eq!(eval("binomial(6,3)"), "20");

@@ -539,6 +539,10 @@ fn parse_expr_climbing_with_table<'a>(
             '/' => builder.div(lhs, rhs),
             '%' => builder.modulo(lhs, rhs),
             '^' => builder.pow(lhs, rhs),
+            '=' => {
+                let eq = builder.intern_function("eq");
+                builder.function_call(eq, &[lhs, rhs])
+            }
             _ => return Err(too_deep(input)),
         };
     }

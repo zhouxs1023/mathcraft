@@ -62,6 +62,9 @@ where
 pub fn precedence_table() -> PrecedenceTable {
     let mut table = PrecedenceTable::default_table();
     table.register_op("mod", 2, false);
+    // `=` is Maple's equation operator: `x=2` builds `eq(x, 2)`, the node the
+    // calculus commands (`solve`, `limit`, `eval`) consume.
+    table.register_op("=", 0, false);
     table
 }
 
@@ -146,6 +149,12 @@ where
                 && let Some(child) = children.first()
             {
                 return expand::expand(child);
+            }
+            // `eval`, `limit`, `solve` and `simplify` read the tree itself —
+            // their answers are still symbolic — so they run here too, while
+            // the equations and free symbols they need are still in place.
+            if let Some(term) = crate::symbolic::calculus::command(name, &children) {
+                return keep_expanded(term, expanded);
             }
             keep_expanded(Term::Call(name.to_owned(), children), expanded)
         }
@@ -236,6 +245,22 @@ pub fn collapse(term: &Term) -> Result<Option<Value>, String> {
             Ok(Some(value))
         }
         Term::Call(name, children) => {
+            // An equation stays symbolic: `x=2` is a statement, not a value,
+            // even when both sides are plain numbers (`5=2`).
+            if name == "eq" && children.len() == 2 {
+                return Ok(None);
+            }
+            // Some function nodes are statements or containers rather than
+            // values, and a calculus command whose arguments do not match its
+            // shape is handed back as it was read instead of an error.
+            if name == "eq" && children.len() == 2
+                || matches!(
+                    name.as_str(),
+                    "set" | "eval" | "limit" | "solve" | "simplify"
+                )
+            {
+                return Ok(None);
+            }
             // `sin(pi)` is exactly `0` in Maple, not the `1.2e-16` the double
             // approximation of pi would give.
             if let Some(value) = exact_trig(name, children) {

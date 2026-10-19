@@ -241,7 +241,7 @@ pub fn call_builtin(name: &str, args: &[Value]) -> Result<Value, String> {
             arity(2)?;
             power_checked(a, b)?
         }
-        "nroot" => {
+        "nroot" | "surd" => {
             arity(2)?;
             power_checked(a, Value::from_int(1).div(b))?
         }
@@ -250,7 +250,7 @@ pub fn call_builtin(name: &str, args: &[Value]) -> Result<Value, String> {
             arity(1)?;
             a.abs()
         }
-        "sign" | "sgn" => {
+        "sign" | "sgn" | "signum" => {
             arity(1)?;
             sign_value(a)
         }
@@ -968,7 +968,22 @@ pub fn cmp_values(a: Value, b: Value) -> Ordering {
 }
 
 /// `-1`, `0` or `1`, staying exact. `sign(0)` is `0`, as in Maple.
+///
+/// On the complex plane Maple's `signum` rules: the answer is `z/|z|`, so
+/// `sign(3+4*I)` is `3/5+4/5*I` and `sign(I)` is `I`.
 pub fn sign_value(v: Value) -> Value {
+    if matches!(v, Value::Complex(..) | Value::FloatComplex(..)) {
+        let is_zero = match &v {
+            Value::Complex(re, im) => re.is_zero() && im.is_zero(),
+            Value::FloatComplex(re, im) => *re == 0.0 && *im == 0.0,
+            _ => false,
+        };
+        if is_zero {
+            return Value::from_int(0);
+        }
+        let magnitude = v.abs();
+        return v.div(magnitude);
+    }
     let x = v.to_f64();
     if x.is_nan() {
         return Value::Float(f64::NAN);

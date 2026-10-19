@@ -26,6 +26,7 @@
 
 pub mod bigfloat;
 pub mod builtins;
+pub mod calculus;
 pub mod expand;
 pub mod pipeline;
 pub mod render;

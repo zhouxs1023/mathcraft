@@ -16,6 +16,8 @@ use crate::symbolic::pipeline::Term;
 use crate::symbolic::simplify::{simplify, simplify_expanded};
 use crate::symbolic::value::{Algebraic, Rat, Value};
 
+/// Binding power of the equation operator `=`.
+pub const PREC_EQ: u8 = 0;
 /// Binding power of `+` and `-`.
 pub const PREC_ADD: u8 = 1;
 /// Binding power of `*`, `/` and `mod`.
@@ -39,8 +41,10 @@ pub fn precedence_of(term: &Term) -> u8 {
         Term::Op(OpKind::Neg, _) => PREC_NEG,
         Term::Op(OpKind::Pow, _) => PREC_POW,
         // `mod` reaches us as a function call but prints as an infix word
-        // operator, so it binds like `*`.
+        // operator.
         Term::Call(name, args) if name == "mod" && args.len() == 2 => PREC_MUL,
+        // `=` is an infix function node, and it binds looser than anything.
+        Term::Call(name, args) if name == "eq" && args.len() == 2 => PREC_EQ,
         _ => PREC_ATOM,
     }
 }
@@ -91,8 +95,14 @@ pub fn raw_render(term: &Term, digits: usize) -> String {
         Term::Const(name) => (*name).to_owned(),
         Term::Var(name) => name.clone(),
         Term::Call(name, args) => {
-            // `mod` is a function node but reads as a word operator.
-            if name == "mod" && args.len() == 2 {
+            // `=` is a function node but reads as an infix operator.
+            if name == "eq" && args.len() == 2 {
+                format!(
+                    "{}={}",
+                    raw_at(&args[0], PREC_EQ + 1, digits),
+                    raw_at(&args[1], PREC_EQ + 1, digits)
+                )
+            } else if name == "mod" && args.len() == 2 {
                 format!(
                     "{} mod {}",
                     factor_text(&args[0], digits),
@@ -108,6 +118,10 @@ pub fn raw_render(term: &Term, digits: usize) -> String {
                     factor_text(&args[0], digits),
                     factor_text(&args[1], digits)
                 )
+            } else if name == "set" && !args.is_empty() {
+                // `solve` reports two roots as a set, the way Maple does.
+                let parts: Vec<String> = args.iter().map(|arg| raw_at(arg, 0, digits)).collect();
+                format!("{{{}}}", parts.join(", "))
             } else {
                 let parts: Vec<String> = args.iter().map(|arg| factor_text(arg, digits)).collect();
                 format!("{name}({})", parts.join(", "))

@@ -237,6 +237,9 @@ impl Value {
             Self::Exact(r) => r.to_f64(),
             Self::Radical(a) => a.to_f64(),
             Self::Float(f) => f,
+            // A complex whose imaginary part vanished still is its real part:
+            // `0.0+0.0*I` is `0`, not a NaN speck.
+            Self::FloatComplex(re, 0.0) => re,
             Self::Complex(..) | Self::FloatComplex(..) => f64::NAN,
         }
     }
@@ -691,6 +694,10 @@ impl Algebraic {
         if value.num < 0 {
             return None;
         }
+        // `√0` is `0`, and a zero radicand has no square factors to peel.
+        if value.num == 0 {
+            return Some(Self::rational(Rat { num: 0, den: 1 }));
+        }
         let product = (value.num as u128).checked_mul(value.den as u128)?;
         let (square, rest) = split_square(product);
         let numerator = i128::try_from(square).ok()?;
@@ -747,6 +754,11 @@ const fn floor_div(a: i128, b: i128) -> i128 {
 /// Splits `n` into `(square, rest)` with `n = square² * rest`, peeling off the
 /// small prime squares and then any remaining perfect square.
 fn split_square(mut n: u128) -> (u128, u64) {
+    // Every square divides zero, so the loop below would never end: `0` is its
+    // own square and has no factors left over.
+    if n == 0 {
+        return (0, 0);
+    }
     let mut square: u128 = 1;
     let mut p: u128 = 2;
     while p < 10_000 {

@@ -1888,7 +1888,7 @@ fn apply_call(name: &str, values: &[BigDecimal], calc: &Calc) -> Result<BigDecim
         "BesselY" | "bessely" | "Y" => binary(values, |nu, x| bessel_y_hp(nu, x, calc)),
         "BesselK" | "besselk" | "K" => binary(values, |nu, x| bessel_k_hp(nu, x, calc)),
         "pow" => binary(values, |a, b| power(a, b, calc)),
-        "nroot" => binary(values, |x, n| nroot(x, n, calc)),
+        "nroot" | "surd" => binary(values, |x, n| nroot(x, n, calc)),
         "abs" => unary(values, |x| Ok(x.abs())),
         // A real argument has argument 0 or pi and is its own conjugate.
         "arg" | "argument" => unary(values, |x| {
@@ -2035,7 +2035,7 @@ fn apply_call_cx(name: &str, values: &[Cx], calc: &Calc) -> Result<Cx, HpError> 
             calc.cx_asinh(&inverse)
         }),
         "pow" => binary_cx(values, |a, b| calc.cx_power(a, b)),
-        "nroot" => binary_cx(values, |z, n| calc.cx_nroot(z, real_int(n)?)),
+        "nroot" | "surd" => binary_cx(values, |z, n| calc.cx_nroot(z, real_int(n)?)),
         "abs" => unary_cx(values, |z| Ok(calc.cx_real(calc.cx_abs(z)))),
         "arg" | "argument" => unary_cx(values, |z| Ok(calc.cx_real(calc.cx_arg(z)))),
         "conjugate" => unary_cx(values, |z| Ok(calc.cx(z.re.clone(), -z.im.clone()))),
@@ -2048,6 +2048,14 @@ fn apply_call_cx(name: &str, values: &[Cx], calc: &Calc) -> Result<Cx, HpError> 
                 z.re.clone()
             };
             Ok(calc.cx_real(sign(&pivot)))
+        }),
+        "sign" | "sgn" | "signum" => unary_cx(values, |z| {
+            let magnitude = calc.cx_abs(z);
+            if magnitude.is_zero() {
+                return Ok(calc.cx(BigDecimal::zero(), BigDecimal::zero()));
+            }
+            calc.cx_div(z, &calc.cx_real(magnitude))
+                .ok_or(HpError::Undefined)
         }),
         "hypot" => binary_cx(values, |a, b| {
             calc.cx_sqrt(&calc.cx_add(&calc.cx_mul(a, a), &calc.cx_mul(b, b)))

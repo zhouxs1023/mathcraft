@@ -305,19 +305,32 @@ Symbols
     expand((x+1)^2)   -> x^2+2*x+1       expand(a*(b+c)) -> a*b+a*c
     expand((a+b)^2)   -> a^2+2*a*b+b^2   expand(x*y+x)   -> x*y+x
     expand((x+1)*(x-1)) -> x^2-1         a+expand(x*y+x) -> x*y+a+x
+  eval(f, x=v) substitutes into f and evaluates what became constant:
+    eval(x^2+1, x=3)    -> 10            eval(a*x+b, x=3) -> 3*a+b
+    eval(x+y, x=2, y=3) -> 5
+  limit(f, x=a) is the limit at a: a continuous point is answered by
+  substitution, a 0/0 form or a pole by approaching it from both sides:
+    limit(sin(x)/x, x=0) -> 1            limit(1/x, x=0)    -> undefined
+    limit(x^2, x=infinity) -> infinity   limit(1/x^2, x=0)  -> infinity
+  solve(f, x) is the value of x where f is zero, for f up to degree two:
+    solve(2*x-10=0, x)   -> 5            solve(x^2=1, x)    -> {{1, -1}}
+    solve(x^2-4*x+4, x)  -> 2
+  simplify(f) folds whatever became constant; the printer does the rest.
+  `x=2` on its own is an equation (`5=2` stays `5=2`), while a lone name
+  on the left assigns, just like `:=`.
 
 Constants
   pi, e, tau, phi, catalan, gamma (Euler's constant), euler, inf, nan, I
   (also Pi, PI, E, Tau, Phi, Infinity)
 
 Functions
-  sqrt cbrt abs sign floor ceil round trunc frac
+  sqrt cbrt abs sign signum floor ceil round trunc frac
   sin cos tan sec csc cot sinh cosh tanh coth sech csch
   arcsin arccos arctan arccot arcsec arccsc asin acos atan
   arcsinh arccosh arctanh arccoth arcsech arccsch asinh acosh atanh
   exp ln log log2 log10 expm1
-  atan2 arctan2 min max mod rem pow nroot hypot gcd lcm
-  binomial irem iquo evalf expand
+  atan2 arctan2 min max mod rem pow nroot surd hypot gcd lcm
+  binomial irem iquo evalf expand eval limit solve simplify
   GAMMA fact factorial erf erfc Beta radians degrees
   re Re im Im arg argument conjugate csgn (complex parts)
   BesselJ BesselY BesselI BesselK (real order, arbitrary precision)
@@ -428,6 +441,10 @@ enum Prepared {
 }
 
 /// Detects assignment: Maple's `name := value` and the plainer `name = value`.
+///
+/// Only a lone identifier on the left assigns; anything else (an operator, a
+/// call, parentheses) leaves `=` for the parser, which reads it as Maple's
+/// equation operator.
 fn split_assignment(src: &str) -> Option<(&str, &str)> {
     let mut index = 0;
     while let Some(offset) = src[index..].find(['=', ':']) {

@@ -666,6 +666,13 @@ pub fn simplify(term: &Term, digits: usize) -> String {
     {
         return raw_render(term, digits);
     }
+    // `x=2` is a call node that reads as an infix equation.
+    if let Term::Call(name, args) = term
+        && name == "eq"
+        && args.len() == 2
+    {
+        return raw_render(term, digits);
+    }
     Product::of(term).display(digits)
 }
 
