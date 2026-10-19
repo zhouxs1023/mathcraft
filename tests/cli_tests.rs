@@ -509,6 +509,27 @@ fn new_maple_functions() {
 }
 
 #[test]
+fn logarithms_follow_maple_onto_the_complex_plane() {
+    // Maple's branch: `ln(-1)` is `I*Pi`, not undefined.
+    assert_eq!(eval("ln(-1)"), "3.141592654*I");
+    assert_eq!(eval("log(-1)"), "3.141592654*I");
+    assert_eq!(eval("ln(-2)"), "0.6931471806+3.141592654*I");
+    assert_eq!(eval("ln(I)"), "1.570796327*I");
+    assert_eq!(eval("ln(-I)"), "-1.570796327*I");
+    assert_eq!(eval("ln(2+3*I)"), "1.282474679+0.9827937232*I");
+    // A base divides the complex log by its own `ln`.
+    assert_eq!(eval("log10(-1)"), "1.364376354*I");
+    assert_eq!(eval("log2(-1)"), "4.532360142*I");
+    assert_eq!(eval("log[10](-100)"), "2+1.364376354*I");
+    assert_eq!(eval("log2(-8)"), "3+4.532360142*I");
+    // Zero stays real, at minus infinity, and positive reals are unchanged.
+    assert_eq!(eval("ln(0)"), "-infinity");
+    assert_eq!(eval("log10(0)"), "-infinity");
+    assert_eq!(eval("ln(e)"), "1");
+    assert_eq!(eval("log10(1000)"), "3");
+}
+
+#[test]
 fn inverse_trig_and_hyperbolic_names_match_maple() {
     // `arccot` takes Maple's branch, (0, pi): pi/2 - arctan(x).
     assert_eq!(eval("arccot(1)"), "0.7853981634");

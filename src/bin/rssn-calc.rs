@@ -342,6 +342,8 @@ Notes
   mod is floored (the result carries the divisor's sign): -10 mod 3 -> 2
   irem/iquo are truncated: -7 = iquo(-7,2)*2 + irem(-7,2) -> -3 and -1
   evalf(x) forces a float (f64 caps the precision at ~15-17 digits)
+  logarithms follow Maple's branch onto the complex plane: ln(-1) -> I*pi,
+    ln(3+4*I) -> 1.609437912+0.927295218*I, log10(-1) -> 1.364376354*I
 
 Examples
   2+3*4                -> 14

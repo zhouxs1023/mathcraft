@@ -79,9 +79,25 @@ pub fn call_builtin(name: &str, args: &[Value]) -> Result<Value, String> {
             Err(format!("`{name}` expects {k} argument(s), got {n}"))
         }
     };
-    // Transcendants always work on the floating-point view.
+    // Transcendants work on the floating-point view, except the logarithms,
+    // which follow Maple onto the complex plane just below.
     let x = a.to_f64();
     let y = b.to_f64();
+
+    // `ln(-1)` is `I*Pi` and `ln(3+4*I)` is complex; the floating-point view
+    // would turn either into NaN. The two-argument `log(b, x)` logs `x`, so the
+    // value to test is its second argument, and the arity has to be one the
+    // real form accepts too or the normal path reports it.
+    if matches!(name, "ln" | "log" | "log10" | "lg" | "log2") {
+        let value = if name == "log" && n == 2 { b } else { a };
+        let arity_ok = match name {
+            "log" => matches!(n, 1 | 2),
+            _ => n == 1,
+        };
+        if arity_ok && (value.is_complex() || value.to_f64() < 0.0) {
+            return Ok(complex_log(name, value, a, n));
+        }
+    }
 
     Ok(match name {
         // Internal marker for decimal literals: always inexact.
@@ -405,6 +421,34 @@ pub fn call_builtin(name: &str, args: &[Value]) -> Result<Value, String> {
         }
         _ => return Err(format!("unknown function `{name}` — try :help")),
     })
+}
+
+/// The principal complex logarithm, on Maple's branch: `ln(-1)` is `I*Pi` and
+/// `ln(3+4*I)` is `ln(5) + I*atan2(4, 3)`.
+///
+/// `log10`, `log2` and the two-argument `log(b, x)` divide by `ln(10)`,
+/// `ln(2)` and `ln(b)`, so a negative value or a negative base still lands on
+/// the complex plane instead of failing.
+fn complex_log(name: &str, value: Value, base: Value, n: usize) -> Value {
+    let (re, im) = value.float_parts();
+    let numerator = (re.hypot(im).ln(), im.atan2(re));
+    let denominator = match name {
+        "log10" | "lg" => (10f64.ln(), 0.0),
+        "log2" => (2f64.ln(), 0.0),
+        "log" if n == 2 => {
+            let (base_re, base_im) = base.float_parts();
+            (base_re.hypot(base_im).ln(), base_im.atan2(base_re))
+        }
+        _ => (1.0, 0.0),
+    };
+    let (nre, nim) = numerator;
+    let (dre, dim) = denominator;
+    let scale = dre.hypot(dim);
+    let square = scale * scale;
+    Value::FloatComplex(
+        (nre * dre + nim * dim) / square,
+        (nim * dre - nre * dim) / square,
+    )
 }
 
 /// Lanczos approximation (g = 7, n = 9); accurate to ~1e-15 for `x > 0`.
