@@ -154,9 +154,7 @@ impl Product {
     /// Canonical factor order, then repeated factors become powers
     /// (`a*a*a` is `a^3`).
     pub fn finish(&mut self) {
-        self.factors.sort_by(|a, b| {
-            (rank_of(a), term_key(a)).cmp(&(rank_of(b), term_key(b)))
-        });
+        self.factors.sort_by_key(|a| (rank_of(a), term_key(a)));
         let mut merged: Vec<Term> = Vec::with_capacity(self.factors.len());
         for factor in std::mem::take(&mut self.factors) {
             let existing = merged
@@ -179,7 +177,7 @@ impl Product {
 
     /// Removes the factor at `position` from this product.
     #[must_use]
-pub fn without(&self, position: usize) -> Self {
+    pub fn without(&self, position: usize) -> Self {
         let mut factors = self.factors.clone();
         factors.remove(position);
         let mut product = Self {
@@ -265,12 +263,10 @@ pub fn signed_product(term: &Term, positive: bool) -> Product {
 
 /// Multiplies a sum factor out: `2*(a+b)` becomes the terms `2*a` and `2*b`.
 pub fn distribute(product: &Product) -> Vec<Product> {
-    let position = product.factors.iter().position(|factor| {
-        matches!(
-            factor,
-            Term::Op(OpKind::Add | OpKind::Sub | OpKind::Neg, _)
-        )
-    });
+    let position = product
+        .factors
+        .iter()
+        .position(|factor| matches!(factor, Term::Op(OpKind::Add | OpKind::Sub | OpKind::Neg, _)));
     let Some(position) = position else {
         return vec![product.clone()];
     };
@@ -653,6 +649,10 @@ pub fn simplify(term: &Term, digits: usize) -> String {
     // An expanded sum prints as a sum of products with nothing factored out.
     if let Some(content) = expand::expanded(term) {
         return simplify_expanded(content, digits);
+    }
+    // A collected sum prints structurally, so its coefficients stay factored.
+    if let Some(content) = crate::symbolic::collect::collected(term) {
+        return raw_render(content, digits);
     }
     if let Term::Op(OpKind::Add | OpKind::Sub, _) = term {
         let mut products = Vec::new();

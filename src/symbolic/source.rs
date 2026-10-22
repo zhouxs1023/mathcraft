@@ -99,9 +99,7 @@ pub fn tokenize(src: &str) -> Vec<Token> {
         }
 
         // Number, including an optional exponent (`1.5e-3`).
-        if c.is_ascii_digit()
-            || (c == '.' && chars.get(i + 1).is_some_and(char::is_ascii_digit))
-        {
+        if c.is_ascii_digit() || (c == '.' && chars.get(i + 1).is_some_and(char::is_ascii_digit)) {
             let start = i;
             while i < chars.len() && (chars[i].is_ascii_digit() || chars[i] == '.') {
                 i += 1;

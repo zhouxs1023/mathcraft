@@ -1,0 +1,872 @@
+//! Converting an expression to another form: `convert`.
+//!
+//! [`convert`] rewrites an expression the way Maple's `convert` does, for the
+//! forms a calculator reaches for most: `exp` and `trig` move between
+//! trigonometry and (complex) exponentials, `tan` writes everything through
+//! `tan`, `parfrac` splits a rational function into partial fractions,
+//! `horner` nests a polynomial so it evaluates with few operations, and
+//! `rational` turns decimals back into exact fractions.
+//!
+//! ```text
+//! convert(sin(x), exp)                 -> (exp(I*x)-exp(-I*x))/(2*I)
+//! convert(exp(I*x), trig)              -> cos(x)+I*sin(x)
+//! convert(sin(x), tan)                 -> cos(x)*tan(x)
+//! convert(x^3/(x^2-1), parfrac, x)     -> x+1/(2*(x-1))-1/(2*(x+1))
+//! convert(x^3-3*x^2+7*x+9, horner, x)  -> 9+(7+(-3+x)*x)*x
+//! convert(1.25, rational)              -> 5/4
+//! ```
+//!
+//! The answer is wrapped in the `collect` marker the printer reads
+//! structurally, so the form convert built survives printing: without it the
+//! printer would factor `cos(x)*tan(x)+cos(x)` straight back into
+//! `cos(x)*(tan(x)+1)`.
+
+use std::collections::BTreeSet;
+
+use crate::dag::symbol::OpKind;
+use crate::symbolic::collect::NAME as COLLECT;
+use crate::symbolic::factor::{
+    self, coefficients, free_variables, poly_divmod, poly_pow, poly_scale, poly_to_term,
+};
+use crate::symbolic::pipeline::Term;
+use crate::symbolic::value::{Algebraic, Rat, Value};
+
+/// `convert(expr, form[, var])` — rewrites `expr` into `form`. An unknown
+/// form, or a conversion that does not apply (a partial fraction of something
+/// that is not a rational function), hands the expression back unchanged.
+#[must_use]
+pub fn convert(term: &Term, form: &str, variable: Option<&str>) -> Term {
+    match form {
+        "exp" => pin(to_exp(term)),
+        "trig" => pin(to_trig(term)),
+        "tan" => pin(to_tan(term)),
+        "parfrac" => pin(to_parfrac(term, variable)),
+        "horner" => pin(to_horner(term, variable)),
+        "rational" => to_rational(term),
+        _ => term.clone(),
+    }
+}
+
+// ---------------------------------------------------------------------------
+// exp: trigonometric and hyperbolic functions in terms of exp
+// ---------------------------------------------------------------------------
+
+/// `convert(e, exp)`.
+fn to_exp(term: &Term) -> Term {
+    match term {
+        Term::Op(op, args) => Term::Op(*op, args.iter().map(to_exp).collect()),
+        Term::Call(name, args) if args.len() == 1 => {
+            let argument = to_exp(&args[0]);
+            match name.as_str() {
+                "sin" => {
+                    let (plus, minus) = exponentials(&argument);
+                    div(sub(plus, minus), mul(num(2), imaginary()))
+                }
+                "cos" => {
+                    let (plus, minus) = exponentials(&argument);
+                    div(add(plus, minus), num(2))
+                }
+                "tan" => {
+                    let (plus, minus) = exponentials(&argument);
+                    let ratio = div(sub(plus.clone(), minus.clone()), add(plus, minus));
+                    mul(neg(imaginary()), ratio)
+                }
+                "sec" => {
+                    let (plus, minus) = exponentials(&argument);
+                    div(num(2), add(plus, minus))
+                }
+                "csc" => {
+                    let (plus, minus) = exponentials(&argument);
+                    div(mul(num(2), imaginary()), sub(plus, minus))
+                }
+                "cot" => {
+                    let (plus, minus) = exponentials(&argument);
+                    div(
+                        mul(imaginary(), add(plus.clone(), minus.clone())),
+                        sub(plus, minus),
+                    )
+                }
+                "sinh" => hyperbolic(argument, false),
+                "cosh" => hyperbolic(argument, true),
+                "tanh" => {
+                    let pair = real_exponentials(&argument);
+                    quotient(pair, false)
+                }
+                "coth" => {
+                    let pair = real_exponentials(&argument);
+                    quotient(pair, true)
+                }
+                "sech" => {
+                    let (plus, minus) = real_exponentials(&argument);
+                    div(num(2), add(plus, minus))
+                }
+                "csch" => {
+                    let (plus, minus) = real_exponentials(&argument);
+                    div(num(2), sub(plus, minus))
+                }
+                _ => Term::Call(name.clone(), vec![argument]),
+            }
+        }
+        Term::Call(name, args) => Term::Call(name.clone(), args.iter().map(to_exp).collect()),
+        _ => term.clone(),
+    }
+}
+
+/// `exp(I*u)` and `exp(-I*u)`, the pair every circular formula needs.
+fn exponentials(argument: &Term) -> (Term, Term) {
+    let product = mul(imaginary(), argument.clone());
+    (exponential(product.clone()), exponential(neg(product)))
+}
+
+/// `exp(u)` and `exp(-u)`, the pair every hyperbolic formula needs.
+fn real_exponentials(argument: &Term) -> (Term, Term) {
+    (
+        exponential(argument.clone()),
+        exponential(neg(argument.clone())),
+    )
+}
+
+/// `sinh` or `cosh` written with `exp`.
+fn hyperbolic(argument: Term, even: bool) -> Term {
+    let (plus, minus) = real_exponentials(&argument);
+    if even {
+        div(add(plus, minus), num(2))
+    } else {
+        div(sub(plus, minus), num(2))
+    }
+}
+
+/// `tanh` or `coth` written with `exp`: the difference over the sum, or the
+/// other way around.
+fn quotient(pair: (Term, Term), flipped: bool) -> Term {
+    let (plus, minus) = pair;
+    if flipped {
+        div(add(plus.clone(), minus.clone()), sub(plus, minus))
+    } else {
+        div(sub(plus.clone(), minus.clone()), add(plus, minus))
+    }
+}
+
+fn exponential(argument: Term) -> Term {
+    Term::Call("exp".to_owned(), vec![argument])
+}
+
+// ---------------------------------------------------------------------------
+// trig: exponentials back into circular or hyperbolic pairs
+// ---------------------------------------------------------------------------
+
+/// `convert(e, trig)`. `exp(I*u)` becomes `cos(u)+I*sin(u)`, with the `I`
+/// factored out of the argument; a purely real argument goes hyperbolic.
+fn to_trig(term: &Term) -> Term {
+    match term {
+        Term::Op(op, args) => Term::Op(*op, args.iter().map(to_trig).collect()),
+        Term::Call(name, args) if name == "exp" && args.len() == 1 => {
+            exponential_to_trig(to_trig(&args[0]))
+        }
+        Term::Call(name, args) => Term::Call(name.clone(), args.iter().map(to_trig).collect()),
+        _ => term.clone(),
+    }
+}
+
+/// One `exp` argument rewritten: circular when it carries `I`, hyperbolic
+/// when it does not.
+fn exponential_to_trig(argument: Term) -> Term {
+    if !contains_imaginary(&argument) {
+        return add(call("cosh", argument.clone()), call("sinh", argument));
+    }
+    if let Some(real) = strip_imaginary(&argument) {
+        return add(
+            call("cos", real.clone()),
+            mul(imaginary(), call("sin", real)),
+        );
+    }
+    let split = contains_imaginary(&argument)
+        .then(|| split_add(&argument))
+        .flatten();
+    if let Some((real, imaginary_part)) = split {
+        let pair = add(
+            call("cos", imaginary_part.clone()),
+            mul(imaginary(), call("sin", imaginary_part)),
+        );
+        return if is_zero(&real) {
+            pair
+        } else {
+            mul(exponential(real), pair)
+        };
+    }
+    add(
+        call("cos", argument.clone()),
+        mul(imaginary(), call("sin", argument)),
+    )
+}
+
+/// The `u` in `I*u`, when the term is `I` times something, or `None`.
+fn strip_imaginary(term: &Term) -> Option<Term> {
+    match term {
+        Term::Const(name) if *name == "I" => Some(num(1)),
+        Term::Num(Value::Complex(re, im)) if re.to_f64() == 0.0 && im.to_f64() == 1.0 => {
+            Some(num(1))
+        }
+        Term::Op(OpKind::Mul, args) => {
+            let mut rest = Vec::with_capacity(args.len());
+            let mut found = false;
+            for arg in args {
+                if !found && is_imaginary_unit(arg) {
+                    found = true;
+                } else {
+                    rest.push(arg.clone());
+                }
+            }
+            found.then(|| product(rest))
+        }
+        _ => None,
+    }
+}
+
+/// Whether `term` is exactly the imaginary unit.
+fn is_imaginary_unit(term: &Term) -> bool {
+    matches!(term, Term::Const(name) if *name == "I")
+        || matches!(
+            term,
+            Term::Num(Value::Complex(re, im)) if re.to_f64() == 0.0 && im.to_f64() == 1.0
+        )
+}
+
+/// Splits a sum into `(real, imaginary)` where every imaginary summand carries
+/// a factor of `I` that [`strip_imaginary`] takes off, or `None`.
+fn split_add(term: &Term) -> Option<(Term, Term)> {
+    let mut summands = Vec::new();
+    flatten_add(term, &mut summands);
+    if summands.len() < 2 {
+        return None;
+    }
+    let mut real = Vec::new();
+    let mut imaginary_part = Vec::new();
+    for summand in summands {
+        if contains_imaginary(&summand) {
+            imaginary_part.push(strip_imaginary(&summand)?);
+        } else {
+            real.push(summand);
+        }
+    }
+    if imaginary_part.is_empty() {
+        return None;
+    }
+    Some((sum_list(real), sum_list(imaginary_part)))
+}
+
+fn flatten_add(term: &Term, out: &mut Vec<Term>) {
+    match term {
+        Term::Op(OpKind::Add, args) => {
+            for arg in args {
+                flatten_add(arg, out);
+            }
+        }
+        _ => out.push(term.clone()),
+    }
+}
+
+fn sum_list(terms: Vec<Term>) -> Term {
+    let mut iterator = terms.into_iter();
+    let Some(first) = iterator.next() else {
+        return num(0);
+    };
+    iterator.fold(first, add)
+}
+
+const fn is_zero(term: &Term) -> bool {
+    matches!(term, Term::Num(Value::Exact(value)) if value.num == 0)
+}
+
+/// Whether `term` carries the imaginary unit anywhere inside.
+fn contains_imaginary(term: &Term) -> bool {
+    match term {
+        Term::Const(name) => *name == "I",
+        Term::Num(value) => match value {
+            Value::Complex(_, im) => im.to_f64() != 0.0,
+            Value::FloatComplex(_, im) => *im != 0.0,
+            _ => false,
+        },
+        Term::Var(name) => name == "I",
+        Term::Op(_, args) | Term::Call(_, args) => args.iter().any(contains_imaginary),
+    }
+}
+
+// ---------------------------------------------------------------------------
+// tan: everything through tan
+// ---------------------------------------------------------------------------
+
+/// `convert(e, tan)`: `sin` written through `tan`, and even powers of `sin`
+/// and `cos` through `1+tan^2`.
+fn to_tan(term: &Term) -> Term {
+    match term {
+        Term::Op(OpKind::Pow, args) if args.len() == 2 => {
+            // The power rules read the untouched base: `sin(x)` is rewritten
+            // to `cos*tan` the moment it is converted, which would hide it.
+            if let Some(result) = cosine_power(&args[0], &args[1]) {
+                return result;
+            }
+            if let Some(result) = sine_power(&args[0], &args[1]) {
+                return result;
+            }
+            let base = to_tan(&args[0]);
+            Term::Op(OpKind::Pow, vec![base, args[1].clone()])
+        }
+        Term::Op(op, args) => Term::Op(*op, args.iter().map(to_tan).collect()),
+        Term::Call(name, args) if args.len() == 1 => {
+            let argument = to_tan(&args[0]);
+            match name.as_str() {
+                "sin" => mul(call("cos", argument.clone()), call("tan", argument)),
+                _ => Term::Call(name.clone(), vec![argument]),
+            }
+        }
+        Term::Call(name, args) => Term::Call(name.clone(), args.iter().map(to_tan).collect()),
+        _ => term.clone(),
+    }
+}
+
+/// `cos(u)^(2k)` as `1/(1+tan(u)^2)^k`, or `None` for any other power.
+fn cosine_power(base: &Term, exponent: &Term) -> Option<Term> {
+    let Term::Call(name, args) = base else {
+        return None;
+    };
+    if name != "cos" || args.len() != 1 {
+        return None;
+    }
+    let Term::Num(Value::Exact(power)) = exponent else {
+        return None;
+    };
+    if power.den != 1 || power.num <= 0 || power.num % 2 != 0 {
+        return None;
+    }
+    let tangent = call("tan", to_tan(&args[0]));
+    let base = add(num(1), pow(tangent, 2));
+    let denominator = if power.num == 2 {
+        base
+    } else {
+        pow(base, power.num / 2)
+    };
+    Some(div(num(1), denominator))
+}
+
+/// `sin(u)^(2k)` as `tan(u)^(2k)/(1+tan(u)^2)^k`, or `None` for any other
+/// power. Odd powers keep a `cos` and are left alone.
+fn sine_power(base: &Term, exponent: &Term) -> Option<Term> {
+    let Term::Call(name, args) = base else {
+        return None;
+    };
+    if name != "sin" || args.len() != 1 {
+        return None;
+    }
+    let Term::Num(Value::Exact(power)) = exponent else {
+        return None;
+    };
+    if power.den != 1 || power.num <= 0 || power.num % 2 != 0 {
+        return None;
+    }
+    let tangent = call("tan", to_tan(&args[0]));
+    let squared = pow(tangent, 2);
+    let denominator = if power.num == 2 {
+        add(num(1), squared.clone())
+    } else {
+        pow(add(num(1), squared.clone()), power.num / 2)
+    };
+    let numerator = if power.num == 2 {
+        squared
+    } else {
+        pow(squared, power.num / 2)
+    };
+    Some(div(numerator, denominator))
+}
+
+// ---------------------------------------------------------------------------
+// parfrac: partial fraction decomposition over the rationals
+// ---------------------------------------------------------------------------
+
+/// `convert(f, parfrac, x)`. A sum of fractions is first gathered over one
+/// denominator the way `normal` does, then the single fraction is split.
+fn to_parfrac(term: &Term, variable: Option<&str>) -> Term {
+    let combined = crate::symbolic::normal::normal(term);
+    let (numerator, denominator) = as_fraction(&combined);
+    let shared = variable
+        .map(str::to_owned)
+        .or_else(|| single_variable(&[&numerator, &denominator]));
+    let Some(variable) = shared else {
+        return term.clone();
+    };
+    let Some(dividend) = coefficients(&numerator, &variable) else {
+        return term.clone();
+    };
+    let Some(divisor) = coefficients(&denominator, &variable) else {
+        return term.clone();
+    };
+    if divisor.len() < 2 {
+        return term.clone();
+    }
+    let Some((quotient, remainder)) = poly_divmod(&dividend, &divisor) else {
+        return term.clone();
+    };
+    let factored = factor::factor(&poly_to_term(&divisor, &variable));
+    let Some((content, factors)) = denominator_factors(&factored, &variable) else {
+        return term.clone();
+    };
+    let Some(scale) = Rat::from_int(1).div(content) else {
+        return term.clone();
+    };
+    let Some(remainder) = poly_scale(&remainder, scale) else {
+        return term.clone();
+    };
+    let Some(columns) = factor_columns(&divisor, &factors) else {
+        return term.clone();
+    };
+    let Some(system) = coefficient_system(&columns, &remainder) else {
+        return term.clone();
+    };
+    let Some(solution) = solve(&system.0, &system.1) else {
+        return term.clone();
+    };
+    assemble(quotient, &solution, &columns, &variable)
+}
+
+/// `a/b` as `(numerator, denominator)`, flattening nested fractions and
+/// unwrapping the markers `normal` and `expand` leave behind.
+fn as_fraction(term: &Term) -> (Term, Term) {
+    if let Some(content) = crate::symbolic::expand::expanded(term) {
+        return as_fraction(content);
+    }
+    match term {
+        Term::Op(OpKind::Div, args) if args.len() == 2 => {
+            let (top, bottom) = as_fraction(&args[0]);
+            let (other, inverse) = as_fraction(&args[1]);
+            (product(vec![top, inverse]), product(vec![bottom, other]))
+        }
+        _ => (term.clone(), num(1)),
+    }
+}
+
+/// The one free variable the terms share, or `None` when they share none or
+/// more than one.
+fn single_variable(terms: &[&Term]) -> Option<String> {
+    let mut names = BTreeSet::new();
+    for term in terms {
+        names.extend(free_variables(term));
+    }
+    if names.len() == 1 {
+        names.into_iter().next()
+    } else {
+        None
+    }
+}
+
+/// One denominator factor: its term, polynomial coefficients, and power.
+type FactorEntry = (Term, Vec<Rat>, usize);
+
+/// The factored denominator as `(content, [(term, coefficients, power)])`,
+/// reading the product `factor` produced. `None` when a factor is not a
+/// polynomial in `variable`.
+fn denominator_factors(factored: &Term, variable: &str) -> Option<(Rat, Vec<FactorEntry>)> {
+    let mut flat = Vec::new();
+    flatten_product(&binarize(factored), &mut flat);
+    let mut content = Rat::from_int(1);
+    let mut factors = Vec::new();
+    for piece in flat {
+        match piece {
+            Term::Num(Value::Exact(value)) => content = content.mul(value)?,
+            Term::Op(OpKind::Pow, args) if args.len() == 2 => {
+                let Term::Num(Value::Exact(power)) = &args[1] else {
+                    return None;
+                };
+                if power.den != 1 || power.num < 1 {
+                    return None;
+                }
+                let base = &args[0];
+                let coefficients = coefficients(base, variable)?;
+                factors.push((binarize(base), coefficients, power.num.try_into().ok()?));
+            }
+            other => {
+                let coefficients = coefficients(&other, variable)?;
+                factors.push((other, coefficients, 1));
+            }
+        }
+    }
+    if factors.is_empty() {
+        return None;
+    }
+    Some((content, factors))
+}
+
+/// One column per partial fraction unknown: the cofactor `den/f^k` and how
+/// many unknowns that factor carries.
+struct Column {
+    cofactor: Vec<Rat>,
+    unknowns: usize,
+    factor: Term,
+    power: usize,
+}
+
+fn factor_columns(divisor: &[Rat], factors: &[FactorEntry]) -> Option<Vec<Column>> {
+    let mut columns = Vec::with_capacity(factors.len());
+    for (term, coefficients, power) in factors {
+        let powered = poly_pow(coefficients, (*power).try_into().ok()?)?;
+        let (cofactor, rest) = poly_divmod(divisor, &powered)?;
+        if rest.iter().any(|value| value.num != 0) {
+            return None;
+        }
+        let unknowns = coefficients.len().saturating_sub(1).saturating_mul(*power);
+        columns.push(Column {
+            cofactor,
+            unknowns,
+            factor: term.clone(),
+            power: *power,
+        });
+    }
+    Some(columns)
+}
+
+/// The linear system `remainder = Σ N_j * cofactor_j`, one row per power.
+/// The remainder is padded with the zero coefficients its degree does not
+/// reach — `1/(x^2-1)` leaves `remainder = [1]` but the system still has a
+/// row for `x`.
+fn coefficient_system(columns: &[Column], remainder: &[Rat]) -> Option<(Vec<Vec<Rat>>, Vec<Rat>)> {
+    let rows = columns.iter().map(|column| column.unknowns).sum();
+    if rows == 0 || remainder.len() > rows {
+        return None;
+    }
+    let mut matrix = vec![vec![Rat::from_int(0); rows]; rows];
+    let mut right = vec![Rat::from_int(0); rows];
+    for (index, value) in remainder.iter().enumerate() {
+        right[index] = *value;
+    }
+    let mut column = 0;
+    for entry in columns {
+        for shift in 0..entry.unknowns {
+            for (power, value) in entry.cofactor.iter().enumerate() {
+                if let Some(row) = matrix.get_mut(power + shift) {
+                    row[column] = *value;
+                }
+            }
+            column += 1;
+        }
+    }
+    Some((matrix, right))
+}
+
+/// The quotient plus the pieces, each constant numerator folded the way
+/// Maple prints it: `1/(2*(x-1))`.
+fn assemble(quotient: Vec<Rat>, solution: &[Rat], columns: &[Column], variable: &str) -> Term {
+    let mut pieces: Vec<(bool, Term)> = Vec::new();
+    if quotient.iter().any(|value| value.num != 0) {
+        pieces.push((true, binary_polynomial(&quotient, variable)));
+    }
+    let mut start = 0;
+    for column in columns {
+        let numerator = &solution[start..start + column.unknowns];
+        start += column.unknowns;
+        if numerator.iter().all(|value| value.num == 0) {
+            continue;
+        }
+        pieces.push(assemble_piece(
+            numerator,
+            &column.factor,
+            column.power,
+            variable,
+        ));
+    }
+    if pieces.is_empty() {
+        return num(0);
+    }
+    let mut pieces = pieces.into_iter();
+    let Some((positive, first)) = pieces.next() else {
+        return num(0);
+    };
+    let mut accumulator = if positive { first } else { neg(first) };
+    for (positive, piece) in pieces {
+        accumulator = if positive {
+            add(accumulator, piece)
+        } else {
+            sub(accumulator, piece)
+        };
+    }
+    accumulator
+}
+
+/// One piece: the numerator over the factor's power.
+fn assemble_piece(numerator: &[Rat], factor: &Term, power: usize, variable: &str) -> (bool, Term) {
+    let powered = if power == 1 {
+        factor.clone()
+    } else {
+        pow(factor.clone(), i128::try_from(power).unwrap_or(1))
+    };
+    if numerator.len() > 1 {
+        return (true, div(binary_polynomial(numerator, variable), powered));
+    }
+    let value = numerator
+        .first()
+        .copied()
+        .unwrap_or_else(|| Rat::from_int(0));
+    let (positive, magnitude) = if value.num < 0 {
+        (false, value.neg().unwrap_or(value))
+    } else {
+        (true, value)
+    };
+    let mut factors = Vec::new();
+    if magnitude.den != 1 {
+        factors.push(num(magnitude.den));
+    }
+    factors.push(powered);
+    let top = num(magnitude.num);
+    (positive, div(top, product(factors)))
+}
+
+// ---------------------------------------------------------------------------
+// horner: a polynomial nested for evaluation
+// ---------------------------------------------------------------------------
+
+/// `convert(p, horner, x)`.
+fn to_horner(term: &Term, variable: Option<&str>) -> Term {
+    let shared = variable
+        .map(str::to_owned)
+        .or_else(|| single_variable(&[term]));
+    let Some(variable) = shared else {
+        return term.clone();
+    };
+    let Some(coefficients) = coefficients(term, &variable) else {
+        return term.clone();
+    };
+    let degree = coefficients.len() - 1;
+    if degree < 1 {
+        return term.clone();
+    }
+    let variable_term = Term::Var(variable);
+    let leading = coefficients[degree];
+    let mut accumulator = if leading.num == 1 && leading.den == 1 {
+        variable_term.clone()
+    } else {
+        mul(
+            div(num(leading.num), num(leading.den)),
+            variable_term.clone(),
+        )
+    };
+    let next = coefficients[degree - 1];
+    if next.num != 0 {
+        accumulator = add(constant(next), accumulator);
+    }
+    for index in (0..degree.saturating_sub(1)).rev() {
+        accumulator = mul(accumulator, variable_term.clone());
+        let coefficient = coefficients[index];
+        if coefficient.num != 0 {
+            accumulator = add(constant(coefficient), accumulator);
+        }
+    }
+    accumulator
+}
+
+/// A rational as the exact term it prints as, `3/2` or `5`.
+fn constant(value: Rat) -> Term {
+    if value.den == 1 {
+        num(value.num)
+    } else {
+        div(num(value.num), num(value.den))
+    }
+}
+
+// ---------------------------------------------------------------------------
+// rational: decimals back into exact fractions
+// ---------------------------------------------------------------------------
+
+/// `convert(e, rational)`. A constant expression is evaluated first the way
+/// Maple does — `sin(1.5)` becomes the fraction its float stands for.
+fn to_rational(term: &Term) -> Term {
+    if let Ok(Some(Value::Float(float))) = crate::symbolic::pipeline::collapse(term) {
+        return exact_rational(float).map_or(Term::Num(Value::Float(float)), |exact| {
+            Term::Num(Value::Exact(exact))
+        });
+    }
+    match term {
+        Term::Num(Value::Float(value)) => exact_rational(*value)
+            .map_or_else(|| term.clone(), |exact| Term::Num(Value::Exact(exact))),
+        Term::Num(Value::FloatComplex(re, im)) => {
+            match (exact_rational(*re), exact_rational(*im)) {
+                (Some(re), Some(im)) => Term::Num(Value::Complex(
+                    Algebraic::rational(re),
+                    Algebraic::rational(im),
+                )),
+                _ => term.clone(),
+            }
+        }
+        Term::Op(op, args) => Term::Op(*op, args.iter().map(to_rational).collect()),
+        Term::Call(name, args) => Term::Call(name.clone(), args.iter().map(to_rational).collect()),
+        _ => term.clone(),
+    }
+}
+
+/// The fraction a decimal stands for: `1.25` is `5/4` and `0.333` is
+/// `333/1000`, the shortest digits that print back as the same double.
+fn exact_rational(value: f64) -> Option<Rat> {
+    if !value.is_finite() {
+        return None;
+    }
+    if value == 0.0 {
+        return Rat::new(0, 1);
+    }
+    let text = format!("{value:e}");
+    let (mantissa, exponent) = text.split_once('e')?;
+    let exponent: i64 = exponent.parse().ok()?;
+    let (sign, mantissa) = mantissa
+        .strip_prefix('-')
+        .map_or((1_i128, mantissa), |rest| (-1_i128, rest));
+    let (whole, fraction) = mantissa.split_once('.').unwrap_or((mantissa, ""));
+    let digits = format!("{whole}{fraction}");
+    let mantissa = i128::try_from(digits.parse::<u128>().ok()?).ok()?;
+    // The value is `sign*mantissa*10^(exponent-fraction length)`.
+    let scale = i64::try_from(fraction.len()).ok()? - exponent;
+    let (numerator, denominator) = if scale >= 0 {
+        (
+            sign * mantissa,
+            10_i128.checked_pow(u32::try_from(scale).ok()?)?,
+        )
+    } else {
+        (
+            sign * mantissa.checked_mul(10_i128.checked_pow(u32::try_from(-scale).ok()?)?)?,
+            1,
+        )
+    };
+    Rat::new(numerator, denominator)
+}
+
+// ---------------------------------------------------------------------------
+// Shared helpers
+// ---------------------------------------------------------------------------
+
+/// Wraps an answer in the marker that keeps the printer from re-collecting
+/// what the conversion just wrote out.
+fn pin(term: Term) -> Term {
+    if matches!(term, Term::Num(_)) {
+        return term;
+    }
+    Term::Call(COLLECT.to_owned(), vec![term])
+}
+
+/// A polynomial as a term whose sums and products are binary, the shapes the
+/// raw printer keeps intact.
+fn binary_polynomial(coefficients: &[Rat], variable: &str) -> Term {
+    binarize(&poly_to_term(coefficients, variable))
+}
+
+/// Rebuilds a term so every sum and product is binary.
+fn binarize(term: &Term) -> Term {
+    match term {
+        Term::Op(OpKind::Add, args) => args
+            .iter()
+            .map(binarize)
+            .reduce(add)
+            .unwrap_or_else(|| num(0)),
+        Term::Op(OpKind::Mul, args) => args
+            .iter()
+            .map(binarize)
+            .reduce(mul)
+            .unwrap_or_else(|| num(1)),
+        Term::Op(op, args) => Term::Op(*op, args.iter().map(binarize).collect()),
+        Term::Call(name, args) => Term::Call(name.clone(), args.iter().map(binarize).collect()),
+        _ => term.clone(),
+    }
+}
+
+fn flatten_product(term: &Term, out: &mut Vec<Term>) {
+    match term {
+        Term::Op(OpKind::Mul, args) => {
+            for arg in args {
+                flatten_product(arg, out);
+            }
+        }
+        _ => out.push(term.clone()),
+    }
+}
+
+/// Multiplies factors into one binary product, dropping the ones equal to 1.
+fn product(factors: Vec<Term>) -> Term {
+    let mut kept = Vec::new();
+    for factor in factors {
+        match factor {
+            Term::Num(Value::Exact(value)) if value.num == 1 && value.den == 1 => {}
+            other => kept.push(other),
+        }
+    }
+    let mut iterator = kept.into_iter();
+    let Some(first) = iterator.next() else {
+        return num(1);
+    };
+    iterator.fold(first, mul)
+}
+
+/// Gaussian elimination over the rationals: the unique solution of the
+/// square system, or `None` when it has none.
+fn solve(matrix: &[Vec<Rat>], right: &[Rat]) -> Option<Vec<Rat>> {
+    let size = right.len();
+    let mut rows = Vec::with_capacity(size);
+    for (row, value) in matrix.iter().zip(right) {
+        let mut augmented = row.clone();
+        augmented.resize(size, Rat::from_int(0));
+        augmented.push(*value);
+        rows.push(augmented);
+    }
+    for column in 0..size {
+        let pivot = (column..size).find(|row| rows[*row][column].num != 0)?;
+        rows.swap(column, pivot);
+        let lead = rows[column][column];
+        for entry in &mut rows[column] {
+            *entry = entry.div(lead)?;
+        }
+        for row in 0..size {
+            if row == column {
+                continue;
+            }
+            let factor = rows[row][column];
+            if factor.num == 0 {
+                continue;
+            }
+            let pivot_row = rows[column].clone();
+            for (entry, pivot_entry) in pivot_row.iter().enumerate() {
+                let reduced = factor.mul(*pivot_entry)?;
+                rows[row][entry] = rows[row][entry].sub(reduced)?;
+            }
+        }
+    }
+    Some(rows.iter().map(|row| row[size]).collect())
+}
+
+const fn num(value: i128) -> Term {
+    Term::Num(Value::from_int(value))
+}
+
+const fn imaginary() -> Term {
+    Term::Num(Value::I)
+}
+
+fn add(left: Term, right: Term) -> Term {
+    Term::Op(OpKind::Add, vec![left, right])
+}
+
+fn sub(left: Term, right: Term) -> Term {
+    Term::Op(OpKind::Sub, vec![left, right])
+}
+
+fn mul(left: Term, right: Term) -> Term {
+    Term::Op(OpKind::Mul, vec![left, right])
+}
+
+fn div(left: Term, right: Term) -> Term {
+    Term::Op(OpKind::Div, vec![left, right])
+}
+
+fn neg(term: Term) -> Term {
+    Term::Op(OpKind::Neg, vec![term])
+}
+
+fn pow(base: Term, exponent: i128) -> Term {
+    Term::Op(OpKind::Pow, vec![base, num(exponent)])
+}
+
+fn call(name: &str, argument: Term) -> Term {
+    Term::Call(name.to_owned(), vec![argument])
+}

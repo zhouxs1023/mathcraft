@@ -11,6 +11,7 @@
 
 use crate::dag::symbol::OpKind;
 
+use crate::symbolic::collect;
 use crate::symbolic::expand;
 use crate::symbolic::pipeline::Term;
 use crate::symbolic::simplify::{simplify, simplify_expanded};
@@ -33,6 +34,10 @@ pub const PREC_ATOM: u8 = 5;
 pub fn precedence_of(term: &Term) -> u8 {
     // A marker stands for the sum it expanded to, so it binds like that sum.
     if let Some(content) = expand::expanded(term) {
+        return precedence_of(content);
+    }
+    // A collected marker binds like the collected sum it stands for.
+    if let Some(content) = collect::collected(term) {
         return precedence_of(content);
     }
     match term {
@@ -68,7 +73,6 @@ pub fn render_at(term: &Term, min_prec: u8, digits: usize) -> String {
     }
 }
 
-
 /// A factor of a product: simplified when it is a sum, parenthesised when it
 /// binds looser than `*`. Never re-simplifies the whole product, so printing
 /// cannot recurse into itself.
@@ -89,6 +93,10 @@ pub fn raw_render(term: &Term, digits: usize) -> String {
     // A marker prints as the sum it stands for, with nothing factored out.
     if let Some(content) = expand::expanded(term) {
         return simplify_expanded(content, digits);
+    }
+    // A collected marker prints structurally, so `(a+1)*x` stays factored.
+    if let Some(content) = collect::collected(term) {
+        return raw_render(content, digits);
     }
     match term {
         Term::Num(value) => format_value(value, digits),
@@ -115,41 +123,41 @@ pub fn raw_render(term: &Term, digits: usize) -> String {
                 // The two-argument form is Maple's subscripted logarithm.
                 format!(
                     "log[{}]({})",
-                    factor_text(&args[0], digits),
-                    factor_text(&args[1], digits)
+                    raw_at(&args[0], PREC_ADD, digits),
+                    raw_at(&args[1], PREC_ADD, digits)
                 )
             } else if name == "set" && !args.is_empty() {
                 // `solve` reports two roots as a set, the way Maple does.
                 let parts: Vec<String> = args.iter().map(|arg| raw_at(arg, 0, digits)).collect();
                 format!("{{{}}}", parts.join(", "))
             } else {
-                let parts: Vec<String> = args.iter().map(|arg| factor_text(arg, digits)).collect();
+                // Function arguments need no parentheses around a sum: `f(a+b)`
+                // is unambiguous, and Maple prints it that way.
+                let parts: Vec<String> = args
+                    .iter()
+                    .map(|arg| raw_at(arg, PREC_ADD, digits))
+                    .collect();
                 format!("{name}({})", parts.join(", "))
             }
         }
         Term::Op(op, args) => {
             let first = args.first();
             let second = args.get(1);
-            let left =
-                |prec: u8, d: usize| first.map_or_else(String::new, |t| raw_at(t, prec, d));
+            let left = |prec: u8, d: usize| first.map_or_else(String::new, |t| raw_at(t, prec, d));
             let right =
                 |prec: u8, d: usize| second.map_or_else(String::new, |t| raw_at(t, prec, d));
             match op {
-                OpKind::Add => format!(
-                    "{}+{}",
-                    left(PREC_ADD, digits),
-                    right(PREC_ADD + 1, digits)
-                ),
+                OpKind::Add => {
+                    format!("{}+{}", left(PREC_ADD, digits), right(PREC_ADD + 1, digits))
+                }
                 OpKind::Sub => format!(
                     "{}-{}",
                     left(PREC_ADD + 1, digits),
                     right(PREC_ADD + 1, digits)
                 ),
-                OpKind::Mul => format!(
-                    "{}*{}",
-                    left(PREC_MUL, digits),
-                    right(PREC_MUL + 1, digits)
-                ),
+                OpKind::Mul => {
+                    format!("{}*{}", left(PREC_MUL, digits), right(PREC_MUL + 1, digits))
+                }
                 OpKind::Div => format!(
                     "{}/{}",
                     left(PREC_MUL + 1, digits),
@@ -189,7 +197,6 @@ pub fn raw_at(term: &Term, min_prec: u8, digits: usize) -> String {
 }
 
 /// Simplifies any term into its shortest infix form.
-
 
 /// Formats a result the way Maple prints it.
 ///
@@ -252,7 +259,12 @@ fn algebraic_text(a: Algebraic) -> String {
     match (rational.num, negative) {
         (_, true) => format!("-{radical}"),
         (0, false) => radical,
-        _ => format!("{}{}{}", rat_text(rational), if negative { "-" } else { "+" }, radical),
+        _ => format!(
+            "{}{}{}",
+            rat_text(rational),
+            if negative { "-" } else { "+" },
+            radical
+        ),
     }
 }
 
@@ -266,7 +278,12 @@ fn imaginary_unit_text(im: Algebraic) -> String {
         return match (magnitude == 1 && surd.den == 1, surd.den == 1) {
             (true, _) => format!("{lead}I*sqrt({})", im.radicand()),
             (_, true) => format!("{lead}{magnitude}*I*sqrt({})", im.radicand()),
-            _ => format!("{lead}({}/{})*I*sqrt({})", magnitude, surd.den, im.radicand()),
+            _ => format!(
+                "{lead}({}/{})*I*sqrt({})",
+                magnitude,
+                surd.den,
+                im.radicand()
+            ),
         };
     }
     if im.is_rational() && im.radicand() <= 1 {

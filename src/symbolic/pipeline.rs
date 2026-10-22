@@ -107,12 +107,7 @@ where
 }
 
 /// Lowers one DAG node once its children have already been lowered.
-pub fn term_of<F>(
-    node: &DagNode,
-    children: Vec<Term>,
-    builder: &DagBuilder,
-    resolve: &F,
-) -> Term
+pub fn term_of<F>(node: &DagNode, children: Vec<Term>, builder: &DagBuilder, resolve: &F) -> Term
 where
     F: Fn(&str) -> Term,
 {
@@ -179,7 +174,7 @@ fn keep_expanded(term: Term, expanded: bool) -> Term {
 
 /// A lowered expression: either a number or a fragment that still needs to be
 /// shown back to the user.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq)]
 pub enum Term {
     /// A fully reduced number (exact rational or float).
     Num(Value),
@@ -256,7 +251,20 @@ pub fn collapse(term: &Term) -> Result<Option<Value>, String> {
             if name == "eq" && children.len() == 2
                 || matches!(
                     name.as_str(),
-                    "set" | "eval" | "limit" | "solve" | "simplify"
+                    "set"
+                        | "eval"
+                        | "limit"
+                        | "solve"
+                        | "simplify"
+                        | "numer"
+                        | "denom"
+                        | "coeff"
+                        | "subs"
+                        | "collect"
+                        | "combine"
+                        | "factor"
+                        | "normal"
+                        | "convert"
                 )
             {
                 return Ok(None);

@@ -210,10 +210,10 @@ impl Value {
     #[must_use]
     pub fn abs(self) -> Self {
         match self {
-            Self::Exact(r) => r
-                .num
-                .checked_abs()
-                .map_or_else(|| Self::Float(r.to_f64().abs()), |n| Self::Exact(Rat { num: n, den: r.den })),
+            Self::Exact(r) => r.num.checked_abs().map_or_else(
+                || Self::Float(r.to_f64().abs()),
+                |n| Self::Exact(Rat { num: n, den: r.den }),
+            ),
             Self::Radical(a) => a
                 .mul(a)
                 .and_then(Algebraic::sqrt)
@@ -327,7 +327,9 @@ impl Value {
     #[must_use]
     pub fn neg(self) -> Self {
         match self {
-            Self::Exact(r) => r.neg().map_or_else(|| Self::Float(-r.to_f64()), Self::Exact),
+            Self::Exact(r) => r
+                .neg()
+                .map_or_else(|| Self::Float(-r.to_f64()), Self::Exact),
             Self::Radical(a) => Self::algebraic(a.neg()),
             Self::Float(f) => Self::Float(-f),
             Self::Complex(re, im) => Self::complex(re.neg(), im.neg()),
@@ -341,9 +343,10 @@ impl Value {
     #[must_use]
     pub fn floor_mod(self, other: Self) -> Self {
         match (self, other) {
-            (Self::Exact(a), Self::Exact(b)) => a
-                .floor_mod(b)
-                .map_or_else(|| Self::Float(float_floor_mod(a.to_f64(), b.to_f64())), Self::Exact),
+            (Self::Exact(a), Self::Exact(b)) => a.floor_mod(b).map_or_else(
+                || Self::Float(float_floor_mod(a.to_f64(), b.to_f64())),
+                Self::Exact,
+            ),
             _ if self.is_complex() || other.is_complex() => Self::Float(f64::NAN),
             _ => Self::Float(float_floor_mod(self.to_f64(), other.to_f64())),
         }
@@ -497,7 +500,10 @@ fn sqrt_parts(x: f64, y: f64) -> (f64, f64) {
     let half = y.atan2(x) / 2.0;
     let epsilon = 1e-12 * scale.abs().max(1.0);
     let sine = scale * half.sin();
-    (scale * half.cos(), if sine.abs() < epsilon { 0.0 } else { sine })
+    (
+        scale * half.cos(),
+        if sine.abs() < epsilon { 0.0 } else { sine },
+    )
 }
 
 /// A number in `Q(√d)` for one square-free `d`: `rational + coeff*√radicand`.
@@ -613,11 +619,7 @@ impl Algebraic {
         let radicand = Self::shared_radicand(self.radicand, other.radicand)?;
         let (a_r, a_c) = self.parts_of(radicand);
         let (b_r, b_c) = other.parts_of(radicand);
-        Some(Self::compose(
-            a_r.add(b_r)?,
-            a_c.add(b_c)?,
-            radicand,
-        ))
+        Some(Self::compose(a_r.add(b_r)?, a_c.add(b_c)?, radicand))
     }
 
     /// Subtracts, or `None` for mismatched radicals.
@@ -665,18 +667,11 @@ impl Algebraic {
         let (a_r, a_c) = self.parts_of(radicand);
         let (b_r, b_c) = other.parts_of(radicand);
         if b_c.num == 0 {
-            return Some(Self::compose(
-                a_r.div(b_r)?,
-                a_c.div(b_r)?,
-                radicand,
-            ));
+            return Some(Self::compose(a_r.div(b_r)?, a_c.div(b_r)?, radicand));
         }
         // (a + c√d)/(b + e√d) = ((a + c√d)(b - e√d)) / (b² - e²d)
         let norm = b_r.mul(b_r)?.sub(b_c.mul(b_c)?.mul(scale)?)?;
-        let real = a_r
-            .mul(b_r)?
-            .sub(a_c.mul(b_c)?.mul(scale)?)?
-            .div(norm)?;
+        let real = a_r.mul(b_r)?.sub(a_c.mul(b_c)?.mul(scale)?)?.div(norm)?;
         let surd = a_c.mul(b_r)?.sub(a_r.mul(b_c)?)?.div(norm)?;
         Some(Self::compose(real, surd, radicand))
     }
@@ -788,10 +783,7 @@ fn split_square(mut n: u128) -> (u128, u64) {
 /// (`sqrt(2)`, `2*I*sqrt(2)`), and an odd root of a negative number stays real
 /// (`(-8)^(1/3) = -2`).
 pub fn power_checked(base: Value, exponent: Value) -> Result<Value, String> {
-    if base.is_zero()
-        && !exponent.is_complex()
-        && exponent.to_f64() < 0.0
-    {
+    if base.is_zero() && !exponent.is_complex() && exponent.to_f64() < 0.0 {
         return Err("division by zero".to_owned());
     }
     Ok(power(base, exponent))
@@ -829,7 +821,11 @@ pub fn power(base: Value, exponent: Value) -> Value {
                 return Value::Float(powf(a.to_f64(), b.to_f64()));
             };
             let result = integer_part.mul(Value::algebraic(root));
-            return if negative { result.mul(Value::I) } else { result };
+            return if negative {
+                result.mul(Value::I)
+            } else {
+                result
+            };
         } else if (2..=1024).contains(&q) {
             #[allow(clippy::cast_possible_truncation)]
             let n = q as u32;
@@ -1100,7 +1096,10 @@ impl Rat {
         {
             return None;
         }
-        Self::new(i128::try_from(num_root).ok()?, i128::try_from(den_root).ok()?)
+        Self::new(
+            i128::try_from(num_root).ok()?,
+            i128::try_from(den_root).ok()?,
+        )
     }
 }
 

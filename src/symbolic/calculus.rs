@@ -23,6 +23,15 @@ pub fn command(name: &str, children: &[Term]) -> Option<Term> {
         "simplify" => simplify(children),
         "limit" => limit(children),
         "solve" => solve(children),
+        "numer" => numer(children),
+        "denom" => denom(children),
+        "coeff" => coeff(children),
+        "subs" => subs(children),
+        "collect" => collect(children),
+        "combine" => combine(children),
+        "factor" => factor_command(children),
+        "normal" => normal_command(children),
+        "convert" => convert_command(children),
         _ => None,
     }
 }
@@ -120,7 +129,7 @@ fn simplify(children: &[Term]) -> Option<Term> {
     if children.len() != 1 {
         return None;
     }
-    Some(keep(children[0].clone()))
+    Some(keep(crate::symbolic::identity::simplify(&children[0])))
 }
 
 // ---------------------------------------------------------------------------
@@ -173,7 +182,7 @@ fn limit_of(f: &Term, var: &str, point: &Term) -> Term {
                 .iter()
                 .filter_map(|eps| eval_at(f, var, at + eps))
                 .collect();
-            combine(&analyze(&left), &analyze(&right))
+            merge_sides(&analyze(&left), &analyze(&right))
         }
         // A limit at ±∞: walk outwards along the axis instead.
         Some(at) => {
@@ -225,7 +234,7 @@ fn analyze(samples: &[f64]) -> Side {
 }
 
 /// Merges the two sides into the limit both of them have to agree on.
-fn combine(left: &Side, right: &Side) -> Term {
+fn merge_sides(left: &Side, right: &Side) -> Term {
     match (left, right) {
         (Side::Finite(a), Side::Finite(b)) => {
             let tol = 1e-5 * (1.0 + a.abs().max(b.abs()));
@@ -392,4 +401,268 @@ fn fits(predicted: &Value, actual: &Value) -> bool {
     }
     let (x, y) = (predicted.to_f64(), actual.to_f64());
     x.is_finite() && y.is_finite() && (x - y).abs() <= 1e-9 * (1.0 + x.abs().max(y.abs()))
+}
+
+// ---------------------------------------------------------------------------
+// numer / denom / coeff / subs
+// ---------------------------------------------------------------------------
+
+/// `numer(expr)` — the numerator of a rational expression. `numer(a/b)` is `a`;
+/// anything else comes back unchanged (`numer(5)` is `5`, `numer(x)` is `x`).
+fn numer(children: &[Term]) -> Option<Term> {
+    if children.len() != 1 {
+        return None;
+    }
+    match &children[0] {
+        Term::Op(OpKind::Div, args) if args.len() == 2 => Some(args[0].clone()),
+        term => Some(term.clone()),
+    }
+}
+
+/// `denom(expr)` — the denominator of a rational expression. `denom(a/b)` is
+/// `b`; anything else has denominator `1` (`denom(5)` is `1`, `denom(x)` is `1`).
+fn denom(children: &[Term]) -> Option<Term> {
+    if children.len() != 1 {
+        return None;
+    }
+    match &children[0] {
+        Term::Op(OpKind::Div, args) if args.len() == 2 => Some(args[1].clone()),
+        _ => Some(Term::Num(Value::from_int(1))),
+    }
+}
+
+/// `coeff(p, x, n)` — the coefficient of `x^n` in `p`, for `p` up to degree two.
+/// `coeff(a*x^2 + b*x + c, x, 2)` is `a`; `coeff(3*x, x, 1)` is `3`.
+fn coeff(children: &[Term]) -> Option<Term> {
+    if children.len() != 3 {
+        return None;
+    }
+    let p = &children[0];
+    let x = match &children[1] {
+        Term::Var(name) => name.clone(),
+        _ => return None,
+    };
+    let n = match &children[2] {
+        Term::Num(Value::Exact(r)) => i64::try_from(r.num).ok()?,
+        _ => return None,
+    };
+    Some(coeff_of(p, &x, n))
+}
+
+/// `coeff(p, x, n)` for a single term or a sum of terms.
+fn coeff_of(p: &Term, x: &str, n: i64) -> Term {
+    // Sum: add up the coefficient from each summand.
+    if let Term::Op(OpKind::Add, terms) = p {
+        let mut result: Option<Term> = None;
+        for term in terms {
+            let c = coeff_value(term, x, n);
+            if is_zero_term(&c) {
+                continue;
+            }
+            result = Some(match result {
+                None => c,
+                Some(prev) => Term::Op(OpKind::Add, vec![prev, c]),
+            });
+        }
+        return result.unwrap_or(Term::Num(Value::from_int(0)));
+    }
+    coeff_value(p, x, n)
+}
+
+/// The coefficient of `x^n` in a single term `p`.
+fn coeff_value(p: &Term, x: &str, n: i64) -> Term {
+    // A nested sum (the parser builds these left-associatively): recurse.
+    if matches!(p, Term::Op(OpKind::Add, _)) {
+        return coeff_of(p, x, n);
+    }
+    // c * x^n: gather every factor that isn't x^n as the coefficient.
+    if let Term::Op(OpKind::Mul, factors) = p {
+        let mut coeff_factors: Vec<Term> = Vec::new();
+        let mut found_power = false;
+        for factor in factors {
+            match factor {
+                Term::Var(v) if v == x => {
+                    if n == 1 {
+                        found_power = true;
+                    } else {
+                        return Term::Num(Value::from_int(0));
+                    }
+                }
+                Term::Op(OpKind::Pow, pow_args) if pow_args.len() == 2 => {
+                    if let Term::Var(v) = &pow_args[0] {
+                        if v == x {
+                            if let Term::Num(Value::Exact(r)) = &pow_args[1] {
+                                if let Ok(exp) = i64::try_from(r.num) {
+                                    if exp == n {
+                                        found_power = true;
+                                    } else {
+                                        return Term::Num(Value::from_int(0));
+                                    }
+                                } else {
+                                    return Term::Num(Value::from_int(0));
+                                }
+                            } else {
+                                return Term::Num(Value::from_int(0));
+                            }
+                        } else {
+                            coeff_factors.push(factor.clone());
+                        }
+                    } else {
+                        coeff_factors.push(factor.clone());
+                    }
+                }
+                _ => {
+                    coeff_factors.push(factor.clone());
+                }
+            }
+        }
+        // After processing all factors, check if we found x^n.
+        if !found_power {
+            return Term::Num(Value::from_int(0));
+        }
+        if coeff_factors.is_empty() {
+            return Term::Num(Value::from_int(1));
+        }
+        if coeff_factors.len() == 1 {
+            return coeff_factors.into_iter().next().unwrap();
+        }
+        return Term::Op(OpKind::Mul, coeff_factors);
+    }
+    // x^n itself.
+    if let Term::Op(OpKind::Pow, pow_args) = p
+        && pow_args.len() == 2
+        && let Term::Var(v) = &pow_args[0]
+        && v == x
+        && let Term::Num(Value::Exact(r)) = &pow_args[1]
+        && let Ok(exp) = i64::try_from(r.num)
+        && exp == n
+    {
+        return Term::Num(Value::from_int(1));
+    }
+    // x itself.
+    if let Term::Var(v) = p {
+        if v == x {
+            // x is x^1.
+            if n == 1 {
+                return Term::Num(Value::from_int(1));
+            }
+            // x is not x^n for n != 1.
+            return Term::Num(Value::from_int(0));
+        }
+        // Other variable: constant with respect to x.
+        if n == 0 {
+            return p.clone();
+        }
+        return Term::Num(Value::from_int(0));
+    }
+    // Constant term (no x).
+    if n == 0 {
+        return p.clone();
+    }
+    Term::Num(Value::from_int(0))
+}
+
+/// `true` when `term` is the number zero.
+const fn is_zero_term(term: &Term) -> bool {
+    matches!(term, Term::Num(Value::Exact(r)) if r.num == 0)
+}
+
+/// `subs(x=val, expr)` — substitute `val` for `x` in `expr`, written in Maple's
+/// equation form: `subs(x=2, x^2+1)` is `5`.
+fn subs(children: &[Term]) -> Option<Term> {
+    if children.len() != 2 {
+        return None;
+    }
+    let binding = &children[0];
+    let expr = &children[1];
+    let (name, value) = match binding {
+        Term::Call(bname, args) if bname == "eq" && args.len() == 2 => {
+            if let Term::Var(bound) = &args[0] {
+                (bound, &args[1])
+            } else {
+                return None;
+            }
+        }
+        _ => return None,
+    };
+    Some(substitute(expr, name, value))
+}
+
+// ---------------------------------------------------------------------------
+// collect
+// ---------------------------------------------------------------------------
+
+/// `collect(p, x)` — `p` gathered by powers of `x`, with the coefficients of
+/// each power added together: `collect(x^2+a*x+x, x)` is `x^2+(a+1)*x`.
+fn collect(children: &[Term]) -> Option<Term> {
+    if children.len() != 2 {
+        return None;
+    }
+    let Term::Var(var) = &children[1] else {
+        return None;
+    };
+    Some(crate::symbolic::collect::collect(&children[0], var))
+}
+
+// ---------------------------------------------------------------------------
+// combine
+// ---------------------------------------------------------------------------
+
+/// `combine(f)` — folds sums of logarithms, products of exponentials, and
+/// products of sines and cosines back together.
+fn combine(children: &[Term]) -> Option<Term> {
+    if children.len() != 1 {
+        return None;
+    }
+    Some(crate::symbolic::combine::combine(&children[0]))
+}
+
+// ---------------------------------------------------------------------------
+// factor
+// ---------------------------------------------------------------------------
+
+/// `factor(p)` — writes `p` as a product of factors, picking out common
+/// monomial content, rational roots and the square and cube identities.
+fn factor_command(children: &[Term]) -> Option<Term> {
+    if children.len() != 1 {
+        return None;
+    }
+    Some(crate::symbolic::factor::factor(&children[0]))
+}
+
+// ---------------------------------------------------------------------------
+// normal
+// ---------------------------------------------------------------------------
+
+/// `normal(f)` — one fraction in lowest terms, numerator and denominator
+/// expanded.
+fn normal_command(children: &[Term]) -> Option<Term> {
+    if children.len() != 1 {
+        return None;
+    }
+    Some(crate::symbolic::normal::normal(&children[0]))
+}
+
+// ---------------------------------------------------------------------------
+// convert
+// ---------------------------------------------------------------------------
+
+/// `convert(expr, form[, var])` — rewrites `expr` into `form`, the way
+/// Maple's `convert` does.
+fn convert_command(children: &[Term]) -> Option<Term> {
+    if !(2..=3).contains(&children.len()) {
+        return None;
+    }
+    let Term::Var(form) = &children[1] else {
+        return None;
+    };
+    let variable = match children.get(2) {
+        Some(Term::Var(name)) => Some(name.as_str()),
+        _ => None,
+    };
+    Some(crate::symbolic::convert::convert(
+        &children[0],
+        form,
+        variable,
+    ))
 }

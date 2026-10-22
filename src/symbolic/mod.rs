@@ -27,7 +27,13 @@
 pub mod bigfloat;
 pub mod builtins;
 pub mod calculus;
+pub mod collect;
+pub mod combine;
+pub mod convert;
 pub mod expand;
+pub mod factor;
+pub mod identity;
+pub mod normal;
 pub mod pipeline;
 pub mod render;
 pub mod simplify;

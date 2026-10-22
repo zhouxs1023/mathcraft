@@ -458,7 +458,7 @@ fn solve_reads_degrees_up_to_two() {
     assert_eq!(eval("solve(x^2-2, x)"), "{sqrt(2), -sqrt(2)}");
     assert_eq!(eval("evalf(sqrt(2), 10)"), "1.414213562");
     // Degrees beyond two are not read yet: the call comes back unchanged.
-    assert_eq!(eval("solve(x^3-1, x)"), "solve((x^3-1), x)");
+    assert_eq!(eval("solve(x^3-1, x)"), "solve(x^3-1, x)");
 }
 
 #[test]
@@ -467,6 +467,35 @@ fn simplify_folds_what_became_constant() {
     assert_eq!(eval("simplify(2)"), "2");
     // The printer already collects like terms for the symbolic half.
     assert_eq!(eval("simplify(x+2*x)"), "3*x");
+}
+
+#[test]
+fn simplify_applies_the_standard_identities() {
+    // Pythagorean relation and its variants.
+    assert_eq!(eval("simplify(sin(x)^2+cos(x)^2)"), "1");
+    assert_eq!(eval("simplify(-sin(x)^2-cos(x)^2)"), "-1");
+    assert_eq!(eval("simplify(1-sin(x)^2)"), "cos(x)^2");
+    assert_eq!(eval("simplify(1-cos(x)^2)"), "sin(x)^2");
+    assert_eq!(eval("simplify(a+sin(x)^2+cos(x)^2)"), "a+1");
+    // Double-angle forms.
+    assert_eq!(eval("simplify(2*sin(x)*cos(x))"), "sin(2*x)");
+    assert_eq!(eval("simplify(sin(x)*cos(x))"), "sin(2*x)/2");
+    assert_eq!(eval("simplify(3*sin(x)*cos(x))"), "3/2*sin(2*x)");
+    assert_eq!(eval("simplify(cos(x)^2-sin(x)^2)"), "cos(2*x)");
+    assert_eq!(eval("simplify(sin(x)^2-cos(x)^2)"), "-cos(2*x)");
+    // Inverses and parity.
+    assert_eq!(eval("simplify(exp(ln(x)))"), "x");
+    assert_eq!(eval("simplify(exp(x)*exp(-x))"), "1");
+    assert_eq!(eval("simplify(exp(a)*exp(b))"), "exp(a+b)");
+    assert_eq!(eval("simplify(abs(-x))"), "abs(x)");
+    assert_eq!(eval("simplify(abs(x)^2)"), "x^2");
+    assert_eq!(eval("simplify(sin(-x))"), "-sin(x)");
+    assert_eq!(eval("simplify(cos(-x))"), "cos(x)");
+    // Ratios.
+    assert_eq!(eval("simplify(sin(x)/cos(x))"), "tan(x)");
+    assert_eq!(eval("simplify(cos(x)/sin(x))"), "cot(x)");
+    // Assumption-dependent rewrites are left alone.
+    assert_eq!(eval("simplify(sqrt(x^2))"), "sqrt(x^2)");
 }
 
 #[test]
@@ -910,7 +939,7 @@ fn expand_distributes_products_over_sums() {
     assert_eq!(eval("expand((x+1)^2)^2"), "x^4+4*x^3+6*x^2+4*x+1");
 
     // A held call stays held, with its argument expanded.
-    assert_eq!(eval("expand(sin(a+b))"), "sin((a+b))");
+    assert_eq!(eval("expand(sin(a+b))"), "sin(a+b)");
     assert_eq!(eval("expand(a, b)"), "expand(a, b)");
 
     // Non-positive, fractional and out-of-range powers stay as written.
@@ -952,4 +981,233 @@ fn special_functions_hold_arbitrary_precision() {
         "3.14159265358979323846264338328"
     );
     assert_eq!(eval("evalf(GAMMA(-0.5), 20)"), "-3.5449077018110320546");
+}
+
+#[test]
+fn rational_functions_split_numerator_and_denominator() {
+    assert_eq!(eval("numer((x+1)/(x-1))"), "x+1");
+    assert_eq!(eval("denom((x+1)/(x-1))"), "x-1");
+    assert_eq!(eval("numer(a/b)"), "a");
+    assert_eq!(eval("denom(a/b)"), "b");
+    // Non-rational expressions: numerator is itself, denominator is 1.
+    assert_eq!(eval("numer(x)"), "x");
+    assert_eq!(eval("denom(x)"), "1");
+    assert_eq!(eval("numer(5)"), "5");
+    assert_eq!(eval("denom(5)"), "1");
+    assert_eq!(eval("numer(sin(x))"), "sin(x)");
+    assert_eq!(eval("denom(sin(x))"), "1");
+    // Nested division.
+    assert_eq!(eval("numer((a/b)/c)"), "a/b");
+    assert_eq!(eval("denom((a/b)/c)"), "c");
+}
+
+#[test]
+fn coeff_extracts_polynomial_coefficients() {
+    // Single-term polynomials.
+    assert_eq!(eval("coeff(x, x, 1)"), "1");
+    assert_eq!(eval("coeff(x^2, x, 2)"), "1");
+    assert_eq!(eval("coeff(3*x, x, 1)"), "3");
+    assert_eq!(eval("coeff(a*x^2, x, 2)"), "a");
+    assert_eq!(eval("coeff(a*x, x, 1)"), "a");
+    assert_eq!(eval("coeff(5, x, 0)"), "5");
+
+    // Two-term polynomials.
+    assert_eq!(eval("coeff(a*x^3+b*x, x, 3)"), "a");
+    assert_eq!(eval("coeff(a*x^3+b*x, x, 1)"), "b");
+    assert_eq!(eval("coeff(x+1, x, 0)"), "1");
+    assert_eq!(eval("coeff(x+1, x, 1)"), "1");
+
+    // Three-term polynomials (nested sums).
+    assert_eq!(eval("coeff(a*x^2+b*x+c, x, 2)"), "a");
+    assert_eq!(eval("coeff(a*x^2+b*x+c, x, 1)"), "b");
+    assert_eq!(eval("coeff(a*x^2+b*x+c, x, 0)"), "c");
+
+    // Mismatched degree or missing term.
+    assert_eq!(eval("coeff(x^2+1, x, 1)"), "0");
+    assert_eq!(eval("coeff(x, x, 2)"), "0");
+    assert_eq!(eval("coeff(x^2, x, 1)"), "0");
+    assert_eq!(eval("coeff(5*x, x, 0)"), "0");
+
+    // Coefficient with symbolic factors.
+    assert_eq!(eval("coeff(a*b*x, x, 1)"), "a*b");
+    assert_eq!(eval("coeff(a*x^2+b, x, 2)"), "a");
+}
+
+#[test]
+fn subs_substitutes_equation_bindings() {
+    assert_eq!(eval("subs(x=2, x^2+1)"), "5");
+    assert_eq!(eval("subs(x=2, a*x)"), "2*a");
+    assert_eq!(eval("subs(x=2, x)"), "2");
+    assert_eq!(eval("subs(x=0, x^2+1)"), "1");
+    assert_eq!(eval("subs(x=-1, x^2)"), "1");
+    assert_eq!(eval("subs(x=3, x+y)"), "y+3");
+    assert_eq!(eval("subs(y=5, x*y)"), "5*x");
+    // Substitution into a function argument.
+    assert_eq!(eval("subs(x=2, x^2)"), "4");
+    // Non-numeric substitution.
+    assert_eq!(eval("subs(x=y, x+1)"), "y+1");
+    assert_eq!(eval("subs(x=a+b, x*2)"), "2*(a+b)");
+    // Substitution that enables further simplification.
+    assert_eq!(eval("subs(x=1, (x+1)^2)"), "4");
+    assert_eq!(eval("subs(n=5, n*(n+1)/2)"), "15");
+}
+
+#[test]
+fn collect_gathers_like_powers_of_a_variable() {
+    assert_eq!(eval("collect(x^2+a*x+x, x)"), "x^2+(a+1)*x");
+    assert_eq!(eval("collect(a*x^2+b*x+c, x)"), "a*x^2+b*x+c");
+    assert_eq!(eval("collect(2*x+3*x, x)"), "5*x");
+    assert_eq!(eval("collect(x^2+2*x+1, x)"), "x^2+2*x+1");
+    assert_eq!(eval("collect((x+1)^2, x)"), "x^2+2*x+1");
+    assert_eq!(eval("collect(-a*x-x, x)"), "(-a-1)*x");
+    assert_eq!(eval("collect(x*y+x*z+a*y+a*z, x)"), "(y+z)*x+a*y+a*z");
+    assert_eq!(eval("collect(y^2+a*y+y, y)"), "y^2+(a+1)*y");
+    // A variable that does not appear leaves the polynomial as it stands.
+    assert_eq!(eval("collect(a*x^2+b*x+c, y)"), "a*x^2+b*x+c");
+    // A constant expression has nothing to gather.
+    assert_eq!(eval("collect(5, x)"), "5");
+}
+
+#[test]
+fn combine_folds_logarithms_exponentials_and_trig_products() {
+    assert_eq!(eval("combine(ln(x)+ln(y))"), "ln(x*y)");
+    assert_eq!(eval("combine(ln(x)-ln(y))"), "ln(x/y)");
+    assert_eq!(eval("combine(2*ln(x))"), "ln(x^2)");
+    assert_eq!(eval("combine(ln(x)+ln(y)+ln(z))"), "ln(x*y*z)");
+    assert_eq!(eval("combine(log[2](x)+log[2](y))"), "log[2](x*y)");
+    assert_eq!(eval("combine(exp(a)*exp(b))"), "exp(a+b)");
+    assert_eq!(eval("combine(exp(a)/exp(b))"), "exp(a-b)");
+    assert_eq!(eval("combine(a*exp(x)*exp(y))"), "a*exp(x+y)");
+    assert_eq!(eval("combine(sin(x)*cos(y))"), "sin(x+y)/2+sin(x-y)/2");
+    // Nothing to combine leaves the expression alone.
+    assert_eq!(eval("combine(ln(x))"), "ln(x)");
+    assert_eq!(eval("combine(ln(x)^2)"), "ln(x)^2");
+}
+
+#[test]
+fn factor_splits_polynomials_into_products() {
+    assert_eq!(eval("factor(2*x^2+4*x)"), "2*x*(x+2)");
+    assert_eq!(eval("factor(x^2-y^2)"), "(x+y)*(x-y)");
+    assert_eq!(eval("factor(x^2-4)"), "(x+2)*(x-2)");
+    assert_eq!(eval("factor(x^2+2*x+1)"), "(x+1)^2");
+    assert_eq!(eval("factor(x^2+3*x+2)"), "(x+1)*(x+2)");
+    assert_eq!(eval("factor(x^3-1)"), "(x^2+x+1)*(x-1)");
+    assert_eq!(eval("factor(6*x^2+5*x+1)"), "(2*x+1)*(3*x+1)");
+    assert_eq!(eval("factor(x*y+x*z)"), "x*(y+z)");
+    assert_eq!(eval("factor(a*x^2+a*x)"), "a*x*(x+1)");
+    assert_eq!(eval("factor(x^2+2*x*y+y^2)"), "(x+y)^2");
+    assert_eq!(eval("factor(x^3+y^3)"), "(x+y)*(x^2+y^2-x*y)");
+    assert_eq!(eval("factor(-2*x^2-4*x)"), "-2*x*(x+2)");
+    // Irreducible or non-polynomial terms are left alone.
+    assert_eq!(eval("factor(x^2+1)"), "x^2+1");
+    assert_eq!(eval("factor(sin(x))"), "sin(x)");
+}
+
+#[test]
+fn normal_puts_rational_expressions_in_lowest_terms() {
+    // One fraction over a common denominator, expanded.
+    assert_eq!(eval("normal(1/(x+1)+1/(x+2))"), "(2*x+3)/(x^2+3*x+2)");
+    assert_eq!(eval("normal(1/x+1/x)"), "2/x");
+    assert_eq!(eval("normal(1/x+1/(2*x))"), "3/(2*x)");
+    assert_eq!(eval("normal(1/x+1/(x+1))"), "(2*x+1)/(x^2+x)");
+    assert_eq!(
+        eval("normal(1/x+1/(x+1)+1/(x+2))"),
+        "(3*x^2+6*x+2)/(x^3+3*x^2+2*x)"
+    );
+    assert_eq!(
+        eval("normal(1/(x+y)+1/(x+z))"),
+        "(2*x+y+z)/(x^2+x*y+x*z+y*z)"
+    );
+    assert_eq!(eval("normal(2/(x+1)+4/(x+2))"), "(6*x+8)/(x^2+3*x+2)");
+    // Shared factors cancel, on both sides of the fraction.
+    assert_eq!(eval("normal((x+1)/(x^2-1))"), "1/(x-1)");
+    assert_eq!(eval("normal((x^2-1)/(x-1))"), "x+1");
+    assert_eq!(eval("normal((x^2-y^2)/(x-y))"), "x+y");
+    assert_eq!(eval("normal((x^3-1)/(x-1))"), "x^2+x+1");
+    assert_eq!(eval("normal(x^2/(x+1)-1/(x+1))"), "x-1");
+    assert_eq!(eval("normal(1/(x+1)-1/(x+1))"), "0");
+    // Nested fractions flatten out.
+    assert_eq!(eval("normal((1/x+1/y)/(x+1))"), "(x+y)/(x^2*y+x*y)");
+    assert_eq!(eval("normal(1/(1/x+1/y))"), "(x*y)/(x+y)");
+    // A polynomial is left expanded, a whole fraction untouched.
+    assert_eq!(eval("normal(x^2+2*x+1)"), "x^2+2*x+1");
+    assert_eq!(eval("normal((x+1)/(x+2))"), "(x+1)/(x+2)");
+}
+
+#[test]
+fn convert_rewrites_expressions_the_way_maple_does() {
+    // exp: trigonometric and hyperbolic functions through exp.
+    assert_eq!(
+        eval("convert(sin(x),exp)"),
+        "(exp(I*x)-exp(-(I*x)))/(2*I)"
+    );
+    assert_eq!(eval("convert(cos(x),exp)"), "(exp(I*x)+exp(-(I*x)))/2");
+    assert_eq!(
+        eval("convert(tan(x),exp)"),
+        "-I*((exp(I*x)-exp(-(I*x)))/(exp(I*x)+exp(-(I*x))))"
+    );
+    assert_eq!(eval("convert(sinh(x),exp)"), "(exp(x)-exp(-x))/2");
+    assert_eq!(
+        eval("convert(tanh(x),exp)"),
+        "(exp(x)-exp(-x))/(exp(x)+exp(-x))"
+    );
+    // trig: exponentials back to circular or hyperbolic pairs.
+    assert_eq!(eval("convert(exp(I*x),trig)"), "cos(x)+I*sin(x)");
+    assert_eq!(eval("convert(exp(x),trig)"), "cosh(x)+sinh(x)");
+    // tan: sin through tan, even powers of cos through 1+tan^2.
+    assert_eq!(eval("convert(sin(x),tan)"), "cos(x)*tan(x)");
+    assert_eq!(eval("convert(cos(x)^2,tan)"), "1/(1+tan(x)^2)");
+    assert_eq!(eval("convert(sin(x)^2,tan)"), "tan(x)^2/(1+tan(x)^2)");
+    // parfrac: a rational function split over its factors.
+    assert_eq!(
+        eval("convert(x^3/(x^2-1),parfrac,x)"),
+        "x+1/(2*(x-1))+1/(2*(x+1))"
+    );
+    assert_eq!(eval("convert(x/(x^2+1),parfrac,x)"), "x/(1+x^2)");
+    assert_eq!(
+        eval("convert((x^2+3*x)/((x-1)*(x+1)^2),parfrac,x)"),
+        "1/(x-1)+1/(x+1)^2"
+    );
+    assert_eq!(
+        eval("convert(x^3/(x+1)^2,parfrac,x)"),
+        "-2+x+(2+3*x)/(x+1)^2"
+    );
+    // A constant numerator still splits; the variable may be inferred.
+    assert_eq!(
+        eval("convert(1/(x^2-1),parfrac,x)"),
+        "1/(2*(x-1))-1/(2*(x+1))"
+    );
+    assert_eq!(
+        eval("convert(1/(x^2-1),parfrac)"),
+        "1/(2*(x-1))-1/(2*(x+1))"
+    );
+    assert_eq!(
+        eval("convert((x+1)^2/(x^2+1),parfrac,x)"),
+        "1+(2*x)/(1+x^2)"
+    );
+    // horner: the polynomial nested for evaluation.
+    assert_eq!(
+        eval("convert(x^3-3*x^2+7*x+9,horner,x)"),
+        "9+(7+(-3+x)*x)*x"
+    );
+    assert_eq!(eval("convert(x^2+2*x+1,horner,x)"), "1+(2+x)*x");
+    // rational: decimals back into exact fractions.
+    assert_eq!(eval("convert(1.25,rational)"), "5/4");
+    assert_eq!(eval("convert(0.333,rational)"), "333/1000");
+    assert_eq!(eval("convert(1.5,rational)"), "3/2");
+    assert_eq!(eval("convert(2.5,rational)"), "5/2");
+    assert_eq!(eval("convert(-0.125,rational)"), "-1/8");
+    // An argument carrying I inside a product still becomes circular.
+    assert_eq!(
+        eval("convert(sin(2*x),exp)"),
+        "(exp(I*(2*x))-exp(-(I*(2*x))))/(2*I)"
+    );
+    // A sum converts term by term.
+    assert_eq!(
+        eval("convert(sin(x)+cos(x),exp)"),
+        "(exp(I*x)-exp(-(I*x)))/(2*I)+(exp(I*x)+exp(-(I*x)))/2"
+    );
+    // A form convert does not know hands the expression back unchanged.
+    assert_eq!(eval("convert(x^2+1,parfrac,x)"), "x^2+1");
+    assert_eq!(eval("convert(x,frobnicate)"), "x");
 }

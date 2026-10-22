@@ -315,7 +315,38 @@ Symbols
   solve(f, x) is the value of x where f is zero, for f up to degree two:
     solve(2*x-10=0, x)   -> 5            solve(x^2=1, x)    -> {{1, -1}}
     solve(x^2-4*x+4, x)  -> 2
-  simplify(f) folds whatever became constant; the printer does the rest.
+  simplify(f) folds constants and applies the standard identities:
+    simplify(sin(x)^2+cos(x)^2) -> 1     simplify(2*sin(x)*cos(x)) -> sin(2*x)
+    simplify(exp(ln(x))) -> x            simplify(sin(x)/cos(x))   -> tan(x)
+    simplify(1-sin(x)^2) -> cos(x)^2     simplify(abs(x)^2)        -> x^2
+  numer(f) and denom(f) split a rational expression into its parts:
+    numer((x+1)/(x-1)) -> x+1           denom((x+1)/(x-1)) -> x-1
+    numer(x) -> x                        denom(x) -> 1
+  coeff(p, x, n) is the coefficient of x^n in the polynomial p:
+    coeff(a*x^2+b*x+c, x, 2) -> a       coeff(3*x, x, 1)   -> 3
+  subs(x=v, f) substitutes v for x in f (same as eval but with one binding):
+    subs(x=2, x^2+1) -> 5               subs(x=2, a*x)     -> 2*a
+  collect(p, x) gathers p by powers of x, adding each power's coefficients:
+    collect(x^2+a*x+x, x) -> x^2+(a+1)*x
+    collect(x*y+x*z+a*y+a*z, x) -> (y+z)*x+a*y+a*z
+  combine(f) folds sums of logs, products of exps, and sin/cos products back:
+    combine(ln(x)+ln(y)) -> ln(x*y)        combine(exp(a)*exp(b)) -> exp(a+b)
+    combine(2*ln(x)) -> ln(x^2)             combine(sin(x)*cos(y)) ->
+      sin(x+y)/2+sin(x-y)/2
+  factor(p) splits a polynomial into products, over the rationals:
+    factor(2*x^2+4*x) -> 2*x*(x+2)        factor(x^2-y^2) -> (x+y)*(x-y)
+    factor(x^3-1) -> (x^2+x+1)*(x-1)      factor(x^2+1)   -> x^2+1
+  normal(f) puts a rational expression over one denominator, cancels the
+  factors both sides share and expands them:
+    normal(1/(x+1)+1/(x+2)) -> (2*x+3)/(x^2+3*x+2)
+    normal((x^2-1)/(x-1)) -> x+1          normal(1/x+1/x) -> 2/x
+  convert(f, form[, x]) rewrites f into another form, as Maple does:
+    convert(sin(x), exp) -> (exp(I*x)-exp(-(I*x)))/(2*I)
+    convert(exp(I*x), trig) -> cos(x)+I*sin(x)
+    convert(sin(x), tan) -> cos(x)*tan(x)
+    convert(x^3/(x^2-1), parfrac, x) -> x+1/(2*(x-1))+1/(2*(x+1))
+    convert(x^3-3*x^2+7*x+9, horner, x) -> 9+(7+(-3+x)*x)*x
+    convert(1.25, rational) -> 5/4
   `x=2` on its own is an equation (`5=2` stays `5=2`), while a lone name
   on the left assigns, just like `:=`.
 
@@ -331,6 +362,7 @@ Functions
   exp ln log log2 log10 expm1
   atan2 arctan2 min max mod rem pow nroot surd hypot gcd lcm
   binomial irem iquo evalf expand eval limit solve simplify
+  numer denom coeff subs collect combine factor normal convert
   GAMMA fact factorial erf erfc Beta radians degrees
   re Re im Im arg argument conjugate csgn (complex parts)
   BesselJ BesselY BesselI BesselK (real order, arbitrary precision)
