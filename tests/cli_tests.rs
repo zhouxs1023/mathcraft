@@ -1137,10 +1137,7 @@ fn normal_puts_rational_expressions_in_lowest_terms() {
 #[test]
 fn convert_rewrites_expressions_the_way_maple_does() {
     // exp: trigonometric and hyperbolic functions through exp.
-    assert_eq!(
-        eval("convert(sin(x),exp)"),
-        "(exp(I*x)-exp(-(I*x)))/(2*I)"
-    );
+    assert_eq!(eval("convert(sin(x),exp)"), "(exp(I*x)-exp(-(I*x)))/(2*I)");
     assert_eq!(eval("convert(cos(x),exp)"), "(exp(I*x)+exp(-(I*x)))/2");
     assert_eq!(
         eval("convert(tan(x),exp)"),
@@ -1191,6 +1188,10 @@ fn convert_rewrites_expressions_the_way_maple_does() {
         "9+(7+(-3+x)*x)*x"
     );
     assert_eq!(eval("convert(x^2+2*x+1,horner,x)"), "1+(2+x)*x");
+    // Symbolic coefficients survive: Maple nests in the named variable only.
+    assert_eq!(eval("convert(x*y+x+3,horner,x)"), "3+(1+y)*x");
+    assert_eq!(eval("convert(a*x^2+b*x+c,horner,x)"), "c+(b+a*x)*x");
+    assert_eq!(eval("convert(x*y+x,horner,y)"), "x+x*y");
     // rational: decimals back into exact fractions.
     assert_eq!(eval("convert(1.25,rational)"), "5/4");
     assert_eq!(eval("convert(0.333,rational)"), "333/1000");

@@ -346,6 +346,7 @@ Symbols
     convert(sin(x), tan) -> cos(x)*tan(x)
     convert(x^3/(x^2-1), parfrac, x) -> x+1/(2*(x-1))+1/(2*(x+1))
     convert(x^3-3*x^2+7*x+9, horner, x) -> 9+(7+(-3+x)*x)*x
+    convert(x*y+x+3, horner, x) -> 3+(1+y)*x
     convert(1.25, rational) -> 5/4
   `x=2` on its own is an equation (`5=2` stays `5=2`), while a lone name
   on the left assigns, just like `:=`.

@@ -622,7 +622,8 @@ fn assemble_piece(numerator: &[Rat], factor: &Term, power: usize, variable: &str
 // horner: a polynomial nested for evaluation
 // ---------------------------------------------------------------------------
 
-/// `convert(p, horner, x)`.
+/// `convert(p, horner, x)`. Coefficients are terms, so `x*y+x+3` nests in `x`
+/// as `3+(1+y)*x` the way Maple writes it.
 fn to_horner(term: &Term, variable: Option<&str>) -> Term {
     let shared = variable
         .map(str::to_owned)
@@ -630,44 +631,197 @@ fn to_horner(term: &Term, variable: Option<&str>) -> Term {
     let Some(variable) = shared else {
         return term.clone();
     };
-    let Some(coefficients) = coefficients(term, &variable) else {
+    let Some(mut coefficients) = coefficients_term(term, &variable) else {
         return term.clone();
     };
+    while coefficients.len() > 1 && coefficients.last().is_some_and(is_zero) {
+        coefficients.pop();
+    }
     let degree = coefficients.len() - 1;
     if degree < 1 {
         return term.clone();
     }
     let variable_term = Term::Var(variable);
-    let leading = coefficients[degree];
-    let mut accumulator = if leading.num == 1 && leading.den == 1 {
+    let leading = coefficients[degree].clone();
+    let mut accumulator = if is_one(&leading) {
         variable_term.clone()
     } else {
-        mul(
-            div(num(leading.num), num(leading.den)),
-            variable_term.clone(),
-        )
+        mul(leading, variable_term.clone())
     };
-    let next = coefficients[degree - 1];
-    if next.num != 0 {
-        accumulator = add(constant(next), accumulator);
+    let next = coefficients[degree - 1].clone();
+    if !is_zero(&next) {
+        accumulator = add(next, accumulator);
     }
     for index in (0..degree.saturating_sub(1)).rev() {
         accumulator = mul(accumulator, variable_term.clone());
-        let coefficient = coefficients[index];
-        if coefficient.num != 0 {
-            accumulator = add(constant(coefficient), accumulator);
+        let coefficient = coefficients[index].clone();
+        if !is_zero(&coefficient) {
+            accumulator = add(coefficient, accumulator);
         }
     }
     accumulator
 }
 
-/// A rational as the exact term it prints as, `3/2` or `5`.
-fn constant(value: Rat) -> Term {
-    if value.den == 1 {
-        num(value.num)
-    } else {
-        div(num(value.num), num(value.den))
+/// Coefficients of `term` by powers of `variable`, lowest power first, where
+/// each coefficient is a term: everything not containing the variable (a
+/// number, another variable, a call) stands for itself.
+fn coefficients_term(term: &Term, variable: &str) -> Option<Vec<Term>> {
+    if !contains_variable(term, variable) {
+        return Some(vec![term.clone()]);
     }
+    match term {
+        Term::Var(name) if name == variable => Some(vec![num(0), num(1)]),
+        Term::Op(OpKind::Add, args) => {
+            let mut accumulator = vec![num(0)];
+            for arg in args {
+                accumulator = poly_add_term(&accumulator, &coefficients_term(arg, variable)?);
+            }
+            Some(accumulator)
+        }
+        Term::Op(OpKind::Sub, args) => {
+            let mut iterator = args.iter();
+            let mut accumulator = coefficients_term(iterator.next()?, variable)?;
+            for arg in iterator {
+                accumulator = poly_add_term(
+                    &accumulator,
+                    &poly_neg_term(&coefficients_term(arg, variable)?),
+                );
+            }
+            Some(accumulator)
+        }
+        Term::Op(OpKind::Neg, args) => {
+            Some(poly_neg_term(&coefficients_term(args.first()?, variable)?))
+        }
+        Term::Op(OpKind::Mul, args) => {
+            let mut accumulator = vec![num(1)];
+            for arg in args {
+                accumulator = poly_mul_term(&accumulator, &coefficients_term(arg, variable)?);
+            }
+            Some(accumulator)
+        }
+        Term::Op(OpKind::Div, args) if args.len() == 2 => {
+            let numerator = coefficients_term(&args[0], variable)?;
+            if contains_variable(&args[1], variable) {
+                return None;
+            }
+            let denominator = args[1].clone();
+            Some(
+                numerator
+                    .into_iter()
+                    .map(|coefficient| coefficient_div(coefficient, denominator.clone()))
+                    .collect(),
+            )
+        }
+        Term::Op(OpKind::Pow, args) if args.len() == 2 => {
+            let base = coefficients_term(&args[0], variable)?;
+            let Term::Num(Value::Exact(exact)) = &args[1] else {
+                return None;
+            };
+            if exact.den != 1 || exact.num < 0 {
+                return None;
+            }
+            let exponent = u32::try_from(exact.num).ok()?;
+            let mut accumulator = vec![num(1)];
+            for _ in 0..exponent {
+                accumulator = poly_mul_term(&accumulator, &base);
+            }
+            Some(accumulator)
+        }
+        _ => None,
+    }
+}
+
+/// Whether `term` carries `variable` anywhere inside.
+fn contains_variable(term: &Term, variable: &str) -> bool {
+    match term {
+        Term::Var(name) => name == variable,
+        Term::Op(_, args) | Term::Call(_, args) => {
+            args.iter().any(|arg| contains_variable(arg, variable))
+        }
+        Term::Num(_) | Term::Const(_) => false,
+    }
+}
+
+const fn is_one(term: &Term) -> bool {
+    matches!(term, Term::Num(Value::Exact(value)) if value.num == 1 && value.den == 1)
+}
+
+/// Adds two coefficients, folding the arithmetic of two numbers and keeping
+/// the number in front so a sum reads `1+y`, not `y+1`.
+fn coefficient_add(left: Term, right: Term) -> Term {
+    if let (Term::Num(a), Term::Num(b)) = (&left, &right) {
+        return Term::Num(a.add(*b));
+    }
+    if is_zero(&left) {
+        return right;
+    }
+    if is_zero(&right) {
+        return left;
+    }
+    if matches!(right, Term::Num(_)) && !matches!(left, Term::Num(_)) {
+        return add(right, left);
+    }
+    add(left, right)
+}
+
+fn coefficient_mul(left: Term, right: Term) -> Term {
+    if is_zero(&left) || is_zero(&right) {
+        return num(0);
+    }
+    if let (Term::Num(a), Term::Num(b)) = (&left, &right) {
+        return Term::Num(a.mul(*b));
+    }
+    if is_one(&left) {
+        return right;
+    }
+    if is_one(&right) {
+        return left;
+    }
+    mul(left, right)
+}
+
+fn coefficient_div(numerator: Term, denominator: Term) -> Term {
+    if let (Term::Num(a), Term::Num(b)) = (&numerator, &denominator)
+        && !is_zero(&denominator)
+    {
+        return Term::Num(a.div(*b));
+    }
+    div(numerator, denominator)
+}
+
+fn poly_neg_term(coefficients: &[Term]) -> Vec<Term> {
+    coefficients
+        .iter()
+        .map(|coefficient| {
+            if let Term::Num(value) = coefficient {
+                return Term::Num(value.neg());
+            }
+            neg(coefficient.clone())
+        })
+        .collect()
+}
+
+fn poly_add_term(left: &[Term], right: &[Term]) -> Vec<Term> {
+    let size = left.len().max(right.len());
+    (0..size)
+        .map(|index| {
+            let left = left.get(index).cloned().unwrap_or_else(|| num(0));
+            let right = right.get(index).cloned().unwrap_or_else(|| num(0));
+            coefficient_add(left, right)
+        })
+        .collect()
+}
+
+fn poly_mul_term(left: &[Term], right: &[Term]) -> Vec<Term> {
+    let mut accumulator = vec![num(0); left.len() + right.len() - 1];
+    for (left_index, left_coefficient) in left.iter().enumerate() {
+        for (right_index, right_coefficient) in right.iter().enumerate() {
+            let index = left_index + right_index;
+            let product = coefficient_mul(left_coefficient.clone(), right_coefficient.clone());
+            accumulator[index] = coefficient_add(accumulator[index].clone(), product);
+        }
+    }
+    accumulator
 }
 
 // ---------------------------------------------------------------------------
