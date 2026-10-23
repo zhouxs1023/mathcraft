@@ -494,6 +494,19 @@ fn simplify_applies_the_standard_identities() {
     // Ratios.
     assert_eq!(eval("simplify(sin(x)/cos(x))"), "tan(x)");
     assert_eq!(eval("simplify(cos(x)/sin(x))"), "cot(x)");
+    // Secant/cosecant forms of the Pythagorean relation.
+    assert_eq!(eval("simplify(1+tan(x)^2)"), "sec(x)^2");
+    assert_eq!(eval("simplify(1+cot(x)^2)"), "csc(x)^2");
+    assert_eq!(eval("simplify(-1-tan(x)^2)"), "-sec(x)^2");
+    // Hyperbolic identities.
+    assert_eq!(eval("simplify(cosh(x)^2-sinh(x)^2)"), "1");
+    assert_eq!(eval("simplify(cosh(x)^2+sinh(x)^2)"), "cosh(2*x)");
+    assert_eq!(eval("simplify(2*sinh(x)*cosh(x))"), "sinh(2*x)");
+    assert_eq!(eval("simplify(-cosh(x)^2+sinh(x)^2)"), "-1");
+    // A sum of logarithms folds into one.
+    assert_eq!(eval("simplify(ln(x)+ln(y))"), "ln(x*y)");
+    assert_eq!(eval("simplify(ln(x)-ln(y))"), "ln(x/y)");
+    assert_eq!(eval("simplify(2*ln(x)+ln(y))"), "ln(x^2*y)");
     // Assumption-dependent rewrites are left alone.
     assert_eq!(eval("simplify(sqrt(x^2))"), "sqrt(x^2)");
 }
@@ -913,6 +926,17 @@ fn expand_distributes_products_over_sums() {
     assert_eq!(eval("expand(2*(x+1))"), "2*x+2");
     assert_eq!(eval("expand(-(a+b))"), "-a-b");
 
+    // A sum in the exponent splits into a product of powers, each exponent
+    // piece left whole so the products inside it stay together.
+    assert_eq!(eval("expand(a^(b+c))"), "a^b*a^c");
+    assert_eq!(eval("expand(a^(b-c))"), "a^b*a^(-c)");
+    assert_eq!(eval("expand(a^(b+c+d))"), "a^b*a^c*a^d");
+    assert_eq!(eval("expand(a^(-b-c))"), "a^(-b)*a^(-c)");
+    // The arguments of functions are not expanded.
+    assert_eq!(eval("expand(sin(a+b))"), "sin(a+b)");
+    // A non-sum exponent keeps its shape.
+    assert_eq!(eval("expand(a^x)"), "a^x");
+
     // A quotient splits only when the denominator is a single term; a fraction
     // of two sums stays whole, the way Maple keeps `(a+b)/(c+d)` together.
     assert_eq!(eval("expand((a+b)/c)"), "a/c+b/c");
@@ -1079,6 +1103,18 @@ fn combine_folds_logarithms_exponentials_and_trig_products() {
     assert_eq!(eval("combine(exp(a)/exp(b))"), "exp(a-b)");
     assert_eq!(eval("combine(a*exp(x)*exp(y))"), "a*exp(x+y)");
     assert_eq!(eval("combine(sin(x)*cos(y))"), "sin(x+y)/2+sin(x-y)/2");
+    // A numeric coefficient rides into each half of a product-to-sum.
+    assert_eq!(eval("combine(2*sin(x)*cos(y))"), "sin(x+y)+sin(x-y)");
+    assert_eq!(
+        eval("combine(3*sin(x)*cos(y))"),
+        "3/2*sin(x+y)+3/2*sin(x-y)"
+    );
+    // Square roots and exponentials gather, and ln undoes exp.
+    assert_eq!(eval("combine(sqrt(x)*sqrt(y))"), "sqrt(x*y)");
+    assert_eq!(eval("combine(sqrt(x)/sqrt(y))"), "sqrt(x/y)");
+    assert_eq!(eval("combine(sqrt(x)*sqrt(y)*sqrt(z))"), "sqrt(x*y*z)");
+    assert_eq!(eval("combine(ln(exp(x)))"), "x");
+    assert_eq!(eval("combine(exp(x)^2)"), "exp(2*x)");
     // Nothing to combine leaves the expression alone.
     assert_eq!(eval("combine(ln(x))"), "ln(x)");
     assert_eq!(eval("combine(ln(x)^2)"), "ln(x)^2");

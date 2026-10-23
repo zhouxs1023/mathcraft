@@ -19,8 +19,33 @@ pub fn combine(term: &Term) -> Term {
         Term::Op(OpKind::Add | OpKind::Sub, _) => fold_logs(&term),
         Term::Op(OpKind::Mul, args) => fold_product(args),
         Term::Op(OpKind::Div, args) => fold_quotient(args),
+        Term::Op(OpKind::Pow, args) => fold_power(args),
+        Term::Call(name, args) if name == "ln" && args.len() == 1 => fold_ln_call(args),
         _ => term,
     }
+}
+
+// ---------------------------------------------------------------------------
+// Power and call folds: exp(a)^c = exp(a*c), ln(exp(u)) = u
+// ---------------------------------------------------------------------------
+
+fn fold_power(args: &[Term]) -> Term {
+    // exp(a)^c -> exp(a*c) for a numeric c.
+    if let Some(argument) = as_exp(&args[0])
+        && let Term::Num(value) = &args[1]
+    {
+        let powered = mul_num(argument.clone(), *value);
+        return Term::Call("exp".to_owned(), vec![powered]);
+    }
+    Term::Op(OpKind::Pow, args.to_vec())
+}
+
+fn fold_ln_call(args: &[Term]) -> Term {
+    // ln(exp(u)) -> u.
+    if let Some(inner) = as_exp(&args[0]) {
+        return inner.clone();
+    }
+    Term::Call("ln".to_owned(), args.to_vec())
 }
 
 // ---------------------------------------------------------------------------
@@ -189,6 +214,19 @@ fn fold_product(args: &[Term]) -> Term {
         return sum;
     }
 
+    // sqrt(a)*sqrt(b)*... -> sqrt(a*b*...) when at least two roots meet.
+    let roots: Vec<Term> = factors.iter().filter_map(sqrt_arg).cloned().collect();
+    if roots.len() >= 2 {
+        let rest: Vec<Term> = factors
+            .iter()
+            .filter(|factor| sqrt_arg(factor).is_none())
+            .cloned()
+            .collect();
+        let mut out = rest;
+        out.push(Term::Call("sqrt".to_owned(), vec![rebuild_product(roots)]));
+        return rebuild_product(out);
+    }
+
     rebuild_product(factors)
 }
 
@@ -200,7 +238,19 @@ fn fold_quotient(args: &[Term]) -> Term {
         let argument = sub(top.clone(), bottom.clone());
         return Term::Call("exp".to_owned(), vec![argument]);
     }
+    // sqrt(a)/sqrt(b) -> sqrt(a/b).
+    if let (Some(top), Some(bottom)) = (sqrt_arg(&args[0]), sqrt_arg(&args[1])) {
+        let ratio = div(top.clone(), bottom.clone());
+        return Term::Call("sqrt".to_owned(), vec![ratio]);
+    }
     Term::Op(OpKind::Div, args.to_vec())
+}
+
+fn sqrt_arg(term: &Term) -> Option<&Term> {
+    match term {
+        Term::Call(name, args) if name == "sqrt" && args.len() == 1 => Some(&args[0]),
+        _ => None,
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -218,20 +268,46 @@ fn as_trig(term: &Term) -> Option<(&str, &Term)> {
 }
 
 fn trig_product(factors: &[Term]) -> Option<Term> {
-    if factors.len() != 2 {
+    let mut coefficient = Value::from_int(1);
+    let mut trig_factors: Vec<&Term> = Vec::new();
+    for factor in factors {
+        if let Term::Num(value) = factor {
+            coefficient = coefficient.mul(*value);
+        } else if as_trig(factor).is_some() {
+            trig_factors.push(factor);
+        } else {
+            return None;
+        }
+    }
+    if trig_factors.len() != 2 {
         return None;
     }
-    let (left_name, left_arg) = as_trig(&factors[0])?;
-    let (right_name, right_arg) = as_trig(&factors[1])?;
+    let (left_name, left_arg) = as_trig(trig_factors[0])?;
+    let (right_name, right_arg) = as_trig(trig_factors[1])?;
     let a = left_arg.clone();
     let b = right_arg.clone();
     let sum = add(a.clone(), b.clone());
     let difference = sub(a, b);
+    // The coefficient lands on each half so the sum stays flat:
+    // 2*sin(x)*cos(y) -> sin(x+y)+sin(x-y), not 2*(.../2+.../2).
+    let half_coef = coefficient.div(Value::from_int(2));
     let term = match (left_name, right_name) {
-        ("sin", "sin") => sub(half(cos(difference)), half(cos(sum))),
-        ("cos", "cos") => add(half(cos(difference)), half(cos(sum))),
-        ("sin", "cos") => add(half(sin(sum)), half(sin(difference))),
-        ("cos", "sin") => sub(half(sin(sum)), half(sin(difference))),
+        ("sin", "sin") => sub(
+            scale(half_coef, cos(difference)),
+            scale(half_coef, cos(sum)),
+        ),
+        ("cos", "cos") => add(
+            scale(half_coef, cos(difference)),
+            scale(half_coef, cos(sum)),
+        ),
+        ("sin", "cos") => add(
+            scale(half_coef, sin(sum)),
+            scale(half_coef, sin(difference)),
+        ),
+        ("cos", "sin") => sub(
+            scale(half_coef, sin(sum)),
+            scale(half_coef, sin(difference)),
+        ),
         _ => return None,
     };
     Some(term)
@@ -261,8 +337,22 @@ fn div(numerator: Term, denominator: Term) -> Term {
     Term::Op(OpKind::Div, vec![numerator, denominator])
 }
 
-fn half(term: Term) -> Term {
-    div(term, Term::Num(Value::from_int(2)))
+/// `term * coefficient`, folding a product of numbers into one number.
+fn mul_num(term: Term, coefficient: Value) -> Term {
+    if coefficient == Value::from_int(1) {
+        term
+    } else {
+        Term::Op(OpKind::Mul, vec![Term::Num(coefficient), term])
+    }
+}
+
+/// `coefficient * term`, dropping a unit coefficient.
+fn scale(coefficient: Value, term: Term) -> Term {
+    if coefficient == Value::from_int(1) {
+        term
+    } else {
+        Term::Op(OpKind::Mul, vec![Term::Num(coefficient), term])
+    }
 }
 
 /// Flattens a nested sum into signed summands.

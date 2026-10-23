@@ -1,7 +1,8 @@
 //! The identities Maple's `simplify` applies on top of the printer's like-term
-//! collection: the Pythagorean and double-angle relations for `sin`/`cos`,
-//! `exp(ln(u)) = u`, `exp(a)*exp(b) = exp(a+b)`, and the ratio forms of `tan`
-//! and `cot`.
+//! collection: the Pythagorean and double-angle relations for `sin`/`cos` and
+//! for `sinh`/`cosh`, the `1+tan^2 = sec^2` and `1+cot^2 = csc^2` relations,
+//! `exp(ln(u)) = u`, `exp(a)*exp(b) = exp(a+b)`, the ratio forms of `tan`
+//! and `cot`, and the folding of a sum of logarithms into one.
 //!
 //! Only identities that hold without extra assumptions are used, so `sqrt(x^2)`
 //! and `ln(exp(x))` are left alone.
@@ -129,6 +130,143 @@ fn rewrite_sum(node: &Term) -> Term {
         }
     }
 
+    // cosh^2(u) - sinh^2(u) = 1 (and the flipped signs).
+    for left in 0..items.len() {
+        if used[left] {
+            continue;
+        }
+        let Some((left_name, left_arg)) = hyper_square(&items[left].1) else {
+            continue;
+        };
+        for right in (left + 1)..items.len() {
+            if used[right] {
+                continue;
+            }
+            let Some((right_name, right_arg)) = hyper_square(&items[right].1) else {
+                continue;
+            };
+            if left_name == right_name || left_arg != right_arg {
+                continue;
+            }
+            let cosh_positive = if left_name == "cosh" {
+                items[left].0
+            } else {
+                items[right].0
+            };
+            let sinh_positive = if left_name == "sinh" {
+                items[left].0
+            } else {
+                items[right].0
+            };
+            if cosh_positive == sinh_positive {
+                continue;
+            }
+            used[right] = true;
+            items[left] = (cosh_positive, Term::Num(Value::from_int(1)));
+            changed = true;
+            break;
+        }
+    }
+
+    // cosh^2(u) + sinh^2(u) = cosh(2u).
+    for left in 0..items.len() {
+        if used[left] {
+            continue;
+        }
+        let Some((left_name, left_arg)) = hyper_square(&items[left].1) else {
+            continue;
+        };
+        for right in (left + 1)..items.len() {
+            if used[right] || items[right].0 != items[left].0 {
+                continue;
+            }
+            let Some((right_name, right_arg)) = hyper_square(&items[right].1) else {
+                continue;
+            };
+            if left_name == right_name || left_arg != right_arg {
+                continue;
+            }
+            used[right] = true;
+            items[left] = (items[left].0, call("cosh", double(left_arg.clone())));
+            changed = true;
+            break;
+        }
+    }
+
+    // 1 + tan^2(u) = sec^2(u) and 1 + cot^2(u) = csc^2(u).
+    for left in 0..items.len() {
+        if used[left] || !is_int(&items[left].1, 1) {
+            continue;
+        }
+        for right in (left + 1)..items.len() {
+            if used[right] || items[right].0 != items[left].0 {
+                continue;
+            }
+            let Some((name, argument)) = tan_square(&items[right].1) else {
+                continue;
+            };
+            used[right] = true;
+            let partner = if name == "tan" { "sec" } else { "csc" };
+            items[left] = (items[left].0, square(call(partner, argument.clone())));
+            changed = true;
+            break;
+        }
+    }
+
+    // ln(a)+ln(b) = ln(a*b), ln(a)-ln(b) = ln(a/b), and c*ln(a) = ln(a^c),
+    // gathered only when at least two logarithms of one base meet.
+    for index in 0..items.len() {
+        if used[index] {
+            continue;
+        }
+        let Some((base, _, _)) = as_log_term(&items[index].1) else {
+            continue;
+        };
+        let mut numerators: Vec<Term> = Vec::new();
+        let mut denominators: Vec<Term> = Vec::new();
+        let mut gathered = false;
+        {
+            let (sign, term) = &items[index];
+            if let Some((_, argument, coefficient)) = as_log_term(term) {
+                let powered = powered_argument(argument, coefficient);
+                if *sign {
+                    numerators.push(powered);
+                } else {
+                    denominators.push(powered);
+                }
+            }
+        }
+        for (other, (sign, term)) in items.iter().enumerate() {
+            if used[other] || other == index {
+                continue;
+            }
+            let Some((other_base, argument, coefficient)) = as_log_term(term) else {
+                continue;
+            };
+            if !same_base(&base, &other_base) {
+                continue;
+            }
+            let powered = powered_argument(argument, coefficient);
+            if *sign {
+                numerators.push(powered);
+            } else {
+                denominators.push(powered);
+            }
+            used[other] = true;
+            gathered = true;
+        }
+        if gathered {
+            let top = rebuild_product(numerators);
+            let argument = if denominators.is_empty() {
+                top
+            } else {
+                Term::Op(OpKind::Div, vec![top, rebuild_product(denominators)])
+            };
+            items[index] = (true, build_log(&base, argument));
+            changed = true;
+        }
+    }
+
     if !changed {
         return node.clone();
     }
@@ -184,6 +322,10 @@ fn rewrite_product(args: &[Term]) -> Term {
 }
 
 fn double_angle(factors: &[Term]) -> Option<Term> {
+    circular_double_angle(factors).or_else(|| hyperbolic_double_angle(factors))
+}
+
+fn circular_double_angle(factors: &[Term]) -> Option<Term> {
     let mut sine: Option<&Term> = None;
     let mut cosine: Option<&Term> = None;
     let mut coefficient = Value::from_int(1);
@@ -210,6 +352,35 @@ fn double_angle(factors: &[Term]) -> Option<Term> {
     }
     let half = coefficient.div(Value::from_int(2));
     Some(scale(half, call("sin", double(sine.clone()))))
+}
+
+fn hyperbolic_double_angle(factors: &[Term]) -> Option<Term> {
+    let mut sinh: Option<&Term> = None;
+    let mut cosh: Option<&Term> = None;
+    let mut coefficient = Value::from_int(1);
+    for factor in factors {
+        if let Some(argument) = trig_arg(factor, "sinh") {
+            if sinh.is_some() {
+                return None;
+            }
+            sinh = Some(argument);
+        } else if let Some(argument) = trig_arg(factor, "cosh") {
+            if cosh.is_some() {
+                return None;
+            }
+            cosh = Some(argument);
+        } else if let Term::Num(value) = factor {
+            coefficient = coefficient.mul(*value);
+        } else {
+            return None;
+        }
+    }
+    let (sinh, cosh) = (sinh?, cosh?);
+    if sinh != cosh {
+        return None;
+    }
+    let half = coefficient.div(Value::from_int(2));
+    Some(scale(half, call("sinh", double(sinh.clone()))))
 }
 
 // ---------------------------------------------------------------------------
@@ -311,6 +482,21 @@ fn trig_arg<'a>(term: &'a Term, name: &str) -> Option<&'a Term> {
 
 /// `(name, argument)` for `sin(u)^2` or `cos(u)^2`.
 fn trig_square(term: &Term) -> Option<(&str, &Term)> {
+    named_square(term, &["sin", "cos"])
+}
+
+/// `(name, argument)` for `sinh(u)^2` or `cosh(u)^2`.
+fn hyper_square(term: &Term) -> Option<(&str, &Term)> {
+    named_square(term, &["sinh", "cosh"])
+}
+
+/// `(name, argument)` for `tan(u)^2` or `cot(u)^2`.
+fn tan_square(term: &Term) -> Option<(&str, &Term)> {
+    named_square(term, &["tan", "cot"])
+}
+
+/// `(name, argument)` for `f(u)^2` where `f` is one of `names`.
+fn named_square<'a>(term: &'a Term, names: &[&str]) -> Option<(&'a str, &'a Term)> {
     let Term::Op(OpKind::Pow, args) = term else {
         return None;
     };
@@ -320,13 +506,79 @@ fn trig_square(term: &Term) -> Option<(&str, &Term)> {
     let Term::Call(name, inner) = &args[0] else {
         return None;
     };
-    if inner.len() != 1 {
+    if inner.len() != 1 || !names.contains(&name.as_str()) {
         return None;
     }
-    match name.as_str() {
-        "sin" => Some(("sin", &inner[0])),
-        "cos" => Some(("cos", &inner[0])),
-        _ => None,
+    Some((name, &inner[0]))
+}
+
+/// The base a logarithm carries: natural (`ln` or one-argument `log`), or an
+/// explicit base (`log[b](x)`).
+enum Base<'a> {
+    Natural,
+    Explicit(&'a Term),
+}
+
+/// Reads `ln(u)`, `log(u)`, `log[b](u)` and a numeric multiple `c*ln(u)` as
+/// `(base, argument, coefficient)`.
+fn as_log_term(term: &Term) -> Option<(Base<'_>, &Term, Value)> {
+    if let Some(inner) = natural_log_arg(term) {
+        return Some((Base::Natural, inner, Value::from_int(1)));
+    }
+    if let Term::Call(name, args) = term
+        && name == "log"
+        && args.len() == 2
+    {
+        return Some((Base::Explicit(&args[0]), &args[1], Value::from_int(1)));
+    }
+    if let Term::Op(OpKind::Mul, args) = term {
+        let mut coefficient = Value::from_int(1);
+        let mut log_part: Option<&Term> = None;
+        for arg in args {
+            if let Term::Num(value) = arg {
+                coefficient = coefficient.mul(*value);
+            } else if log_part.is_none() && (natural_log_arg(arg).is_some() || is_log2(arg)) {
+                log_part = Some(arg);
+            } else {
+                return None;
+            }
+        }
+        if let Some(log) = log_part {
+            if let Some(inner) = natural_log_arg(log) {
+                return Some((Base::Natural, inner, coefficient));
+            }
+            if let Term::Call(_, args) = log {
+                return Some((Base::Explicit(&args[0]), &args[1], coefficient));
+            }
+        }
+    }
+    None
+}
+
+fn is_log2(term: &Term) -> bool {
+    matches!(term, Term::Call(name, args) if name == "log" && args.len() == 2)
+}
+
+fn same_base(left: &Base<'_>, right: &Base<'_>) -> bool {
+    match (left, right) {
+        (Base::Natural, Base::Natural) => true,
+        (Base::Explicit(a), Base::Explicit(b)) => a == b,
+        _ => false,
+    }
+}
+
+fn build_log(base: &Base<'_>, argument: Term) -> Term {
+    match base {
+        Base::Natural => call("ln", argument),
+        Base::Explicit(b) => Term::Call("log".to_owned(), vec![(*b).clone(), argument]),
+    }
+}
+
+fn powered_argument(argument: &Term, coefficient: Value) -> Term {
+    if coefficient == Value::from_int(1) {
+        argument.clone()
+    } else {
+        power(argument.clone(), Term::Num(coefficient))
     }
 }
 

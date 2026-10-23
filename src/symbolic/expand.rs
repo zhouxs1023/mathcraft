@@ -145,6 +145,25 @@ fn summands(term: &Term, positive: bool) -> Option<Vec<Term>> {
                 let pieces = power(&merge_summands(summands(base, true)?), r.num)?;
                 return Some(if positive { pieces } else { negated(pieces) });
             }
+            // a^(b+c) -> a^b*a^c, splitting only the top-level sum of the
+            // exponent so the products inside it stay whole.
+            if matches!(
+                exponent,
+                Term::Op(OpKind::Add | OpKind::Sub | OpKind::Neg, _)
+            ) {
+                let mut pieces: Vec<(bool, Term)> = Vec::new();
+                shallow_summands(exponent, true, &mut pieces);
+                if pieces.len() >= 2 {
+                    let mut factors: Vec<Term> = Vec::new();
+                    for (sign, piece) in pieces {
+                        let expanded = expand(&piece);
+                        let power_exponent = if sign { expanded } else { negate(&expanded) };
+                        factors.push(Term::Op(OpKind::Pow, vec![expand(base), power_exponent]));
+                    }
+                    let product = Term::Op(OpKind::Mul, factors);
+                    return Some(vec![signed(&product, positive)]);
+                }
+            }
             Some(vec![signed(
                 &Term::Op(OpKind::Pow, vec![expand(base), expand(exponent)]),
                 positive,
@@ -202,6 +221,27 @@ fn quotient(piece: Term, bottom: &Term) -> Term {
         Term::Op(OpKind::Mul, vec![reciprocal, piece])
     } else {
         Term::Op(OpKind::Div, vec![piece, bottom.clone()])
+    }
+}
+
+/// The signed pieces of a top-level sum, without recursing into products —
+/// used to split `a^(b+c)` into `a^b*a^c` while leaving each exponent piece
+/// whole.
+fn shallow_summands(term: &Term, positive: bool, out: &mut Vec<(bool, Term)>) {
+    match term {
+        Term::Op(OpKind::Add, args) => {
+            for arg in args {
+                shallow_summands(arg, positive, out);
+            }
+        }
+        Term::Op(OpKind::Sub, args) if args.len() == 2 => {
+            shallow_summands(&args[0], positive, out);
+            shallow_summands(&args[1], !positive, out);
+        }
+        Term::Op(OpKind::Neg, args) if args.len() == 1 => {
+            shallow_summands(&args[0], !positive, out);
+        }
+        _ => out.push((positive, term.clone())),
     }
 }
 

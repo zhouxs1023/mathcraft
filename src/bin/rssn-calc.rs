@@ -305,6 +305,7 @@ Symbols
     expand((x+1)^2)   -> x^2+2*x+1       expand(a*(b+c)) -> a*b+a*c
     expand((a+b)^2)   -> a^2+2*a*b+b^2   expand(x*y+x)   -> x*y+x
     expand((x+1)*(x-1)) -> x^2-1         a+expand(x*y+x) -> x*y+a+x
+    expand(a^(b+c))   -> a^b*a^c         expand(a^(b-c)) -> a^b*a^(-c)
   eval(f, x=v) substitutes into f and evaluates what became constant:
     eval(x^2+1, x=3)    -> 10            eval(a*x+b, x=3) -> 3*a+b
     eval(x+y, x=2, y=3) -> 5
@@ -319,6 +320,8 @@ Symbols
     simplify(sin(x)^2+cos(x)^2) -> 1     simplify(2*sin(x)*cos(x)) -> sin(2*x)
     simplify(exp(ln(x))) -> x            simplify(sin(x)/cos(x))   -> tan(x)
     simplify(1-sin(x)^2) -> cos(x)^2     simplify(abs(x)^2)        -> x^2
+    simplify(1+tan(x)^2) -> sec(x)^2     simplify(cosh(x)^2-sinh(x)^2) -> 1
+    simplify(ln(x)+ln(y)) -> ln(x*y)
   numer(f) and denom(f) split a rational expression into its parts:
     numer((x+1)/(x-1)) -> x+1           denom((x+1)/(x-1)) -> x-1
     numer(x) -> x                        denom(x) -> 1
@@ -333,6 +336,9 @@ Symbols
     combine(ln(x)+ln(y)) -> ln(x*y)        combine(exp(a)*exp(b)) -> exp(a+b)
     combine(2*ln(x)) -> ln(x^2)             combine(sin(x)*cos(y)) ->
       sin(x+y)/2+sin(x-y)/2
+    combine(sqrt(x)*sqrt(y)) -> sqrt(x*y)   combine(ln(exp(x))) -> x
+    combine(exp(x)^2) -> exp(2*x)           combine(2*sin(x)*cos(y)) ->
+      sin(x+y)+sin(x-y)
   factor(p) splits a polynomial into products, over the rationals:
     factor(2*x^2+4*x) -> 2*x*(x+2)        factor(x^2-y^2) -> (x+y)*(x-y)
     factor(x^3-1) -> (x^2+x+1)*(x-1)      factor(x^2+1)   -> x^2+1
