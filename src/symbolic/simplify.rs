@@ -49,6 +49,11 @@ impl Product {
         }
     }
 
+    /// The numeric coefficient the product carries.
+    pub const fn coefficient(&self) -> Value {
+        self.coeff
+    }
+
     /// Decomposes a term; anything that is not plain multiplication stays whole.
     pub fn of(term: &Term) -> Self {
         match term {
@@ -145,8 +150,12 @@ impl Product {
             self.factors.push(term.clone());
             return;
         }
+        // `sqrt(4)*a` is `2*a`, but `ln(2)*a` stays as written: an exact
+        // argument with no exact value is what Maple leaves unevaluated.
         match collapse(term) {
-            Ok(Some(value)) => self.coeff = self.coeff.mul(value),
+            Ok(Some(value)) if value.is_exact() || has_decimal(term) => {
+                self.coeff = self.coeff.mul(value);
+            }
             _ => self.factors.push(term.clone()),
         }
     }
@@ -217,6 +226,16 @@ impl Product {
         } else {
             format!("{number}*{body}")
         }
+    }
+}
+
+/// Whether a term carries a decimal literal — the user asked for an inexact
+/// value, so `sin(0.5)*a` folds while `sin(1)*a` keeps the call.
+fn has_decimal(term: &Term) -> bool {
+    match term {
+        Term::Num(value) => !value.is_exact(),
+        Term::Op(_, args) | Term::Call(_, args) => args.iter().any(has_decimal),
+        Term::Const(_) | Term::Var(_) => false,
     }
 }
 

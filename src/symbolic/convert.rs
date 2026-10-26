@@ -385,7 +385,7 @@ fn sine_power(base: &Term, exponent: &Term) -> Option<Term> {
 
 /// `convert(f, parfrac, x)`. A sum of fractions is first gathered over one
 /// denominator the way `normal` does, then the single fraction is split.
-fn to_parfrac(term: &Term, variable: Option<&str>) -> Term {
+pub(crate) fn to_parfrac(term: &Term, variable: Option<&str>) -> Term {
     let combined = crate::symbolic::normal::normal(term);
     let (numerator, denominator) = as_fraction(&combined);
     let shared = variable
@@ -665,7 +665,7 @@ fn to_horner(term: &Term, variable: Option<&str>) -> Term {
 /// Coefficients of `term` by powers of `variable`, lowest power first, where
 /// each coefficient is a term: everything not containing the variable (a
 /// number, another variable, a call) stands for itself.
-fn coefficients_term(term: &Term, variable: &str) -> Option<Vec<Term>> {
+pub(crate) fn coefficients_term(term: &Term, variable: &str) -> Option<Vec<Term>> {
     if !contains_variable(term, variable) {
         return Some(vec![term.clone()]);
     }

@@ -265,6 +265,8 @@ pub fn collapse(term: &Term) -> Result<Option<Value>, String> {
                         | "factor"
                         | "normal"
                         | "convert"
+                        | "diff"
+                        | "int"
                 )
             {
                 return Ok(None);

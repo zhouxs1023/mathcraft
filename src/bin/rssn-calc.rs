@@ -313,6 +313,13 @@ Symbols
   substitution, a 0/0 form or a pole by approaching it from both sides:
     limit(sin(x)/x, x=0) -> 1            limit(1/x, x=0)    -> undefined
     limit(x^2, x=infinity) -> infinity   limit(1/x^2, x=0)  -> infinity
+  diff(f, x) is the derivative of f with respect to x, once per variable
+  listed, so diff(f, x, x) is the second derivative:
+    diff(x^2, x) -> 2*x                 diff(2^x, x) -> 2^x*ln(2)
+    diff(x*sin(x), x) -> sin(x)+x*cos(x)
+    diff(x^x, x) -> x^x*(ln(x)+1)
+    diff(sin(x)/x, x) -> (x*cos(x)-sin(x))/x^2
+    diff(x^2, x, x) -> 2                diff(a/x^2, x) -> (-2*a)/x^3
   solve(f, x) is the value of x where f is zero, for f up to degree two:
     solve(2*x-10=0, x)   -> 5            solve(x^2=1, x)    -> {{1, -1}}
     solve(x^2-4*x+4, x)  -> 2
@@ -368,7 +375,7 @@ Functions
   arcsinh arccosh arctanh arccoth arcsech arccsch asinh acosh atanh
   exp ln log log2 log10 expm1
   atan2 arctan2 min max mod rem pow nroot surd hypot gcd lcm
-  binomial irem iquo evalf expand eval limit solve simplify
+  binomial irem iquo evalf expand eval limit diff solve simplify
   numer denom coeff subs collect combine factor normal convert
   GAMMA fact factorial erf erfc Beta radians degrees
   re Re im Im arg argument conjugate csgn (complex parts)

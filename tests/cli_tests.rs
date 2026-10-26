@@ -446,6 +446,45 @@ fn limit_approaches_from_both_sides() {
 }
 
 #[test]
+fn diff_takes_derivatives_like_maple() {
+    // Powers, products and the chain rule, one rule at a time.
+    assert_eq!(eval("diff(x^2, x)"), "2*x");
+    assert_eq!(eval("diff(3*x^2+2*x+1, x)"), "6*x+2");
+    assert_eq!(eval("diff(x*sin(x), x)"), "sin(x)+x*cos(x)");
+    assert_eq!(eval("diff(x^x, x)"), "x^x*(ln(x)+1)");
+    assert_eq!(eval("diff(2^x, x)"), "2^x*ln(2)");
+    // The quotient rule puts the terms over one denominator.
+    assert_eq!(eval("diff(sin(x)/x, x)"), "(x*cos(x)-sin(x))/x^2");
+    assert_eq!(eval("diff(a/x^2, x)"), "(-2*a)/x^3");
+    assert_eq!(eval("diff(x/(1-x), x)"), "1/(x^2-2*x+1)");
+    // Every Maple name differentiates through its outer rule.
+    assert_eq!(eval("diff(ln(x), x)"), "1/x");
+    assert_eq!(eval("diff(log10(x), x)"), "1/(x*ln(10))");
+    assert_eq!(eval("diff(exp(x), x)"), "exp(x)");
+    assert_eq!(eval("diff(abs(x), x)"), "signum(x)");
+    assert_eq!(eval("diff(atan(x), x)"), "1/(x^2+1)");
+    assert_eq!(eval("diff(arcsin(x), x)"), "1/sqrt(1-x^2)");
+    assert_eq!(eval("diff(tan(x), x)"), "sec(x)^2");
+    assert_eq!(eval("diff(sqrt(x), x)"), "1/(2*sqrt(x))");
+    assert_eq!(eval("diff(erf(x), x)"), "(2*exp(-x^2))/sqrt(pi)");
+    // A repeated variable takes the higher derivative.
+    assert_eq!(eval("diff(x^2, x, x)"), "2");
+    assert_eq!(eval("diff(sin(x), x, x)"), "-sin(x)");
+    // Differentiating with respect to another symbol leaves y alone, and a
+    // constant does not move.
+    assert_eq!(eval("diff(x*y, x)"), "y");
+    assert_eq!(eval("diff(x^2, y)"), "0");
+    assert_eq!(eval("diff(5, x)"), "0");
+    assert_eq!(eval("diff(a, x)"), "0");
+    // A non-differentiable or unknown function is echoed back instead.
+    assert_eq!(eval("diff(BesselJ(1, x), x)"), "diff(BesselJ(1, x), x)");
+    assert_eq!(eval("diff(floor(x), x)"), "diff(floor(x), x)");
+    assert_eq!(eval("diff(x^2, 2)"), "diff(x^2, 2)");
+    // The result is an ordinary expression, so eval() still reads it.
+    assert_eq!(eval("eval(diff(x^2, x), x=3)"), "6");
+}
+
+#[test]
 fn solve_reads_degrees_up_to_two() {
     assert_eq!(eval("solve(x=5, x)"), "5");
     assert_eq!(eval("solve(2*x-10=0, x)"), "5");

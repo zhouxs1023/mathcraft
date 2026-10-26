@@ -11,6 +11,8 @@
 //! equations (`x=2`) and free symbols they need would be gone.
 
 use crate::dag::symbol::OpKind;
+use crate::symbolic::diff;
+use crate::symbolic::int;
 use crate::symbolic::pipeline::{Term, collapse};
 use crate::symbolic::value::Value;
 
@@ -32,6 +34,8 @@ pub fn command(name: &str, children: &[Term]) -> Option<Term> {
         "factor" => factor_command(children),
         "normal" => normal_command(children),
         "convert" => convert_command(children),
+        "diff" => diff::diff(children).map(keep),
+        "int" => int::int(children).map(keep),
         _ => None,
     }
 }
