@@ -1,6 +1,6 @@
-//! # rssn-advanced
+//! # mathcraft
 //!
-//! **rssn-advanced** is the symbolic computation engine of the
+//! **mathcraft** is the symbolic computation engine of the
 //! [rssn](https://github.com/Apich-Organization/rssn) project.  It provides a
 //! hash-consed expression DAG, a [Cranelift](https://cranelift.dev/)-backed JIT
 //! compiler, heuristic and e-graph simplification, multi-architecture inline-asm
@@ -33,8 +33,8 @@
 //! ### Parse and evaluate
 //!
 //! ```rust
-//! use rssn_advanced::dag::builder::DagBuilder;
-//! use rssn_advanced::parser::expr::parse_expression;
+//! use mathcraft::dag::builder::DagBuilder;
+//! use mathcraft::parser::expr::parse_expression;
 //!
 //! let mut builder = DagBuilder::new();
 //! // parse_expression(input, &mut builder) -> Result<DagNodeId, ParseError>
@@ -48,10 +48,10 @@
 //! # // cfg guard: skip when cranelift-jit feature is absent
 //! # #[cfg(not(feature = "cranelift-jit"))] fn main() {}
 //! # #[cfg(feature = "cranelift-jit")] fn main() {
-//! use rssn_advanced::dag::builder::DagBuilder;
-//! use rssn_advanced::parser::expr::parse_expression;
-//! use rssn_advanced::ast::convert::dag_to_ast;
-//! use rssn_advanced::jit::compiler::JitCompiler;
+//! use mathcraft::dag::builder::DagBuilder;
+//! use mathcraft::parser::expr::parse_expression;
+//! use mathcraft::ast::convert::dag_to_ast;
+//! use mathcraft::jit::compiler::JitCompiler;
 //!
 //! let mut builder = DagBuilder::new();
 //! let root = parse_expression("x^2 + 2*x + 1", &mut builder).unwrap();
@@ -75,10 +75,10 @@
 //! # #[cfg(not(feature = "cranelift-jit"))] fn main() {}
 //! # #[cfg(feature = "cranelift-jit")] fn main() {
 //! use std::sync::Arc;
-//! use rssn_advanced::dag::builder::DagBuilder;
-//! use rssn_advanced::custom::descriptor::{CustomOpDescriptor, CustomOpRegistry, EvalFn};
-//! use rssn_advanced::egraph::egraph::{EGraph, EGraphConfig};
-//! use rssn_advanced::jit::compiler::JitCompiler;
+//! use mathcraft::dag::builder::DagBuilder;
+//! use mathcraft::custom::descriptor::{CustomOpDescriptor, CustomOpRegistry, EvalFn};
+//! use mathcraft::egraph::egraph::{EGraph, EGraphConfig};
+//! use mathcraft::jit::compiler::JitCompiler;
 //!
 //! extern "C" fn my_relu(x: f64) -> f64 { x.max(0.0) }
 //!
@@ -173,7 +173,7 @@
     html_favicon_url = "https://raw.githubusercontent.com/Apich-Organization/rssn/refs/heads/dev/doc/favicon.ico"
 )]
 // -------------------------------------------------------------------------
-// Rust Lint Configuration: rssn-advanced
+// Rust Lint Configuration: mathcraft
 // -------------------------------------------------------------------------
 
 // -------------------------------------------------------------------------
@@ -246,7 +246,7 @@
 ///   --simplify/render--> text  (free symbols kept: `a+2a` -> `3*a`)
 /// ```
 ///
-/// This is the engine behind the `rssn-calc` binary; it lives in the library so
+/// This is the engine behind the `mathcraft-calc` binary; it lives in the library so
 /// it can be unit-tested and reused by other front-ends.
 #[allow(
     // The calculator indexes vectors it built itself and does exact integer

@@ -1086,6 +1086,37 @@ dependencies = [
 ]
 
 [[package]]
+name = "mathcraft"
+version = "0.1.5"
+dependencies = [
+ "arbitrary",
+ "assert_approx_eq",
+ "bigdecimal",
+ "bincode-next",
+ "bytemuck",
+ "cbindgen",
+ "cranelift-codegen",
+ "cranelift-frontend",
+ "cranelift-jit",
+ "cranelift-module",
+ "cranelift-native",
+ "criterion",
+ "dtact",
+ "libc",
+ "loom",
+ "nom",
+ "pastey",
+ "pollster",
+ "proptest",
+ "rapidhash",
+ "serial_test",
+ "smallvec",
+ "tokio",
+ "wgpu",
+ "windows-sys 0.61.2",
+]
+
+[[package]]
 name = "memchr"
 version = "2.8.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1618,37 +1649,6 @@ name = "renderdoc-sys"
 version = "1.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "19b30a45b0cd0bcca8037f3d0dc3421eaf95327a17cad11964fb8179b4fc4832"
-
-[[package]]
-name = "rssn-advanced"
-version = "0.1.5"
-dependencies = [
- "arbitrary",
- "assert_approx_eq",
- "bigdecimal",
- "bincode-next",
- "bytemuck",
- "cbindgen",
- "cranelift-codegen",
- "cranelift-frontend",
- "cranelift-jit",
- "cranelift-module",
- "cranelift-native",
- "criterion",
- "dtact",
- "libc",
- "loom",
- "nom",
- "pastey",
- "pollster",
- "proptest",
- "rapidhash",
- "serial_test",
- "smallvec",
- "tokio",
- "wgpu",
- "windows-sys 0.61.2",
-]
 
 [[package]]
 name = "rustc-hash"

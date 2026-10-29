@@ -1,13 +1,13 @@
 [package]
-name = "rssn-advanced"
+name = "mathcraft"
 version = "0.1.5"
 edition = "2024"
 rust-version = "1.93.0"
-authors = ["The rssn-advanced developers"]
-description = "This is rssn-advanced: The next generation symbolic core of rssn."
+authors = ["The mathcraft developers"]
+description = "This is mathcraft: The next generation symbolic core of rssn."
 license = "Apache-2.0"
-repository = "https://github.com/Apich-Organization/rssn-advanced"
-homepage = "https://github.com/Apich-Organization/rssn-advanced"
+repository = "https://github.com/Apich-Organization/mathcraft"
+homepage = "https://github.com/Apich-Organization/mathcraft"
 readme = "README.md"
 keywords = [
     "scientific-computing",
@@ -29,10 +29,10 @@ exclude = []
 crate-type = ["cdylib", "rlib", "staticlib"]
 
 # Standalone executable: a Maple-style calculator front-end for the engine.
-#   cargo build --release --bin rssn-calc   ->   target/release/rssn-calc.exe
+#   cargo build --release --bin mathcraft-calc   ->   target/release/mathcraft-calc.exe
 [[bin]]
-name = "rssn-calc"
-path = "src/bin/rssn-calc.rs"
+name = "mathcraft-calc"
+path = "src/bin/mathcraft-calc.rs"
 
 [profile.bench]
 lto = true
@@ -130,7 +130,7 @@ windows-sys = { version = "0.61", features = [
 assert_approx_eq = "1.1"
 
 [[bench]]
-name = "rssn_advanced_benches"
+name = "mathcraft_benches"
 harness = false
 
 [package.metadata.docs.rs]

@@ -60,9 +60,10 @@ fn structured(expression: &Term, variable: &str) -> Option<Term> {
             Some(add(terms))
         }
         Term::Op(OpKind::Neg, args) => {
-            let [argument] = args.as_slice() else {
+            if args.len() != 1 {
                 return None;
-            };
+            }
+            let argument = &args[0];
             Some(negate(integral(argument, variable)?))
         }
         Term::Op(OpKind::Mul, args) => product(args, variable),
@@ -96,8 +97,16 @@ fn polynomial(expression: &Term, variable: &str) -> Option<Term> {
             continue;
         }
         let raised = num(i128::try_from(degree).ok()? + 1);
+        let coefficient_term = if let Term::Num(Value::Exact(c)) = coefficient
+            && let Term::Num(Value::Exact(r)) = &raised
+        {
+            // Simplify exact rational division: 2/2 -> 1, 1/3 stays 1/3.
+            Term::Num(Value::Exact(c.div(*r)?))
+        } else {
+            div(coefficient.clone(), raised.clone())
+        };
         terms.push(mul(vec![
-            div(coefficient.clone(), raised.clone()),
+            coefficient_term,
             pow(Term::Var(variable.to_owned()), raised),
         ]));
     }
@@ -122,14 +131,74 @@ fn product(factors: &[Term], variable: &str) -> Option<Term> {
     }
     if let Some(term) = substitution(&varying, variable) {
         free.push(term);
-        return Some(mul(free));
+        let result = mul(free);
+        // Simplify coefficient * division: 2 * (x^2/2) -> x^2
+        return Some(simplify_coeff_mul_div(result));
     }
-    if let [single] = varying.as_slice() {
-        let term = integral(single, variable)?;
+    if varying.len() == 1 {
+        let term = integral(&varying[0], variable)?;
+        // Simplify coefficient * integral: 2 * (x^2/2) -> x^2, 3 * (x^3/3) -> x^3.
+        if free.len() == 1 {
+            if let Term::Num(Value::Exact(c)) = &free[0] {
+                if let Term::Op(OpKind::Div, div_args) = &term {
+                    if div_args.len() == 2 {
+                        // Compute (c * num) / den.
+                        let new_num = mul(vec![Term::Num(Value::Exact(*c)), div_args[0].clone()]);
+                        if let Term::Num(Value::Exact(den)) = &div_args[1] {
+                            // Try to simplify: if new_num is a number, divide by den.
+                            if let Term::Num(Value::Exact(new_num_val)) = &new_num {
+                                let simplified = Value::Exact(new_num_val.div(*den)?);
+                                if simplified == Value::from_int(1) {
+                                    return Some(div_args[0].clone());
+                                }
+                                return Some(Term::Op(OpKind::Div, vec![Term::Num(simplified), div_args[1].clone()]));
+                            }
+                            // For polynomial numerators like x^2: check if coefficient c divides den.
+                            if let Some(simplified_coeff) = c.div(*den) {
+                                // c/den * num
+                                return Some(mul(vec![Term::Num(Value::Exact(simplified_coeff)), div_args[0].clone()]));
+                            }
+                            // Otherwise return (c*num)/den.
+                            return Some(Term::Op(OpKind::Div, vec![new_num, div_args[1].clone()]));
+                        }
+                    }
+                }
+            }
+        }
         free.push(term);
-        return Some(mul(free));
+        return Some(simplify_coeff_mul_div(mul(free)));
     }
     None
+}
+
+/// Simplify a product of a constant and a division: c * (num/den) -> (c*num)/den,
+/// and if c divides den, simplify to (c/den)*num.
+fn simplify_coeff_mul_div(term: Term) -> Term {
+    // Match c * (num/den) where c is a constant
+    if let Term::Op(OpKind::Mul, args) = &term {
+        if args.len() == 2 {
+            // Check if one arg is a constant and the other is a division
+            if let (Term::Num(Value::Exact(c)), Term::Op(OpKind::Div, div_args)) = (&args[0], &args[1]) {
+                if div_args.len() == 2 {
+                    if let Term::Num(Value::Exact(den)) = &div_args[1] {
+                        if let Some(simplified_coeff) = c.div(*den) {
+                            // c/den * num
+                            return mul(vec![Term::Num(Value::Exact(simplified_coeff)), div_args[0].clone()]);
+                        }
+                    }
+                }
+            } else if let (Term::Op(OpKind::Div, div_args), Term::Num(Value::Exact(c))) = (&args[0], &args[1]) {
+                if div_args.len() == 2 {
+                    if let Term::Num(Value::Exact(den)) = &div_args[1] {
+                        if let Some(simplified_coeff) = c.div(*den) {
+                            return mul(vec![Term::Num(Value::Exact(simplified_coeff)), div_args[0].clone()]);
+                        }
+                    }
+                }
+            }
+        }
+    }
+    term
 }
 
 /// One factor is a power (or the whole product) whose derivative the other
@@ -144,7 +213,9 @@ fn substitution(factors: &[Term], variable: &str) -> Option<Term> {
         }
         let rest = Product::of(&mul(flat));
         if let Term::Op(OpKind::Pow, powers) = factor
-            && let [base, Term::Num(Value::Exact(exponent))] = powers.as_slice()
+            && powers.len() == 2
+            && let Term::Num(Value::Exact(exponent)) = &powers[1]
+            && let Some(base) = powers.first()
             && let Some(term) = primitive_for(base, *exponent, &rest, variable)
         {
             return Some(term);
@@ -221,19 +292,19 @@ fn flatten_sum(term: &Term, positive: bool, out: &mut Vec<(bool, Term)>) {
             }
         }
         Term::Op(OpKind::Sub, args) => {
-            let [left, right] = args.as_slice() else {
+            if args.len() != 2 {
                 out.push((positive, term.clone()));
                 return;
-            };
-            flatten_sum(left, positive, out);
-            flatten_sum(right, !positive, out);
+            }
+            flatten_sum(&args[0], positive, out);
+            flatten_sum(&args[1], !positive, out);
         }
         Term::Op(OpKind::Neg, args) => {
-            let [inner] = args.as_slice() else {
+            if args.len() != 1 {
                 out.push((positive, term.clone()));
                 return;
-            };
-            flatten_sum(inner, !positive, out);
+            }
+            flatten_sum(&args[0], !positive, out);
         }
         other => out.push((positive, other.clone())),
     }
@@ -272,22 +343,22 @@ fn split_denominator(denominator: &Term, variable: &str) -> Option<(Term, Term, 
             if is_zero(&constant) {
                 return None;
             }
-            let [factor] = varying.as_slice() else {
+            if varying.len() != 1 {
                 return None;
-            };
-            if let Term::Op(OpKind::Pow, powers) = factor
-                && let [base, exponent] = powers.as_slice()
-                && let Some(power) = integer_power(exponent)
-            {
-                return Some((constant, base.clone(), power));
+            }
+            let factor = &varying[0];
+            if let Term::Op(OpKind::Pow, powers) = factor {
+                if powers.len() == 2 {
+                    return Some((constant, powers[0].clone(), integer_power(&powers[1])?));
+                }
             }
             Some((constant, factor.clone(), 1))
         }
         Term::Op(OpKind::Pow, args) => {
-            let [base, exponent] = args.as_slice() else {
+            if args.len() != 2 {
                 return None;
-            };
-            Some((one(), base.clone(), integer_power(exponent)?))
+            }
+            Some((one(), args[0].clone(), integer_power(&args[1])?))
         }
         other => {
             if is_zero(other) {
@@ -388,10 +459,12 @@ fn quadratic_fraction(
         return None;
     };
     let top = coefficients_term(numerator, variable)?;
-    let (floor, slope) = match top.as_slice() {
-        [scalar] => (scalar.clone(), num(0)),
-        [constant_part, linear_part] => (constant_part.clone(), linear_part.clone()),
-        _ => return None,
+    let (floor, slope) = if top.len() >= 2 {
+        (top[0].clone(), if top.len() > 1 { top[1].clone() } else { num(0) })
+    } else if top.len() == 1 {
+        (top[0].clone(), num(0))
+    } else {
+        return None;
     };
     let twice_leading = mul(vec![leading.clone(), two()]);
     let combined = sub(
@@ -501,9 +574,10 @@ fn power_table(base: &Term, exponent: &Term, variable: &str) -> Option<Term> {
     if exact.den != 1 {
         return None;
     }
-    let [argument] = args.as_slice() else {
+    if args.len() != 1 {
         return None;
-    };
+    }
+    let argument = &args[0];
     let scale = linear_scale(argument, variable)?;
     let value = match (name.as_str(), exact.num) {
         ("sec", 2) | ("cos", -2) => call("tan", argument.clone()),

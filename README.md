@@ -1,15 +1,15 @@
-# rssn-advanced
+# mathcraft
 
-[![Crates.io](https://img.shields.io/crates/v/rssn-advanced.svg)](https://crates.io/crates/rssn-advanced)
-[![Docs.rs](https://docs.rs/rssn-advanced/badge.svg)](https://docs.rs/rssn-advanced)
-[![License](https://img.shields.io/crates/l/rssn-advanced)](LICENSE)
-[![Scc Count Badge Code](https://sloc.xyz/github/Apich-Organization/rssn-advanced/?category=code)](https://github.com/Apich-Organization/rssn-advanced/)
-[![Scc Count Badge Lines](https://sloc.xyz/github/Apich-Organization/rssn-advanced/?category=lines)](https://github.com/Apich-Organization/rssn-advanced/)
-[![Scc Count Badge Comments](https://sloc.xyz/github/Apich-Organization/rssn-advanced/?category=comments)](https://github.com/Apich-Organization/rssn-advanced/)
+[![Crates.io](https://img.shields.io/crates/v/mathcraft.svg)](https://crates.io/crates/mathcraft)
+[![Docs.rs](https://docs.rs/mathcraft/badge.svg)](https://docs.rs/mathcraft)
+[![License](https://img.shields.io/crates/l/mathcraft)](LICENSE)
+[![Scc Count Badge Code](https://sloc.xyz/github/Apich-Organization/mathcraft/?category=code)](https://github.com/Apich-Organization/mathcraft/)
+[![Scc Count Badge Lines](https://sloc.xyz/github/Apich-Organization/mathcraft/?category=lines)](https://github.com/Apich-Organization/mathcraft/)
+[![Scc Count Badge Comments](https://sloc.xyz/github/Apich-Organization/mathcraft/?category=comments)](https://github.com/Apich-Organization/mathcraft/)
 [![Discord Server](https://img.shields.io/discord/1459399539403522074.svg?label=Discord&logo=discord&color=blue)](https://discord.gg/D5e2czMTT9)
 [![DOI](https://zenodo.org/badge/DOI/10.6084/m9.figshare.31044715.svg)](https://doi.org/10.6084/m9.figshare.31044715)
 
-**rssn-advanced** is the symbolic computation engine of the [rssn](https://github.com/Apich-Organization/rssn) project.
+**mathcraft** is the symbolic computation engine of the [rssn](https://github.com/Apich-Organization/rssn) project.
 It provides:
 
 - a **hash-consed expression DAG** for structurally-shared, deduplicated storage of symbolic expressions;
@@ -21,7 +21,7 @@ It provides:
 
 ---
 
-## When to use rssn-advanced
+## When to use mathcraft
 
 | Use case | Good fit? |
 |----------|:---------:|
@@ -79,7 +79,7 @@ Add to `Cargo.toml`:
 
 ```toml
 [dependencies]
-rssn-advanced = "0.1"
+mathcraft = "0.1"
 ```
 
 Parse an expression and JIT-compile it:
@@ -88,10 +88,10 @@ Parse an expression and JIT-compile it:
 # // cfg guard: skip compilation when cranelift-jit feature is absent
 # #[cfg(not(feature = "cranelift-jit"))] fn main() {}
 # #[cfg(feature = "cranelift-jit")] fn main() {
-use rssn_advanced::dag::builder::DagBuilder;
-use rssn_advanced::parser::expr::parse_expression;
-use rssn_advanced::ast::convert::dag_to_ast;
-use rssn_advanced::jit::compiler::JitCompiler;
+use mathcraft::dag::builder::DagBuilder;
+use mathcraft::parser::expr::parse_expression;
+use mathcraft::ast::convert::dag_to_ast;
+use mathcraft::jit::compiler::JitCompiler;
 
 let mut builder = DagBuilder::new();
 let root = parse_expression("x^2 + 2*x + 1", &mut builder).unwrap();
@@ -116,10 +116,10 @@ Register a custom operator that plugs into all pipeline stages:
 # #[cfg(not(feature = "cranelift-jit"))] fn main() {}
 # #[cfg(feature = "cranelift-jit")] fn main() {
 use std::sync::Arc;
-use rssn_advanced::dag::builder::DagBuilder;
-use rssn_advanced::custom::descriptor::{CustomOpDescriptor, CustomOpRegistry, EvalFn};
-use rssn_advanced::egraph::egraph::{EGraph, EGraphConfig};
-use rssn_advanced::jit::compiler::JitCompiler;
+use mathcraft::dag::builder::DagBuilder;
+use mathcraft::custom::descriptor::{CustomOpDescriptor, CustomOpRegistry, EvalFn};
+use mathcraft::egraph::egraph::{EGraph, EGraphConfig};
+use mathcraft::jit::compiler::JitCompiler;
 
 extern "C" fn relu(x: f64) -> f64 { x.max(0.0) }
 
@@ -155,7 +155,7 @@ let _rule_reg = reg.build_rule_registry();
 
 ```c
 /*
- * basics.c — rssn-advanced C API walkthrough
+ * basics.c — mathcraft C API walkthrough
  *
  * Demonstrates:
  *   1. Building a DAG expression (x^2 + 2*x + 1)
@@ -171,7 +171,7 @@ let _rule_reg = reg.build_rule_registry();
 #include <stdlib.h>
 #include <stdint.h>
 
-#include "../rssn-advanced.h"
+#include "../mathcraft.h"
 
 /* ── helpers ──────────────────────────────────────────────────────────────── */
 
@@ -285,7 +285,7 @@ int main(void)
 
 ```text
 ┌─────────────────────────────────────────────────────────┐
-│                     rssn-advanced                       │
+│                     mathcraft                       │
 │                                                         │
 │  parser ──→ dag ──→ ast ──→ jit ──→ native fn ptr      │
 │               │       │       │                         │
@@ -368,4 +368,4 @@ Licensed under the [Apache 2.0 License](LICENSE).
 - [SECURITY.md](SECURITY.md) — responsible disclosure policy
 - [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md) — community standards
 - [bench_reports.md](bench_reports.md) — full benchmark output
-- [GitHub Wiki](https://github.com/Apich-Organization/rssn-advanced/wiki) — extended documentation
+- [GitHub Wiki](https://github.com/Apich-Organization/mathcraft/wiki) — extended documentation

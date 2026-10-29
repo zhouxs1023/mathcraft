@@ -35,7 +35,7 @@ pub fn command(name: &str, children: &[Term]) -> Option<Term> {
         "normal" => normal_command(children),
         "convert" => convert_command(children),
         "diff" => diff::diff(children).map(keep),
-        "int" => int::int(children).map(keep),
+        "int" => int::int(children).map(|t| crate::symbolic::identity::simplify(&t)).map(keep),
         _ => None,
     }
 }
