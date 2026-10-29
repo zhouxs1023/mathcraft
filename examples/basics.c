@@ -1,5 +1,5 @@
 /*
- * basics.c — rssn-advanced C API walkthrough
+ * basics.c — mathcraft C API walkthrough
  *
  * Demonstrates:
  *   1. Building a DAG expression (x^2 + 2*x + 1)
@@ -15,7 +15,7 @@
 #include <stdlib.h>
 #include <stdint.h>
 
-#include "../rssn-advanced.h"
+#include "../mathcraft.h"
 
 /* ── helpers ──────────────────────────────────────────────────────────────── */
 

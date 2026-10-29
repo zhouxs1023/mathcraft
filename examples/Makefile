@@ -1,7 +1,7 @@
 CC      = gcc
 CFLAGS  = -Wall -Wextra -O2 -I..
 LIB_DIR = ../target/release
-LIB     = rssn_advanced
+LIB     = mathcraft
 
 # Windows (MinGW/MSYS2): no rpath — the DLL is found via PATH or the
 # directory that the binary lives in.  Linux: embed rpath so the binary

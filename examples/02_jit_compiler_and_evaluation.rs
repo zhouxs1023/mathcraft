@@ -7,15 +7,15 @@
 //!
 //! Run with: `cargo run --example 02_jit_compiler_and_evaluation --features cranelift-jit,cranelift-frontend,cranelift-native,cranelift-codegen,cranelift-module`
 
-use rssn_advanced::ast::convert::dag_to_ast;
-use rssn_advanced::dag::builder::DagBuilder;
-use rssn_advanced::parser::parse_expression;
+use mathcraft::ast::convert::dag_to_ast;
+use mathcraft::dag::builder::DagBuilder;
+use mathcraft::parser::parse_expression;
 
 #[cfg(feature = "cranelift-jit")]
-use rssn_advanced::jit::compiler::JitCompiler;
+use mathcraft::jit::compiler::JitCompiler;
 
 fn main() {
-    println!("=== RSSN-Advanced Example 02: JIT Compiler & Evaluation ===\n");
+    println!("=== mathcraft Example 02: JIT Compiler & Evaluation ===\n");
 
     // 1. Construct the symbolic math expression
     let mut builder = DagBuilder::new();

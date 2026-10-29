@@ -1,4 +1,4 @@
-//! `extern "C"` entry points for the RSSN-Advanced API.
+//! `extern "C"` entry points for the mathcraft API.
 //!
 //! Exposes a flat C API, capturing panics securely at the FFI boundary to
 //! avoid undefined behavior (UB).

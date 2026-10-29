@@ -1,4 +1,4 @@
-//! Property-based tests for rssn-advanced using proptest.
+//! Property-based tests for mathcraft using proptest.
 //!
 //! These tests verify algebraic correctness guarantees that hold for all
 //! inputs within the described domains. They complement the unit tests by
@@ -20,8 +20,8 @@
 //!   their Rust equivalents.
 
 use proptest::prelude::*;
-use rssn_advanced::dag::builder::DagBuilder;
-use rssn_advanced::dag::node::DagNodeId;
+use mathcraft::dag::builder::DagBuilder;
+use mathcraft::dag::node::DagNodeId;
 
 // =========================================================================
 // Helpers
@@ -139,7 +139,7 @@ proptest! {
         match b.parse(&s) {
             Ok(root) => {
                 let node = b.arena().get(root).expect("root in arena");
-                let rssn_advanced::dag::symbol::SymbolKind::Constant(parsed) = node.kind else {
+                let mathcraft::dag::symbol::SymbolKind::Constant(parsed) = node.kind else {
                     prop_assert!(false, "expected Constant node, got {:?}", node.kind);
                     return Ok(());
                 };
@@ -178,8 +178,8 @@ proptest! {
 #[cfg(feature = "jit")]
 mod jit_props {
     use super::*;
-    use rssn_advanced::ast::convert::dag_to_ast;
-    use rssn_advanced::jit::compiler::{JitCompiler, OptConfig};
+    use mathcraft::ast::convert::dag_to_ast;
+    use mathcraft::jit::compiler::{JitCompiler, OptConfig};
 
     /// Compiles a constant expression and verifies the JIT result matches
     /// the expected value computed in native Rust.
@@ -466,8 +466,8 @@ mod jit_props {
 #[cfg(feature = "jit")]
 mod analysis_props {
     use super::*;
-    use rssn_advanced::ast::convert::dag_to_ast;
-    use rssn_advanced::jit::analysis::analyze;
+    use mathcraft::ast::convert::dag_to_ast;
+    use mathcraft::jit::analysis::analyze;
 
     proptest! {
         /// If analysis says `is_positive`, the expression is actually > 0 at
@@ -515,7 +515,7 @@ mod analysis_props {
         /// classify_exponent returns IntPow(n) for all positive integers 2..=16.
         #[test]
         fn classify_exponent_covers_int_range(n in 2u32..=16) {
-            use rssn_advanced::jit::analysis::{PowExpansion, classify_exponent};
+            use mathcraft::jit::analysis::{PowExpansion, classify_exponent};
             let result = classify_exponent(n as f64);
             prop_assert_eq!(result, PowExpansion::IntPow(n));
         }
@@ -523,7 +523,7 @@ mod analysis_props {
         /// classify_exponent returns NegIntPow(n) for -1..=-8.
         #[test]
         fn classify_exponent_covers_neg_int_range(n in 1u32..=8) {
-            use rssn_advanced::jit::analysis::{PowExpansion, classify_exponent};
+            use mathcraft::jit::analysis::{PowExpansion, classify_exponent};
             let result = classify_exponent(-(n as f64));
             prop_assert_eq!(result, PowExpansion::NegIntPow(n));
         }
@@ -536,11 +536,11 @@ mod analysis_props {
 
 mod ffi_props {
     use super::*;
-    use rssn_advanced::ffi::c_api::{
+    use mathcraft::ffi::c_api::{
         rssn_dag_add, rssn_dag_constant, rssn_dag_div, rssn_dag_free, rssn_dag_mul, rssn_dag_neg,
         rssn_dag_new, rssn_dag_parse, rssn_dag_pow, rssn_dag_sub,
     };
-    use rssn_advanced::ffi::types::RssnStatus;
+    use mathcraft::ffi::types::RssnStatus;
 
     proptest! {
         /// Constant nodes built via FFI match the value inserted.
@@ -550,9 +550,9 @@ mod ffi_props {
             let id = rssn_dag_constant(builder, val);
             prop_assert_ne!(id, u32::MAX, "constant must not fail");
             let b = unsafe { &mut *builder };
-            let node = b.arena().get(rssn_advanced::dag::node::DagNodeId::new(id))
+            let node = b.arena().get(mathcraft::dag::node::DagNodeId::new(id))
                 .expect("node in arena");
-            let rssn_advanced::dag::symbol::SymbolKind::Constant(node_val) = node.kind else {
+            let mathcraft::dag::symbol::SymbolKind::Constant(node_val) = node.kind else {
                 prop_assert!(false, "expected Constant node");
                 return Ok(());
             };

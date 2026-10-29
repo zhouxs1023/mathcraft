@@ -2,9 +2,9 @@
 
 #[cfg(test)]
 mod ast_tests {
-    use rssn_advanced::ast::convert::{ast_to_dag, dag_to_ast};
-    use rssn_advanced::dag::builder::DagBuilder;
-    use rssn_advanced::dag::symbol::{OpKind, SymbolKind};
+    use mathcraft::ast::convert::{ast_to_dag, dag_to_ast};
+    use mathcraft::dag::builder::DagBuilder;
+    use mathcraft::dag::symbol::{OpKind, SymbolKind};
 
     #[test]
     fn test_complex_ast_projection_traversal() {
@@ -35,14 +35,14 @@ mod ast_tests {
         assert_eq!(root_node.kind, SymbolKind::Operator(OpKind::Add));
 
         // Get left child (x * y)
-        if let rssn_advanced::ast::projection::AstChildList::Two([left_ptr, right_ptr]) =
+        if let mathcraft::ast::projection::AstChildList::Two([left_ptr, right_ptr]) =
             root_node.children
         {
             let left_child = ast.resolve(0, left_ptr).unwrap();
             assert_eq!(left_child.kind, SymbolKind::Operator(OpKind::Mul));
 
             // Get left-left child ("x")
-            if let rssn_advanced::ast::projection::AstChildList::Two([ll_ptr, _]) =
+            if let mathcraft::ast::projection::AstChildList::Two([ll_ptr, _]) =
                 left_child.children
             {
                 let left_idx = left_ptr.resolve(0).unwrap();
@@ -89,23 +89,23 @@ mod ast_tests {
         // Let's perform a local transformation: rewrite (a + b) + (a + b) to (a + b) * 2.0
         // We replace the root node (index 0) with a Multiplication operator having sum (index 1) and a new constant 2.0 as children.
         // We can append constant 2.0 at the end of the AST array (index 7).
-        let two_const = rssn_advanced::ast::projection::AstNode {
+        let two_const = mathcraft::ast::projection::AstNode {
             kind: SymbolKind::Constant(2.0),
             value: 2.0,
-            dag_id: rssn_advanced::dag::node::DagNodeId::NONE,
-            children: rssn_advanced::ast::projection::AstChildList::Empty,
+            dag_id: mathcraft::dag::node::DagNodeId::NONE,
+            children: mathcraft::ast::projection::AstChildList::Empty,
         };
         ast.nodes.push(two_const);
         let const_idx = ast.len() - 1;
 
         // Root is at index 0. The sum subtree starts at index 1.
-        let left_ptr = rssn_advanced::ast::pointer::RelPtr::<_, i32>::from_indices(0, 1);
-        let right_ptr = rssn_advanced::ast::pointer::RelPtr::<_, i32>::from_indices(0, const_idx);
+        let left_ptr = mathcraft::ast::pointer::RelPtr::<_, i32>::from_indices(0, 1);
+        let right_ptr = mathcraft::ast::pointer::RelPtr::<_, i32>::from_indices(0, const_idx);
 
         // Update the root to be a multiplication operator
         ast.nodes[0].kind = SymbolKind::Operator(OpKind::Mul);
         ast.nodes[0].children =
-            rssn_advanced::ast::projection::AstChildList::Two([left_ptr, right_ptr]);
+            mathcraft::ast::projection::AstChildList::Two([left_ptr, right_ptr]);
 
         // Writeback the modified stack-local AST to the DAG builder
         let new_root = ast_to_dag(&ast, &mut builder);

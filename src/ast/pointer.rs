@@ -10,7 +10,7 @@
 //! Activate it by instantiating [`RelPtr<T, i64>`] directly:
 //!
 //! ```rust
-//! use rssn_advanced::ast::pointer::RelPtr;
+//! use mathcraft::ast::pointer::RelPtr;
 //!
 //! let ptr = RelPtr::<u64, i64>::from_indices(0, 1_000_000_000);
 //! assert_eq!(ptr.resolve(0), Some(1_000_000_000));

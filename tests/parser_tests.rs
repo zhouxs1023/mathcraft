@@ -2,8 +2,8 @@
 
 #[cfg(test)]
 mod parser_tests {
-    use rssn_advanced::dag::builder::DagBuilder;
-    use rssn_advanced::parser::expr::parse_expression;
+    use mathcraft::dag::builder::DagBuilder;
+    use mathcraft::parser::expr::parse_expression;
 
     #[test]
     fn test_parse_complex_formula() {

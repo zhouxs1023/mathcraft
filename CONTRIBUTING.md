@@ -1,4 +1,4 @@
-# Contributing to rssn-advanced
+# Contributing to mathcraft
 
 Thank you for your interest in contributing!  Every contribution — from a
 one-line typo fix to a new optimisation pass — is genuinely appreciated.
@@ -24,7 +24,7 @@ are, how to run tests and benchmarks, and how the PR review process works.
 
 ## 1. Project overview for contributors
 
-rssn-advanced is a **symbolic expression engine** with the following main
+mathcraft is a **symbolic expression engine** with the following main
 pipeline:
 
 ```
@@ -69,8 +69,8 @@ Custom operators plug into all three back-ends at once via a
 
 ```bash
 # 1. Fork and clone
-git clone https://github.com/Apich-Organization/rssn-advanced.git
-cd rssn-advanced
+git clone https://github.com/Apich-Organization/mathcraft.git
+cd mathcraft
 
 # 2. Build (JIT enabled by default)
 cargo build
@@ -226,7 +226,7 @@ Before marking a PR ready for review, confirm:
 ## 8. Good first issues
 
 Look for issues tagged
-[`good first issue`](https://github.com/Apich-Organization/rssn-advanced/issues?q=is%3Aissue+label%3A%22good+first+issue%22)
+[`good first issue`](https://github.com/Apich-Organization/mathcraft/issues?q=is%3Aissue+label%3A%22good+first+issue%22)
 on GitHub.  Typical entry points:
 
 - Adding a missing doc comment or example to an existing public item.
@@ -247,4 +247,4 @@ on GitHub.  Typical entry points:
   (see also [SECURITY.md](SECURITY.md)).
 
 Contributors are credited in release notes.  Thank you for helping make
-rssn-advanced better!
+mathcraft better!

@@ -1,5 +1,5 @@
 """
-RSSN-Advanced JIT — multi-backend evaluation benchmark.
+mathcraft JIT — multi-backend evaluation benchmark.
 
 Compares the RSSN JIT (scalar bulk, f64x2 batch, f64x4 batch) against:
   • NumPy      — hand-optimised ufunc chain
@@ -50,9 +50,9 @@ except ImportError:
 # ── Load shared library ────────────────────────────────────────────────────
 
 _lib_candidates = [
-    "../target/release/librssn_advanced.so",  # Linux
-    "../target/release/librssn_advanced.dylib",  # macOS
-    "../target/release/rssn_advanced.dll",  # Windows
+    "../target/release/libmathcraft.so",  # Linux
+    "../target/release/libmathcraft.dylib",  # macOS
+    "../target/release/mathcraft.dll",  # Windows
 ]
 
 lib_path = None
@@ -398,7 +398,7 @@ def run_benchmark():
     sep2 = "─" * 94
 
     print(sep)
-    print("   RSSN-Advanced JIT — Multi-Backend Evaluation Benchmark")
+    print("   mathcraft JIT — Multi-Backend Evaluation Benchmark")
     print(f"   N = {N:,} rows per expression  |  5 repeats, best time reported")
     available = ["NumPy", "SymPy/lambdify"]
     if HAS_NUMEXPR:

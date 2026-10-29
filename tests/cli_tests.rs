@@ -1,4 +1,4 @@
-//! End-to-end tests for the `rssn-calc` binary.
+//! End-to-end tests for the `mathcraft-calc` binary.
 //!
 //! Each case launches the real executable, pipes one expression into stdin and
 //! compares the value printed after the prompt.
@@ -8,15 +8,15 @@
 use std::io::Write;
 use std::process::{Command, Stdio};
 
-/// Feeds `input` to a fresh `rssn-calc` process and returns every line printed
+/// Feeds `input` to a fresh `mathcraft-calc` process and returns every line printed
 /// after a prompt (the banner is filtered out).
 fn run(input: &str) -> Vec<String> {
-    let mut child = Command::new(env!("CARGO_BIN_EXE_rssn-calc"))
+    let mut child = Command::new(env!("CARGO_BIN_EXE_mathcraft-calc"))
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .spawn()
-        .expect("spawn rssn-calc");
+        .expect("spawn mathcraft-calc");
     child
         .stdin
         .take()
@@ -24,7 +24,7 @@ fn run(input: &str) -> Vec<String> {
         .write_all(input.as_bytes())
         .expect("write stdin");
     let output = child.wait_with_output().expect("wait");
-    assert!(output.status.success(), "rssn-calc exited with a failure");
+    assert!(output.status.success(), "mathcraft-calc exited with a failure");
 
     String::from_utf8_lossy(&output.stdout)
         .lines()

@@ -1,7 +1,7 @@
 //! Unified custom-operator extension system.
 //!
 //! This module is the single entry point for defining operators that plug into
-//! all three RSSN-Advanced pipelines simultaneously:
+//! all three mathcraft pipelines simultaneously:
 //!
 //! | Pipeline | Integration method |
 //! |---|---|

@@ -6,12 +6,12 @@
 //!
 //! Run with: `cargo run --example 01_dag_builder_and_simplification`
 
-use rssn_advanced::dag::builder::DagBuilder;
-use rssn_advanced::heuristic::{HeuristicConfig, HeuristicEngine, SearchStrategy};
-use rssn_advanced::parser::parse_expression;
+use mathcraft::dag::builder::DagBuilder;
+use mathcraft::heuristic::{HeuristicConfig, HeuristicEngine, SearchStrategy};
+use mathcraft::parser::parse_expression;
 
 fn main() {
-    println!("=== RSSN-Advanced Example 01: DAG & Simplification ===\n");
+    println!("=== mathcraft Example 01: DAG & Simplification ===\n");
 
     // 1. Initialize a thread-safe DAG context builder
     let mut builder = DagBuilder::new();

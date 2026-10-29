@@ -2,10 +2,10 @@
 //!
 //! Run with: `cargo test --test symbolic_api`
 
-use rssn_advanced::symbolic::builtins::call_builtin;
-use rssn_advanced::symbolic::pipeline::{Term, collapse, evaluate, lower};
-use rssn_advanced::symbolic::render::{format_value, render};
-use rssn_advanced::symbolic::value::{Rat, Value};
+use mathcraft::symbolic::builtins::call_builtin;
+use mathcraft::symbolic::pipeline::{Term, collapse, evaluate, lower};
+use mathcraft::symbolic::render::{format_value, render};
+use mathcraft::symbolic::value::{Rat, Value};
 
 /// Evaluates with no symbols defined at all.
 fn closed(expr: &str) -> String {
@@ -65,7 +65,7 @@ fn symbolic_simplification() {
 
 #[test]
 fn expand_is_public_api() {
-    use rssn_advanced::symbolic::expand;
+    use mathcraft::symbolic::expand;
 
     let term = evaluate("(x+1)^2", |name| Term::Var(name.to_owned())).expect("parses");
     let expanded = expand::expand(&term);
@@ -120,8 +120,8 @@ fn builtins_are_reachable() {
 
 #[test]
 fn terms_can_be_lowered_by_hand() {
-    use rssn_advanced::dag::builder::DagBuilder;
-    use rssn_advanced::parser::parse_expression;
+    use mathcraft::dag::builder::DagBuilder;
+    use mathcraft::parser::parse_expression;
 
     let mut builder = DagBuilder::new();
     let root = parse_expression("a+1", &mut builder).expect("parses");

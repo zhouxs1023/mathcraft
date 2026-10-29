@@ -7,8 +7,8 @@
 //! # Quick start
 //!
 //! ```rust
-//! use rssn_advanced::custom::descriptor::{CustomOpDescriptor, CustomOpRegistry, EvalFn};
-//! use rssn_advanced::dag::builder::DagBuilder;
+//! use mathcraft::custom::descriptor::{CustomOpDescriptor, CustomOpRegistry, EvalFn};
+//! use mathcraft::dag::builder::DagBuilder;
 //!
 //! extern "C" fn my_relu(x: f64) -> f64 { x.max(0.0) }
 //!
@@ -185,8 +185,8 @@ impl CustomOpDescriptor {
     /// Start building a descriptor with fluent API.
     ///
     /// ```rust
-    /// use rssn_advanced::custom::descriptor::{CustomOpDescriptor, EvalFn};
-    /// use rssn_advanced::dag::builder::DagBuilder;
+    /// use mathcraft::custom::descriptor::{CustomOpDescriptor, EvalFn};
+    /// use mathcraft::dag::builder::DagBuilder;
     ///
     /// extern "C" fn sin_approx(x: f64) -> f64 { x.sin() }
     ///
@@ -349,10 +349,10 @@ impl std::error::Error for CustomOpError {}
 /// # #[cfg(not(feature = "cranelift-jit"))] fn main() {}
 /// # #[cfg(feature = "cranelift-jit")] fn main() {
 /// use std::sync::Arc;
-/// use rssn_advanced::custom::descriptor::{CustomOpDescriptor, CustomOpRegistry, EvalFn};
-/// use rssn_advanced::dag::builder::DagBuilder;
-/// use rssn_advanced::egraph::egraph::{EGraph, EGraphConfig};
-/// use rssn_advanced::jit::compiler::JitCompiler;
+/// use mathcraft::custom::descriptor::{CustomOpDescriptor, CustomOpRegistry, EvalFn};
+/// use mathcraft::dag::builder::DagBuilder;
+/// use mathcraft::egraph::egraph::{EGraph, EGraphConfig};
+/// use mathcraft::jit::compiler::JitCompiler;
 ///
 /// extern "C" fn double_it(x: f64) -> f64 { x * 2.0 }
 ///

@@ -1,6 +1,6 @@
 //! Example 07: Zero-Copy Serialization and Memory-Mapped Arena
 //!
-//! This example demonstrates rssn-advanced's zero-allocation serialization path
+//! This example demonstrates mathcraft's zero-allocation serialization path
 //! using `BorrowedSlice` / `BorrowedArena` together with the `MmapBuffer`
 //! file-backed storage. The key property shown is that `borrow_decode_from_slice`
 //! returns a slice that points *directly into the source buffer* — no heap
@@ -15,12 +15,12 @@
 use std::fs;
 use std::path::PathBuf;
 
-use rssn_advanced::zerocopy::{
+use mathcraft::zerocopy::{
     AlignedBytes, BorrowedArena, BorrowedSlice, MmapBuffer, decode_zerocopy, encode_zerocopy,
 };
 
 fn main() {
-    println!("=== RSSN-Advanced Example 07: Zero-Copy Serialization & Mmap ===\n");
+    println!("=== mathcraft Example 07: Zero-Copy Serialization & Mmap ===\n");
 
     // -------------------------------------------------------------------------
     // 1. AlignedBytes: guaranteed 8-byte aligned allocation

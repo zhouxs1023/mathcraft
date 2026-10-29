@@ -1,8 +1,8 @@
-# Code of Conduct: rssn-advanced
+# Code of Conduct: mathcraft
 
 ## 1. Introduction and Purpose
 
-This Code of Conduct (CoC) outlines the minimum standards for acceptable behavior for all contributors, maintainers, and participants in the **rssn-advanced** project, across all platforms including GitHub, Codeberg, and any related communication channels.
+This Code of Conduct (CoC) outlines the minimum standards for acceptable behavior for all contributors, maintainers, and participants in the **mathcraft** project, across all platforms including GitHub, Codeberg, and any related communication channels.
 
 The purpose of this CoC is to ensure a **safe, respectful, inclusive, and legally compliant** environment for everyone involved, enabling collaborative development focused on the technical goals of the project.
 
@@ -20,7 +20,7 @@ Any activity that is illegal under applicable law is strictly prohibited, includ
 
 ### 2.2. Respect for Original Copyright
 
-We fully respect all copyright notices from the original developers. All code and documentation contributed to **rssn-advanced** must maintain proper attribution and adhere to the licensing terms defined for the project.
+We fully respect all copyright notices from the original developers. All code and documentation contributed to **mathcraft** must maintain proper attribution and adhere to the licensing terms defined for the project.
 
 ## 3. Expected Behavior
 
@@ -74,4 +74,4 @@ Maintainers will investigate reports diligently and fairly. Individuals accused 
 
 ## 7. Acknowledgment
 
-By participating in the **rssn-advanced** project, you agree to abide by this Code of Conduct.
+By participating in the **mathcraft** project, you agree to abide by this Code of Conduct.

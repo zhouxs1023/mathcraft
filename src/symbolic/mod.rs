@@ -1,6 +1,6 @@
 //! Maple-style calculator engine.
 //!
-//! These are the layers behind the `rssn-calc` binary, kept in the library so
+//! These are the layers behind the `mathcraft-calc` binary, kept in the library so
 //! they can be unit-tested and reused:
 //!
 //! | Module | Layer |
@@ -14,8 +14,8 @@
 //! | [`render`] | Maple-style formatting and precedence printing |
 //!
 //! ```no_run
-//! use rssn_advanced::symbolic::pipeline::{evaluate, Term};
-//! use rssn_advanced::symbolic::render::render;
+//! use mathcraft::symbolic::pipeline::{evaluate, Term};
+//! use mathcraft::symbolic::render::render;
 //!
 //! // Nothing is defined: `1/3` stays exact, `a+2a` simplifies to `3*a`.
 //! let no_symbols = |_name: &str| Term::Var("x".to_owned());

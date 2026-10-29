@@ -1,4 +1,4 @@
-//! Cranelift IR generation helpers for RSSN-Advanced JIT.
+//! Cranelift IR generation helpers for mathcraft JIT.
 //!
 //! Utilities for emitting Cranelift IR, including relative-to-absolute
 //! pointer calculations.

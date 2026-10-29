@@ -31,8 +31,8 @@
 //! reasoning (commutativity, constant folding, x^2=x*x, etc.).
 //!
 //! ```rust
-//! use rssn_advanced::dag::builder::DagBuilder;
-//! use rssn_advanced::egraph::{EGraph, EGraphConfig};
+//! use mathcraft::dag::builder::DagBuilder;
+//! use mathcraft::egraph::{EGraph, EGraphConfig};
 //!
 //! let mut builder = DagBuilder::new();
 //! let x   = builder.variable("x");

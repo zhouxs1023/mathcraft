@@ -6,17 +6,17 @@
 //!
 //! Run with: `cargo run --example 03_simd_batch_and_parallel`
 
-use rssn_advanced::dag::builder::DagBuilder;
-use rssn_advanced::dag::symbol::SymbolId;
-use rssn_advanced::parallel::permission::SymbolPermissions;
-use rssn_advanced::parallel::simplify::ThreadLocalState;
-use rssn_advanced::parallel::solver::parallel_evaluate;
-use rssn_advanced::parallel::splitter::split_commutative_tree;
-use rssn_advanced::parser::parse_expression;
-use rssn_advanced::simd::{batch_add, batch_mul, has_avx2};
+use mathcraft::dag::builder::DagBuilder;
+use mathcraft::dag::symbol::SymbolId;
+use mathcraft::parallel::permission::SymbolPermissions;
+use mathcraft::parallel::simplify::ThreadLocalState;
+use mathcraft::parallel::solver::parallel_evaluate;
+use mathcraft::parallel::splitter::split_commutative_tree;
+use mathcraft::parser::parse_expression;
+use mathcraft::simd::{batch_add, batch_mul, has_avx2};
 
 fn main() {
-    println!("=== RSSN-Advanced Example 03: SIMD & Parallelism ===\n");
+    println!("=== mathcraft Example 03: SIMD & Parallelism ===\n");
 
     // 1. Portable CPU SIMD Feature Detection
     println!("Detecting host processor capabilities...");

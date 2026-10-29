@@ -50,8 +50,8 @@ struct PrioritizedRule {
 /// # Example
 ///
 /// ```rust
-/// use rssn_advanced::heuristic::rule_registry::RuleRegistry;
-/// use rssn_advanced::dag::symbol::{SymbolKind, OpKind};
+/// use mathcraft::heuristic::rule_registry::RuleRegistry;
+/// use mathcraft::dag::symbol::{SymbolKind, OpKind};
 ///
 /// let mut reg = RuleRegistry::new();
 /// // x - x → 0

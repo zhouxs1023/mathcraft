@@ -52,9 +52,9 @@ use crate::egraph::union_find::UnionFind;
 ///
 /// # Example
 /// ```rust
-/// # use rssn_advanced::dag::builder::DagBuilder;
-/// # use rssn_advanced::dag::symbol::{SymbolKind, OpKind};
-/// # use rssn_advanced::egraph::egraph::{EGraph, EGraphConfig};
+/// # use mathcraft::dag::builder::DagBuilder;
+/// # use mathcraft::dag::symbol::{SymbolKind, OpKind};
+/// # use mathcraft::egraph::egraph::{EGraph, EGraphConfig};
 /// # let mut builder = DagBuilder::new();
 /// # let mut eg = EGraph::new(&mut builder, EGraphConfig::default());
 /// // Rule: x * x → x^2
@@ -173,9 +173,9 @@ impl<'b> EGraph<'b> {
     /// # Example
     ///
     /// ```rust
-    /// # use rssn_advanced::dag::builder::DagBuilder;
-    /// # use rssn_advanced::dag::symbol::{SymbolKind, OpKind};
-    /// # use rssn_advanced::egraph::egraph::{EGraph, EGraphConfig};
+    /// # use mathcraft::dag::builder::DagBuilder;
+    /// # use mathcraft::dag::symbol::{SymbolKind, OpKind};
+    /// # use mathcraft::egraph::egraph::{EGraph, EGraphConfig};
     /// # let mut builder = DagBuilder::new();
     /// # let mut eg = EGraph::new(&mut builder, EGraphConfig::default());
     /// // Teach the E-graph that x - y ≅ x + (-y).

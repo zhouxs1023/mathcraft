@@ -6,14 +6,14 @@
 //!
 //! Run with: `cargo run --example 04_disk_cache_and_spillover`
 
-use rssn_advanced::dag::builder::DagBuilder;
-use rssn_advanced::dag::node::DagNodeId;
-use rssn_advanced::storage::{DiskCache, DynamicHotspotTable, evict_cold_nodes};
+use mathcraft::dag::builder::DagBuilder;
+use mathcraft::dag::node::DagNodeId;
+use mathcraft::storage::{DiskCache, DynamicHotspotTable, evict_cold_nodes};
 use std::fs::remove_dir_all;
 use std::path::PathBuf;
 
 fn main() {
-    println!("=== RSSN-Advanced Example 04: Disk Caching & Spillover ===\n");
+    println!("=== mathcraft Example 04: Disk Caching & Spillover ===\n");
 
     // 1. Initialize our memory hotspot tracking table
     println!("Initializing hotspot table and recording node accesses...");

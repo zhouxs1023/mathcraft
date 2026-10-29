@@ -2,13 +2,13 @@
 
 #[cfg(test)]
 mod parallel_tests {
-    use rssn_advanced::dag::builder::DagBuilder;
-    use rssn_advanced::dag::symbol::SymbolId;
-    use rssn_advanced::parallel::permission::SymbolPermissions;
-    use rssn_advanced::parallel::simplify::{SimplifyConfig, ThreadLocalState};
-    use rssn_advanced::parallel::solver::parallel_evaluate;
-    use rssn_advanced::parallel::splitter::split_commutative_tree;
-    use rssn_advanced::parser::expr::parse_expression;
+    use mathcraft::dag::builder::DagBuilder;
+    use mathcraft::dag::symbol::SymbolId;
+    use mathcraft::parallel::permission::SymbolPermissions;
+    use mathcraft::parallel::simplify::{SimplifyConfig, ThreadLocalState};
+    use mathcraft::parallel::solver::parallel_evaluate;
+    use mathcraft::parallel::splitter::split_commutative_tree;
+    use mathcraft::parser::expr::parse_expression;
 
     #[test]
     fn test_commutativity_permission() {

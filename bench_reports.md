@@ -1,4 +1,4 @@
-# Bench Reports for rssn-advanced (2026-05-26)
+# Bench Reports for mathcraft (2026-05-26)
 
 Runs on:
 ```text
@@ -23,7 +23,7 @@ python ./tests/compare_sympy.py
 Results:
 ```text
 ==============================================================================
-   RSSN-Advanced JIT vs NumPy — Bulk Evaluation Benchmark
+   mathcraft JIT vs NumPy — Bulk Evaluation Benchmark
    N = 1,000,000 rows per expression  |  5 repeats, best time reported
 ==============================================================================
 

@@ -1,6 +1,6 @@
 //! Example 06: Fiber Runtime and Parallel Task Dispatch
 //!
-//! This example demonstrates how rssn-advanced manages concurrency through its
+//! This example demonstrates how mathcraft manages concurrency through its
 //! `dtact`-backed fiber runtime rather than heavyweight OS threads. It shows
 //! one-shot runtime initialization, fire-and-forget task spawning with
 //! explicit join, and high-throughput fan-out/fan-in via `parallel_for_each`.
@@ -10,13 +10,13 @@
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
-use rssn_advanced::dag::builder::DagBuilder;
-use rssn_advanced::heuristic::{HeuristicConfig, HeuristicEngine, SearchStrategy};
-use rssn_advanced::parser::parse_expression;
-use rssn_advanced::runtime::{ensure_runtime, join, parallel_for_each, spawn_task};
+use mathcraft::dag::builder::DagBuilder;
+use mathcraft::heuristic::{HeuristicConfig, HeuristicEngine, SearchStrategy};
+use mathcraft::parser::parse_expression;
+use mathcraft::runtime::{ensure_runtime, join, parallel_for_each, spawn_task};
 
 fn main() {
-    println!("=== RSSN-Advanced Example 06: Fiber Runtime & Parallel Dispatch ===\n");
+    println!("=== mathcraft Example 06: Fiber Runtime & Parallel Dispatch ===\n");
 
     // 1. Initialize the global fiber pool (idempotent — safe to call many times)
     println!("Initializing dtact fiber pool...");

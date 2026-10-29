@@ -2,10 +2,10 @@
 
 #[cfg(test)]
 mod storage_tests {
-    use rssn_advanced::dag::builder::DagBuilder;
-    use rssn_advanced::dag::node::DagNodeId;
-    use rssn_advanced::heuristic::{HeuristicConfig, HeuristicEngine, SearchStrategy};
-    use rssn_advanced::storage::{DiskCache, DynamicHotspotTable, evict_cold_nodes};
+    use mathcraft::dag::builder::DagBuilder;
+    use mathcraft::dag::node::DagNodeId;
+    use mathcraft::heuristic::{HeuristicConfig, HeuristicEngine, SearchStrategy};
+    use mathcraft::storage::{DiskCache, DynamicHotspotTable, evict_cold_nodes};
     use std::fs::remove_dir_all;
     use std::path::PathBuf;
 
@@ -112,7 +112,7 @@ mod storage_tests {
             node.children.len() > 0
                 || matches!(
                     node.kind,
-                    rssn_advanced::dag::symbol::SymbolKind::Constant(_)
+                    mathcraft::dag::symbol::SymbolKind::Constant(_)
                 )
         );
     }

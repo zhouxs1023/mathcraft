@@ -2,8 +2,8 @@
 
 #[cfg(test)]
 mod dag_tests {
-    use rssn_advanced::dag::builder::DagBuilder;
-    use rssn_advanced::dag::symbol::SymbolKind;
+    use mathcraft::dag::builder::DagBuilder;
+    use mathcraft::dag::symbol::SymbolKind;
 
     #[test]
     fn test_dag_deduplication_and_sharing() {

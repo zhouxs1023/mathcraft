@@ -1,14 +1,14 @@
 //! Example 05: Flat C-ABI & Lifecycle Simulation
 //!
 //! This example shows how non-Rust clients (C, C++, Python, Julia) interact with
-//! the flat C-compatible FFI surface exported by RSSN-Advanced.
+//! the flat C-compatible FFI surface exported by mathcraft.
 //!
 //! It simulates raw FFI operations, capturing panic-free transitions, opaque
 //! handle creations, algebraic simplification, and dynamic JIT execution.
 //!
 //! Run with: `cargo run --example 05_c_api_flat_lifecycle --features cranelift-jit,cranelift-frontend,cranelift-native,cranelift-codegen,cranelift-module`
 
-use rssn_advanced::ffi::{
+use mathcraft::ffi::{
     RssnStatus, rssn_dag_add, rssn_dag_compile, rssn_dag_constant, rssn_dag_execute, rssn_dag_free,
     rssn_dag_new, rssn_dag_simplify, rssn_dag_variable,
 };
@@ -16,7 +16,7 @@ use std::ffi::CString;
 use std::os::raw::c_void;
 
 fn main() {
-    println!("=== RSSN-Advanced Example 05: Flat C-ABI FFI Lifecycle ===\n");
+    println!("=== mathcraft Example 05: Flat C-ABI FFI Lifecycle ===\n");
 
     // 1. Simulating C client: allocating an opaque builder handle
     println!("Simulating FFI: rssn_dag_new()...");
