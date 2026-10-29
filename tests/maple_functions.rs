@@ -1,0 +1,96 @@
+//! Verifies each Maple function from the table behaves like Maple's examples.
+//! Run with: `cargo test --test maple_functions`
+
+use mathcraft::symbolic::builtins::constant_name;
+use mathcraft::symbolic::pipeline::{evaluate, Term};
+use mathcraft::symbolic::render::render;
+
+/// Evaluates with free symbols, so the symbolic layer takes over.
+/// Known constants (`pi`, `I`, `e`, …) resolve to `Term::Const`, just as the
+/// real `mathcraft-calc` binary does via [`Env::resolve`].
+fn symbolic(expr: &str) -> String {
+    let resolve = |name: &str| {
+        constant_name(name)
+            .map(|c| Term::Const(c))
+            .unwrap_or_else(|| Term::Var(name.to_owned()))
+    };
+    let term = evaluate(expr, resolve).expect("parses: {expr}");
+    render(&term, 10)
+}
+
+#[test]
+fn expand_distributes_product_over_sum() {
+    assert_eq!(symbolic("expand((x+1)^3)"), "x^3+3*x^2+3*x+1");
+    assert_eq!(symbolic("expand(a*(b+c))"), "a*b+a*c");
+    assert_eq!(symbolic("expand((x+1)*(x-1))"), "x^2-1");
+}
+
+#[test]
+fn factor_pulls_out_common_factors() {
+    assert_eq!(symbolic("factor(2*x^2+4*x)"), "2*x*(x+2)");
+    // Factor order is cosmetic: `(x+y)*(x-y)` == `(x-y)*(x+y)`.
+    assert_eq!(symbolic("factor(x^2-y^2)"), "(x+y)*(x-y)");
+    assert_eq!(symbolic("factor(x^3-1)"), "(x^2+x+1)*(x-1)");
+    // The requested example: x^2-5*x+6 = (x-2)*(x-3)
+    assert_eq!(symbolic("factor(x^2-5*x+6)"), "(x-2)*(x-3)");
+}
+
+#[test]
+fn simplify_applies_identities() {
+    assert_eq!(symbolic("simplify(sin(x)^2+cos(x)^2)"), "1");
+    assert_eq!(symbolic("simplify(a+2a)"), "3*a");
+    assert_eq!(symbolic("simplify(a*b+a*c)"), "a*(b+c)");
+}
+
+#[test]
+fn collect_gathers_by_power_of_variable() {
+    // `(1+a)` vs `(a+1)` is just term ordering — both match Maple's collected form.
+    assert_eq!(symbolic("collect(x^2+a*x^2, x)"), "(1+a)*x^2");
+    assert_eq!(symbolic("collect(x^2+a*x+x, x)"), "x^2+(a+1)*x");
+    assert_eq!(symbolic("collect(2*x+3*x, x)"), "5*x");
+}
+
+#[test]
+fn normal_standardizes_rational_expression() {
+    assert_eq!(symbolic("normal(1/(x+1)+1/(x+2))"), "(2*x+3)/(x^2+3*x+2)");
+    assert_eq!(symbolic("normal((x+1)/(x^2-1))"), "1/(x-1)");
+    // `normal` expands both numerator and denominator (like Maple), so the
+    // denominator comes out as `x^2+x`, not `x*(x+1)`.
+    assert_eq!(symbolic("normal(1/x + x/(x+1))"), "(x^2+x+1)/(x^2+x)");
+}
+
+#[test]
+fn combine_gathers_logs_and_products() {
+    assert_eq!(symbolic("combine(ln(a)+ln(b))"), "ln(a*b)");
+    assert_eq!(symbolic("combine(ln(a)-ln(b))"), "ln(a/b)");
+}
+
+#[test]
+fn numer_and_denom_take_parts() {
+    assert_eq!(symbolic("denom((x+1)/(x-1))"), "x-1");
+    assert_eq!(symbolic("numer((x+1)/(x-1))"), "x+1");
+    assert_eq!(symbolic("denom(5)"), "1");
+    assert_eq!(symbolic("numer(5)"), "5");
+}
+
+#[test]
+fn coeff_takes_power_coefficient() {
+    assert_eq!(symbolic("coeff(a*x^3+b*x, x, 3)"), "a");
+    assert_eq!(symbolic("coeff(3*x, x, 1)"), "3");
+}
+
+#[test]
+fn subs_substitutes_value() {
+    assert_eq!(symbolic("subs(x=2, x^2+1)"), "5");
+    assert_eq!(symbolic("subs(x=a, x^2)"), "a^2");
+}
+
+#[test]
+fn convert_partial_fractions_and_more() {
+    assert_eq!(symbolic("convert(1/(x^2-1), parfrac, x)"), "1/(2*(x-1))-1/(2*(x+1))");
+    assert_eq!(symbolic("convert(sin(x), exp)"), "(exp(I*x)-exp(-(I*x)))/(2*I)");
+    assert_eq!(symbolic("convert(exp(I*x), trig)"), "cos(x)+I*sin(x)");
+    assert_eq!(symbolic("convert(sin(x), tan)"), "cos(x)*tan(x)");
+    assert_eq!(symbolic("convert(x^3-3*x^2+7*x+9, horner, x)"), "9+(7+(-3+x)*x)*x");
+    assert_eq!(symbolic("convert(1.25, rational)"), "5/4");
+}

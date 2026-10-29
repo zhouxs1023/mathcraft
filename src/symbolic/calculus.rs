@@ -589,7 +589,7 @@ fn subs(children: &[Term]) -> Option<Term> {
         }
         _ => return None,
     };
-    Some(substitute(expr, name, value))
+    Some(keep(substitute(expr, name, value)))
 }
 
 // ---------------------------------------------------------------------------
