@@ -1789,9 +1789,14 @@ fn sum_formula_square_symbolic(n: &Term) -> Option<Term> {
         OpKind::Add,
         vec![two_n, Term::Num(Value::from_int(1))],
     );
+    // Use nested binary multiplication so collapse() can fold it (collapse only
+    // handles binary Mul/Add nodes).
     let product = Term::Op(
         OpKind::Mul,
-        vec![n.clone(), n_plus_1, two_n_plus_1],
+        vec![
+            Term::Op(OpKind::Mul, vec![n.clone(), n_plus_1]),
+            two_n_plus_1,
+        ],
     );
     Some(Term::Op(
         OpKind::Div,
