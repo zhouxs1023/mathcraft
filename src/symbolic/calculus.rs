@@ -12,6 +12,7 @@
 
 use crate::dag::symbol::OpKind;
 use crate::symbolic::diff::{self, mentions};
+use crate::symbolic::identity;
 use crate::symbolic::int;
 use crate::symbolic::pipeline::{Term, collapse};
 use crate::symbolic::value::{Rat, Value};
@@ -43,8 +44,8 @@ pub fn command(name: &str, children: &[Term]) -> Option<Term> {
         "int" => int_command(children).map(|t| crate::symbolic::identity::simplify(&t)).map(keep),
         "series" => series_command(children),
         "taylor" => taylor_command(children),
-        "sum" => sum_command(children),
-        "product" => product_command(children),
+        "sum" => sum_command(children).map(|t| identity::simplify(&t)).map(keep),
+        "product" => product_command(children).map(|t| identity::simplify(&t)).map(keep),
         "D" => D_command(children),
         "Limit" => lazy_command("Limit", children),
         "Diff" => lazy_command("Diff", children),
@@ -1663,8 +1664,14 @@ fn sum_command(children: &[Term]) -> Option<Term> {
     // Simple cases: sum of powers of i from lo to hi.
     if is_power_of_var(f, variable) {
         let p = power_of_var(f, variable)?;
-        // sum(i^p, i=lo..hi) = sum(i^p, i=1..hi) - sum(i^p, i=1..lo-1)
         let sum_hi = sum_1_to_n(p, &hi_term)?;
+        // When lo == 1, sum(i^p, i=1..hi) already gives the full answer;
+        // no need to subtract sum(i^p, i=1..lo-1) = sum(i^p, i=1..0).
+        let lo_is_one = matches!(lo, Term::Num(Value::Exact(n)) if n.num == 1 && n.den == 1);
+        if lo_is_one {
+            return Some(sum_hi);
+        }
+        // sum(i^p, i=lo..hi) = sum(i^p, i=1..hi) - sum(i^p, i=1..lo-1)
         let lo_minus_1 = Term::Op(
             OpKind::Sub,
             vec![lo_term.clone(), Term::Num(Value::from_int(1))],
@@ -1678,16 +1685,24 @@ fn sum_command(children: &[Term]) -> Option<Term> {
 
     // sum of a constant c from lo to hi = c * (hi - lo + 1)
     if !diff::mentions(f, variable) {
-        let count = Term::Op(
-            OpKind::Add,
-            vec![
-                Term::Op(
-                    OpKind::Sub,
-                    vec![hi_term.clone(), lo_term.clone()],
-                ),
-                Term::Num(Value::from_int(1)),
-            ],
-        );
+        // When both bounds are numeric, precompute the count.
+        let count = match (lo, hi) {
+            (Term::Num(Value::Exact(l)), Term::Num(Value::Exact(h)))
+                if l.den == 1 && h.den == 1 =>
+            {
+                Term::Num(Value::from_int(h.num - l.num + 1))
+            }
+            _ => Term::Op(
+                OpKind::Add,
+                vec![
+                    Term::Op(
+                        OpKind::Sub,
+                        vec![hi_term.clone(), lo_term.clone()],
+                    ),
+                    Term::Num(Value::from_int(1)),
+                ],
+            ),
+        };
         return Some(Term::Op(
             OpKind::Mul,
             vec![f.clone(), count],

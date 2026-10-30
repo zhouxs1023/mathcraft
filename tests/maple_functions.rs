@@ -208,11 +208,19 @@ fn taylor_expansion() {
 
 #[test]
 fn sum_symbolic() {
-    // sum(i^2, i=1..n) = n*(n+1)*(2n+1)/6
+    // sum(i^2, i=1..n) = n*(n+1)*(2n+1)/6 — should be simplified
     let result = symbolic("sum(i^2, i=1..n)");
-    assert!(result.contains("n"), "unexpected sum: {result}");
-    // sum(i, i=1..n) = n*(n+1)/2
+    assert!(result.contains("n") && result.contains("*") && result.contains("/6"),
+        "unexpected sum: {result}");
+    assert!(!result.contains("(1-1)"), "sum should be simplified: {result}");
+    // sum(i, i=1..n) = n*(n+1)/2 — should be simplified
     let result = symbolic("sum(i, i=1..n)");
+    assert!(result.contains("n") && result.contains("/2"), "unexpected sum: {result}");
+    assert!(!result.contains("(1-1)"), "sum should be simplified: {result}");
+    // sum(i^2, i=1..5) = 55
+    assert_eq!(symbolic("sum(i^2, i=1..5)"), "55");
+    // sum(1, i=1..n) = n
+    let result = symbolic("sum(1, i=1..n)");
     assert!(result.contains("n"), "unexpected sum: {result}");
 }
 
