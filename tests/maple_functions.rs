@@ -203,13 +203,25 @@ fn series_expansion() {
     // series around non-zero point keeps (x-a)
     let result = symbolic("series(sin(x), x=1, 2)");
     assert!(!result.contains("(x-0)"), "series should not have (x-0): {result}");
+    // series(sin(x), x=1, 5) should use exact fractions like Maple:
+    // sin(1)+cos(1)*(x-1)-(1/2)*sin(1)*(x-1)^2-...
+    let result = symbolic("series(sin(x), x=1, 5)");
+    assert!(!result.contains("0.5403"), "series should use exact fractions, not decimals: {result}");
+    assert!(result.contains("/2"), "series should have 1/2 coefficient: {result}");
+    assert!(result.contains("/6"), "series should have 1/6 coefficient: {result}");
+    assert!(result.contains("/24"), "series should have 1/24 coefficient: {result}");
 }
 
 #[test]
 fn taylor_expansion() {
     // taylor(exp(x), x=0, 3) = 1 + x + x^2/2 + ...
     let result = symbolic("taylor(exp(x), x=0, 3)");
-    assert!(result.contains("1") && result.contains("x"), "unexpected taylor: {result}");
+    assert!(!result.contains("(x-0)"), "taylor should simplify (x-0) to x: {result}");
+    assert!(result.contains("1") && result.contains("x") && result.contains("/2"), "unexpected taylor: {result}");
+    // taylor around non-zero point
+    let result = symbolic("taylor(exp(x), x=1, 3)");
+    assert!(!result.contains("0.5403"), "taylor should use exact fractions: {result}");
+    assert!(result.contains("/2"), "taylor should have 1/2 coefficient: {result}");
 }
 
 #[test]

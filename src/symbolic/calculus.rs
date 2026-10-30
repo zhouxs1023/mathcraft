@@ -1554,24 +1554,22 @@ fn series_command(children: &[Term]) -> Option<Term> {
     let (f, var, point, order) = parse_series_args(children)?;
     let mut sum = Term::Num(Value::from_int(0));
     let mut current = f.clone();
-    let mut factorial = Value::from_int(1);
+    let mut factorial_i128: i128 = 1;
     let mut power = Term::Num(Value::from_int(1)); // (x-a)^0
     let var_term = Term::Var(var.to_owned());
-    let point_val = value_of(point)?;
     let point_is_zero = matches!(point, Term::Num(Value::Exact(n)) if n.num == 0)
         || matches!(point, Term::Num(Value::Float(f)) if *f == 0.0);
     // When the expansion point is 0, (x-0) should just be x.
     let delta = if point_is_zero {
         var_term.clone()
     } else {
-        let point_term = Term::Num(point_val);
-        Term::Op(OpKind::Sub, vec![var_term.clone(), point_term])
+        Term::Op(OpKind::Sub, vec![var_term.clone(), point.clone()])
     };
     for k in 0..order {
         if k > 0 {
             // current = f^(k)(x)
             current = diff::derivative(&current, &var)?;
-            factorial = factorial.mul(Value::from_int(k as i128));
+            factorial_i128 *= k as i128;
             // power = (x-a)^k
             power = Term::Op(
                 OpKind::Mul,
@@ -1580,11 +1578,34 @@ fn series_command(children: &[Term]) -> Option<Term> {
         }
         // term = f^(k)(a) / k! * (x-a)^k
         let f_at_a = substitute(&current, &var, point);
-        let f_at_a_val = value_of(&f_at_a)?;
-        let coeff = f_at_a_val.div(factorial);
+        // Try exact evaluation; if f^(k)(a) is transcendental (e.g. sin(1)),
+        // keep it symbolic rather than converting to a float.
+        let coeff = match collapse(&f_at_a) {
+            Ok(Some(Value::Exact(r))) => {
+                match r.div(Rat::from_int(factorial_i128)) {
+                    Some(c) => Term::Num(Value::Exact(c)),
+                    None => Term::Op(
+                        OpKind::Div,
+                        vec![Term::Num(Value::Exact(r)), Term::Num(Value::from_int(factorial_i128))],
+                    ),
+                }
+            }
+            Ok(Some(Value::Float(f))) if f == 0.0 => Term::Num(Value::from_int(0)),
+            Ok(Some(Value::Float(f))) if f.fract() == 0.0 => {
+                #[allow(clippy::cast_possible_truncation)]
+                let n = f as i128;
+                let exact_n = Value::Exact(Rat::from_int(n));
+                let exact_fact = Value::Exact(Rat::from_int(factorial_i128));
+                Term::Num(exact_n.div(exact_fact))
+            }
+            _ => Term::Op(
+                OpKind::Div,
+                vec![f_at_a, Term::Num(Value::from_int(factorial_i128))],
+            ),
+        };
         let term = Term::Op(
             OpKind::Mul,
-            vec![Term::Num(coeff), power.clone()],
+            vec![coeff, power.clone()],
         );
         sum = Term::Op(OpKind::Add, vec![sum, term]);
     }
