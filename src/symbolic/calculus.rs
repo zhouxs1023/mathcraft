@@ -1617,7 +1617,7 @@ fn parse_series_args(children: &[Term]) -> Option<(&Term, &str, &Term, usize)> {
 // ---------------------------------------------------------------------------
 
 /// `sum(f, i=m..n)` — symbolic summation.
-/// Handles simple polynomial sums and leaves others unevaluated.
+/// Handles simple polynomial sums with numeric or symbolic bounds.
 fn sum_command(children: &[Term]) -> Option<Term> {
     if children.len() != 2 {
         return None;
@@ -1633,34 +1633,64 @@ fn sum_command(children: &[Term]) -> Option<Term> {
     let Term::Var(variable) = &args[0] else {
         return None;
     };
-    let hi = match &args[1] {
+    let (lo, hi) = match &args[1] {
         Term::Call(op, range_args) if op == ".." && range_args.len() == 2 => {
-            &range_args[1]
+            (&range_args[0], &range_args[1])
         }
         _ => return None,
     };
-    let n = match hi {
-        Term::Num(Value::Exact(n)) if n.den == 1 => n.num,
-        _ => return None,
+
+    // Build symbolic terms for bounds, whether numeric or symbolic.
+    let lo_term = match lo {
+        Term::Num(Value::Exact(n)) if n.den == 1 => Term::Num(Value::from_int(n.num)),
+        _ => lo.clone(),
+    };
+    let hi_term = match hi {
+        Term::Num(Value::Exact(n)) if n.den == 1 => Term::Num(Value::from_int(n.num)),
+        _ => hi.clone(),
     };
 
-    // Simple cases: sum of powers of i from 1 to n.
+    // Helper: sum from 1 to N of var^p
+    let sum_1_to_n = |p: i128, n_term: &Term| -> Option<Term> {
+        match p {
+            1 => sum_formula_linear_symbolic(n_term),
+            2 => sum_formula_square_symbolic(n_term),
+            3 => sum_formula_cube_symbolic(n_term),
+            _ => None,
+        }
+    };
+
+    // Simple cases: sum of powers of i from lo to hi.
     if is_power_of_var(f, variable) {
         let p = power_of_var(f, variable)?;
-        return match p {
-            1 => sum_formula_linear(n),
-            2 => sum_formula_square(n),
-            3 => sum_formula_cube(n),
-            _ => None,
-        };
+        // sum(i^p, i=lo..hi) = sum(i^p, i=1..hi) - sum(i^p, i=1..lo-1)
+        let sum_hi = sum_1_to_n(p, &hi_term)?;
+        let lo_minus_1 = Term::Op(
+            OpKind::Sub,
+            vec![lo_term.clone(), Term::Num(Value::from_int(1))],
+        );
+        let sum_lo_minus_1 = sum_1_to_n(p, &lo_minus_1)?;
+        return Some(Term::Op(
+            OpKind::Sub,
+            vec![sum_hi, sum_lo_minus_1],
+        ));
     }
 
-    // sum of a constant
+    // sum of a constant c from lo to hi = c * (hi - lo + 1)
     if !diff::mentions(f, variable) {
-        let count = n; // assume from 1 to n for now
+        let count = Term::Op(
+            OpKind::Add,
+            vec![
+                Term::Op(
+                    OpKind::Sub,
+                    vec![hi_term.clone(), lo_term.clone()],
+                ),
+                Term::Num(Value::from_int(1)),
+            ],
+        );
         return Some(Term::Op(
             OpKind::Mul,
-            vec![f.clone(), Term::Num(Value::from_int(count))],
+            vec![f.clone(), count],
         ));
     }
 
@@ -1717,6 +1747,88 @@ fn product_command(children: &[Term]) -> Option<Term> {
     None
 }
 
+/// sum(i, i=1..n) = n*(n+1)/2
+fn sum_formula_linear_symbolic(n: &Term) -> Option<Term> {
+    let n_plus_1 = Term::Op(
+        OpKind::Add,
+        vec![n.clone(), Term::Num(Value::from_int(1))],
+    );
+    let product = Term::Op(OpKind::Mul, vec![n.clone(), n_plus_1]);
+    Some(Term::Op(
+        OpKind::Div,
+        vec![product, Term::Num(Value::from_int(2))],
+    ))
+}
+
+/// sum(i^2, i=1..n) = n*(n+1)*(2n+1)/6
+fn sum_formula_square_symbolic(n: &Term) -> Option<Term> {
+    let n_plus_1 = Term::Op(
+        OpKind::Add,
+        vec![n.clone(), Term::Num(Value::from_int(1))],
+    );
+    let two_n = Term::Op(
+        OpKind::Mul,
+        vec![Term::Num(Value::from_int(2)), n.clone()],
+    );
+    let two_n_plus_1 = Term::Op(
+        OpKind::Add,
+        vec![two_n, Term::Num(Value::from_int(1))],
+    );
+    let product = Term::Op(
+        OpKind::Mul,
+        vec![n.clone(), n_plus_1, two_n_plus_1],
+    );
+    Some(Term::Op(
+        OpKind::Div,
+        vec![product, Term::Num(Value::from_int(6))],
+    ))
+}
+
+/// sum(i^3, i=1..n) = (n*(n+1)/2)^2
+fn sum_formula_cube_symbolic(n: &Term) -> Option<Term> {
+    let linear = sum_formula_linear_symbolic(n)?;
+    Some(Term::Op(OpKind::Pow, vec![linear, Term::Num(Value::from_int(2))]))
+}
+
+// ---------------------------------------------------------------------------
+// Non-symbolic sum formula helpers (kept for internal numeric evaluation)
+// ---------------------------------------------------------------------------
+
+#[allow(dead_code)]
+/// sum(i, i=1..n) = n*(n+1)/2
+fn sum_formula_linear(n: i128) -> Option<Term> {
+    let n_term = Term::Num(Value::from_int(n));
+    let n_plus_1 = Term::Num(Value::from_int(n + 1));
+    let product = Term::Op(OpKind::Mul, vec![n_term, n_plus_1]);
+    Some(Term::Op(
+        OpKind::Div,
+        vec![product, Term::Num(Value::from_int(2))],
+    ))
+}
+
+#[allow(dead_code)]
+/// sum(i^2, i=1..n) = n*(n+1)*(2n+1)/6
+fn sum_formula_square(n: i128) -> Option<Term> {
+    let n_term = Term::Num(Value::from_int(n));
+    let n_plus_1 = Term::Num(Value::from_int(n + 1));
+    let two_n_plus_1 = Term::Num(Value::from_int(2 * n + 1));
+    let product = Term::Op(
+        OpKind::Mul,
+        vec![n_term, n_plus_1, two_n_plus_1],
+    );
+    Some(Term::Op(
+        OpKind::Div,
+        vec![product, Term::Num(Value::from_int(6))],
+    ))
+}
+
+#[allow(dead_code)]
+/// sum(i^3, i=1..n) = (n*(n+1)/2)^2
+fn sum_formula_cube(n: i128) -> Option<Term> {
+    let linear = sum_formula_linear(n)?;
+    Some(Term::Op(OpKind::Pow, vec![linear, Term::Num(Value::from_int(2))]))
+}
+
 /// Check if `term` is `var^p` for some power p.
 fn is_power_of_var(term: &Term, var: &str) -> bool {
     match term {
@@ -1751,38 +1863,6 @@ fn power_of_var(term: &Term, var: &str) -> Option<i128> {
         Term::Var(v) if v == var => Some(1),
         _ => None,
     }
-}
-
-fn sum_formula_linear(n: i128) -> Option<Term> {
-    // sum(i, i=1..n) = n*(n+1)/2
-    let n_term = Term::Num(Value::from_int(n));
-    let n_plus_1 = Term::Num(Value::from_int(n + 1));
-    let product = Term::Op(OpKind::Mul, vec![n_term, n_plus_1]);
-    Some(Term::Op(
-        OpKind::Div,
-        vec![product, Term::Num(Value::from_int(2))],
-    ))
-}
-
-fn sum_formula_square(n: i128) -> Option<Term> {
-    // sum(i^2, i=1..n) = n*(n+1)*(2n+1)/6
-    let n_term = Term::Num(Value::from_int(n));
-    let n_plus_1 = Term::Num(Value::from_int(n + 1));
-    let two_n_plus_1 = Term::Num(Value::from_int(2 * n + 1));
-    let product = Term::Op(
-        OpKind::Mul,
-        vec![n_term, n_plus_1, two_n_plus_1],
-    );
-    Some(Term::Op(
-        OpKind::Div,
-        vec![product, Term::Num(Value::from_int(6))],
-    ))
-}
-
-fn sum_formula_cube(n: i128) -> Option<Term> {
-    // sum(i^3, i=1..n) = (n*(n+1)/2)^2
-    let linear = sum_formula_linear(n)?;
-    Some(Term::Op(OpKind::Pow, vec![linear, Term::Num(Value::from_int(2))]))
 }
 
 // ---------------------------------------------------------------------------
