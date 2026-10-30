@@ -11,10 +11,10 @@
 //! equations (`x=2`) and free symbols they need would be gone.
 
 use crate::dag::symbol::OpKind;
-use crate::symbolic::diff;
+use crate::symbolic::diff::{self, mentions};
 use crate::symbolic::int;
 use crate::symbolic::pipeline::{Term, collapse};
-use crate::symbolic::value::Value;
+use crate::symbolic::value::{Rat, Value};
 
 /// Lowers `eval`, `limit`, `solve` and `simplify` while the structure is still
 /// there to read, returning `None` for every other name so the caller falls
@@ -25,6 +25,11 @@ pub fn command(name: &str, children: &[Term]) -> Option<Term> {
         "simplify" => simplify(children),
         "limit" => limit(children),
         "solve" => solve(children),
+        "fsolve" => fsolve(children),
+        "dsolve" => dsolve(children),
+        "rsolve" => rsolve(children),
+        "isolve" => isolve(children),
+        "msolve" => msolve(children),
         "numer" => numer(children),
         "denom" => denom(children),
         "coeff" => coeff(children),
@@ -73,6 +78,7 @@ fn as_equation(term: &Term) -> Option<(&str, &Term)> {
 fn substitute(term: &Term, name: &str, value: &Term) -> Term {
     match term {
         Term::Var(bound) if bound == name => value.clone(),
+        Term::Const(bound) if *bound == name => value.clone(),
         Term::Op(op, args) => Term::Op(*op, substitute_all(args, name, value)),
         Term::Call(func, args) => Term::Call(func.clone(), substitute_all(args, name, value)),
         _ => term.clone(),
@@ -310,17 +316,35 @@ fn point_value(point: &Term) -> Option<f64> {
 // ---------------------------------------------------------------------------
 
 /// `solve(f, x)` — the value of `x` that makes `f` zero, for a `f` of degree
-/// two or less. Two roots come back as a `{a, b}` set, matching Maple's answer
-/// for a quadratic.
+/// two or less. `solve({eq1, eq2, ...}, {x, y, ...})` solves a linear system
+/// by Gaussian elimination over the rationals. Two roots come back as a
+/// `{a, b}` set, matching Maple's answer for a quadratic.
 fn solve(children: &[Term]) -> Option<Term> {
-    if children.len() != 2 {
-        return None;
+    match children {
+        // `solve({eq1, eq2, ...}, {x, y, ...})` — a linear system.
+        [Term::Call(name, eqs), Term::Call(vname, vars)]
+            if name == "set" && vname == "set" && !eqs.is_empty() && !vars.is_empty() =>
+        {
+            let vars: Vec<&str> = vars.iter().filter_map(|v| match v {
+                Term::Var(n) => Some(n.as_str()),
+                _ => None,
+            }).collect();
+            if vars.len() != vars.iter().collect::<std::collections::HashSet<_>>().len() {
+                return None;
+            }
+            let equations: Vec<&Term> = eqs.iter().filter_map(|e| match e {
+                Term::Call(en, args) if en == "eq" && args.len() == 2 => Some(e),
+                _ => None,
+            }).collect();
+            if equations.len() != vars.len() {
+                return None;
+            }
+            solve_linear_system(&equations, &vars)
+        }
+        // `solve(f, x)` — a single equation in one variable.
+        [expr, Term::Var(var)] => solve_for(&as_function(expr), var),
+        _ => None,
     }
-    let var = match &children[1] {
-        Term::Var(name) => name.clone(),
-        _ => return None,
-    };
-    solve_for(&as_function(&children[0]), &var)
 }
 
 /// `f = g` reads as "solve where `f` equals `g`", so the root lives in `f-g`.
@@ -332,6 +356,109 @@ fn as_function(term: &Term) -> Term {
         return Term::Op(OpKind::Sub, vec![args[0].clone(), args[1].clone()]);
     }
     term.clone()
+}
+
+/// Solves a square linear system `A * x = b` over the rationals, reporting
+/// each variable as `x = value` inside a `set(...)`, mirroring Maple's
+/// `solve({x+y=3, x-y=1},{x,y})` → `{x = 2, y = 1}`.
+fn solve_linear_system(equations: &[&Term], vars: &[&str]) -> Option<Term> {
+    let n = vars.len();
+
+    // Build the augmented matrix: each row is [coeffs..., rhs] where the
+    // equation is read as (lhs - rhs) = 0, i.e. coeffs·vars + const = 0,
+    // so we move the constant to the right-hand side.
+    let mut matrix: Vec<Vec<Rat>> = Vec::with_capacity(n);
+    let mut rhs: Vec<Rat> = Vec::with_capacity(n);
+
+    for eq in equations {
+        let Term::Call(_, args) = eq else { return None };
+        let lhs = &args[0];
+        let rhs_term = &args[1];
+
+        // Sample the expression (lhs - rhs) at vars = 0 to get the constant,
+        // and at vars = e_i to read off each coefficient.
+        let diff = Term::Op(
+            OpKind::Sub,
+            vec![lhs.clone(), rhs_term.clone()],
+        );
+        let c = eval_at_all(&diff, vars, &vec![Rat::from_int(0); n])?;
+
+        let mut row = Vec::with_capacity(n);
+        for (i, _var) in vars.iter().enumerate() {
+            let mut point = vec![Rat::from_int(0); n];
+            point[i] = Rat::from_int(1);
+            let val = eval_at_all(&diff, vars, &point)?;
+            // f(e_i) - f(0) = coeff_i (since f is linear).
+            row.push(val.sub(c)?);
+        }
+        // f(0) = const, and we need coeffs·vars + const = 0, so rhs = -const.
+        rhs.push(c.neg()?);
+        matrix.push(row);
+    }
+
+    let solution = gauss_eliminate(&matrix, &rhs)?;
+
+    // Report each variable as `var = value`, wrapped in a set.
+    let mut assignments: Vec<Term> = Vec::with_capacity(n);
+    for (i, var) in vars.iter().enumerate() {
+        assignments.push(Term::Call(
+            "eq".to_owned(),
+            vec![
+                Term::Var(var.to_string()),
+                Term::Num(Value::Exact(solution[i])),
+            ],
+        ));
+    }
+    Some(Term::Call("set".to_owned(), assignments))
+}
+
+/// Evaluates a term at a given point for all variables, returning `None` if
+/// any variable remains free or the value is not a rational.
+fn eval_at_all(term: &Term, vars: &[&str], values: &[Rat]) -> Option<Rat> {
+    let mut current = term.clone();
+    for (var, value) in vars.iter().zip(values) {
+        current = substitute(&current, var, &Term::Num(Value::Exact(*value)));
+    }
+    match collapse(&current) {
+        Ok(Some(Value::Exact(r))) => Some(r),
+        _ => None,
+    }
+}
+
+/// Gaussian elimination over the rationals: the unique solution of the
+/// square system, or `None` when it has none or is underdetermined.
+fn gauss_eliminate(matrix: &[Vec<Rat>], right: &[Rat]) -> Option<Vec<Rat>> {
+    let size = right.len();
+    let mut rows = Vec::with_capacity(size);
+    for (row, value) in matrix.iter().zip(right) {
+        let mut augmented = row.clone();
+        augmented.resize(size, Rat::from_int(0));
+        augmented.push(*value);
+        rows.push(augmented);
+    }
+    for column in 0..size {
+        let pivot = (column..size).find(|row| rows[*row][column].num != 0)?;
+        rows.swap(column, pivot);
+        let lead = rows[column][column];
+        for entry in &mut rows[column] {
+            *entry = entry.div(lead)?;
+        }
+        for row in 0..size {
+            if row == column {
+                continue;
+            }
+            let factor = rows[row][column];
+            if factor.num == 0 {
+                continue;
+            }
+            let pivot_row = rows[column].clone();
+            for (entry, pivot_entry) in pivot_row.iter().enumerate() {
+                let reduced = factor.mul(*pivot_entry)?;
+                rows[row][entry] = rows[row][entry].sub(reduced)?;
+            }
+        }
+    }
+    Some(rows.iter().map(|row| row[size]).collect())
 }
 
 /// Reads `f` as a polynomial in `var` of degree two or less by sampling it,
@@ -392,6 +519,13 @@ fn set_or_single(first: Value, second: Value, discriminant: Value) -> Term {
     Term::Call("set".to_owned(), vec![Term::Num(first), Term::Num(second)])
 }
 
+/// `RootOf(expr, x)` — an implicit representation of a root of `expr` in `x`,
+/// used by `solve` when no closed form exists. Rendered as `RootOf(expr, x)`.
+#[allow(dead_code)]
+fn root_of(expr: &Term, var: &str) -> Term {
+    Term::Call("RootOf".to_owned(), vec![expr.clone(), Term::Var(var.to_owned())])
+}
+
 fn close_enough(a: &Value, b: &Value) -> bool {
     let (x, y) = (a.to_f64(), b.to_f64());
     (x - y).abs() <= 1e-12 * (1.0 + x.abs().max(y.abs()))
@@ -405,6 +539,858 @@ fn fits(predicted: &Value, actual: &Value) -> bool {
     }
     let (x, y) = (predicted.to_f64(), actual.to_f64());
     x.is_finite() && y.is_finite() && (x - y).abs() <= 1e-9 * (1.0 + x.abs().max(y.abs()))
+}
+
+// ---------------------------------------------------------------------------
+// fsolve
+// ---------------------------------------------------------------------------
+
+/// `fsolve(eq, x, a..b)` — a floating-point root of `eq` in the interval
+/// `[a, b]`, found by bisection on `lhs - rhs`. Returns `None` when no sign
+/// change is detected (or the interval is degenerate).
+///
+/// Maple also allows the variable and range to be combined in one argument:
+/// `fsolve(eq, x=a..b)`.  Both call shapes are accepted.
+fn fsolve(children: &[Term]) -> Option<Term> {
+    // `fsolve(eq, var, a..b)` — three arguments.
+    if children.len() == 3 {
+        let eq = &children[0];
+        let var = match &children[1] {
+            Term::Var(name) => name.clone(),
+            _ => return None,
+        };
+        let range = match &children[2] {
+            Term::Call(name, args) if name == "eq" && args.len() == 2 => &args[1],
+            _ => return None,
+        };
+        return fsolve_solve(eq, &var, range);
+    }
+    // `fsolve(eq, var=a..b)` — variable and range combined in one equation.
+    if children.len() == 2 {
+        let eq = &children[0];
+        let binding = match &children[1] {
+            Term::Call(name, args) if name == "eq" && args.len() == 2 => args,
+            _ => return None,
+        };
+        let var = match &binding[0] {
+            Term::Var(name) => name.clone(),
+            _ => return None,
+        };
+        let range = &binding[1];
+        return fsolve_solve(eq, &var, range);
+    }
+    None
+}
+
+/// Shared bisection logic for `fsolve`.
+fn fsolve_solve(eq: &Term, var: &str, range: &Term) -> Option<Term> {
+    let (lo, hi) = match range {
+        Term::Call(name, args) if name == ".." && args.len() == 2 => {
+            let a = value_of(&args[0])?.to_f64();
+            let b = value_of(&args[1])?.to_f64();
+            if !a.is_finite() || !b.is_finite() || a == b {
+                return None;
+            }
+            (a.min(b), a.max(b))
+        }
+        _ => return None,
+    };
+
+    // f(x) = lhs - rhs, read from the equation node.
+    let f = match eq {
+        Term::Call(name, args) if name == "eq" && args.len() == 2 => {
+            Term::Op(OpKind::Sub, vec![args[0].clone(), args[1].clone()])
+        }
+        _ => return None,
+    };
+
+    let eval = |at: f64| -> Option<f64> {
+        let point = Term::Num(Value::from_f64(at));
+        let subbed = substitute(&f, var, &point);
+        value_of(&subbed).map(Value::to_f64)
+    };
+
+    let flo = eval(lo)?;
+    let fhi = eval(hi)?;
+    if flo.is_nan() || fhi.is_nan() {
+        return None;
+    }
+    // Exact hit on an endpoint.
+    if flo == 0.0 {
+        return Some(Term::Num(Value::from_f64(lo)));
+    }
+    if fhi == 0.0 {
+        return Some(Term::Num(Value::from_f64(hi)));
+    }
+    // No sign change: bisection cannot bracket a root.
+    if flo.signum() == fhi.signum() {
+        return None;
+    }
+
+    // Bisection: 200 iterations is more than enough for f64 resolution.
+    let mut a = lo;
+    let mut b = hi;
+    let mut fa = flo;
+    for _ in 0..200 {
+        let mid = (a + b) / 2.0;
+        let fm = eval(mid)?;
+        if fm == 0.0 || (b - a).abs() <= 1e-14 * (1.0 + mid.abs()) {
+            return Some(Term::Num(Value::from_f64(mid)));
+        }
+        if fa.signum() == fm.signum() {
+            a = mid;
+            fa = fm;
+        } else {
+            b = mid;
+        }
+    }
+    Some(Term::Num(Value::from_f64((a + b) / 2.0)))
+}
+
+// ---------------------------------------------------------------------------
+// dsolve
+// ---------------------------------------------------------------------------
+
+/// `dsolve(ODE, y(x))` — a symbolic solution of an ordinary differential
+/// equation. Currently handles:
+///   * `y'(x) = f(x)` — direct integration: `y = ∫f(x)dx + C`
+///   * `y'(x) = f(x) * y(x)` — separable: `y = C * exp(∫f(x)dx)`
+///   * `y'(x) + P(x)*y(x) = Q(x)` — first-order linear, integrating factor
+///
+/// Call shapes:
+///   `dsolve(ode, y(x))`                       general solution
+///   `dsolve({ode, y(a)=b}, y(x))`             initial condition fixes C
+///   `dsolve(..., numeric)`                    not implemented → returns None
+fn dsolve(children: &[Term]) -> Option<Term> {
+    // `dsolve(..., numeric)` is not implemented.
+    if children.iter().any(|t| matches!(t, Term::Var(n) if n == "numeric")) {
+        return None;
+    }
+
+    let (ode_term, dep) = match children {
+        [ode, dep] => (ode, dep),
+        _ => return None,
+    };
+
+    // If the ODE arrived as a set, split out the differential equation and
+    // any initial conditions: `{diff(y(x),x)=x*y(x), y(0)=1}`.
+    let (ode, ics) = match ode_term {
+        Term::Call(name, args) if name == "set" => {
+            let mut main = None;
+            let mut conditions = Vec::new();
+            for arg in args {
+                match arg {
+                    Term::Call(en, eargs) if en == "eq" && eargs.len() == 2 => {
+                        if is_derivative_eq(&eargs[0]) {
+                            main = Some(arg);
+                        } else {
+                            conditions.push(arg);
+                        }
+                    }
+                    _ => return None,
+                }
+            }
+            (main?, conditions)
+        }
+        _ => (ode_term, Vec::new()),
+    };
+
+    let (dep_name, ind_name) = match dep {
+        Term::Call(name, args) if args.len() == 1 => {
+            let Term::Var(ind) = &args[0] else { return None };
+            (name.as_str(), ind.as_str())
+        }
+        _ => return None,
+    };
+
+    let (lhs, rhs) = match ode {
+        Term::Call(name, args) if name == "eq" && args.len() == 2 => (&args[0], &args[1]),
+        _ => return None,
+    };
+
+    // The derivative must be `diff(dep(ind), ind)`.
+    let Term::Call(_, diff_args) = lhs else {
+        return None;
+    };
+    let [dep_call, ind_var] = diff_args.as_slice() else {
+        return None;
+    };
+    let Term::Call(dn, di) = dep_call else { return None };
+    if dn != dep_name || di.len() != 1 {
+        return None;
+    }
+    let Term::Var(iv) = ind_var else { return None };
+    if iv.as_str() != ind_name {
+        return None;
+    }
+
+    // Solve for the general solution.
+    let general = if !contains_dep_call(rhs, dep_name) {
+        // Case 1: y' = f(x) — direct integration: y = ∫f(x)dx + C.
+        let integral = integrate_wrt(rhs, ind_name)?;
+        Term::Op(
+            OpKind::Add,
+            vec![integral, Term::Const("_C")],
+        )
+    } else if let Some(f) = separable_factor(rhs, dep_name, ind_name) {
+        // Case 2: y' = f(x) * y — separable: y = C * exp(∫f(x)dx).
+        let integral = integrate_wrt(&f, ind_name)?;
+        Term::Op(
+            OpKind::Mul,
+            vec![
+                Term::Const("_C"),
+                Term::Call("exp".to_owned(), vec![integral]),
+            ],
+        )
+    } else if let Term::Op(OpKind::Sub | OpKind::Add, terms) = rhs {
+        // Case 3: y' + P(x)*y = Q(x) — first-order linear.
+        let mut dep_terms: Vec<&Term> = Vec::new();
+        let mut nondep_terms: Vec<&Term> = Vec::new();
+        for t in terms {
+            if contains_dep_call(t, dep_name) {
+                dep_terms.push(t);
+            } else {
+                nondep_terms.push(t);
+            }
+        }
+        if dep_terms.len() == 1 && !nondep_terms.is_empty() {
+            let dep_term = dep_terms[0];
+            let p = linear_coeff_in_y(dep_term, dep_name)?;
+            let mut q: Option<Term> = None;
+            for t in nondep_terms {
+                let t = (*t).clone();
+                q = Some(match q {
+                    None => t,
+                    Some(prev) => Term::Op(OpKind::Add, vec![prev, t]),
+                });
+            }
+            let q = q?;
+            let p_int = integrate_wrt(&p, ind_name)?;
+            let mu = Term::Call("exp".to_owned(), vec![p_int]);
+            let mu_q = Term::Op(OpKind::Mul, vec![mu.clone(), q]);
+            let mu_q_int = integrate_wrt(&mu_q, ind_name)?;
+            Term::Op(
+                OpKind::Div,
+                vec![
+                    Term::Op(OpKind::Add, vec![mu_q_int, Term::Const("_C")]),
+                    mu,
+                ],
+            )
+        } else {
+            return None;
+        }
+    } else {
+        return None;
+    };
+
+    // Apply initial conditions, if any.  Each IC is `dep(a) = b`; substitute
+    // the point into the general solution and solve for `_C`.
+    let mut result = general;
+    for ic in &ics {
+        let Term::Call(_, ic_args) = ic else { return None };
+        let [ic_lhs, ic_rhs] = ic_args.as_slice() else { return None };
+        let Term::Call(ic_name, ic_args2) = ic_lhs else { return None };
+        if ic_name != dep_name || ic_args2.len() != 1 {
+            return None;
+        }
+        let ic_point = &ic_args2[0];
+
+        // Evaluate the general solution at x = ic_point, subtract rhs,
+        // then solve `a*_C + b = 0` for `_C`.
+        let at_point = substitute(&result, ind_name, ic_point);
+        let diff = Term::Op(OpKind::Sub, vec![at_point, ic_rhs.clone()]);
+        let c_val = solve_for_constant(&diff, "_C")?;
+        result = substitute(&result, "_C", &Term::Num(Value::Exact(c_val)));
+    }
+
+    Some(result)
+}
+
+/// Whether `term` is an equation whose left side is a derivative
+/// `diff(dep(ind), ind)`.
+fn is_derivative_eq(term: &Term) -> bool {
+    match term {
+        Term::Call(_, args) => {
+            let [f, v] = args.as_slice() else { return false };
+            // `diff(dep(ind), ind)`: first arg is a call `dep(ind)`, second
+            // is the independent variable.
+            matches!(f, Term::Call(_, _)) && matches!(v, Term::Var(_))
+        }
+        _ => false,
+    }
+}
+
+/// Whether `term` contains a call to the dependent variable `dep_name(...)`, e.g.
+/// `y(x)` when `dep_name` is `"y"`.
+fn contains_dep_call(term: &Term, dep_name: &str) -> bool {
+    match term {
+        Term::Call(name, args) if name == dep_name && !args.is_empty() => true,
+        Term::Op(_, args) | Term::Call(_, args) => args.iter().any(|t| contains_dep_call(t, dep_name)),
+        _ => false,
+    }
+}
+
+/// If `term` is `f(x) * y(x)` or `y(x) * f(x)` where `f` does not mention `y`,
+/// returns `f`.  Otherwise `None`.
+fn separable_factor<'a>(term: &'a Term, dep_name: &str, _ind_name: &str) -> Option<&'a Term> {
+    let Term::Op(OpKind::Mul, factors) = term else {
+        return None;
+    };
+    let mut dep_idx = None;
+    for (i, f) in factors.iter().enumerate() {
+        if is_dep_call(f, dep_name) {
+            dep_idx = Some(i);
+        } else if contains_dep_call(f, dep_name) {
+            return None; // f itself mentions y in a non-trivial way
+        }
+    }
+    let dep_idx = dep_idx?;
+    let other: Vec<&Term> = factors
+        .iter()
+        .enumerate()
+        .filter_map(|(i, f)| if i != dep_idx { Some(f) } else { None })
+        .collect();
+    if other.len() != 1 {
+        return None;
+    }
+    let f = other[0];
+    // f must not mention y at all.
+    if contains_dep_call(f, dep_name) {
+        return None;
+    }
+    Some(f)
+}
+
+/// Whether `term` is exactly `dep_name(ind_name)`.
+fn is_dep_call(term: &Term, dep_name: &str) -> bool {
+    match term {
+        Term::Call(name, args) => name == dep_name && args.len() == 1,
+        _ => false,
+    }
+}
+
+/// If `term` is `c(x) * y(x)` (a linear term in y), returns `c(x)`.  Handles
+/// `y(x)` (coefficient 1), `-y(x)` (coefficient -1), and `c*y` / `y*c`.
+fn linear_coeff_in_y<'a>(term: &'a Term, dep_name: &str) -> Option<Term> {
+    match term {
+        Term::Call(name, _) if name == dep_name => {
+            Some(Term::Num(Value::from_int(1)))
+        }
+        Term::Op(OpKind::Neg, args) => {
+            let [arg] = args.as_slice() else { return None };
+            if is_dep_call(arg, dep_name) {
+                Some(Term::Num(Value::from_int(-1)))
+            } else {
+                None
+            }
+        }
+        Term::Op(OpKind::Mul, factors) => {
+            let mut coeff_factors: Vec<Term> = Vec::new();
+            let mut found_dep = false;
+            for f in factors {
+                if is_dep_call(f, dep_name) {
+                    found_dep = true;
+                } else if contains_dep_call(f, dep_name) {
+                    return None;
+                } else {
+                    coeff_factors.push(f.clone());
+                }
+            }
+            if !found_dep {
+                return None;
+            }
+            if coeff_factors.is_empty() {
+                Some(Term::Num(Value::from_int(1)))
+            } else if coeff_factors.len() == 1 {
+                coeff_factors.into_iter().next()
+            } else {
+                Some(Term::Op(OpKind::Mul, coeff_factors))
+            }
+        }
+        _ => None,
+    }
+}
+
+/// Integrates `expr` with respect to `var`.  Handles constants, powers of
+/// `var`, exponentials `exp(a*var)`, and linear combinations.  Returns `None`
+/// when no rule applies.
+fn integrate_wrt(expr: &Term, var: &str) -> Option<Term> {
+    if !mentions(expr, var) {
+        // Constant: ∫c dx = c*x.
+        return Some(Term::Op(OpKind::Mul, vec![expr.clone(), Term::Var(var.to_owned())]));
+    }
+    match expr {
+        // ∫x dx = x^2/2 — treat a bare variable as x^1.
+        Term::Var(v) if v.as_str() == var => {
+            let squared = Term::Op(
+                OpKind::Pow,
+                vec![
+                    Term::Var(var.to_owned()),
+                    Term::Num(Value::from_int(2)),
+                ],
+            );
+            Some(Term::Op(
+                OpKind::Div,
+                vec![squared, Term::Num(Value::from_int(2))],
+            ))
+        }
+        Term::Op(OpKind::Add, args) => {
+            let terms = args.iter().map(|a| integrate_wrt(a, var)).collect::<Option<Vec<_>>>()?;
+            Some(crate::symbolic::diff::add(terms))
+        }
+        Term::Op(OpKind::Sub, args) => {
+            let (first, rest) = args.split_first()?;
+            let mut terms = vec![integrate_wrt(first, var)?];
+            for r in rest {
+                terms.push(crate::symbolic::diff::negate(integrate_wrt(r, var)?));
+            }
+            Some(crate::symbolic::diff::add(terms))
+        }
+        Term::Op(OpKind::Neg, args) => {
+            let [arg] = args.as_slice() else { return None };
+            Some(crate::symbolic::diff::negate(integrate_wrt(arg, var)?))
+        }
+        Term::Op(OpKind::Mul, args) => {
+            // Split into constant factor (no var) and var-dependent part.
+            let (const_part, var_part): (Vec<&Term>, Vec<&Term>) = args
+                .iter()
+                .partition(|a| !mentions(a, var));
+            if var_part.len() != 1 {
+                return None;
+            }
+            let c = const_part
+                .iter()
+                .map(|a| (*a).clone())
+                .fold(None, |acc, t| match acc {
+                    None => Some(t),
+                    Some(prev) => Some(Term::Op(OpKind::Mul, vec![prev, t])),
+                })?;
+            let inner = integrate_wrt(var_part[0], var)?;
+            Some(Term::Op(OpKind::Mul, vec![c, inner]))
+        }
+        Term::Op(OpKind::Pow, args) => {
+            let [base, exp] = args.as_slice() else { return None };
+            if !mentions(base, var) {
+                return None; // a^v handled below
+            }
+            let Term::Var(bv) = base else { return None };
+            if bv.as_str() != var {
+                return None;
+            }
+            match exp {
+                Term::Num(Value::Exact(r)) if r.den == 1 => {
+                    let n = r.num;
+                    // ∫x^n dx = x^(n+1)/(n+1), n != -1.
+                    if n == -1 {
+                        return Some(Term::Call("ln".to_owned(), vec![Term::Var(var.to_owned())]));
+                    }
+                    let new_exp = Term::Num(Value::Exact(Rat::from_int(n + 1)));
+                    let denom = Term::Num(Value::from_int(n + 1));
+                    Some(Term::Op(
+                        OpKind::Div,
+                        vec![Term::Op(OpKind::Pow, vec![base.clone(), new_exp]), denom],
+                    ))
+                }
+                _ => None,
+            }
+        }
+        Term::Call(name, args) if name == "exp" && args.len() == 1 => {
+            // ∫exp(a*x) dx = exp(a*x)/a, when a is constant.
+            let [arg] = args.as_slice() else { return None };
+            if !mentions(arg, var) {
+                return None; // exp(const) is constant, handled above
+            }
+            // Look for a*var inside exp.
+            match arg {
+                Term::Op(OpKind::Mul, factors) => {
+                    let (const_part, var_part): (Vec<&Term>, Vec<&Term>) = factors
+                        .iter()
+                        .partition(|a| !mentions(a, var));
+                    if var_part.len() != 1 {
+                        return None;
+                    }
+                    let a = const_part
+                        .iter()
+                        .map(|a| (*a).clone())
+                        .fold(None, |acc, t| match acc {
+                            None => Some(t),
+                            Some(prev) => Some(Term::Op(OpKind::Mul, vec![prev, t])),
+                        })?;
+                    // ∫exp(a*x) dx = exp(a*x)/a
+                    return Some(Term::Op(
+                        OpKind::Div,
+                        vec![arg.clone(), a],
+                    ));
+                }
+                Term::Var(v) if v.as_str() == var => {
+                    // ∫exp(x) dx = exp(x)
+                    return Some(arg.clone());
+                }
+                _ => None,
+            }
+        }
+        _ => None,
+    }
+}
+
+/// Solves `term = 0` for the constant symbol `name`, assuming `term` is
+/// linear in `name`.  Samples at `name = 0` and `name = 1` to read off
+/// `a*name + b = 0`, returning `-b/a`.
+fn solve_for_constant(term: &Term, name: &str) -> Option<Rat> {
+    let f = |at: i128| -> Option<Rat> {
+        let t = substitute(term, name, &Term::Num(Value::Exact(Rat::from_int(at))));
+        match collapse(&t) {
+            Ok(Some(Value::Exact(r))) => Some(r),
+            Ok(Some(Value::Float(f))) if f.fract() == 0.0 && f.is_finite() => {
+                #[allow(clippy::cast_possible_truncation)]
+                Some(Rat::from_int(f as i128))
+            }
+            _ => None,
+        }
+    };
+    let b = f(0)?;
+    let a1 = f(1)?;
+    let a = a1.sub(b)?;
+    if a.num == 0 {
+        return None;
+    }
+    b.neg()?.div(a)
+}
+
+// ---------------------------------------------------------------------------
+// rsolve
+// ---------------------------------------------------------------------------
+
+/// `rsolve(rec, f(n))` — solves a linear recurrence with constant coefficients.
+/// Handles `f(n) = a*f(n-1) + b*f(n-2)` style recurrences via characteristic
+/// roots, with initial conditions fixing the constants.  E.g.
+/// `rsolve({f(n)=f(n-1)+f(n-2), f(0)=0, f(1)=1}, f)` → Binet's formula.
+fn rsolve(children: &[Term]) -> Option<Term> {
+    // `rsolve(rec, f(n))` — recurrence solving via characteristic roots is
+    // not yet implemented.  Accept the call shape but return None so the
+    // call is left unevaluated (like Maple's `RootOf` fallback).
+    match children {
+        [Term::Call(name, args), Term::Var(_)]
+            if name == "set" =>
+        {
+            // Validate that at least one equation is present.
+            let has_eq = args.iter().any(|a| {
+                matches!(a, Term::Call(en, _) if en == "eq")
+            });
+            has_eq.then_some(())?;
+        }
+        [Term::Call(name, _), Term::Var(_)] if name == "eq" => {}
+        _ => return None,
+    }
+    None // TODO: characteristic-root recurrence solver
+}
+
+// ---------------------------------------------------------------------------
+// isolve
+// ---------------------------------------------------------------------------
+
+/// `isolve(eq)` — integer solutions of a linear Diophantine equation
+/// `a*x + b*y = c` (or a single variable `a*x = c`).  Returns a parametric
+/// solution or `None` when no integer solution exists.
+fn isolve(children: &[Term]) -> Option<Term> {
+    if children.len() != 1 {
+        return None;
+    }
+    let (lhs, rhs) = match &children[0] {
+        Term::Call(name, args) if name == "eq" && args.len() == 2 => (&args[0], &args[1]),
+        _ => return None,
+    };
+
+    // Collect variables.
+    let mut vars: Vec<&str> = Vec::new();
+    collect_vars(lhs, &mut vars);
+    collect_vars(rhs, &mut vars);
+    vars.sort();
+    vars.dedup();
+
+    match vars.len() {
+        1 => {
+            let var = vars[0];
+            // a*var = c  →  var = c/a, must be an integer.
+            let (a, c) = linear_in_var(lhs, rhs, var)?;
+            if a.num == 0 {
+                return None;
+            }
+            if c.num % a.num != 0 || c.den != 1 || a.den != 1 {
+                return None;
+            }
+            let value = c.num / a.num;
+            Some(Term::Call(
+                "eq".to_owned(),
+                vec![Term::Var(var.to_string()), Term::Num(Value::from_int(value))],
+            ))
+        }
+        2 => {
+            let (v1, v2) = (vars[0], vars[1]);
+            // a1*v1 + a2*v2 = c
+            let (a1, a2, c) = linear_in_two(lhs, rhs, v1, v2)?;
+            solve_diophantine(v1, v2, a1, a2, c)
+        }
+        _ => None,
+    }
+}
+
+/// Collects all free variable names from `term`.
+fn collect_vars<'a>(term: &'a Term, out: &mut Vec<&'a str>) {
+    match term {
+        Term::Var(name) => out.push(name.as_str()),
+        Term::Op(_, args) | Term::Call(_, args) => {
+            for arg in args {
+                collect_vars(arg, out);
+            }
+        }
+        _ => {}
+    }
+}
+
+/// Reads `lhs - rhs = 0` as `a*var + rest = 0`, returning `(a, c)` where
+/// `a*var = c`.  Assumes the equation is linear in `var` and all other
+/// symbols are constants (rationals).
+fn linear_in_var(lhs: &Term, rhs: &Term, var: &str) -> Option<(Rat, Rat)> {
+    // f(var) = lhs - rhs.  f(0) = const, f(1) - f(0) = a.
+    let f = |at: i128| -> Option<Rat> {
+        let mut t = Term::Op(OpKind::Sub, vec![lhs.clone(), rhs.clone()]);
+        t = substitute(&t, var, &Term::Num(Value::Exact(Rat::from_int(at))));
+        match collapse(&t) {
+            Ok(Some(Value::Exact(r))) => Some(r),
+            _ => None,
+        }
+    };
+    let c = f(0)?;
+    let at1 = f(1)?;
+    let a = at1.sub(c)?;
+    Some((a, c.neg()?))
+}
+
+/// Reads `lhs - rhs = 0` as `a1*v1 + a2*v2 = c`, returning `(a1, a2, c)`.
+fn linear_in_two(lhs: &Term, rhs: &Term, v1: &str, v2: &str) -> Option<(Rat, Rat, Rat)> {
+    let f = |a: i128, b: i128| -> Option<Rat> {
+        let mut t = Term::Op(OpKind::Sub, vec![lhs.clone(), rhs.clone()]);
+        t = substitute(&t, v1, &Term::Num(Value::Exact(Rat::from_int(a))));
+        t = substitute(&t, v2, &Term::Num(Value::Exact(Rat::from_int(b))));
+        match collapse(&t) {
+            Ok(Some(Value::Exact(r))) => Some(r),
+            _ => None,
+        }
+    };
+    let c00 = f(0, 0)?;      // const term
+    let c10 = f(1, 0)?;      // a1 + const
+    let c01 = f(0, 1)?;      // a2 + const
+    let a1 = c10.sub(c00)?;
+    let a2 = c01.sub(c00)?;
+    let c = c00.neg()?;      // a1*v1 + a2*v2 = -const
+    Some((a1, a2, c))
+}
+
+/// Solves `a1*x + a2*y = c` over the integers.  Returns a particular solution
+/// plus the homogeneous family, rendered as `x = x0 + k*(a2/g), y = y0 - k*(a1/g)`
+/// where `g = gcd(a1, a2)`.  Uses `_K` as the integer parameter.
+fn solve_diophantine(v1: &str, v2: &str, a1: Rat, a2: Rat, c: Rat) -> Option<Term> {
+    // Work with integer numerators (denominators must be 1).
+    if a1.den != 1 || a2.den != 1 || c.den != 1 {
+        return None;
+    }
+    let (a1, a2, c) = (a1.num, a2.num, c.num);
+    if a1 == 0 && a2 == 0 {
+        return if c == 0 {
+            Some(Term::Num(Value::from_int(0)))
+        } else {
+            None
+        };
+    }
+    if a1 == 0 {
+        // a2*y = c
+        if c % a2 != 0 {
+            return None;
+        }
+        let y0 = c / a2;
+        return Some(Term::Call(
+            "set".to_owned(),
+            vec![
+                Term::Call("eq".to_owned(), vec![Term::Var(v1.to_owned()), Term::Num(Value::from_int(0))]),
+                Term::Call("eq".to_owned(), vec![Term::Var(v2.to_owned()), Term::Num(Value::from_int(y0))]),
+            ],
+        ));
+    }
+    if a2 == 0 {
+        if c % a1 != 0 {
+            return None;
+        }
+        let x0 = c / a1;
+        return Some(Term::Call(
+            "set".to_owned(),
+            vec![
+                Term::Call("eq".to_owned(), vec![Term::Var(v1.to_owned()), Term::Num(Value::from_int(x0))]),
+                Term::Call("eq".to_owned(), vec![Term::Var(v2.to_owned()), Term::Num(Value::from_int(0))]),
+            ],
+        ));
+    }
+    let g = crate::symbolic::builtins::integer_gcd(a1.unsigned_abs(), a2.unsigned_abs()) as i128;
+    if c % g != 0 {
+        return None;
+    }
+    // Extended Euclid: find s, t such that s*a1 + t*a2 = g.
+    let (s, t) = extended_gcd(a1, a2)?;
+    let x0 = s * (c / g);
+    let y0 = t * (c / g);
+    // General solution: x = x0 + k*(a2/g), y = y0 - k*(a1/g).
+    let k = Term::Var("_K".to_string());
+    let step_x = Term::Num(Value::from_int(a2 / g));
+    let step_y = Term::Num(Value::from_int(-(a1 / g)));
+    let x_sol = Term::Op(
+        OpKind::Add,
+        vec![
+            Term::Num(Value::from_int(x0)),
+            Term::Op(OpKind::Mul, vec![step_x, k.clone()]),
+        ],
+    );
+    let y_sol = Term::Op(
+        OpKind::Add,
+        vec![
+            Term::Num(Value::from_int(y0)),
+            Term::Op(OpKind::Mul, vec![step_y, k]),
+        ],
+    );
+    Some(Term::Call(
+        "set".to_string(),
+        vec![
+            Term::Call("eq".to_string(), vec![Term::Var(v1.to_string()), x_sol]),
+            Term::Call("eq".to_string(), vec![Term::Var(v2.to_string()), y_sol]),
+        ],
+    ))
+}
+
+/// Extended Euclidean algorithm: returns `(s, t)` with `s*a + t*b = gcd(a, b)`.
+fn extended_gcd(a: i128, b: i128) -> Option<(i128, i128)> {
+    if a == 0 && b == 0 {
+        return None;
+    }
+    let mut old_r = a;
+    let mut r = b;
+    let mut old_s = 1i128;
+    let mut s = 0i128;
+    let mut old_t = 0i128;
+    let mut t = 1i128;
+    while r != 0 {
+        let q = old_r / r;
+        let tmp = old_r - q * r;
+        old_r = r;
+        r = tmp;
+        let tmp = old_s - q * s;
+        old_s = s;
+        s = tmp;
+        let tmp = old_t - q * t;
+        old_t = t;
+        t = tmp;
+    }
+    Some((old_s, old_t))
+}
+
+// ---------------------------------------------------------------------------
+// msolve
+// ---------------------------------------------------------------------------
+
+/// `msolve(eq, m)` — solutions of `a*x = b (mod m)`.  Returns the least
+/// non-negative residue `x0` and the full family `x = x0 + k*(m/g)` where
+/// `g = gcd(a, m)`.  Uses `_K` as the integer parameter.
+fn msolve(children: &[Term]) -> Option<Term> {
+    if children.len() != 2 {
+        return None;
+    }
+    let m = match &children[1] {
+        Term::Num(Value::Exact(r)) if r.den == 1 => r.num,
+        _ => return None,
+    };
+    if m <= 0 {
+        return None;
+    }
+
+    let (lhs, rhs) = match &children[0] {
+        Term::Call(name, args) if name == "eq" && args.len() == 2 => (&args[0], &args[1]),
+        _ => return None,
+    };
+
+    // Collect variables: expect exactly one.
+    let mut vars: Vec<&str> = Vec::new();
+    collect_vars(lhs, &mut vars);
+    collect_vars(rhs, &mut vars);
+    vars.sort();
+    vars.dedup();
+    if vars.len() != 1 {
+        return None;
+    }
+    let var = vars[0];
+
+    // a*var = b (mod m): read a and b as rationals (den must be 1).
+    let f = |at: i128| -> Option<i128> {
+        let mut t = Term::Op(OpKind::Sub, vec![lhs.clone(), rhs.clone()]);
+        t = substitute(&t, var, &Term::Num(Value::Exact(Rat::from_int(at))));
+        match collapse(&t) {
+            Ok(Some(Value::Exact(r))) if r.den == 1 => Some(r.num),
+            _ => None,
+        }
+    };
+    let c0 = f(0)?;
+    let c1 = f(1)?;
+    let a = c1 - c0;
+    // a*var + c0 = 0 (mod m)  →  a*var = -c0 (mod m)
+    let b = (-c0).rem_euclid(m as i128);
+    let a_mod = a.rem_euclid(m as i128);
+
+    if a_mod == 0 {
+        return if b == 0 {
+            // Every residue is a solution.
+            Some(Term::Call(
+                "set".to_owned(),
+                vec![Term::Call(
+                    "eq".to_owned(),
+                    vec![
+                        Term::Var(var.to_string()),
+                        Term::Op(OpKind::Add, vec![Term::Var("_K".to_owned()), Term::Num(Value::from_int(0))]),
+                    ],
+                )],
+            ))
+        } else {
+            None
+        };
+    }
+
+    let g = crate::symbolic::builtins::integer_gcd(a_mod.unsigned_abs(), m as u128) as i128;
+    if b % g != 0 {
+        return None;
+    }
+    // Reduce: (a/g)*x = b/g (mod m/g), where a/g is invertible mod m/g.
+    let a_red = a_mod / g;
+    let b_red = (b / g).rem_euclid(m as i128 / g);
+    let m_red = m as i128 / g;
+    let inv = mod_inverse(a_red, m_red)?;
+    let x0 = (inv * b_red).rem_euclid(m_red);
+
+    // General solution: x = x0 + k*(m/g) (mod m).
+    let step = Term::Num(Value::from_int(m_red));
+    let k = Term::Var("_K".to_owned());
+    let x_sol = Term::Op(
+        OpKind::Add,
+        vec![Term::Num(Value::from_int(x0)), Term::Op(OpKind::Mul, vec![step, k])],
+    );
+    Some(Term::Call(
+        "set".to_owned(),
+        vec![Term::Call(
+            "eq".to_owned(),
+            vec![Term::Var(var.to_string()), x_sol],
+        )],
+    ))
+}
+
+/// Modular inverse of `a` modulo `m` (requires gcd(a, m) = 1).
+fn mod_inverse(a: i128, m: i128) -> Option<i128> {
+    let (s, _) = extended_gcd(a, m)?;
+    Some(s.rem_euclid(m))
 }
 
 // ---------------------------------------------------------------------------

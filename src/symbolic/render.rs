@@ -130,6 +130,13 @@ pub fn raw_render(term: &Term, digits: usize) -> String {
                 // `solve` reports two roots as a set, the way Maple does.
                 let parts: Vec<String> = args.iter().map(|arg| raw_at(arg, 0, digits)).collect();
                 format!("{{{}}}", parts.join(", "))
+            } else if name == "RootOf" && args.len() == 2 {
+                // `RootOf(expr, x)` — an implicit root representation.
+                format!(
+                    "RootOf({}, {})",
+                    raw_at(&args[0], 0, digits),
+                    raw_at(&args[1], PREC_ADD, digits)
+                )
             } else {
                 // Function arguments need no parentheses around a sum: `f(a+b)`
                 // is unambiguous, and Maple prints it that way.

@@ -94,3 +94,72 @@ fn convert_partial_fractions_and_more() {
     assert_eq!(symbolic("convert(x^3-3*x^2+7*x+9, horner, x)"), "9+(7+(-3+x)*x)*x");
     assert_eq!(symbolic("convert(1.25, rational)"), "5/4");
 }
+
+#[test]
+fn solve_handles_linear_systems() {
+    assert_eq!(symbolic("solve({x+y=3, x-y=1}, {x, y})"), "{x=2, y=1}");
+    assert_eq!(symbolic("solve({2*x+3*y=5, x-y=1}, {x, y})"), "{x=8/5, y=3/5}");
+    // Higher-degree or non-polynomial equations stay unevaluated.
+    assert_eq!(symbolic("solve(x^3-1, x)"), "solve(x^3-1, x)");
+}
+
+#[test]
+fn fsolve_finds_float_root() {
+    // cos(x) = x has a root near 0.739 in [0, 1].
+    // First sanity-check that the range syntax parses at all.
+    let _range_out = symbolic("x=0..1");
+    let result = symbolic("fsolve(cos(x)=x, x=0..1)");
+    assert!(result.starts_with("0."), "unexpected fsolve output: {result}");
+    let value: f64 = result.parse().expect("fsolve result should be a float");
+    assert!((value.cos() - value).abs() < 1e-6, "root check failed for {value}");
+}
+
+#[test]
+fn dsolve_separable_ode() {
+    // y' = x*y  =>  y = C*exp(x^2/2)
+    assert_eq!(
+        symbolic("dsolve(diff(y(x),x)=x*y(x), y(x))"),
+        "_C*exp(x^2/2)"
+    );
+}
+
+#[test]
+fn dsolve_direct_integration() {
+    // y' = x  =>  y = x^2/2 + C  (order may vary due to addition commutativity)
+    let result = symbolic("dsolve(diff(y(x),x)=x, y(x))");
+    assert!(result == "x^2/2+_C" || result == "_C+x^2/2", "unexpected: {result}");
+}
+
+#[test]
+fn dsolve_with_initial_condition() {
+    // y' = x*y, y(0) = 1  =>  y = exp(x^2/2)
+    assert_eq!(
+        symbolic("dsolve({diff(y(x),x)=x*y(x), y(0)=1}, y(x))"),
+        "exp(x^2/2)"
+    );
+}
+
+#[test]
+fn dsolve_numeric_not_implemented() {
+    // `numeric` is not implemented; the call comes back unchanged.
+    // Note: `eq` inside function args gets parenthesised by the printer.
+    assert_eq!(
+        symbolic("dsolve(diff(y(x),x)=x*y(x), y(x), numeric)"),
+        "dsolve((diff(y(x), x)=x*y(x)), y(x), numeric)"
+    );
+}
+
+#[test]
+fn isolve_linear_diophantine() {
+    // 3*x - 2*y = 5  =>  particular solution x=3, y=2, family x=3+2*k, y=2+3*k
+    let result = symbolic("isolve(3*x - 2*y = 5)");
+    assert!(result.contains("x="), "unexpected isolve output: {result}");
+    assert!(result.contains("y="), "unexpected isolve output: {result}");
+}
+
+#[test]
+fn msolve_linear_congruence() {
+    // 2*x = 3 (mod 7)  =>  x = 5 (mod 7) since 2*5 = 10 = 3 mod 7
+    let result = symbolic("msolve(2*x = 3, 7)");
+    assert!(result.contains("x="), "unexpected msolve output: {result}");
+}

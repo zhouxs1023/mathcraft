@@ -202,7 +202,19 @@ fn parse_atom<'a>(
     }
 
     // 3. Numeric constant.
+    //
+    // Don't greedily consume a trailing dot that belongs to a `..` range
+    // operator (e.g. `0..1` should parse as `0` followed by `..1`, not
+    // `0.` followed by `.1`).
     if let Ok((rem, val)) = ws(parse_constant)(input) {
+        if rem.starts_with('.') && val.fract() == 0.0 {
+            let dot_offset = input.find('.').unwrap_or(input.len());
+            if input[dot_offset..].starts_with("..") {
+                let int_val = input[..dot_offset].parse::<f64>().unwrap_or(val);
+                let node_id = builder.constant(int_val);
+                return Ok((&input[dot_offset..], node_id));
+            }
+        }
         let node_id = builder.constant(val);
         return Ok((rem, node_id));
     }
@@ -353,6 +365,34 @@ fn parse_atom_with_table<'a>(
         return Ok((rem, expr));
     }
 
+    // 1b. Set literal `{a, b, c}` — lowered to a `set(...)` function call,
+    //     which Maple uses for equation sets and solution sets.
+    if let Ok((mut rem, _)) = ws(parse_char('{'))(input) {
+        if depth >= MAX_PAREN_DEPTH {
+            return Err(too_deep(input));
+        }
+        let mut args = Vec::new();
+        loop {
+            let (r, arg) = parse_expr_climbing_with_table(rem, builder, 0, depth + 1, table)?;
+            args.push(arg);
+            rem = r;
+            if let Ok((r2, _)) = ws(parse_char(','))(rem) {
+                rem = r2;
+            } else if let Ok((r2, _)) = ws(parse_char('}'))(rem) {
+                rem = r2;
+                break;
+            } else {
+                return Err(nom::Err::Error(nom::error::Error::new(
+                    rem,
+                    nom::error::ErrorKind::Tag, // "expected ',' or '}'"
+                )));
+            }
+        }
+        let fn_id = builder.intern_function("set");
+        let node_id = builder.function_call(fn_id, &args);
+        return Ok((rem, node_id));
+    }
+
     // 2. Unary minus.
     if let Ok((rem, _)) = ws(parse_char('-'))(input) {
         let (rem, atom) = parse_expr_climbing_with_table(rem, builder, 3, depth, table)?;
@@ -391,7 +431,19 @@ fn parse_atom_with_table<'a>(
     }
 
     // 3. Numeric constant.
+    //
+    // Don't greedily consume a trailing dot that belongs to a `..` range
+    // operator (e.g. `0..1` should parse as `0` followed by `..1`, not
+    // `0.` followed by `.1`).
     if let Ok((rem, val)) = ws(parse_constant)(input) {
+        if rem.starts_with('.') && val.fract() == 0.0 {
+            let dot_offset = input.find('.').unwrap_or(input.len());
+            if input[dot_offset..].starts_with("..") {
+                let int_val = input[..dot_offset].parse::<f64>().unwrap_or(val);
+                let node_id = builder.constant(int_val);
+                return Ok((&input[dot_offset..], node_id));
+            }
+        }
         let node_id = builder.constant(val);
         return Ok((rem, node_id));
     }
@@ -476,8 +528,11 @@ fn parse_expr_climbing_with_table<'a>(
             candidates.sort_by_key(|b| std::cmp::Reverse(b.len()));
             for named_op in candidates {
                 if let Some(after) = trimmed.strip_prefix(named_op) {
-                    // Ensure the match is a complete identifier token (not a prefix of a longer word).
-                    let is_word_boundary = after.is_empty()
+                    // Symbol operators like `..` and `=` are never part of a
+                    // longer identifier, so skip the word-boundary check for them.
+                    let is_symbol = named_op.chars().all(|c| !c.is_alphanumeric() && c != '_');
+                    let is_word_boundary = is_symbol
+                        || after.is_empty()
                         || !after
                             .chars()
                             .next()

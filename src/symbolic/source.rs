@@ -98,11 +98,23 @@ pub fn tokenize(src: &str) -> Vec<Token> {
             continue;
         }
 
-        // Number, including an optional exponent (`1.5e-3`).
+        // Number, including an optional exponent (`1.5e-3`).  Stop before a
+        // second consecutive dot so that `..` (the range operator) is not
+        // swallowed as part of a numeric literal (`0..1` must stay `0` `..` `1`).
         if c.is_ascii_digit() || (c == '.' && chars.get(i + 1).is_some_and(char::is_ascii_digit)) {
             let start = i;
-            while i < chars.len() && (chars[i].is_ascii_digit() || chars[i] == '.') {
-                i += 1;
+            let mut saw_dot = false;
+            while i < chars.len() {
+                let cc = chars[i];
+                if cc.is_ascii_digit() {
+                    i += 1;
+                } else if cc == '.' && !saw_dot && chars.get(i + 1).map_or(true, |&c2| c2 != '.') {
+                    // Only consume a dot if it's not the start of `..`.
+                    saw_dot = true;
+                    i += 1;
+                } else {
+                    break;
+                }
             }
             if i < chars.len() && (chars[i] == 'e' || chars[i] == 'E') {
                 let mut j = i + 1;
@@ -136,6 +148,16 @@ pub fn tokenize(src: &str) -> Vec<Token> {
             continue;
         }
 
+        // `..` is the range operator; keep it as a single token so it isn't
+        // split into two dots that the printer would render as `...`.
+        if c == '.' && chars.get(i + 1).is_some_and(|&c2| c2 == '.') {
+            tokens.push(Token {
+                kind: Kind::Op,
+                text: "..".to_owned(),
+            });
+            i += 2;
+            continue;
+        }
         let kind = match c {
             '(' => Kind::LParen,
             ')' => Kind::RParen,

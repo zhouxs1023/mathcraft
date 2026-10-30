@@ -65,6 +65,10 @@ pub fn precedence_table() -> PrecedenceTable {
     // `=` is Maple's equation operator: `x=2` builds `eq(x, 2)`, the node the
     // calculus commands (`solve`, `limit`, `eval`) consume.
     table.register_op("=", 0, false);
+    // `..` is Maple's range operator: `x=0..1` builds `eq(x, ..(0, 1))`, used
+    // by `fsolve(eq, x, a..b)` to bound the search interval. It binds tighter
+    // than `=` so `x=0..1` reads as `x=(0..1)`.
+    table.register_op("..", 1, false);
     table
 }
 
@@ -249,6 +253,8 @@ pub fn collapse(term: &Term) -> Result<Option<Value>, String> {
             // values, and a calculus command whose arguments do not match its
             // shape is handed back as it was read instead of an error.
             if name == "eq" && children.len() == 2
+                || name == ".."
+                || name == "RootOf"
                 || matches!(
                     name.as_str(),
                     "set"
