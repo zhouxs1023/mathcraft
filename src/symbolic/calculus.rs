@@ -1579,29 +1579,42 @@ fn series_command(children: &[Term]) -> Option<Term> {
         // term = f^(k)(a) / k! * (x-a)^k
         let f_at_a = substitute(&current, &var, point);
         // Try exact evaluation; if f^(k)(a) is transcendental (e.g. sin(1)),
-        // keep it symbolic rather than converting to a float.
-        let coeff = match collapse(&f_at_a) {
-            Ok(Some(Value::Exact(r))) => {
-                match r.div(Rat::from_int(factorial_i128)) {
-                    Some(c) => Term::Num(Value::Exact(c)),
-                    None => Term::Op(
-                        OpKind::Div,
-                        vec![Term::Num(Value::Exact(r)), Term::Num(Value::from_int(factorial_i128))],
-                    ),
+        // keep it symbolic rather than converting to a float.  When k! = 1
+        // there is nothing to divide, so skip the division node entirely.
+        let coeff = if factorial_i128 == 1 {
+            match collapse(&f_at_a) {
+                Ok(Some(Value::Exact(r))) => Term::Num(Value::Exact(r)),
+                Ok(Some(Value::Float(f))) if f == 0.0 => Term::Num(Value::from_int(0)),
+                Ok(Some(Value::Float(f))) if f.fract() == 0.0 => {
+                    #[allow(clippy::cast_possible_truncation)]
+                    Term::Num(Value::from_int(f as i128))
                 }
+                _ => f_at_a,
             }
-            Ok(Some(Value::Float(f))) if f == 0.0 => Term::Num(Value::from_int(0)),
-            Ok(Some(Value::Float(f))) if f.fract() == 0.0 => {
-                #[allow(clippy::cast_possible_truncation)]
-                let n = f as i128;
-                let exact_n = Value::Exact(Rat::from_int(n));
-                let exact_fact = Value::Exact(Rat::from_int(factorial_i128));
-                Term::Num(exact_n.div(exact_fact))
+        } else {
+            match collapse(&f_at_a) {
+                Ok(Some(Value::Exact(r))) => {
+                    match r.div(Rat::from_int(factorial_i128)) {
+                        Some(c) => Term::Num(Value::Exact(c)),
+                        None => Term::Op(
+                            OpKind::Div,
+                            vec![Term::Num(Value::Exact(r)), Term::Num(Value::from_int(factorial_i128))],
+                        ),
+                    }
+                }
+                Ok(Some(Value::Float(f))) if f == 0.0 => Term::Num(Value::from_int(0)),
+                Ok(Some(Value::Float(f))) if f.fract() == 0.0 => {
+                    #[allow(clippy::cast_possible_truncation)]
+                    let n = f as i128;
+                    let exact_n = Value::Exact(Rat::from_int(n));
+                    let exact_fact = Value::Exact(Rat::from_int(factorial_i128));
+                    Term::Num(exact_n.div(exact_fact))
+                }
+                _ => Term::Op(
+                    OpKind::Div,
+                    vec![f_at_a, Term::Num(Value::from_int(factorial_i128))],
+                ),
             }
-            _ => Term::Op(
-                OpKind::Div,
-                vec![f_at_a, Term::Num(Value::from_int(factorial_i128))],
-            ),
         };
         let term = Term::Op(
             OpKind::Mul,
