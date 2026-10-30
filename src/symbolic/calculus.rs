@@ -1616,11 +1616,56 @@ fn series_command(children: &[Term]) -> Option<Term> {
                 ),
             }
         };
+        // If the coefficient is negative, pull the minus sign out as a
+        // subtraction so the output reads `(x-1)^2 - sin(1)/2*(x-1)^2`
+        // instead of `(x-1)^2*-sin(1)/2`.
+        let coeff_is_negative = match &coeff {
+            Term::Op(OpKind::Neg, _) => true,
+            Term::Op(OpKind::Div, args) => match args.as_slice() {
+                [num, _] => matches!(num, Term::Op(OpKind::Neg, _)),
+                _ => false,
+            },
+            Term::Num(Value::Exact(r)) => r.num < 0,
+            Term::Num(Value::Float(f)) => *f < 0.0,
+            _ => false,
+        };
+        let abs_coeff = if coeff_is_negative {
+            match &coeff {
+                Term::Op(OpKind::Neg, arg) => match arg.as_slice() {
+                    [inner] => inner.clone(),
+                    _ => coeff.clone(),
+                },
+                Term::Op(OpKind::Div, args) => match args.as_slice() {
+                    [num, den] => match num {
+                        Term::Op(OpKind::Neg, inner) => match inner.as_slice() {
+                            [inn] => Term::Op(
+                                OpKind::Div,
+                                vec![inn.clone(), den.clone()],
+                            ),
+                            _ => coeff.clone(),
+                        },
+                        _ => coeff.clone(),
+                    },
+                    _ => coeff.clone(),
+                },
+                Term::Num(Value::Exact(r)) => {
+                    Term::Num(Value::Exact(Rat { num: -r.num, den: r.den }))
+                }
+                Term::Num(Value::Float(f)) => Term::Num(Value::from_f64(-(*f))),
+                _ => coeff.clone(),
+            }
+        } else {
+            coeff.clone()
+        };
         let term = Term::Op(
             OpKind::Mul,
-            vec![coeff, power.clone()],
+            vec![abs_coeff, power.clone()],
         );
-        sum = Term::Op(OpKind::Add, vec![sum, term]);
+        if coeff_is_negative {
+            sum = Term::Op(OpKind::Sub, vec![sum, term]);
+        } else {
+            sum = Term::Op(OpKind::Add, vec![sum, term]);
+        }
     }
     Some(sum)
 }

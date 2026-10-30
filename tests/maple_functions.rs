@@ -208,6 +208,7 @@ fn series_expansion() {
     let result = symbolic("series(sin(x), x=1, 5)");
     assert!(!result.contains("0.5403"), "series should use exact fractions, not decimals: {result}");
     assert!(!result.contains("/1"), "series should not have /1 denominator: {result}");
+    assert!(!result.contains("*-"), "series should not have *-: {result}");
     assert!(result.contains("/2"), "series should have 1/2 coefficient: {result}");
     assert!(result.contains("/6"), "series should have 1/6 coefficient: {result}");
     assert!(result.contains("/24"), "series should have 1/24 coefficient: {result}");
@@ -223,6 +224,7 @@ fn taylor_expansion() {
     let result = symbolic("taylor(exp(x), x=1, 3)");
     assert!(!result.contains("0.5403"), "taylor should use exact fractions: {result}");
     assert!(!result.contains("/1"), "taylor should not have /1 denominator: {result}");
+    assert!(!result.contains("*-"), "taylor should not have *-: {result}");
     assert!(result.contains("/2"), "taylor should have 1/2 coefficient: {result}");
 }
 
