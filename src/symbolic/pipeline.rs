@@ -69,6 +69,9 @@ pub fn precedence_table() -> PrecedenceTable {
     // by `fsolve(eq, x, a..b)` to bound the search interval. It binds tighter
     // than `=` so `x=0..1` reads as `x=(0..1)`.
     table.register_op("..", 1, false);
+    // `$` is Maple's repetition operator: `x$2` builds `$(x, 2)`, used by
+    // `diff(f, x$2)` for higher-order derivatives.
+    table.register_op("$", 4, false);
     table
 }
 
@@ -254,6 +257,7 @@ pub fn collapse(term: &Term) -> Result<Option<Value>, String> {
             // shape is handed back as it was read instead of an error.
             if name == "eq" && children.len() == 2
                 || name == ".."
+                || name == "$"
                 || name == "RootOf"
                 || matches!(
                     name.as_str(),
@@ -273,6 +277,15 @@ pub fn collapse(term: &Term) -> Result<Option<Value>, String> {
                         | "convert"
                         | "diff"
                         | "int"
+                        | "series"
+                        | "taylor"
+                        | "sum"
+                        | "product"
+                        | "D"
+                        | "Limit"
+                        | "Diff"
+                        | "Int"
+                        | "value"
                 )
             {
                 return Ok(None);

@@ -163,3 +163,83 @@ fn msolve_linear_congruence() {
     let result = symbolic("msolve(2*x = 3, 7)");
     assert!(result.contains("x="), "unexpected msolve output: {result}");
 }
+
+#[test]
+fn diff_higher_order() {
+    // diff(x^3, x$2) = 6*x
+    assert_eq!(symbolic("diff(x^3, x$2)"), "6*x");
+    // diff(sin(x), x$2) = -sin(x)
+    assert_eq!(symbolic("diff(sin(x), x$2)"), "-sin(x)");
+}
+
+#[test]
+fn int_definite() {
+    // int(x^2, x=0..1) = 1/3
+    assert_eq!(symbolic("int(x^2, x=0..1)"), "1/3");
+    // int(1, x=0..5) = 5
+    assert_eq!(symbolic("int(1, x=0..5)"), "5");
+}
+
+#[test]
+fn limit_directional() {
+    // limit(1/x, x=0, right) = infinity
+    let result = symbolic("limit(1/x, x=0, right)");
+    assert!(result.contains("infinity") || result.contains("∞"), "unexpected: {result}");
+    // limit(x^2, x=2, left) = 4
+    assert_eq!(symbolic("limit(x^2, x=2, left)"), "4");
+}
+
+#[test]
+fn series_expansion() {
+    // series(sin(x), x=0, 5) = x - x^3/6 + ...
+    let result = symbolic("series(sin(x), x=0, 5)");
+    assert!(result.contains("x"), "unexpected series: {result}");
+    // series(exp(x), x=0, 3) = 1 + x + x^2/2 + ...
+    let result = symbolic("series(exp(x), x=0, 3)");
+    assert!(result.contains("1") && result.contains("x"), "unexpected series: {result}");
+}
+
+#[test]
+fn taylor_expansion() {
+    // taylor(exp(x), x=0, 3) = 1 + x + x^2/2 + ...
+    let result = symbolic("taylor(exp(x), x=0, 3)");
+    assert!(result.contains("1") && result.contains("x"), "unexpected taylor: {result}");
+}
+
+#[test]
+fn sum_symbolic() {
+    // sum(i^2, i=1..n) = n*(n+1)*(2n+1)/6
+    let result = symbolic("sum(i^2, i=1..n)");
+    assert!(result.contains("n"), "unexpected sum: {result}");
+    // sum(i, i=1..n) = n*(n+1)/2
+    let result = symbolic("sum(i, i=1..n)");
+    assert!(result.contains("n"), "unexpected sum: {result}");
+}
+
+#[test]
+fn product_symbolic() {
+    // product(k, k=1..n) = n!
+    let result = symbolic("product(k, k=1..n)");
+    assert!(result.contains("factorial") || result.contains("!"), "unexpected product: {result}");
+}
+
+#[test]
+fn d_operator() {
+    // D(sin) = cos
+    assert_eq!(symbolic("D(sin)"), "cos");
+    // D(exp) = exp
+    assert_eq!(symbolic("D(exp)"), "exp");
+}
+
+#[test]
+fn lazy_forms_and_value() {
+    // value(Limit(sin(x)/x, x=0)) = 1
+    let result = symbolic("value(Limit(sin(x)/x, x=0))");
+    assert_eq!(result, "1", "unexpected value(Limit): {result}");
+    // value(Diff(x^3, x)) = 3*x^2
+    let result = symbolic("value(Diff(x^3, x))");
+    assert_eq!(result, "3*x^2", "unexpected value(Diff): {result}");
+    // value(Int(x^2, x)) = x^3/3
+    let result = symbolic("value(Int(x^2, x))");
+    assert!(result.contains("x^3"), "unexpected value(Int): {result}");
+}

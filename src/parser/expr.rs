@@ -598,6 +598,10 @@ fn parse_expr_climbing_with_table<'a>(
                 let eq = builder.intern_function("eq");
                 builder.function_call(eq, &[lhs, rhs])
             }
+            '$' => {
+                let dollar = builder.intern_function("$");
+                builder.function_call(dollar, &[lhs, rhs])
+            }
             _ => return Err(too_deep(input)),
         };
     }

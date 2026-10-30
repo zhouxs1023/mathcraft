@@ -137,6 +137,9 @@ pub fn raw_render(term: &Term, digits: usize) -> String {
                     raw_at(&args[0], 0, digits),
                     raw_at(&args[1], PREC_ADD, digits)
                 )
+            } else if name == "$" && args.len() == 2 {
+                // `$` is Maple's repetition operator: `x$2`.
+                format!("{}${}", raw_at(&args[0], 0, digits), raw_at(&args[1], 0, digits))
             } else {
                 // Function arguments need no parentheses around a sum: `f(a+b)`
                 // is unambiguous, and Maple prints it that way.

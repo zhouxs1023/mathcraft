@@ -39,8 +39,17 @@ pub fn command(name: &str, children: &[Term]) -> Option<Term> {
         "factor" => factor_command(children),
         "normal" => normal_command(children),
         "convert" => convert_command(children),
-        "diff" => diff::diff(children).map(keep),
-        "int" => int::int(children).map(|t| crate::symbolic::identity::simplify(&t)).map(keep),
+        "diff" => diff_command(children),
+        "int" => int_command(children).map(|t| crate::symbolic::identity::simplify(&t)).map(keep),
+        "series" => series_command(children),
+        "taylor" => taylor_command(children),
+        "sum" => sum_command(children),
+        "product" => product_command(children),
+        "D" => D_command(children),
+        "Limit" => lazy_command("Limit", children),
+        "Diff" => lazy_command("Diff", children),
+        "Int" => lazy_command("Int", children),
+        "value" => value_command(children),
         _ => None,
     }
 }
@@ -159,17 +168,6 @@ enum Side {
     Infinite(bool),
     /// Nothing usable: the function oscillates or is undefined here.
     Missing,
-}
-
-/// `limit(f, x=a)` — a continuous point is answered by substitution, and a
-/// 0/0 form or a pole is answered by probing both sides of `a`.
-fn limit(children: &[Term]) -> Option<Term> {
-    if children.len() != 2 {
-        return None;
-    }
-    let f = &children[0];
-    let (name, point) = as_equation(&children[1])?;
-    Some(limit_of(f, name, point))
 }
 
 fn limit_of(f: &Term, var: &str, point: &Term) -> Term {
@@ -1391,6 +1389,478 @@ fn msolve(children: &[Term]) -> Option<Term> {
 fn mod_inverse(a: i128, m: i128) -> Option<i128> {
     let (s, _) = extended_gcd(a, m)?;
     Some(s.rem_euclid(m))
+}
+
+// ---------------------------------------------------------------------------
+// diff (extended for higher-order via $)
+// ---------------------------------------------------------------------------
+
+/// `diff(f, x)` — first derivative.  `diff(f, x$n)` — nth derivative.
+/// `diff(f, x, y)` — mixed partial.
+fn diff_command(children: &[Term]) -> Option<Term> {
+    if children.len() < 2 {
+        return None;
+    }
+    let mut current = children[0].clone();
+    for argument in &children[1..] {
+        match argument {
+            Term::Var(name) => {
+                current = diff::derivative(&current, name)?;
+            }
+            Term::Call(name, args) if name == "$" && args.len() == 2 => {
+                // `x$n` means differentiate n times with respect to x.
+                let Term::Var(var_name) = &args[0] else {
+                    return None;
+                };
+                let Term::Num(Value::Exact(n)) = &args[1] else {
+                    return None;
+                };
+                if n.den != 1 || n.num < 0 {
+                    return None;
+                }
+                let n = n.num as usize;
+                for _ in 0..n {
+                    current = diff::derivative(&current, var_name)?;
+                }
+            }
+            _ => return None,
+        }
+    }
+    Some(current)
+}
+
+// ---------------------------------------------------------------------------
+// int (extended for definite integrals)
+// ---------------------------------------------------------------------------
+
+/// `int(f, x)` — indefinite integral.  `int(f, x=a..b)` — definite integral.
+fn int_command(children: &[Term]) -> Option<Term> {
+    // Definite integral: int(f, x=a..b)
+    if children.len() == 2 {
+        let binding = &children[1];
+        let Term::Call(name, args) = binding else {
+            return int::int(children);
+        };
+        if name == "eq" && args.len() == 2 {
+            let Term::Var(variable) = &args[0] else {
+                return int::int(children);
+            };
+            let (lo_val, hi_val) = match &args[1] {
+                Term::Call(op, range_args) if op == ".." && range_args.len() == 2 => {
+                    let lo_val = value_of(&range_args[0])?;
+                    let hi_val = value_of(&range_args[1])?;
+                    (lo_val, hi_val)
+                }
+                _ => return int::int(children),
+            };
+            let expr = &children[0];
+            // Compute the antiderivative F(x), then F(b) - F(a).
+            let antideriv = int::int(&[expr.clone(), Term::Var(variable.to_owned())])?;
+            let f_hi = substitute(&antideriv, variable, &Term::Num(hi_val));
+            let f_lo = substitute(&antideriv, variable, &Term::Num(lo_val));
+            let v_hi = value_of(&f_hi)?;
+            let v_lo = value_of(&f_lo)?;
+            return Some(Term::Num(v_hi.sub(v_lo)));
+        }
+        return int::int(children);
+    }
+    None
+}
+
+// ---------------------------------------------------------------------------
+// limit (extended for directional limits)
+// ---------------------------------------------------------------------------
+
+/// `limit(f, x=a)` — two-sided limit.
+/// `limit(f, x=a, right)` — right-hand limit.
+/// `limit(f, x=a, left)` — left-hand limit.
+fn limit(children: &[Term]) -> Option<Term> {
+    match children {
+        [f, binding] => {
+            let (name, point) = as_equation(binding)?;
+            Some(limit_of(f, name, point))
+        }
+        [f, binding, Term::Var(direction)] => {
+            let (name, point) = as_equation(binding)?;
+            let side = match direction.as_str() {
+                "right" => LimitSide::Right,
+                "left" => LimitSide::Left,
+                _ => return None,
+            };
+            Some(limit_of_one_sided(f, name, point, side))
+        }
+        _ => None,
+    }
+}
+
+enum LimitSide {
+    Left,
+    Right,
+}
+
+/// One-sided limit: probe from only the specified side.
+fn limit_of_one_sided(f: &Term, var: &str, point: &Term, side: LimitSide) -> Term {
+    // Try direct substitution first.
+    if let Some(value) = value_of(&substitute(f, var, point))
+        && value.to_f64().is_finite()
+    {
+        return Term::Num(value);
+    }
+
+    match point_value(point) {
+        Some(at) if at.is_finite() => {
+            let samples: Vec<f64> = match side {
+                LimitSide::Right => EPSILONS
+                    .iter()
+                    .filter_map(|eps| eval_at(f, var, at + eps))
+                    .collect(),
+                LimitSide::Left => EPSILONS
+                    .iter()
+                    .filter_map(|eps| eval_at(f, var, at - eps))
+                    .collect(),
+            };
+            match analyze(&samples) {
+                Side::Finite(value) => snap(value),
+                Side::Infinite(sign) => infinity(sign),
+                Side::Missing => undefined(),
+            }
+        }
+        Some(at) => {
+            // Limit at infinity with a direction doesn't change much.
+            let positive = at.is_sign_positive();
+            let outward: Vec<f64> = MAGNITUDES
+                .iter()
+                .map(|magnitude| if positive { *magnitude } else { -*magnitude })
+                .filter_map(|step| eval_at(f, var, step))
+                .collect();
+            match analyze(&outward) {
+                Side::Finite(value) => snap(value),
+                Side::Infinite(sign) => infinity(sign),
+                Side::Missing => undefined(),
+            }
+        }
+        None => undefined(),
+    }
+}
+
+// ---------------------------------------------------------------------------
+// series / taylor
+// ---------------------------------------------------------------------------
+
+/// `series(f, x=a, n)` — Taylor series expansion of `f` around `x=a` to order
+/// `n-1`: Σ f^(k)(a)/k! * (x-a)^k for k = 0..n-1.
+fn series_command(children: &[Term]) -> Option<Term> {
+    let (f, var, point, order) = parse_series_args(children)?;
+    let mut sum = Term::Num(Value::from_int(0));
+    let mut current = f.clone();
+    let mut factorial = Value::from_int(1);
+    let mut power = Term::Num(Value::from_int(1)); // (x-a)^0
+    let var_term = Term::Var(var.to_owned());
+    let point_term = Term::Num(Value::from_f64(
+        value_of(point)?.to_f64(),
+    ));
+    for k in 0..order {
+        if k > 0 {
+            // current = f^(k)(x)
+            current = diff::derivative(&current, &var)?;
+            factorial = factorial.mul(Value::from_int(k as i128));
+            // power = (x-a)^k
+            power = Term::Op(
+                OpKind::Mul,
+                vec![power, Term::Op(OpKind::Sub, vec![var_term.clone(), point_term.clone()])],
+            );
+        }
+        // term = f^(k)(a) / k! * (x-a)^k
+        let f_at_a = substitute(&current, &var, point);
+        let f_at_a_val = value_of(&f_at_a)?;
+        let coeff = f_at_a_val.div(factorial);
+        let term = Term::Op(
+            OpKind::Mul,
+            vec![Term::Num(coeff), power.clone()],
+        );
+        sum = Term::Op(OpKind::Add, vec![sum, term]);
+    }
+    Some(sum)
+}
+
+/// `taylor(f, x=a, n)` — same as `series` (Taylor is the standard series).
+fn taylor_command(children: &[Term]) -> Option<Term> {
+    series_command(children)
+}
+
+/// Parse `series(f, x=a, n)` or `taylor(f, x=a, n)` arguments.
+fn parse_series_args(children: &[Term]) -> Option<(&Term, &str, &Term, usize)> {
+    if children.len() != 3 {
+        return None;
+    }
+    let f = &children[0];
+    let (var, point) = match &children[1] {
+        Term::Call(name, args) if name == "eq" && args.len() == 2 => {
+            let Term::Var(v) = &args[0] else {
+                return None;
+            };
+            (v.as_str(), &args[1])
+        }
+        _ => return None,
+    };
+    let Term::Num(Value::Exact(n)) = &children[2] else {
+        return None;
+    };
+    if n.den != 1 || n.num < 1 {
+        return None;
+    }
+    Some((f, var, point, n.num as usize))
+}
+
+// ---------------------------------------------------------------------------
+// sum / product
+// ---------------------------------------------------------------------------
+
+/// `sum(f, i=m..n)` — symbolic summation.
+/// Handles simple polynomial sums and leaves others unevaluated.
+fn sum_command(children: &[Term]) -> Option<Term> {
+    if children.len() != 2 {
+        return None;
+    }
+    let f = &children[0];
+    let binding = &children[1];
+    let Term::Call(name, args) = binding else {
+        return None;
+    };
+    if name != "eq" || args.len() != 2 {
+        return None;
+    }
+    let Term::Var(variable) = &args[0] else {
+        return None;
+    };
+    let hi = match &args[1] {
+        Term::Call(op, range_args) if op == ".." && range_args.len() == 2 => {
+            &range_args[1]
+        }
+        _ => return None,
+    };
+    let n = match hi {
+        Term::Num(Value::Exact(n)) if n.den == 1 => n.num,
+        _ => return None,
+    };
+
+    // Simple cases: sum of powers of i from 1 to n.
+    if is_power_of_var(f, variable) {
+        let p = power_of_var(f, variable)?;
+        return match p {
+            1 => sum_formula_linear(n),
+            2 => sum_formula_square(n),
+            3 => sum_formula_cube(n),
+            _ => None,
+        };
+    }
+
+    // sum of a constant
+    if !diff::mentions(f, variable) {
+        let count = n; // assume from 1 to n for now
+        return Some(Term::Op(
+            OpKind::Mul,
+            vec![f.clone(), Term::Num(Value::from_int(count))],
+        ));
+    }
+
+    None
+}
+
+/// `product(f, i=m..n)` — symbolic product.
+fn product_command(children: &[Term]) -> Option<Term> {
+    if children.len() != 2 {
+        return None;
+    }
+    let f = &children[0];
+    let binding = &children[1];
+    let Term::Call(name, args) = binding else {
+        return None;
+    };
+    if name != "eq" || args.len() != 2 {
+        return None;
+    }
+    let Term::Var(variable) = &args[0] else {
+        return None;
+    };
+    let hi = match &args[1] {
+        Term::Call(op, range_args) if op == ".." && range_args.len() == 2 => {
+            &range_args[1]
+        }
+        _ => return None,
+    };
+
+    // product(k, k=1..n) = n!  (works for numeric or symbolic n)
+    if is_power_of_var(f, variable) {
+        let p = power_of_var(f, variable)?;
+        if p == 1 {
+            let hi_term = match hi {
+                Term::Num(Value::Exact(n)) if n.den == 1 => Term::Num(Value::from_int(n.num)),
+                _ => hi.clone(),
+            };
+            return Some(Term::Call("factorial".to_owned(), vec![hi_term]));
+        }
+    }
+
+    // product of a constant c, k=1..n = c^n
+    if !diff::mentions(f, variable) {
+        let n_term = match hi {
+            Term::Num(Value::Exact(n)) if n.den == 1 => Term::Num(Value::from_int(n.num)),
+            _ => hi.clone(),
+        };
+        return Some(Term::Op(
+            OpKind::Pow,
+            vec![f.clone(), n_term],
+        ));
+    }
+
+    None
+}
+
+/// Check if `term` is `var^p` for some power p.
+fn is_power_of_var(term: &Term, var: &str) -> bool {
+    match term {
+        Term::Op(OpKind::Pow, args) => {
+            let [base, exp] = args.as_slice() else {
+                return false;
+            };
+            let _ = exp;
+            matches!(base, Term::Var(b) if b == var)
+        }
+        Term::Var(v) if v == var => true,
+        _ => false,
+    }
+}
+
+/// Return the power p if `term` is `var^p` or `var`.
+fn power_of_var(term: &Term, var: &str) -> Option<i128> {
+    match term {
+        Term::Op(OpKind::Pow, args) => {
+            let [base, exp] = args.as_slice() else {
+                return None;
+            };
+            if let Term::Var(b) = base {
+                if b == var {
+                    if let Term::Num(Value::Exact(e)) = exp {
+                        return Some(e.num);
+                    }
+                }
+            }
+            None
+        }
+        Term::Var(v) if v == var => Some(1),
+        _ => None,
+    }
+}
+
+fn sum_formula_linear(n: i128) -> Option<Term> {
+    // sum(i, i=1..n) = n*(n+1)/2
+    let n_term = Term::Num(Value::from_int(n));
+    let n_plus_1 = Term::Num(Value::from_int(n + 1));
+    let product = Term::Op(OpKind::Mul, vec![n_term, n_plus_1]);
+    Some(Term::Op(
+        OpKind::Div,
+        vec![product, Term::Num(Value::from_int(2))],
+    ))
+}
+
+fn sum_formula_square(n: i128) -> Option<Term> {
+    // sum(i^2, i=1..n) = n*(n+1)*(2n+1)/6
+    let n_term = Term::Num(Value::from_int(n));
+    let n_plus_1 = Term::Num(Value::from_int(n + 1));
+    let two_n_plus_1 = Term::Num(Value::from_int(2 * n + 1));
+    let product = Term::Op(
+        OpKind::Mul,
+        vec![n_term, n_plus_1, two_n_plus_1],
+    );
+    Some(Term::Op(
+        OpKind::Div,
+        vec![product, Term::Num(Value::from_int(6))],
+    ))
+}
+
+fn sum_formula_cube(n: i128) -> Option<Term> {
+    // sum(i^3, i=1..n) = (n*(n+1)/2)^2
+    let linear = sum_formula_linear(n)?;
+    Some(Term::Op(OpKind::Pow, vec![linear, Term::Num(Value::from_int(2))]))
+}
+
+// ---------------------------------------------------------------------------
+// D operator
+// ---------------------------------------------------------------------------
+
+/// `D(f)` — differential operator.  `D(sin)` is `cos`, `D(exp)` is `exp`,
+/// `D(f)(x)` applies the operator to `x`.
+#[allow(non_snake_case)]
+fn D_command(children: &[Term]) -> Option<Term> {
+    if children.len() != 1 {
+        return None;
+    }
+    let f = &children[0];
+    match f {
+        Term::Var(name) => match name.as_str() {
+            "sin" => Some(Term::Var("cos".to_owned())),
+            "cos" => Some(Term::Op(OpKind::Neg, vec![Term::Var("sin".to_owned())])),
+            "exp" => Some(Term::Var("exp".to_owned())),
+            "tan" => Some(Term::Call(
+                "sec".to_owned(),
+                vec![Term::Var("tan".to_owned())],
+            )),
+            _ => None,
+        },
+        Term::Call(name, args) if name == "sin" && args.len() == 1 => {
+            // D(sin(x)) = cos(x)
+            Some(Term::Call("cos".to_owned(), args.clone()))
+        }
+        Term::Call(name, args) if name == "cos" && args.len() == 1 => {
+            // D(cos(x)) = -sin(x)
+            Some(Term::Op(
+                OpKind::Neg,
+                vec![Term::Call("sin".to_owned(), args.clone())],
+            ))
+        }
+        Term::Call(name, args) if name == "exp" && args.len() == 1 => {
+            // D(exp(x)) = exp(x)
+            Some(Term::Call("exp".to_owned(), args.clone()))
+        }
+        _ => None,
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Lazy forms: Limit, Diff, Int
+// ---------------------------------------------------------------------------
+
+/// `Limit(f, x=a)`, `Diff(f, x)`, `Int(f, x)` — lazy (unevaluated) forms.
+/// Stored as-is; `value()` triggers computation.
+fn lazy_command(name: &str, children: &[Term]) -> Option<Term> {
+    if children.is_empty() {
+        return None;
+    }
+    Some(Term::Call(name.to_owned(), children.to_vec()))
+}
+
+/// `value(expr)` — forces evaluation of lazy forms.
+fn value_command(children: &[Term]) -> Option<Term> {
+    if children.len() != 1 {
+        return None;
+    }
+    let term = &children[0];
+    match term {
+        Term::Call(name, args) if name == "Limit" => {
+            // value(Limit(f, x=a)) -> compute limit(f, x=a)
+            command("limit", args)
+        }
+        Term::Call(name, args) if name == "Diff" => {
+            // value(Diff(f, x)) -> compute diff(f, x)
+            command("diff", args)
+        }
+        Term::Call(name, args) if name == "Int" => {
+            // value(Int(f, x)) -> compute int(f, x)
+            command("int", args)
+        }
+        _ => None,
+    }
 }
 
 // ---------------------------------------------------------------------------
