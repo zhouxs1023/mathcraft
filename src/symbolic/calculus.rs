@@ -42,8 +42,8 @@ pub fn command(name: &str, children: &[Term]) -> Option<Term> {
         "convert" => convert_command(children),
         "diff" => diff_command(children),
         "int" => int_command(children).map(|t| crate::symbolic::identity::simplify(&t)).map(keep),
-        "series" => series_command(children),
-        "taylor" => taylor_command(children),
+        "series" => series_command(children).map(|t| identity::simplify(&t)).map(keep),
+        "taylor" => taylor_command(children).map(|t| identity::simplify(&t)).map(keep),
         "sum" => sum_command(children).map(|t| identity::simplify(&t)).map(keep),
         "product" => product_command(children).map(|t| identity::simplify(&t)).map(keep),
         "D" => D_command(children),
@@ -1557,9 +1557,16 @@ fn series_command(children: &[Term]) -> Option<Term> {
     let mut factorial = Value::from_int(1);
     let mut power = Term::Num(Value::from_int(1)); // (x-a)^0
     let var_term = Term::Var(var.to_owned());
-    let point_term = Term::Num(Value::from_f64(
-        value_of(point)?.to_f64(),
-    ));
+    let point_val = value_of(point)?;
+    let point_is_zero = matches!(point, Term::Num(Value::Exact(n)) if n.num == 0)
+        || matches!(point, Term::Num(Value::Float(f)) if *f == 0.0);
+    // When the expansion point is 0, (x-0) should just be x.
+    let delta = if point_is_zero {
+        var_term.clone()
+    } else {
+        let point_term = Term::Num(point_val);
+        Term::Op(OpKind::Sub, vec![var_term.clone(), point_term])
+    };
     for k in 0..order {
         if k > 0 {
             // current = f^(k)(x)
@@ -1568,7 +1575,7 @@ fn series_command(children: &[Term]) -> Option<Term> {
             // power = (x-a)^k
             power = Term::Op(
                 OpKind::Mul,
-                vec![power, Term::Op(OpKind::Sub, vec![var_term.clone(), point_term.clone()])],
+                vec![power, delta.clone()],
             );
         }
         // term = f^(k)(a) / k! * (x-a)^k

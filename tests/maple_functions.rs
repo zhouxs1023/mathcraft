@@ -193,10 +193,16 @@ fn limit_directional() {
 fn series_expansion() {
     // series(sin(x), x=0, 5) = x - x^3/6 + ...
     let result = symbolic("series(sin(x), x=0, 5)");
-    assert!(result.contains("x"), "unexpected series: {result}");
+    assert!(!result.contains("(x-0)"), "series should simplify (x-0) to x: {result}");
+    assert!(result.contains("x") && result.contains("-") && result.contains("/6"),
+        "unexpected series: {result}");
     // series(exp(x), x=0, 3) = 1 + x + x^2/2 + ...
     let result = symbolic("series(exp(x), x=0, 3)");
+    assert!(!result.contains("(x-0)"), "series should simplify (x-0) to x: {result}");
     assert!(result.contains("1") && result.contains("x"), "unexpected series: {result}");
+    // series around non-zero point keeps (x-a)
+    let result = symbolic("series(sin(x), x=1, 2)");
+    assert!(!result.contains("(x-0)"), "series should not have (x-0): {result}");
 }
 
 #[test]
