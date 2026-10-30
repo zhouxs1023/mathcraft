@@ -14,6 +14,7 @@ use crate::dag::symbol::OpKind;
 use crate::symbolic::diff::{self, mentions};
 use crate::symbolic::identity;
 use crate::symbolic::int;
+use crate::symbolic::linear_algebra;
 use crate::symbolic::pipeline::{Term, collapse};
 use crate::symbolic::value::{Rat, Value};
 
@@ -46,6 +47,24 @@ pub fn command(name: &str, children: &[Term]) -> Option<Term> {
         "taylor" => taylor_command(children).map(|t| identity::simplify(&t)).map(keep),
         "sum" => sum_command(children).map(|t| identity::simplify(&t)).map(keep),
         "product" => product_command(children).map(|t| identity::simplify(&t)).map(keep),
+        "Matrix" => linear_algebra::linear_algebra_command("Matrix", children),
+        "Vector" => linear_algebra::linear_algebra_command("Vector", children),
+        "IdentityMatrix" => linear_algebra::linear_algebra_command("IdentityMatrix", children),
+        "ZeroMatrix" => linear_algebra::linear_algebra_command("ZeroMatrix", children),
+        "Transpose" => linear_algebra::linear_algebra_command("Transpose", children),
+        "Trace" => linear_algebra::linear_algebra_command("Trace", children),
+        "Determinant" => linear_algebra::linear_algebra_command("Determinant", children),
+        "MatrixInverse" => linear_algebra::linear_algebra_command("MatrixInverse", children),
+        "MatrixRank" => linear_algebra::linear_algebra_command("MatrixRank", children),
+        "CharacteristicPolynomial" => linear_algebra::linear_algebra_command("CharacteristicPolynomial", children),
+        "Eigenvalues" => linear_algebra::linear_algebra_command("Eigenvalues", children),
+        "Eigenvectors" => linear_algebra::linear_algebra_command("Eigenvectors", children),
+        "LinearSolve" => linear_algebra::linear_algebra_command("LinearSolve", children),
+        "NullSpace" => linear_algebra::linear_algebra_command("NullSpace", children),
+        "GramSchmidt" => linear_algebra::linear_algebra_command("GramSchmidt", children),
+        "DotProduct" => linear_algebra::linear_algebra_command("DotProduct", children),
+        "Norm" => linear_algebra::linear_algebra_command("Norm", children),
+        "MatrixMultiply" => linear_algebra::linear_algebra_command("MatrixMultiply", children),
         "D" => D_command(children),
         "Limit" => lazy_command("Limit", children),
         "Diff" => lazy_command("Diff", children),

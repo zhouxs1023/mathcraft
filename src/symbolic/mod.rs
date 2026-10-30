@@ -35,6 +35,7 @@ pub mod expand;
 pub mod factor;
 pub mod identity;
 pub mod int;
+pub mod linear_algebra;
 pub mod normal;
 pub mod pipeline;
 pub mod render;

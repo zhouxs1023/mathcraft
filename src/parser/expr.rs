@@ -602,6 +602,10 @@ fn parse_expr_climbing_with_table<'a>(
                 let dollar = builder.intern_function("$");
                 builder.function_call(dollar, &[lhs, rhs])
             }
+            '.' => {
+                let dot = builder.intern_function("MatrixMultiply");
+                builder.function_call(dot, &[lhs, rhs])
+            }
             _ => return Err(too_deep(input)),
         };
     }

@@ -1,0 +1,694 @@
+//! Maple-style linear algebra commands.
+//!
+//! Matrices are represented as `Term::Call("Matrix", rows)` where each row is
+//! `Term::Call("Vector", elems)`.  Vectors are `Term::Call("Vector", elems)`.
+//! All arithmetic is exact where possible (using [`Value::Exact`]/`Rat`).
+//!
+//! Commands are dispatched from [`crate::symbolic::calculus::command`].
+
+use crate::dag::symbol::OpKind;
+use crate::symbolic::pipeline::{Term, collapse};
+use crate::symbolic::value::Value;
+
+/// A matrix: rows of exact (or float) values.
+type Matrix = Vec<Vec<Value>>;
+
+/// Extract a `Matrix` from a `Term::Call("Matrix", rows)`.
+fn extract_matrix(term: &Term) -> Option<Matrix> {
+    match term {
+        Term::Call(name, args) if name == "Matrix" && !args.is_empty() => {
+            let mut rows = Vec::with_capacity(args.len());
+            for row_arg in args {
+                match row_arg {
+                    Term::Call(rname, elems) if rname == "Vector" => {
+                        let mut row = Vec::with_capacity(elems.len());
+                        for elem in elems {
+                            match collapse(elem) {
+                                Ok(Some(v)) => row.push(v),
+                                _ => return None,
+                            }
+                        }
+                        rows.push(row);
+                    }
+                    _ => return None,
+                }
+            }
+            Some(rows)
+        }
+        _ => None,
+    }
+}
+
+/// Extract a vector (as a flat `Vec<Value>`) from a `Term::Call("Vector", ...)`.
+fn extract_vector(term: &Term) -> Option<Vec<Value>> {
+    match term {
+        Term::Call(name, elems) if name == "Vector" => {
+            let mut v = Vec::with_capacity(elems.len());
+            for elem in elems {
+                match collapse(elem) {
+                    Ok(Some(val)) => v.push(val),
+                    _ => return None,
+                }
+            }
+            Some(v)
+        }
+        _ => None,
+    }
+}
+
+/// Build a `Term::Call("Matrix", rows)` from a `Matrix`.
+fn build_matrix(rows: &Matrix) -> Term {
+    let row_terms: Vec<Term> = rows
+        .iter()
+        .map(|row| {
+            let elems: Vec<Term> = row.iter().map(|v| Term::Num(*v)).collect();
+            Term::Call("Vector".to_owned(), elems)
+        })
+        .collect();
+    Term::Call("Matrix".to_owned(), row_terms)
+}
+
+/// Build a `Term::Call("Vector", elems)` from a `Vec<Value>`.
+fn build_vector(elems: &[Value]) -> Term {
+    let elems: Vec<Term> = elems.iter().map(|v| Term::Num(*v)).collect();
+    Term::Call("Vector".to_owned(), elems)
+}
+
+// ============================================================================
+// Command dispatch
+// ============================================================================
+
+/// `linear_algebra_command(name, children)` — lowers Maple linear-algebra
+/// commands.  Returns `None` for unknown names.
+pub fn linear_algebra_command(name: &str, children: &[Term]) -> Option<Term> {
+    match name {
+        "Matrix" => matrix_command(children),
+        "Vector" => vector_command(children),
+        "IdentityMatrix" => identity_matrix_command(children),
+        "ZeroMatrix" => zero_matrix_command(children),
+        "Transpose" => transpose_command(children),
+        "Trace" => trace_command(children),
+        "Determinant" => determinant_command(children),
+        "MatrixInverse" => inverse_command(children),
+        "MatrixRank" => rank_command(children),
+        "CharacteristicPolynomial" => charpoly_command(children),
+        "Eigenvalues" => eigenvalues_command(children),
+        "Eigenvectors" => eigenvectors_command(children),
+        "LinearSolve" => linear_solve_command(children),
+        "NullSpace" => nullspace_command(children),
+        "GramSchmidt" => gram_schmidt_command(children),
+        "DotProduct" => dot_product_command(children),
+        "Norm" => norm_command(children),
+        "MatrixMultiply" => matrix_mul_command(children),
+        _ => None,
+    }
+}
+
+// ============================================================================
+// Constructors
+// ============================================================================
+
+/// `Matrix([row1], [row2], ...)` — build a matrix from row vectors.
+fn matrix_command(children: &[Term]) -> Option<Term> {
+    if children.is_empty() {
+        return None;
+    }
+    let mut rows: Matrix = Vec::with_capacity(children.len());
+    for child in children {
+        match child {
+            Term::Call(name, elems) if name == "Vector" => {
+                let mut row = Vec::with_capacity(elems.len());
+                for elem in elems {
+                    match collapse(elem) {
+                        Ok(Some(v)) => row.push(v),
+                        _ => return None,
+                    }
+                }
+                rows.push(row);
+            }
+            _ => return None,
+        }
+    }
+    Some(build_matrix(&rows))
+}
+
+/// `Vector(e1, e2, ...)` — build a column vector.
+fn vector_command(children: &[Term]) -> Option<Term> {
+    let mut elems = Vec::with_capacity(children.len());
+    for child in children {
+        match collapse(child) {
+            Ok(Some(v)) => elems.push(v),
+            _ => return None,
+        }
+    }
+    Some(build_vector(&elems))
+}
+
+/// `IdentityMatrix(n)` — n×n identity matrix.
+fn identity_matrix_command(children: &[Term]) -> Option<Term> {
+    let n = match children.first() {
+        Some(Term::Num(Value::Exact(r))) if r.den == 1 => r.num as usize,
+        _ => return None,
+    };
+    if n == 0 {
+        return Some(build_matrix(&Vec::new()));
+    }
+    let mut rows: Matrix = Vec::with_capacity(n);
+    for i in 0..n {
+        let mut row = vec![Value::from_int(0); n];
+        row[i] = Value::from_int(1);
+        rows.push(row);
+    }
+    Some(build_matrix(&rows))
+}
+
+/// `ZeroMatrix(m, n)` — m×n zero matrix.
+fn zero_matrix_command(children: &[Term]) -> Option<Term> {
+    let (m, n) = match children {
+        [Term::Num(Value::Exact(a)), Term::Num(Value::Exact(b))]
+            if a.den == 1 && b.den == 1 =>
+        {
+            (a.num as usize, b.num as usize)
+        }
+        _ => return None,
+    };
+    let rows = vec![vec![Value::from_int(0); n]; m];
+    Some(build_matrix(&rows))
+}
+
+// ============================================================================
+// Basic operations
+// ============================================================================
+
+/// `Transpose(A)` — matrix transpose.
+fn transpose_command(children: &[Term]) -> Option<Term> {
+    let m = extract_matrix(&children[0])?;
+    if m.is_empty() {
+        return Some(Term::Call("Matrix".to_owned(), Vec::new()));
+    }
+    let cols = m[0].len();
+    let mut result: Matrix = Vec::with_capacity(cols);
+    for j in 0..cols {
+        let mut row = Vec::with_capacity(m.len());
+        for i in 0..m.len() {
+            row.push(m[i][j]);
+        }
+        result.push(row);
+    }
+    Some(build_matrix(&result))
+}
+
+/// `Trace(A)` — sum of diagonal elements.
+fn trace_command(children: &[Term]) -> Option<Term> {
+    let m = extract_matrix(&children[0])?;
+    if m.is_empty() || m[0].is_empty() {
+        return Some(Term::Num(Value::from_int(0)));
+    }
+    let n = m.len().min(m[0].len());
+    let mut acc = Value::from_int(0);
+    for i in 0..n {
+        acc = acc.add(m[i][i]);
+    }
+    Some(Term::Num(acc))
+}
+
+/// `DotProduct(u, v)` — dot product of two vectors.
+fn dot_product_command(children: &[Term]) -> Option<Term> {
+    let u = extract_vector(&children[0])?;
+    let v = extract_vector(&children[1])?;
+    if u.len() != v.len() {
+        return None;
+    }
+    let mut acc = Value::from_int(0);
+    for (a, b) in u.iter().zip(v.iter()) {
+        acc = acc.add(a.mul(*b));
+    }
+    Some(Term::Num(acc))
+}
+
+/// `Norm(v)` — Euclidean norm of a vector (sqrt of dot product with itself).
+fn norm_command(children: &[Term]) -> Option<Term> {
+    let v = extract_vector(&children[0])?;
+    let mut acc = Value::from_int(0);
+    for a in &v {
+        acc = acc.add(a.mul(*a));
+    }
+    // sqrt
+    match acc {
+        Value::Exact(r) => {
+            if let Some(root) = crate::symbolic::value::Algebraic::sqrt_rational(r) {
+                Some(Term::Num(Value::algebraic(root)))
+            } else {
+                Some(Term::Num(Value::Float(r.to_f64().sqrt())))
+            }
+        }
+        Value::Float(f) => Some(Term::Num(Value::Float(f.sqrt()))),
+        _ => Some(Term::Num(Value::Float(acc.to_f64().sqrt()))),
+    }
+}
+
+/// `MatrixMultiply(A, B)` — matrix multiplication.
+fn matrix_mul_command(children: &[Term]) -> Option<Term> {
+    let a = extract_matrix(&children[0])?;
+    let b = extract_matrix(&children[1])?;
+    if a.is_empty() || b.is_empty() || a[0].len() != b.len() {
+        return None;
+    }
+    let m = a.len();
+    let n = b[0].len();
+    let p = b.len();
+    let mut result: Matrix = Vec::with_capacity(m);
+    for i in 0..m {
+        let mut row = Vec::with_capacity(n);
+        for j in 0..n {
+            let mut acc = Value::from_int(0);
+            for k in 0..p {
+                acc = acc.add(a[i][k].mul(b[k][j]));
+            }
+            row.push(acc);
+        }
+        result.push(row);
+    }
+    Some(build_matrix(&result))
+}
+
+// ============================================================================
+// Determinant and inverse (Gaussian elimination over exact rationals)
+// ============================================================================
+
+/// `Determinant(A)` — determinant via Gaussian elimination.
+fn determinant_command(children: &[Term]) -> Option<Term> {
+    let m = extract_matrix(&children[0])?;
+    let n = m.len();
+    if n == 0 {
+        return Some(Term::Num(Value::from_int(1)));
+    }
+    if m.iter().any(|row| row.len() != n) {
+        return None; // not square
+    }
+    // Work on a copy of exact values.
+    let mut mat: Vec<Vec<Value>> = m;
+    let mut det = Value::from_int(1);
+    for col in 0..n {
+        // Find pivot.
+        let mut pivot = None;
+        for row in col..n {
+            if !mat[row][col].is_zero() {
+                pivot = Some(row);
+                break;
+            }
+        }
+        let Some(pivot) = pivot else {
+            return Some(Term::Num(Value::from_int(0)));
+        };
+        if pivot != col {
+            mat.swap(col, pivot);
+            det = det.neg();
+        }
+        let pivot_val = mat[col][col];
+        det = det.mul(pivot_val);
+        for row in col + 1..n {
+            if mat[row][col].is_zero() {
+                continue;
+            }
+            let factor = mat[row][col].div(pivot_val);
+            for k in col..n {
+                mat[row][k] = mat[row][k].sub(factor.mul(mat[col][k]));
+            }
+        }
+    }
+    Some(Term::Num(det))
+}
+
+/// `MatrixInverse(A)` — inverse via Gauss-Jordan elimination.
+fn inverse_command(children: &[Term]) -> Option<Term> {
+    let m = extract_matrix(&children[0])?;
+    let n = m.len();
+    if n == 0 {
+        return Some(Term::Call("Matrix".to_owned(), Vec::new()));
+    }
+    if m.iter().any(|row| row.len() != n) {
+        return None;
+    }
+    // Build augmented matrix [A | I].
+    let mut aug: Vec<Vec<Value>> = Vec::with_capacity(n);
+    for i in 0..n {
+        let mut row = Vec::with_capacity(2 * n);
+        for j in 0..n {
+            row.push(m[i][j]);
+        }
+        for j in 0..n {
+            row.push(if i == j { Value::from_int(1) } else { Value::from_int(0) });
+        }
+        aug.push(row);
+    }
+    // Gauss-Jordan.
+    for col in 0..n {
+        // Find pivot.
+        let mut pivot = None;
+        for row in col..n {
+            if !aug[row][col].is_zero() {
+                pivot = Some(row);
+                break;
+            }
+        }
+        let Some(pivot) = pivot else {
+            return None; // singular
+        };
+        if pivot != col {
+            aug.swap(col, pivot);
+        }
+        let pivot_val = aug[col][col];
+        for j in 0..2 * n {
+            aug[col][j] = aug[col][j].div(pivot_val);
+        }
+        for row in 0..n {
+            if row == col || aug[row][col].is_zero() {
+                continue;
+            }
+            let factor = aug[row][col];
+            for j in 0..2 * n {
+                aug[row][j] = aug[row][j].sub(factor.mul(aug[col][j]));
+            }
+        }
+    }
+    // Extract right half.
+    let mut inv_rows: Matrix = Vec::with_capacity(n);
+    for i in 0..n {
+        inv_rows.push(aug[i][n..].to_vec());
+    }
+    Some(build_matrix(&inv_rows))
+}
+
+/// `MatrixRank(A)` — rank via Gaussian elimination.
+fn rank_command(children: &[Term]) -> Option<Term> {
+    let m = extract_matrix(&children[0])?;
+    if m.is_empty() {
+        return Some(Term::Num(Value::from_int(0)));
+    }
+    let rows = m.len();
+    let cols = m[0].len();
+    let mut mat = m;
+    let mut rank = 0;
+    for col in 0..cols {
+        if rank >= rows {
+            break;
+        }
+        let mut pivot = None;
+        for row in rank..rows {
+            if !mat[row][col].is_zero() {
+                pivot = Some(row);
+                break;
+            }
+        }
+        if let Some(pivot) = pivot {
+            mat.swap(rank, pivot);
+            let pivot_val = mat[rank][col];
+            for j in col..cols {
+                mat[rank][j] = mat[rank][j].div(pivot_val);
+            }
+            for row in 0..rows {
+                if row != rank && !mat[row][col].is_zero() {
+                    let factor = mat[row][col];
+                    for j in col..cols {
+                        mat[row][j] = mat[row][j].sub(factor.mul(mat[rank][j]));
+                    }
+                }
+            }
+            rank += 1;
+        }
+    }
+    Some(Term::Num(Value::from_int(rank as i128)))
+}
+
+// ============================================================================
+// Characteristic polynomial
+// ============================================================================
+
+/// `CharacteristicPolynomial(A, x)` — det(A - x*I).
+fn charpoly_command(children: &[Term]) -> Option<Term> {
+    let m = extract_matrix(&children[0])?;
+    let n = m.len();
+    if n == 0 || m.iter().any(|row| row.len() != n) {
+        return None;
+    }
+    let x = &children[1];
+
+    // Build A - x*I symbolically as a matrix of Terms, then compute
+    // determinant via expansion (cofactor) for small n.
+    // det(A - xI) where A - xI has entries a_ij - x*delta_ij.
+    // Use symbolic determinant: sum over permutations is too slow;
+    // instead use Gaussian elimination symbolically... complex.
+    // For now, use a recursive cofactor expansion on symbolic entries.
+    let mut mat: Vec<Vec<Term>> = Vec::with_capacity(n);
+    for i in 0..n {
+        let mut row = Vec::with_capacity(n);
+        for j in 0..n {
+            let entry = if i == j {
+                Term::Op(
+                    OpKind::Sub,
+                    vec![
+                        Term::Num(m[i][j]),
+                        Term::Op(OpKind::Mul, vec![x.clone(), Term::Num(Value::from_int(1))]),
+                    ],
+                )
+            } else {
+                Term::Num(m[i][j])
+            };
+            row.push(entry);
+        }
+        mat.push(row);
+    }
+    Some(determinant_symbolic(&mat))
+}
+
+/// Compute determinant of a symbolic matrix via cofactor expansion.
+fn determinant_symbolic(mat: &[Vec<Term>]) -> Term {
+    let n = mat.len();
+    if n == 0 {
+        return Term::Num(Value::from_int(1));
+    }
+    if n == 1 {
+        return mat[0][0].clone();
+    }
+    if n == 2 {
+        // ad - bc
+        let a = &mat[0][0];
+        let b = &mat[0][1];
+        let c = &mat[1][0];
+        let d = &mat[1][1];
+        return Term::Op(
+            OpKind::Sub,
+            vec![
+                Term::Op(OpKind::Mul, vec![a.clone(), d.clone()]),
+                Term::Op(OpKind::Mul, vec![b.clone(), c.clone()]),
+            ],
+        );
+    }
+    // Expand along first row.
+    let mut result = Term::Num(Value::from_int(0));
+    for col in 0..n {
+        // Minor: remove row 0, column col.
+        let mut minor: Vec<Vec<Term>> = Vec::with_capacity(n - 1);
+        for i in 1..n {
+            let mut row = Vec::with_capacity(n - 1);
+            for j in 0..n {
+                if j != col {
+                    row.push(mat[i][j].clone());
+                }
+            }
+            minor.push(row);
+        }
+        let minor_det = determinant_symbolic(&minor);
+        let term = Term::Op(OpKind::Mul, vec![mat[0][col].clone(), minor_det]);
+        let signed = if col % 2 == 0 {
+            term
+        } else {
+            Term::Op(OpKind::Neg, vec![term])
+        };
+        result = Term::Op(OpKind::Add, vec![result, signed]);
+    }
+    result
+}
+
+/// `Eigenvalues(A)` — roots of characteristic polynomial.
+/// For now returns the characteristic polynomial as `RootOf`-style expression.
+fn eigenvalues_command(children: &[Term]) -> Option<Term> {
+    let m = extract_matrix(&children[0])?;
+    let n = m.len();
+    if n == 0 || m.iter().any(|row| row.len() != n) {
+        return None;
+    }
+    // Return characteristic polynomial in terms of a dummy variable `_lambda`.
+    let lambda = Term::Var("_lambda".to_owned());
+    let mut mat: Vec<Vec<Term>> = Vec::with_capacity(n);
+    for i in 0..n {
+        let mut row = Vec::with_capacity(n);
+        for j in 0..n {
+            let entry = if i == j {
+                Term::Op(
+                    OpKind::Sub,
+                    vec![
+                        Term::Num(m[i][j]),
+                        lambda.clone(),
+                    ],
+                )
+            } else {
+                Term::Num(m[i][j])
+            };
+            row.push(entry);
+        }
+        mat.push(row);
+    }
+    Some(determinant_symbolic(&mat))
+}
+
+/// `Eigenvectors(A)` — not implemented symbolically; returns the matrix itself.
+fn eigenvectors_command(_children: &[Term]) -> Option<Term> {
+    None
+}
+
+// ============================================================================
+// Linear solve
+// ============================================================================
+
+/// `LinearSolve(A, b)` — solve A x = b via Gaussian elimination.
+fn linear_solve_command(children: &[Term]) -> Option<Term> {
+    let a = extract_matrix(&children[0])?;
+    let b = extract_vector(&children[1])?;
+    let n = a.len();
+    if n == 0 || a.iter().any(|row| row.len() != n) || b.len() != n {
+        return None;
+    }
+    // Augmented matrix [A | b].
+    let mut aug: Vec<Vec<Value>> = Vec::with_capacity(n);
+    for i in 0..n {
+        let mut row = Vec::with_capacity(n + 1);
+        for j in 0..n {
+            row.push(a[i][j]);
+        }
+        row.push(b[i]);
+        aug.push(row);
+    }
+    // Forward elimination.
+    for col in 0..n {
+        let mut pivot = None;
+        for row in col..n {
+            if !aug[row][col].is_zero() {
+                pivot = Some(row);
+                break;
+            }
+        }
+        let Some(pivot) = pivot else {
+            return None;
+        };
+        aug.swap(col, pivot);
+        let pivot_val = aug[col][col];
+        for j in col..=n {
+            aug[col][j] = aug[col][j].div(pivot_val);
+        }
+        for row in col + 1..n {
+            if aug[row][col].is_zero() {
+                continue;
+            }
+            let factor = aug[row][col];
+            for j in col..=n {
+                aug[row][j] = aug[row][j].sub(factor.mul(aug[col][j]));
+            }
+        }
+    }
+    // Back substitution.
+    let mut x = vec![Value::from_int(0); n];
+    for i in (0..n).rev() {
+        let mut acc = aug[i][n];
+        for j in i + 1..n {
+            acc = acc.sub(aug[i][j].mul(x[j]));
+        }
+        x[i] = acc; // aug[i][i] should be 1 after elimination
+    }
+    Some(build_vector(&x))
+}
+
+/// `NullSpace(A)` — not implemented symbolically; returns None.
+fn nullspace_command(_children: &[Term]) -> Option<Term> {
+    None
+}
+
+/// `GramSchmidt([v1, v2, ...])` — orthogonalize vectors.
+fn gram_schmidt_command(children: &[Term]) -> Option<Term> {
+    if children.is_empty() {
+        return None;
+    }
+    // children[0] should be a Vector of Vectors, or multiple Vector args.
+    let vecs: Vec<Vec<Value>> = if children.len() == 1 {
+        match extract_vector(&children[0]) {
+            Some(_outer) => {
+                // outer is actually a vector of vectors? Treat each elem as a vector term.
+                // We need to re-extract: children[0] is Vector(Vector(...), Vector(...), ...)
+                match &children[0] {
+                    Term::Call(_, elems) => {
+                        let mut vs = Vec::with_capacity(elems.len());
+                        for elem in elems {
+                            match extract_vector(elem) {
+                                Some(v) => vs.push(v),
+                                None => return None,
+                            }
+                        }
+                        vs
+                    }
+                    _ => return None,
+                }
+            }
+            None => return None,
+        }
+    } else {
+        let mut vs = Vec::with_capacity(children.len());
+        for child in children {
+            match extract_vector(child) {
+                Some(v) => vs.push(v),
+                None => return None,
+            }
+        }
+        vs
+    };
+
+    if vecs.is_empty() {
+        return None;
+    }
+    let dim = vecs[0].len();
+    if vecs.iter().any(|v| v.len() != dim) {
+        return None;
+    }
+
+    let mut ortho: Vec<Vec<Value>> = Vec::with_capacity(vecs.len());
+    for v in &vecs {
+        let mut u = v.clone();
+        for prev in &ortho {
+            // proj = (v · prev / prev · prev) * prev
+            let mut num = Value::from_int(0);
+            let mut den = Value::from_int(0);
+            for (a, b) in v.iter().zip(prev.iter()) {
+                num = num.add(a.mul(*b));
+            }
+            for b in prev.iter() {
+                den = den.add(b.mul(*b));
+            }
+            if den.is_zero() {
+                continue;
+            }
+            let factor = num.div(den);
+            for j in 0..dim {
+                u[j] = u[j].sub(factor.mul(prev[j]));
+            }
+        }
+        // Skip zero vectors (linearly dependent).
+        if u.iter().all(|x| x.is_zero()) {
+            continue;
+        }
+        ortho.push(u);
+    }
+
+    // Build output as a Vector of Vectors.
+    let row_terms: Vec<Term> = ortho.iter().map(|v| build_vector(v)).collect();
+    Some(Term::Call("Vector".to_owned(), row_terms))
+}

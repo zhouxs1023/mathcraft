@@ -72,6 +72,9 @@ pub fn precedence_table() -> PrecedenceTable {
     // `$` is Maple's repetition operator: `x$2` builds `$(x, 2)`, used by
     // `diff(f, x$2)` for higher-order derivatives.
     table.register_op("$", 4, false);
+    // `.` is Maple's matrix multiplication operator: `A.B` builds
+    // `eq?` no — `MatrixMultiply(A, B)`.
+    table.register_op(".", 3, false);
     table
 }
 
@@ -286,6 +289,24 @@ pub fn collapse(term: &Term) -> Result<Option<Value>, String> {
                         | "Diff"
                         | "Int"
                         | "value"
+                        | "Matrix"
+                        | "Vector"
+                        | "IdentityMatrix"
+                        | "ZeroMatrix"
+                        | "Transpose"
+                        | "Trace"
+                        | "Determinant"
+                        | "MatrixInverse"
+                        | "MatrixRank"
+                        | "CharacteristicPolynomial"
+                        | "Eigenvalues"
+                        | "Eigenvectors"
+                        | "LinearSolve"
+                        | "NullSpace"
+                        | "GramSchmidt"
+                        | "DotProduct"
+                        | "Norm"
+                        | "MatrixMultiply"
                 )
             {
                 return Ok(None);

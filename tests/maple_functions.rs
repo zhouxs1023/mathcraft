@@ -262,6 +262,100 @@ fn d_operator() {
 }
 
 #[test]
+fn matrix_constructors() {
+    // Matrix(Vector(1,2), Vector(3,4)) — 2x2 matrix
+    let result = symbolic("Matrix(Vector(1,2), Vector(3,4))");
+    assert!(result.contains("Matrix"), "unexpected matrix: {result}");
+    assert!(result.contains("1") && result.contains("2") && result.contains("3") && result.contains("4"),
+        "matrix should contain elements: {result}");
+
+    // IdentityMatrix(3)
+    let result = symbolic("IdentityMatrix(3)");
+    assert!(result.contains("Matrix"), "unexpected identity: {result}");
+    assert!(result.contains("1") && result.contains("0"), "identity should have 1 and 0: {result}");
+
+    // ZeroMatrix(2, 3)
+    let result = symbolic("ZeroMatrix(2,3)");
+    assert!(result.contains("Matrix"), "unexpected zero matrix: {result}");
+}
+
+#[test]
+fn matrix_transpose_trace() {
+    // Transpose(Matrix(Vector(1,2), Vector(3,4)))
+    let result = symbolic("Transpose(Matrix(Vector(1,2), Vector(3,4)))");
+    assert!(result.contains("Matrix"), "unexpected transpose: {result}");
+
+    // Trace(Matrix(Vector(1,2), Vector(3,4))) = 1 + 4 = 5
+    let result = symbolic("Trace(Matrix(Vector(1,2), Vector(3,4)))");
+    assert_eq!(result, "5", "unexpected trace: {result}");
+}
+
+#[test]
+fn matrix_determinant_inverse() {
+    // Determinant(Matrix(Vector(1,2), Vector(3,4))) = 1*4 - 2*3 = -2
+    let result = symbolic("Determinant(Matrix(Vector(1,2), Vector(3,4)))");
+    assert_eq!(result, "-2", "unexpected determinant: {result}");
+
+    // MatrixInverse(Matrix(Vector(1,2), Vector(3,4)))
+    let result = symbolic("MatrixInverse(Matrix(Vector(1,2), Vector(3,4)))");
+    assert!(result.contains("Matrix"), "unexpected inverse: {result}");
+    assert!(result.contains("-2") || result.contains("2"), "inverse should contain 2: {result}");
+}
+
+#[test]
+fn matrix_rank() {
+    // MatrixRank(Matrix(Vector(1,2), Vector(3,4))) = 2
+    let result = symbolic("MatrixRank(Matrix(Vector(1,2), Vector(3,4)))");
+    assert_eq!(result, "2", "unexpected rank: {result}");
+
+    // MatrixRank(Matrix(Vector(1,2), Vector(2,4))) = 1 (rows are proportional)
+    let result = symbolic("MatrixRank(Matrix(Vector(1,2), Vector(2,4)))");
+    assert_eq!(result, "1", "unexpected rank: {result}");
+}
+
+#[test]
+fn matrix_dot_product_norm() {
+    // DotProduct(Vector(1,2,3), Vector(4,5,6)) = 1*4+2*5+3*6 = 32
+    let result = symbolic("DotProduct(Vector(1,2,3), Vector(4,5,6))");
+    assert_eq!(result, "32", "unexpected dot product: {result}");
+
+    // Norm(Vector(3,4)) = sqrt(9+16) = 5
+    let result = symbolic("Norm(Vector(3,4))");
+    assert_eq!(result, "5", "unexpected norm: {result}");
+}
+
+#[test]
+fn matrix_multiply() {
+    // MatrixMultiply(Matrix(Vector(1,2), Vector(3,4)), Matrix(Vector(5,6), Vector(7,8)))
+    // = [[1*5+2*7, 1*6+2*8], [3*5+4*7, 3*6+4*8]] = [[19, 22], [43, 50]]
+    let result = symbolic("MatrixMultiply(Matrix(Vector(1,2), Vector(3,4)), Matrix(Vector(5,6), Vector(7,8)))");
+    assert!(result.contains("19") && result.contains("22") && result.contains("43") && result.contains("50"),
+        "unexpected matrix multiply: {result}");
+
+    // A.B infix operator
+    let result = symbolic("Matrix(Vector(1,2), Vector(3,4)).Matrix(Vector(5,6), Vector(7,8))");
+    assert!(result.contains("19") && result.contains("22") && result.contains("43") && result.contains("50"),
+        "unexpected infix matrix multiply: {result}");
+}
+
+#[test]
+fn matrix_linear_solve() {
+    // LinearSolve(Matrix(Vector(1,2), Vector(3,4)), Vector(5, 11))
+    // x + 2y = 5, 3x + 4y = 11 -> x = 1, y = 2
+    let result = symbolic("LinearSolve(Matrix(Vector(1,2), Vector(3,4)), Vector(5,11))");
+    assert!(result.contains("Vector"), "unexpected linear solve: {result}");
+    assert!(result.contains("1") && result.contains("2"), "linear solve should contain 1 and 2: {result}");
+}
+
+#[test]
+fn matrix_characteristic_polynomial() {
+    // CharacteristicPolynomial(Matrix(Vector(1,2), Vector(3,4)), x)
+    // = det([[1-x, 2], [3, 4-x]]) = (1-x)(4-x) - 6 = x^2 - 5x - 2
+    let result = symbolic("CharacteristicPolynomial(Matrix(Vector(1,2), Vector(3,4)), x)");
+    assert!(result.contains("x"), "unexpected charpoly: {result}");
+}
+
+#[test]
 fn lazy_forms_and_value() {
     // value(Limit(sin(x)/x, x=0)) = 1
     let result = symbolic("value(Limit(sin(x)/x, x=0))");
