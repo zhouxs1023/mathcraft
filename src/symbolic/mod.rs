@@ -41,14 +41,14 @@ pub mod pipeline;
 pub mod render;
 pub mod simplify;
 pub mod source;
-pub mod special_functions;
+pub mod special_fn;
 pub mod statistics;
 pub mod value;
 
 pub use expand::{expand, expanded};
 pub use pipeline::{EvalError, Term, evaluate};
 pub use render::{format_value, render};
-pub use special_functions::{
+pub use special_fn::{
     appell_f1, chebyshev_t, chebyshev_u, dirac, elliptic_e, elliptic_e_incomplete, elliptic_f,
     elliptic_k, elliptic_pi, erfi, fresnel_c, fresnel_s, gegenbauer_c, heaviside, hermite_h,
     hypergeom, jacobi_am, jacobi_cn, jacobi_p, jacobi_sn, jacobi_theta1, jacobi_theta2,
