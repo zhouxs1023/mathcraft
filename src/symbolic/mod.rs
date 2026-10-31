@@ -41,9 +41,11 @@ pub mod pipeline;
 pub mod render;
 pub mod simplify;
 pub mod source;
+pub mod statistics;
 pub mod value;
 
 pub use expand::{expand, expanded};
 pub use pipeline::{EvalError, Term, evaluate};
 pub use render::{format_value, render};
+pub use statistics::{cdf, histogram, mean, median, mode, pdf, quantile, random_variable, sample, standard_deviation, variance, Binomial, Exponential, Normal, Poisson, RandomVariable, UniformDist};
 pub use value::{Rat, Value};
