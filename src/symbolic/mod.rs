@@ -59,4 +59,9 @@ pub use statistics::{
     Binomial, Exponential, Normal, Poisson, RandomVariable, UniformDist, cdf, histogram, mean,
     median, mode, pdf, quantile, random_variable, sample, standard_deviation, variance,
 };
+pub mod plot;
+pub use plot::{
+    Animate, ImplicitPlot, ListPlot, Plot2D, Plot3D, PointPlot, SpaceCurve, animate, implicitplot,
+    listplot, plot, plot3d, pointplot, spacecurve,
+};
 pub use value::{Rat, Value};

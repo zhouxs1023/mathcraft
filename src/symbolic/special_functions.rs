@@ -115,7 +115,7 @@ pub fn chebyshev_t(n: u64, x: f64) -> f64 {
     }
     let mut t0 = 1.0;
     let mut t1 = x;
-    for k in 2..=n {
+    for _k in 2..=n {
         let t2 = 2.0 * x * t1 - t0;
         t0 = t1;
         t1 = t2;
@@ -134,7 +134,7 @@ pub fn chebyshev_u(n: u64, x: f64) -> f64 {
     }
     let mut u0 = 1.0;
     let mut u1 = 2.0 * x;
-    for k in 2..=n {
+    for _k in 2..=n {
         let u2 = 2.0 * x * u1 - u0;
         u0 = u1;
         u1 = u2;
@@ -307,7 +307,9 @@ pub fn jacobi_cn(u: f64, k: f64) -> f64 {
 
 /// Jacobi amplitude.
 /// Maple: `JacobiAM(u, k)`
-pub fn jacobi_am(u: f64, k: f64) -> f64 {
+/// Jacobi amplitude.
+/// Maple: `JacobiAM(u, k)`
+pub fn jacobi_am(u: f64, _k: f64) -> f64 {
     u // Simplified approximation
 }
 
