@@ -253,6 +253,63 @@ fn product_symbolic() {
     assert!(result.contains("factorial") || result.contains("!"), "unexpected product: {result}");
 }
 
+// ---------------------------------------------------------------------------
+// Number theory
+// ---------------------------------------------------------------------------
+
+#[test]
+fn number_theory_functions() {
+    // isprime: primality test
+    assert_eq!(symbolic("isprime(1000003)"), "1");
+    assert_eq!(symbolic("isprime(1000000)"), "0");
+    assert_eq!(symbolic("isprime(2)"), "1");
+    assert_eq!(symbolic("isprime(1)"), "0");
+    assert_eq!(symbolic("isprime(-7)"), "1");
+
+    // ithprime: n-th prime (1-indexed)
+    assert_eq!(symbolic("ithprime(1)"), "2");
+    assert_eq!(symbolic("ithprime(100)"), "541");
+
+    // isqrt: integer square root
+    assert_eq!(symbolic("isqrt(10)"), "3");
+    assert_eq!(symbolic("isqrt(100)"), "10");
+    assert_eq!(symbolic("isqrt(0)"), "0");
+
+    // iroot: integer k-th root
+    assert_eq!(symbolic("iroot(27, 3)"), "3");
+    assert_eq!(symbolic("iroot(16, 4)"), "2");
+    assert_eq!(symbolic("iroot(10, 2)"), "3");
+
+    // nextprime / prevprime
+    assert_eq!(symbolic("nextprime(100)"), "101");
+    assert_eq!(symbolic("prevprime(100)"), "97");
+    assert_eq!(symbolic("nextprime(2)"), "3");
+    assert_eq!(symbolic("prevprime(3)"), "2");
+
+    // igcd / ilcm aliases
+    assert_eq!(symbolic("igcd(48, 60)"), "12");
+    assert_eq!(symbolic("ilcm(48, 60)"), "240");
+    assert_eq!(symbolic("igcd(-12, 18)"), "6");
+}
+
+#[test]
+fn ifactor_factorization() {
+    // ifactor(360) = 2^3 * 3^2 * 5
+    let result = symbolic("ifactor(360)");
+    assert!(result.contains("2") && result.contains("3") && result.contains("5"),
+        "unexpected ifactor: {result}");
+    assert!(result.contains("^3") || result.contains("^2"), "ifactor should have powers: {result}");
+
+    // ifactor(1) = 1, ifactor(0) = 0
+    assert_eq!(symbolic("ifactor(1)"), "1");
+    assert_eq!(symbolic("ifactor(0)"), "0");
+
+    // Negative argument: -12 = -1 * 2^2 * 3
+    let result = symbolic("ifactor(-12)");
+    assert!(result.contains("-1") && result.contains("2") && result.contains("3"),
+        "unexpected ifactor(-12): {result}");
+}
+
 #[test]
 fn d_operator() {
     // D(sin) = cos

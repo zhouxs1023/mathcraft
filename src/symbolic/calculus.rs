@@ -12,6 +12,7 @@
 
 use crate::dag::symbol::OpKind;
 use crate::symbolic::diff::{self, mentions};
+use crate::symbolic::builtins::{integer_sqrt, is_prime, next_prime, nth_prime, prev_prime};
 use crate::symbolic::identity;
 use crate::symbolic::int;
 use crate::symbolic::linear_algebra;
@@ -43,6 +44,15 @@ pub fn command(name: &str, children: &[Term]) -> Option<Term> {
         "convert" => convert_command(children),
         "diff" => diff_command(children),
         "int" => int_command(children).map(|t| crate::symbolic::identity::simplify(&t)).map(keep),
+        "ifactor" => ifactor_command(children),
+        "isprime" => number_theory_command("isprime", children),
+        "ithprime" => number_theory_command("ithprime", children),
+        "isqrt" => number_theory_command("isqrt", children),
+        "iroot" => number_theory_command("iroot", children),
+        "nextprime" => number_theory_command("nextprime", children),
+        "prevprime" => number_theory_command("prevprime", children),
+        "igcd" => number_theory_command("igcd", children),
+        "ilcm" => number_theory_command("ilcm", children),
         "series" => series_command(children).map(|t| identity::simplify(&t)).map(keep),
         "taylor" => taylor_command(children).map(|t| identity::simplify(&t)).map(keep),
         "sum" => sum_command(children).map(|t| identity::simplify(&t)).map(keep),
@@ -2330,4 +2340,205 @@ fn convert_command(children: &[Term]) -> Option<Term> {
         form,
         variable,
     ))
+}
+
+// ---------------------------------------------------------------------------
+// ifactor
+// ---------------------------------------------------------------------------
+
+/// `ifactor(n)` — integer factorization.  Returns a product of prime powers,
+/// e.g. `ifactor(360)` is `2^3*3^2*5`.  Negative arguments are negated first
+/// and the sign is carried as a leading `-1` factor.
+fn ifactor_command(children: &[Term]) -> Option<Term> {
+    if children.len() != 1 {
+        return None;
+    }
+    let n = match &children[0] {
+        Term::Num(Value::Exact(r)) if r.den == 1 => r.num,
+        // Unary negation: `-12` parses as `-(12)`, not `(-12)`.
+        Term::Op(OpKind::Neg, args) if args.len() == 1 => {
+            match &args[0] {
+                Term::Num(Value::Exact(r)) if r.den == 1 => -r.num,
+                _ => return None,
+            }
+        }
+        _ => return None,
+    };
+
+    if n == 0 {
+        return Some(Term::Num(Value::from_int(0)));
+    }
+    if n == 1 || n == -1 {
+        return Some(Term::Num(Value::from_int(n)));
+    }
+
+    let mut factors: Vec<(i128, i128)> = Vec::new();
+    let mut remaining = n.unsigned_abs();
+
+    // Factor out 2.
+    let mut e2 = 0;
+    while remaining % 2 == 0 {
+        e2 += 1;
+        remaining /= 2;
+    }
+    if e2 > 0 {
+        factors.push((2, e2));
+    }
+
+    // Factor out odd primes.
+    let mut p: u128 = 3;
+    while p * p <= remaining {
+        let mut e = 0;
+        while remaining % p == 0 {
+            e += 1;
+            remaining /= p;
+        }
+        if e > 0 {
+            factors.push((p as i128, e));
+        }
+        p += 2;
+    }
+    if remaining > 1 {
+        factors.push((remaining as i128, 1));
+    }
+
+    // Build the product of prime powers as a display string so that the
+    // printer's constant-folding (`simplify`) does not collapse it back to n.
+    let mut parts: Vec<String> = Vec::with_capacity(factors.len());
+    for (prime, exp) in factors {
+        if exp == 1 {
+            parts.push(prime.to_string());
+        } else {
+            parts.push(format!("{}^{}", prime, exp));
+        }
+    }
+    let factored = if n < 0 {
+        format!("-1*{}", parts.join("*"))
+    } else {
+        parts.join("*")
+    };
+
+    Some(Term::Var(factored))
+}
+
+// ---------------------------------------------------------------------------
+// number theory (top-level command dispatch)
+// ---------------------------------------------------------------------------
+
+/// `isprime(n)`, `ithprime(n)`, `isqrt(n)`, `iroot(n,k)`, `nextprime(n)`,
+/// `prevprime(n)`, `igcd(a,b)`, `ilcm(a,b)` — number-theoretic commands that
+/// work on exact integer arguments and return exact integer results.
+fn number_theory_command(name: &str, children: &[Term]) -> Option<Term> {
+    // Extract all arguments as exact integers.
+    let args: Vec<Value> = children
+        .iter()
+        .filter_map(|t| collapse(t).ok().flatten())
+        .collect();
+    if args.len() != children.len() {
+        return None;
+    }
+
+    match name {
+        "isprime" => {
+            let [Value::Exact(r)] = args.as_slice() else { return None };
+            if r.den == 1 {
+                Some(Term::Num(Value::from_int(if is_prime(r.num) {
+                    1
+                } else {
+                    0
+                })))
+            } else {
+                None
+            }
+        }
+        "ithprime" => {
+            let [Value::Exact(r)] = args.as_slice() else { return None };
+            if r.den == 1 && r.num > 0 {
+                Some(Term::Num(Value::from_int(
+                    nth_prime(r.num as usize) as i128,
+                )))
+            } else {
+                None
+            }
+        }
+        "isqrt" => {
+            let [Value::Exact(r)] = args.as_slice() else { return None };
+            if r.den == 1 && r.num >= 0 {
+                Some(Term::Num(Value::from_int(
+                    integer_sqrt(r.num) as i128,
+                )))
+            } else {
+                None
+            }
+        }
+        "iroot" => {
+            let [Value::Exact(n), Value::Exact(k)] = args.as_slice() else {
+                return None;
+            };
+            if n.den == 1 && k.den == 1 && k.num > 0 {
+                let k = k.num as u32;
+                // Exact integer k-th root if it exists; otherwise floor via
+                // floating-point approximation (correct for small integers).
+                if let Some(root) = n.nth_root(k) {
+                    Some(Term::Num(Value::Exact(root)))
+                } else if n.num >= 0 {
+                    let root = (n.to_f64()).powf(1.0 / k as f64).floor() as i128;
+                    Some(Term::Num(Value::from_int(root)))
+                } else {
+                    // Odd root of negative number: -((-n)^(1/k))
+                    let pos = (n.num.abs() as f64).powf(1.0 / k as f64).floor() as i128;
+                    Some(Term::Num(Value::from_int(-pos)))
+                }
+            } else {
+                None
+            }
+        }
+        "nextprime" => {
+            let [Value::Exact(r)] = args.as_slice() else { return None };
+            if r.den == 1 {
+                Some(Term::Num(Value::from_int(
+                    next_prime(r.num) as i128,
+                )))
+            } else {
+                None
+            }
+        }
+        "prevprime" => {
+            let [Value::Exact(r)] = args.as_slice() else { return None };
+            if r.den == 1 {
+                Some(Term::Num(Value::from_int(
+                    prev_prime(r.num) as i128,
+                )))
+            } else {
+                None
+            }
+        }
+        "igcd" => {
+            let [Value::Exact(a), Value::Exact(b)] = args.as_slice() else {
+                return None;
+            };
+            if a.den == 1 && b.den == 1 {
+                Some(Term::Num(crate::symbolic::builtins::gcd_value(
+                    Value::Exact(*a),
+                    Value::Exact(*b),
+                )))
+            } else {
+                None
+            }
+        }
+        "ilcm" => {
+            let [Value::Exact(a), Value::Exact(b)] = args.as_slice() else {
+                return None;
+            };
+            if a.den == 1 && b.den == 1 {
+                Some(Term::Num(crate::symbolic::builtins::lcm_value(
+                    Value::Exact(*a),
+                    Value::Exact(*b),
+                )))
+            } else {
+                None
+            }
+        }
+        _ => None,
+    }
 }

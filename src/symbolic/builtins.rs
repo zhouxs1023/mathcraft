@@ -406,6 +406,73 @@ pub fn call_builtin(name: &str, args: &[Value]) -> Result<Value, String> {
             arity(2)?;
             lcm_value(a, b)
         }
+        "igcd" => {
+            arity(2)?;
+            gcd_value(a, b)
+        }
+        "ilcm" => {
+            arity(2)?;
+            lcm_value(a, b)
+        }
+        "isprime" => {
+            arity(1)?;
+            match a {
+                Value::Exact(r) if r.den == 1 => {
+                    Value::from_int(if is_prime(r.num) { 1 } else { 0 })
+                }
+                _ => Value::Float(f64::NAN),
+            }
+        }
+        "ithprime" => {
+            arity(1)?;
+            match a {
+                Value::Exact(r) if r.den == 1 && r.num > 0 => {
+                    Value::from_int(nth_prime(r.num as usize) as i128)
+                }
+                _ => Value::Float(f64::NAN),
+            }
+        }
+        "isqrt" => {
+            arity(1)?;
+            match a {
+                Value::Exact(r) if r.den == 1 && r.num >= 0 => {
+                    Value::from_int(integer_sqrt(r.num) as i128)
+                }
+                _ => Value::Float(a.to_f64().sqrt()),
+            }
+        }
+        "iroot" => {
+            arity(2)?;
+            match (a, b) {
+                (Value::Exact(n), Value::Exact(k))
+                    if n.den == 1 && k.den == 1 && k.num > 0 =>
+                {
+                    match n.nth_root(k.num as u32) {
+                        Some(root) => Value::Exact(root),
+                        None => Value::Float(n.to_f64().powf(1.0 / k.to_f64())),
+                    }
+                }
+                _ => Value::Float(a.to_f64().powf(1.0 / b.to_f64())),
+            }
+        }
+        "nextprime" => {
+            arity(1)?;
+            match a {
+                Value::Exact(r) if r.den == 1 => {
+                    Value::from_int(next_prime(r.num) as i128)
+                }
+                _ => Value::Float(f64::NAN),
+            }
+        }
+        "prevprime" => {
+            arity(1)?;
+            match a {
+                Value::Exact(r) if r.den == 1 => {
+                    Value::from_int(prev_prime(r.num) as i128)
+                }
+                _ => Value::Float(f64::NAN),
+            }
+        }
         "re" | "Re" => {
             arity(1)?;
             a.re()
@@ -1285,4 +1352,77 @@ pub fn gcd(mut x: f64, mut y: f64) -> f64 {
         y = t;
     }
     x
+}
+
+// ---------------------------------------------------------------------------
+// Number-theoretic helpers
+// ---------------------------------------------------------------------------
+
+/// Trial-division primality test for `i128`.  Negative numbers and `0`,`1`
+/// are not prime.
+pub(crate) fn is_prime(n: i128) -> bool {
+    let n = n.unsigned_abs();
+    if n < 2 {
+        return false;
+    }
+    if n == 2 || n == 3 {
+        return true;
+    }
+    if n % 2 == 0 || n % 3 == 0 {
+        return false;
+    }
+    let mut i: u128 = 5;
+    while i * i <= n {
+        if n % i == 0 || n % (i + 2) == 0 {
+            return false;
+        }
+        i += 6;
+    }
+    true
+}
+
+/// The `n`-th prime (1-indexed): `nth_prime(1) = 2`, `nth_prime(100) = 541`.
+pub(crate) fn nth_prime(n: usize) -> i128 {
+    let mut count = 0usize;
+    let mut candidate: i128 = 1;
+    while count < n {
+        candidate += 1;
+        if is_prime(candidate) {
+            count += 1;
+        }
+    }
+    candidate
+}
+
+/// Integer square root: `floor(sqrt(n))` for `n >= 0`.
+pub(crate) fn integer_sqrt(n: i128) -> i128 {
+    if n <= 0 {
+        return 0;
+    }
+    let mut x = n;
+    let mut y = (x + 1) / 2;
+    while y < x {
+        x = y;
+        y = (x + n / x) / 2;
+    }
+    x
+}
+
+/// The smallest prime strictly greater than `n`.
+pub(crate) fn next_prime(n: i128) -> i128 {
+    let mut candidate = n + 1;
+    while !is_prime(candidate) {
+        candidate += 1;
+    }
+    candidate
+}
+
+/// The largest prime strictly less than `n`.  Returns `2` when no smaller
+/// prime exists (i.e. `n <= 3`).
+pub(crate) fn prev_prime(n: i128) -> i128 {
+    let mut candidate = n - 1;
+    while candidate > 1 && !is_prime(candidate) {
+        candidate -= 1;
+    }
+    candidate.max(2)
 }
