@@ -41,11 +41,22 @@ pub mod pipeline;
 pub mod render;
 pub mod simplify;
 pub mod source;
+pub mod special_functions;
 pub mod statistics;
 pub mod value;
 
 pub use expand::{expand, expanded};
 pub use pipeline::{EvalError, Term, evaluate};
 pub use render::{format_value, render};
-pub use statistics::{cdf, histogram, mean, median, mode, pdf, quantile, random_variable, sample, standard_deviation, variance, Binomial, Exponential, Normal, Poisson, RandomVariable, UniformDist};
+pub use special_functions::{
+    appell_f1, chebyshev_t, chebyshev_u, dirac, elliptic_e, elliptic_e_incomplete, elliptic_f,
+    elliptic_k, elliptic_pi, erfi, fresnel_c, fresnel_s, gegenbauer_c, heaviside, hermite_h,
+    hypergeom, jacobi_am, jacobi_cn, jacobi_p, jacobi_sn, jacobi_theta1, jacobi_theta2,
+    jacobi_theta3, jacobi_theta4, laguerre_l, lambert_w, legendre_p, legendre_q, lerch_phi,
+    ln_gamma, pochhammer,
+};
+pub use statistics::{
+    Binomial, Exponential, Normal, Poisson, RandomVariable, UniformDist, cdf, histogram, mean,
+    median, mode, pdf, quantile, random_variable, sample, standard_deviation, variance,
+};
 pub use value::{Rat, Value};
