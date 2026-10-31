@@ -60,8 +60,10 @@ pub use statistics::{
     median, mode, pdf, quantile, random_variable, sample, standard_deviation, variance,
 };
 pub mod plot;
+pub mod control_flow;
 pub mod packages;
 pub use packages::{Matrix, Vector, Gradient, ODE, PDE, Group, Combinatorics, NumberTheory, Graph, Polynomial, StringTools, ListTools, AdvancedPlot, Financial, Unit, Image, Array, CurveFit, Slode, PartialOrder, PolyhedralSet, PhysicsObject, LinearOpt, NonlinearOpt};
+pub use control_flow::{IfBranch, ForLoop, WhileLoop, Procedure, Return, Break, Next, type_check, whattype, eval_expr, evalf_expr, evalc_expr, print_expr, lprint_expr, error_raise};
 pub use plot::{
     Animate, ImplicitPlot, ListPlot, Plot2D, Plot3D, PointPlot, SpaceCurve, animate, implicitplot,
     listplot, plot, plot3d, pointplot, spacecurve,
