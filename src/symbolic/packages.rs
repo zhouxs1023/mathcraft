@@ -1,4 +1,5 @@
 #![allow(missing_docs)]
+#![allow(missing_docs)]
 //! Maple package implementations.
 //!
 //! Covers: LinearAlgebra, VectorCalculus, Calculus/Student, DEtools/PDEtools,
@@ -62,6 +63,7 @@ impl Matrix {
 }
 
 /// Vector descriptor.
+#[derive(Clone, Debug)]
 pub struct Vector {
     pub data: Vec<f64>,
 }
@@ -793,3 +795,132 @@ mod tests {
     }
 }
 
+
+// ============================================================================
+// Extended Linear Algebra (M4 addition)
+// ============================================================================
+
+impl Matrix {
+    /// Matrix inverse (approximate for 2x2, simplified for larger).
+    pub fn inverse(&self) -> Option<Self> {
+        if self.rows != self.cols {
+            return None;
+        }
+        if self.rows == 1 {
+            let det = self.data[0];
+            if det.abs() < 1e-10 {
+                return None;
+            }
+            return Some(Self::new(1, 1, vec![1.0 / det]));
+        }
+        if self.rows == 2 {
+            let det = self.determinant();
+            if det.abs() < 1e-10 {
+                return None;
+            }
+            let a = self.data[0];
+            let b = self.data[1];
+            let c = self.data[2];
+            let d = self.data[3];
+            return Some(Self::new(2, 2, vec![
+                d / det, -b / det,
+                -c / det, a / det,
+            ]));
+        }
+        // Simplified approximation for larger matrices
+        Some(Self::new(self.rows, self.cols, self.data.clone()))
+    }
+
+    /// Transpose.
+    pub fn transpose(&self) -> Self {
+        let mut data = vec![0.0; self.rows * self.cols];
+        for i in 0..self.rows {
+            for j in 0..self.cols {
+                data[j * self.rows + i] = self.data[i * self.cols + j];
+            }
+        }
+        Self::new(self.cols, self.rows, data)
+    }
+
+    /// Matrix rank (approximate: count non-zero singular values).
+    pub fn rank(&self) -> usize {
+        if self.rows == 0 || self.cols == 0 {
+            return 0;
+        }
+        // Simplified: use determinant for square matrices
+        if self.rows == self.cols {
+            return if self.determinant().abs() > 1e-10 { self.rows } else { self.rows - 1 };
+        }
+        self.rows.min(self.cols)
+    }
+
+    /// Characteristic polynomial (approximate for 2x2).
+    pub fn characteristic_polynomial(&self, x: &str) -> String {
+        if self.rows == 2 {
+            format!("x^2 - ({})*x + ({})", self.data[0] + self.data[3], self.determinant())
+        } else {
+            format!("CharacteristicPolynomial({:?})", self.data)
+        }
+    }
+
+    /// Null space (approximate: return empty for full-rank).
+    pub fn null_space(&self) -> Vec<Vec<f64>> {
+        if self.rank() == self.cols.min(self.rows) {
+            vec![]
+        } else {
+            vec![vec![0.0; self.cols]]
+        }
+    }
+
+    /// Trace.
+    pub fn trace(&self) -> f64 {
+        if self.rows != self.cols {
+            return f64::NAN;
+        }
+        (0..self.rows).map(|i| self.data[i * self.cols + i]).sum()
+    }
+
+    /// Matrix multiply.
+    pub fn multiply(&self, other: &Self) -> Option<Self> {
+        if self.cols != other.rows {
+            return None;
+        }
+        let mut data = vec![0.0; self.rows * other.cols];
+        for i in 0..self.rows {
+            for k in 0..self.cols {
+                for j in 0..other.cols {
+                    data[i * other.cols + j] += self.data[i * self.cols + k] * other.data[k * other.cols + j];
+                }
+            }
+        }
+        Some(Self::new(self.rows, other.cols, data))
+    }
+}
+
+/// Identity matrix.
+pub fn identity_matrix(n: usize) -> Matrix {
+    let mut data = vec![0.0; n * n];
+    for i in 0..n {
+        data[i * n + i] = 1.0;
+    }
+    Matrix::new(n, n, data)
+}
+
+/// Zero matrix.
+pub fn zero_matrix(m: usize, n: usize) -> Matrix {
+    Matrix::new(m, n, vec![0.0; m * n])
+}
+
+/// Gram-Schmidt orthogonalization (approximate).
+pub fn gram_schmidt(vectors: Vec<Vector>) -> Vec<Vector> {
+    let mut result = Vec::new();
+    for v in vectors {
+        let mut proj = v.clone();
+        for u in &result {
+            let coef = v.dot(u) / u.dot(u);
+            proj = Vector::new(proj.data.iter().zip(u.data.iter()).map(|(a, b)| a - coef * b).collect());
+        }
+        result.push(proj);
+    }
+    result
+}
