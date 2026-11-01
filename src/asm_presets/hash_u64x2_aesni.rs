@@ -163,8 +163,8 @@ pub fn apply(lhs: u64, rhs: u64) -> (u64, u64) {
     // targets): a classic multiplicative xor-mix. Constants declared at the
     // function top so the items-after-statements lint is satisfied even when
     // all hardware paths are excluded.
-    let mut x = lhs.wrapping_mul(MIX) ^ rhs;
-    let mut y = rhs.wrapping_mul(MIX) ^ lhs;
+    let mut x = lhs.wrapping_mul(MIX) ^ rhs ^ MIX;
+    let mut y = rhs.wrapping_mul(MIX) ^ lhs ^ SHIFT2;
     x ^= x >> 27;
     y ^= y >> 27;
     x = x.wrapping_mul(SHIFT2);
