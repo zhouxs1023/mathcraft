@@ -1,0 +1,119 @@
+# Rubi integration engine
+
+mathcraft's symbolic integration has two layers:
+
+```text
+int(f, x)
+  -> symbolic::int          hand-written fast path (unchanged, first)
+  -> rubi                   rule engine, only if the fast path returns None
+  -> int(f, x)              left unevaluated
+```
+
+The hand-written rules stay first because they are fast, they produce the
+shapes Maple produces, and they are covered by regression tests. Rubi is a
+fallback, never an override.
+
+The engine and its rule data live together in `src/rubi/`: the code starts at
+[`src/rubi/mod.rs`](../src/rubi/mod.rs), while provenance and the upstream pin
+are in [`src/rubi/README.md`](../src/rubi/README.md) and the license in
+[`src/rubi/LICENSE`](../src/rubi/LICENSE).
+
+## Status
+
+| milestone | scope | state |
+|-----------|-------|-------|
+| M0 | license review, upstream pin, architecture | done |
+| M1 | expression layer, parser, matcher, conditions, verifier, orchestration | done |
+| M2 | Rubi runtime primitives (`Subst`, `RemoveContent`, `Coefficient`, `LinearQ`, …) | not started |
+| M3 | rule porting, category by category, with corpus pass rates | not started |
+| M4 | replace fast-path categories where Rubi is strictly better | not started |
+
+M1 ships an **empty** rule table (`src/rubi/table.rs`), so enabling the
+module does not change any existing answer. The four real rules from Rubi file
+`1.1.1.1` are exercised in `tests/rubi.rs` through an explicit `RuleSet`.
+
+## Layers
+
+| module | role |
+|--------|------|
+| `expr` | `Expr`, a Mathematica-shaped tree, and the `Term` conversions |
+| `parse` | lexer/parser for the Mathematica subset rules are written in |
+| `pattern` | matching: bindings, orderless `Plus`/`Times`, `x_.`, `x__`, `_Head` |
+| `condition` | `/;` conditions, three-valued (`Tri`) |
+| `rule` | `Rule`, `RuleSet`, and the integrand-head index |
+| `verify` | differentiation-based acceptance test |
+| `table` | the rules actually switched on |
+
+`Expr` is separate from `Term` on purpose: `Term` has no pattern or condition
+nodes, and leaking them into the calculator would mean rewriting the parser,
+the simplifier and the renderer.
+
+## The acceptance rule
+
+A candidate answer is returned only when it is **numerically verified**:
+
+1. differentiate the candidate with respect to the integration variable,
+2. substitute several sample points (and concrete values for free parameters),
+3. compare derivative and integrand within a relative tolerance.
+
+Only `Verdict::Verified` is accepted. `Refuted` and `Inconclusive` both drop the
+candidate, and the next rule is tried. If nothing survives, the integral stays
+unevaluated.
+
+This is the safety net for the riskiest part of a port: Rubi's conditions are
+written for Mathematica's `Unequal`, which reports `True` for expressions it
+cannot prove equal. A condition read too loosely, or a rule whose right-hand
+side uses an unimplemented helper, cannot turn into a confidently wrong answer
+— it can only fail to fire.
+
+The verifier is a filter, not a proof. It samples finite points, so a wrong
+answer that happens to agree at every sample would still get through; M3's
+corpus runs are the second line of defence.
+
+## Conditions
+
+Conditions are three-valued:
+
+* `True` — the only state that lets a rule fire;
+* `False` — the rule is skipped;
+* `Unknown` — a predicate this engine does not implement yet.
+
+Implemented: `FreeQ`, `NeQ`/`Unequal`, `EqQ`, `SameQ`/`UnsameQ`, `Equal`,
+`AtomQ`, `ListQ`, `MatchQ`, `TrueQ`/`FalseQ`, `IntegerQ`, `RationalQ`, `RealQ`,
+`NumberQ`, `PosQ`, `NegQ`, `GtQ`, `LtQ`, `GeQ`, `LeQ`, `And`, `Or`, `Not`.
+
+Everything else — `LinearQ`, `PolynomialQ`, `SumQ`, `ProductQ`, `HyperQ`, the
+simplification helpers — is `Unknown`, so the rule cannot fire. `GtQ`/`LtQ`
+answer `False` when a comparison is undecidable (Mathematica's behaviour
+without assumptions), and `NeQ` answers `True` unless the two sides are
+provably identical.
+
+## Adding rules (M3)
+
+1. Pick one rule file from the pinned upstream commit.
+2. Copy its `Int[...] := rhs /; condition` definitions verbatim; do not
+   paraphrase or reorder them.
+3. Record `id` as `<file>-<ordinal>` (for example `1.1.1.1-2`).
+4. Add the rule to `table::RULES`.
+5. Run `cargo test --no-default-features --test rubi`.
+6. Measure the category against Rubi's own corpus before switching it on, and
+   keep the table entry only if the pass rate is at or above the fast path.
+
+A rule whose right-hand side needs an unimplemented helper is still safe to
+add: the verifier refuses its output until M2 provides the helper.
+
+## Known divergences
+
+* `e` is Euler's number (`Term::Const("e")`), so a Rubi parameter named `e`
+  cannot be an independent symbol — the same restriction Maple has.
+* `I` is represented as a numeric value, not the symbol `I`, so rules that
+  pattern-match on `I` will not fire yet.
+* `Sqrt[u]` and `Exp[u]` are normalised to `Power` before matching, as
+  Mathematica does internally. `to_term` turns them back into `sqrt`/`pow`.
+* There are no assumptions and no `Piecewise` representation. Rules whose
+  conditions need either stay `Unknown`.
+* Sequence patterns inside an orderless head (`Plus`/`Times`) are refused: their
+  placement is ambiguous, and a wrong guess would be worse than a missing rule.
+* Rule selection is source order plus verification, not Mathematica's
+  downvalue specificity ordering. A less specific rule can be tried first; the
+  verifier drops it if its answer is wrong.

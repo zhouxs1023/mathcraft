@@ -24,6 +24,7 @@ pub fn int(children: &[Term]) -> Option<Term> {
         return None;
     };
     integral(expression, variable)
+        .or_else(|| crate::rubi::integrate(expression, variable))
 }
 
 /// The antiderivative: a term free of the variable becomes `f*x`, and

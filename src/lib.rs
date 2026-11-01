@@ -276,6 +276,39 @@
 )]
 pub mod symbolic;
 
+/// Rubi: rule-based integration.
+///
+/// Albert Rich's ordered rule set, run natively as the fallback behind
+/// [`symbolic::int`]. The hand-written rules in `symbolic::int` stay first;
+/// this engine is consulted only when they decline, and a candidate is
+/// accepted only after differentiating it back to the integrand.
+///
+/// The rule text and its license live beside the code in `src/rubi/`.
+///
+/// The allowances mirror [`symbolic`]: the engine indexes vectors it built
+/// itself, compares sample values exactly, and keeps constructor-shaped names.
+#[allow(
+    clippy::arithmetic_side_effects,
+    clippy::indexing_slicing,
+    clippy::implicit_clone,
+    clippy::needless_pass_by_value,
+    clippy::too_many_lines,
+    clippy::should_implement_trait,
+    clippy::cast_possible_wrap,
+    clippy::cast_precision_loss,
+    clippy::float_cmp,
+    clippy::many_single_char_names,
+    clippy::single_match_else,
+    clippy::suboptimal_flops,
+    clippy::while_float,
+    clippy::missing_errors_doc,
+    clippy::missing_panics_doc,
+    clippy::must_use_candidate,
+    clippy::single_call_fn,
+    reason = "rule engine internals: numeric sampling, self-built vectors, Mathematica-shaped names"
+)]
+pub mod rubi;
+
 /// Inline-assembly preset suite (AVX2 / AES-NI / scalar fallback).
 ///
 /// Each preset is a 4-lane `f64` kernel emitted via `core::arch::asm!`
