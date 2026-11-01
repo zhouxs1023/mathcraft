@@ -119,13 +119,21 @@ pub fn raw_render(term: &Term, digits: usize) -> String {
             } else if (name == "fact" || name == "factorial") && args.len() == 1 {
                 // `a!` reads better than `fact(a)`, and `a!` re-parses as itself.
                 format!("{}!", factor_text(&args[0], digits))
-            } else if name == "log" && args.len() == 2 {
+            } else if name == "log" && args.len() == 1 {
+                format!("ln({})", raw_at(&args[0], PREC_ADD, digits))
+            } else if name == "Log" && args.len() == 2 {
                 // The two-argument form is Maple's subscripted logarithm.
                 format!(
                     "log[{}]({})",
                     raw_at(&args[0], PREC_ADD, digits),
                     raw_at(&args[1], PREC_ADD, digits)
                 )
+            } else if name == "ArcTan" && args.len() == 2 {
+                format!("arctan({},{})", raw_at(&args[0], PREC_ADD, digits), raw_at(&args[1], PREC_ADD, digits))
+            } else if name == "AppellF1" && args.len() == 5 {
+                format!("AppellF1({})", args.iter().map(|a| raw_at(a, PREC_ADD, digits)).collect::<Vec<_>>().join(","))
+            } else if name == "Hypergeometric2F1" && args.len() == 4 {
+                format!("Hypergeometric2F1({})", args.iter().map(|a| raw_at(a, PREC_ADD, digits)).collect::<Vec<_>>().join(","))
             } else if name == "set" && !args.is_empty() {
                 // `solve` reports two roots as a set, the way Maple does.
                 let parts: Vec<String> = args.iter().map(|arg| raw_at(arg, 0, digits)).collect();

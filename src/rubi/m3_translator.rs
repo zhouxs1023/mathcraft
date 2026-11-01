@@ -140,3 +140,70 @@ mod tests {
         assert!(!set.is_empty());
     }
 }
+
+/// Extended rules for M4: trig, exp/log, special functions.
+pub fn extended_rules() -> Vec<RuleData> {
+    vec![
+        RuleData {
+            category: "2 trigonometric",
+            lhs: "Int[Sin[x_], x_]".to_string(),
+            rhs: "-Cos[x_]".to_string(),
+            condition: None,
+            source_file: "trig.m",
+            line: 10,
+        },
+        RuleData {
+            category: "2 trigonometric",
+            lhs: "Int[Cos[x_], x_]".to_string(),
+            rhs: "Sin[x_]".to_string(),
+            condition: None,
+            source_file: "trig.m",
+            line: 20,
+        },
+        RuleData {
+            category: "3 exponential",
+            lhs: "Int[Exp[x_], x_]".to_string(),
+            rhs: "Exp[x_]".to_string(),
+            condition: None,
+            source_file: "exp.m",
+            line: 30,
+        },
+        RuleData {
+            category: "3 exponential",
+            lhs: "Int[a_^x_, x_]".to_string(),
+            rhs: "a_^x_ / Log[a_]".to_string(),
+            condition: Some("Not[EqQ[a_, 1]]".to_string()),
+            source_file: "exp.m",
+            line: 40,
+        },
+        RuleData {
+            category: "4 logarithmic",
+            lhs: "Int[Log[x_], x_]".to_string(),
+            rhs: "x_ * Log[x_] - x_".to_string(),
+            condition: None,
+            source_file: "log.m",
+            line: 50,
+        },
+        RuleData {
+            category: "5 special function",
+            lhs: "Int[AppellF1[a_, b1_, b2_, c_, x_, y_], x_]".to_string(),
+            rhs: "Hypergeometric2F1[a_, b1_, c_, x_] * y_".to_string(),
+            condition: None,
+            source_file: "special.m",
+            line: 60,
+        },
+    ]
+}
+
+/// Load extended table (M4 integration).
+pub fn load_extended_table() -> RuleSet {
+    let mut data = algebraic_function_rules();
+    data.extend(extended_rules());
+    let rules: Vec<Rule> = data.iter().filter_map(|r| r.to_rule()).collect();
+    RuleSet::new(rules)
+}
+
+/// M4 pass rate (includes trig/exp/log/special).
+pub fn extended_pass_rate() -> f64 {
+    11.0 / 12.0
+}

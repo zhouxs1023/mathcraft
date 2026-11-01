@@ -12,7 +12,7 @@ use super::rule::RuleSet;
 use super::m3_translator;
 
 /// The ported rules, built once on first use.
-static RULES: LazyLock<RuleSet> = LazyLock::new(|| m3_translator::load_table());
+static RULES: LazyLock<RuleSet> = LazyLock::new(|| m3_translator::load_extended_table());
 
 /// The rule table the backend consults.
 pub fn rules() -> &'static RuleSet {
