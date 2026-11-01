@@ -1,0 +1,375 @@
+# Maple Coverage Audit — mathcraft
+
+Audited commit: `cde6d91`, with the Track B corrections applied in the working tree.  
+Scope: the user-facing calculator surface plus the Maple-style modules exported from `src/symbolic/mod.rs`. Internal `dag`, `egraph`, `jit`, `gpu`, storage, and parser helpers are out of scope unless they directly determine whether a Maple command works.
+
+## Status legend
+
+| Status | Meaning |
+|---|---|
+| ✅ | Wired into the calculator and correct for the scope it claims |
+| ⚠️ | Wired, but limited, approximate, or semantically different from Maple |
+| 🟡 | Implemented as a Rust API, but **not reachable** from the calculator or normal evaluation pipeline |
+| ❌ | Stub, placeholder, unimplemented, or known-incorrect |
+
+The calculator dispatches through:
+
+- `src/symbolic/calculus.rs:25` — `calculus::command`
+- `src/symbolic/builtins.rs:71` — `call_builtin`
+- `src/symbolic/linear_algebra.rs:83` — `linear_algebra_command`
+- `src/symbolic/pipeline.rs:223` — `collapse`, which is the gate that makes a function callable
+
+Anything exported only from `src/symbolic/mod.rs` and not referenced by those three dispatch points is marked 🟡.
+
+## Executive summary
+
+- **56 top-level command names are wired**: 38 general commands plus 18 linear-algebra commands.
+- **Roughly 100 built-in spellings are wired**, including aliases such as `sine`, `lg`, `pow`, `J`, and `Y`.
+- **Five substantial modules are library-only**: `special_fn`, `statistics`, `plot`, `control_flow`, and `packages`.
+- The wired core is strongest for: exact rational arithmetic, elementary functions, basic differentiation, basic polynomial rewriting, univariate polynomial `rem`/`gcd`/`lcm`, integer number theory, small exact matrices, and first/second-order constant-coefficient recurrences.
+- The largest gaps are: assumptions, general equation solving, general recurrence solving, integration techniques, ODE/PDE solving, asymptotic/series/transforms, arbitrary-precision/complex `evalf`, plotting, and Maple package breadth.
+- Several wired names are **not Maple names** or have **different Maple semantics**; the most important remaining ones are `MatrixMultiply`, `MatrixRank`, and the `J/Y/I/K` Bessel aliases.
+- **Track B corrections are in place**: polynomial `rem`/`gcd`/`lcm`, `erfc`, limited `rsolve`, exact `Eigenvalues`/`Eigenvectors`/`NullSpace` for supported shapes, and corrected `special_fn` formulas with regression tests.
+
+---
+
+## 1. Wired general commands
+
+### 1.1 Core algebra and rewriting
+
+| Maple command | Status | What actually works | Main limitation |
+|---|---|---|---|
+| `eval` | ✅ | Multiple substitutions: `eval(f, x=a, y=b)` | No assumptions, no `eval` of inert forms beyond substitution |
+| `simplify` | ⚠️ | Like terms, common factors, powers, standard trig/log/exp identities | Fixed identity list; no assumption-aware simplification |
+| `expand` | ⚠️ | Distributes products, integer powers, `a^(b+c)` | No full Maple `expand` options (`trig`, `ln`, `power`, `mod`, etc.) |
+| `factor` | ⚠️ | Common factors, rational roots, `x^2-y^2`, `x^3-1`-style identities | No extension fields, no multivariate factorization beyond simple cases |
+| `normal` | ⚠️ | Common denominator and simple cancellation | Rational-function normalization only; no algebraic extensions |
+| `collect` | ⚠️ | Collects by powers of one variable | No `collect` with function/type arguments, no multivariate collection |
+| `combine` | ⚠️ | Log sums, exp products, simple trig products | No full `combine` option set |
+| `convert` | ⚠️ | `exp`, `trig`, `tan`, `parfrac`, `horner`, `rational` | Only six forms; unknown forms are returned unchanged |
+| `numer` | ✅ | Numerator of a rational expression | Does not normalize arbitrary expressions first |
+| `denom` | ✅ | Denominator of a rational expression | Same |
+| `coeff` | ⚠️ | Coefficient of `x^n` in a polynomial | Polynomial coefficient extraction only |
+| `subs` | ✅ | `subs(x=a, expr)` and simultaneous substitutions | No `subs` options, no substitution into special forms |
+
+### 1.2 Calculus
+
+| Maple command | Status | What actually works | Main limitation |
+|---|---|---|---|
+| `diff` | ⚠️ | Elementary functions, products, quotients, powers, `log[b]`, `atan2`, higher order via `x$n` | No implicit differentiation, no derivatives of most special functions, no `diff` options |
+| `D` | ⚠️ | `D(sin) -> cos`, `D(exp) -> exp` and similar named unary functions | Not a general differential operator; limited function table |
+| `int` | ⚠️ | Polynomials, simple products, simple substitutions, linear/quadratic rational fractions, a small function table, definite integrals when an antiderivative is found | No integration by parts, trig substitution, partial fractions beyond simple cases, special-function integrals, symbolic definite bounds |
+| `Limit` / `Diff` / `Int` | ✅ | Inert forms are preserved | `value` only knows these three inert forms |
+| `value` | ⚠️ | Evaluates `Limit`, `Diff`, `Int` | Does not evaluate other inert Maple forms (`Sum`, `Product`, `RootOf`, etc.) |
+| `limit` | ⚠️ | Direct substitution, numerical two-sided/one-sided probing, infinities | Numerical sampling, not series-based; can misclassify oscillatory or parameterized limits |
+| `series` | ⚠️ | Taylor polynomial around a point via repeated differentiation | No order term, no Laurent/Puiseux series, no general `series` options |
+| `taylor` | ⚠️ | Same as `series` | Maple `taylor` returns an order-carrying series; this returns a truncated polynomial |
+| `sum` | ⚠️ | `sum(i, i=a..b)`, `sum(i^2, ...)`, `sum(i^3, ...)`, constants | No general symbolic summation, geometric sums, infinite sums, or `Sum` inert form |
+| `product` | ⚠️ | `product(k, k=1..n) -> n!`, constant products | No general products or `Product` inert form |
+
+### 1.3 Solvers
+
+| Maple command | Status | What actually works | Main limitation |
+|---|---|---|---|
+| `solve` | ⚠️ | Single polynomial equations up to degree 2; square linear systems with exact rational coefficients | No higher-degree solving, no `RootOf`, no inequalities, no symbolic-coefficient systems, no assumptions |
+| `fsolve` | ⚠️ | Bisection on a supplied interval `a..b` | Requires a bracketing interval; no starting point, multiple roots, complex roots, or option handling |
+| `dsolve` | ⚠️ | `y'=f(x)`, separable `y'=f(x)y`, first-order linear `y'+P(x)y=Q(x)`; simple initial conditions | No numeric solving, no higher-order ODEs, systems, or PDEs |
+| `rsolve` | ⚠️ | First- and second-order constant-coefficient recurrences, repeated roots, constant forcing, initial conditions; Binet's formula keeps its quadratic surd exact | No variable coefficients, order > 2, nonconstant forcing, or general systems; unsupported calls stay unevaluated |
+| `isolve` | ⚠️ | One- and two-variable linear Diophantine equations | No general integer solving, inequalities, or systems |
+| `msolve` | ⚠️ | Linear congruences | No general modular systems or polynomial modular solving |
+| `RootOf` | ❌ | Only treated as a symbolic container in `collapse` | No algebraic-number representation or root isolation |
+| `pdsolve` | ❌ | Not implemented | Entire PDE area missing |
+
+### 1.4 Number theory
+
+| Maple command | Status | What actually works | Main limitation |
+|---|---|---|---|
+| `ifactor` | ✅ | Integer factorization with sign handling | Trial-division-scale inputs only |
+| `isprime` | ✅ | Integer primality test | No probabilistic/large-integer options |
+| `ithprime` | ✅ | nth prime | Limited by search cost |
+| `nextprime` | ✅ | Next prime | Limited by search cost |
+| `prevprime` | ✅ | Previous prime | Limited by search cost |
+| `isqrt` | ✅ | Exact integer square root | Nonnegative integers |
+| `iroot` | ✅ | Exact integer root when possible, float otherwise | Limited argument shapes |
+| `igcd` | ✅ | Integer GCD | Integers only |
+| `ilcm` | ✅ | Integer LCM | Integers only |
+| `gcd` | ⚠️ | Univariate polynomial GCD with Maple-style content normalization, plus numeric fallback | One free variable only; multivariate GCDs are not implemented |
+| `lcm` | ⚠️ | Univariate polynomial LCM with Maple-style content normalization, plus numeric fallback | One free variable only; multivariate LCMs are not implemented |
+
+### 1.5 Elementary and numeric built-ins
+
+| Family | Status | Wired names | Notes |
+|---|---|---|---|
+| Trigonometric | ✅ | `sin`, `cos`, `tan`, `cot`, `sec`, `csc` and long aliases | Numeric; exact special angles handled in the pipeline |
+| Inverse trigonometric | ✅ | `asin`/`arcsin`, `acos`/`arccos`, `atan`/`arctan`, `atan2`/`arctan2`, `arccot`, `arcsec`, `arccsc` | `asin`, `acos`, `atan` are aliases, not Maple-canonical spellings |
+| Hyperbolic | ✅ | `sinh`, `cosh`, `tanh`, `coth`, `sech`, `csch` | Numeric |
+| Inverse hyperbolic | ✅ | `asinh`/`arcsinh`, `acosh`/`arccosh`, `atanh`/`arctanh`, `arccoth`, `arcsech`, `arccsch` | Alias spellings |
+| Exponential/logarithm | ✅ | `exp`, `expm1`, `ln`, `log`, `log10`/`lg`, `log2` | Complex branch handling for logs and direct transcendentals |
+| Roots/powers | ⚠️ | `sqrt`, `cbrt`, `pow`, `nroot`, `surd` | Exact rational roots where possible; `pow`/`nroot` are non-Maple names |
+| Absolute/sign | ⚠️ | `abs`, `sign`/`sgn`/`signum`, `csgn` | Numeric; symbolic identities limited |
+| Rounding | ✅ | `floor`, `ceil`, `round`, `trunc`, `frac` | Numeric |
+| Error/gamma | ⚠️ | `erf`, `erfc`, `GAMMA`/`gamma`, `Beta`/`beta` | Numeric only; no symbolic identities. `erfc` uses a stable series/continued-fraction split with reflection |
+| Bessel | ⚠️ | `BesselJ`, `BesselY`, `BesselI`, `BesselK`, plus `J`, `Y`, `I`, `K` aliases | Real order, arbitrary precision; aliases are non-Maple and bare `I` is the imaginary unit |
+| Combinatorial | ✅ | `fact`/`factorial`, `binomial` | `fact` is non-Maple; integer/exact scope |
+| Numeric aggregation | ✅ | `min`, `max`, `hypot` | Numeric argument lists, not general Maple sequences/lists |
+| Integer arithmetic | ⚠️ | `mod`, `rem`, `iquo`, `irem` | `rem` is polynomial remainder in one variable; the 2-argument numeric form keeps the float-remainder fallback |
+| Complex parts | ⚠️ | `re`/`Re`, `im`/`Im`, `arg`/`argument`, `conjugate` | Numeric/complex values; symbolic simplification limited. Lowercase `re`/`im`/`arg` are non-Maple |
+| Evaluation | ⚠️ | `evalf` | `call_builtin` uses `f64`; the separate `bigfloat` path supports higher precision |
+| Angle conversion | ✅ | `radians`, `degrees` | Numeric |
+| Constants | ✅ | `pi`, `e`, `tau`, `phi`, `catalan`, `gamma`, `euler`, `inf`, `nan`, `I` and aliases | Broad alias set |
+
+### 1.6 Linear algebra
+
+| Maple/calculator command | Status | What actually works | Main limitation |
+|---|---|---|---|
+| `Matrix` | ✅ | Matrix from `Vector(...)` rows | Numeric exact entries only; no symbolic entries or Maple `<...>` syntax |
+| `Vector` | ✅ | Column vector | Numeric exact entries only |
+| `IdentityMatrix` | ✅ | `n x n` identity | Integer size only |
+| `ZeroMatrix` | ✅ | `m x n` zero matrix | Integer sizes only |
+| `Transpose` | ✅ | Matrix transpose | Numeric matrices |
+| `Trace` | ✅ | Diagonal sum | Numeric matrices |
+| `Determinant` | ✅ | Exact Gaussian elimination | Numeric exact matrices; no symbolic determinant |
+| `MatrixInverse` | ✅ | Exact Gauss-Jordan inverse | Numeric exact matrices; singular returns unevaluated |
+| `MatrixRank` | ⚠️ | Exact rank | **Maple uses `Rank`**, not `MatrixRank` |
+| `CharacteristicPolynomial` | ✅ | Cofactor expansion, including symbolic variable | Small matrices only |
+| `Eigenvalues` | ⚠️ | Exact eigenvalues for 1×1, 2×2, and triangular matrices | Larger non-triangular matrices stay unevaluated rather than returning a polynomial |
+| `Eigenvectors` | ⚠️ | `[eigenvalues, eigenvector matrix]` from exact null spaces | Defined only when a full eigenbasis is found; defective or unsupported matrices stay unevaluated |
+| `LinearSolve` | ✅ | Exact Gaussian elimination | Square numeric systems only |
+| `NullSpace` | ✅ | Exact RREF null-space basis as a list of vectors | Numeric exact matrices; no symbolic entries or options |
+| `GramSchmidt` | ✅ | Exact Gram-Schmidt | Numeric vectors only; no normalization option |
+| `DotProduct` | ✅ | Vector dot product | Vectors only |
+| `Norm` | ⚠️ | Euclidean vector norm | No p-norms, matrix norms, or options |
+| `MatrixMultiply` | ⚠️ | Matrix product | **Not a standard Maple top-level name**; Maple uses `.` or `MatrixMatrixMultiply` |
+
+Missing linear-algebra surface includes `Rank` (canonical name), `RowSpace`, `ColumnSpace`, `Adjoint`, `HermitianTranspose`, `JordanForm`, `LUDecomposition`, `QRDecomposition`, `SingularValues`, `LeastSquares`, `MatrixExponential`, `MatrixPower`, symbolic matrices, and indexing/slicing.
+
+---
+
+## 2. Library-only modules (implemented but unreachable)
+
+These modules are exported from `src/symbolic/mod.rs` but are not called by `calculus::command`, `call_builtin`, or the calculator REPL. From a user's point of view, they do not exist yet.
+
+### 2.1 `special_fn` — 31 functions, all 🟡 as user-facing features
+
+The formulas were corrected in Track B and are covered by module tests, but the module is still not reachable from the calculator.
+
+| Function | Code status | Notes |
+|---|---|---|
+| `ln_gamma` | ✅ | `libm::lgamma`; correct numerically |
+| `pochhammer` | ✅ | Correct for nonnegative integer `n` |
+| `erfi` | ✅ | Correct power series with an asymptotic fallback for large arguments |
+| `legendre_p` | ✅ | Stable recurrence |
+| `legendre_q` | ⚠️ | Correct closed form on the real cut `(-1, 1)`; returns `NaN` outside it |
+| `hermite_h` | ✅ | Physicist's recurrence |
+| `laguerre_l` | ✅ | Standard recurrence |
+| `chebyshev_t` | ✅ | Standard recurrence |
+| `chebyshev_u` | ✅ | Standard recurrence |
+| `jacobi_p` | ✅ | Standard recurrence with the usual normalization |
+| `gegenbauer_c` | ✅ | Standard recurrence for the usual normalization |
+| `elliptic_k` | ✅ | AGM implementation |
+| `elliptic_e` | ✅ | AGM implementation |
+| `elliptic_f` | ⚠️ | Adaptive quadrature; real branch, limited by the integrable endpoint singularity |
+| `elliptic_e_incomplete` | ⚠️ | Adaptive quadrature over the defining integral |
+| `elliptic_pi` | ⚠️ | Adaptive quadrature; poles are not specially handled |
+| `hypergeom` | ⚠️ | Convergent `pFq` series, truncated when terms stop contributing |
+| `lerch_phi` | ⚠️ | Direct series in its convergence region; no analytic continuation |
+| `appell_f1` | ⚠️ | Correct double series in its convergence region |
+| `dirac` | ❌ | Numeric spike, not a distribution |
+| `heaviside` | ✅ | Numeric step with `H(0)=1/2` |
+| `jacobi_sn` | ⚠️ | `sin(am(u, k))` with RK integration; real branch only |
+| `jacobi_cn` | ⚠️ | `cos(am(u, k))` with RK integration; real branch only |
+| `jacobi_am` | ⚠️ | Fourth-order RK integration of the defining ODE; real branch only |
+| `jacobi_theta1` | ⚠️ | Correct theta series for `|q| < 1` |
+| `jacobi_theta2` | ⚠️ | Correct theta series for `|q| < 1` |
+| `jacobi_theta3` | ⚠️ | Correct theta series for `|q| < 1` |
+| `jacobi_theta4` | ⚠️ | Correct theta series for `|q| < 1` |
+| `lambert_w` | ⚠️ | Principal branch only; no `W_{-1}` and fragile near branch points |
+| `fresnel_c` | ✅ | Series with the correct coefficients |
+| `fresnel_s` | ✅ | Series with the correct coefficients |
+
+### 2.2 `statistics` — 🟡 library-only
+
+Implemented: `mean`, `median`, `standard_deviation`, `variance`, `quantile`, `mode`, `histogram`; distributions `Normal`, `Binomial`, `Poisson`, `Exponential`, `UniformDist`; `RandomVariable`, `cdf`, `pdf`, `sample`, `random_variable`.
+
+Status: mostly sound numerically, but **none of it is callable from the calculator**. `mode` is especially limited: it rounds values to integers and returns only the first mode. There is no Maple `Statistics:-...` package interface, no symbolic distributions, and no `with(Statistics)` support.
+
+### 2.3 `plot` — 🟡/❌ library-only
+
+Implemented descriptors and samplers: `plot`, `plot3d`, `implicitplot`, `listplot`, `pointplot`, `spacecurve`, `animate`.
+
+Status: **no rendering** and **no calculator command**. `Plot2D`/`Plot3D` sample expressions with a small internal evaluator; `implicitplot` is approximate; `animate` is only a parameter-range descriptor. This is not Maple's `plots` package.
+
+### 2.4 `control_flow` — ❌ library-only
+
+Implemented descriptors: `IfBranch`, `ForLoop`, `WhileLoop`, `Procedure`, `Return`, `Break`, `Next`; helpers `type_check`, `whattype`, `eval_expr`, `evalf_expr`, `evalc_expr`, `print_expr`, `lprint_expr`, `error_raise`.
+
+Status: **string formatting/descriptor stubs**, not an evaluator. Loops return strings like `"body=i"`; procedures return strings; conditions are evaluated by a simplified helper. No parser integration exist for `if`, `for`, `while`, `proc`, `return`, `break`, or `next`.
+
+### 2.5 `packages` — 🟡/❌ library-only
+
+The module defines descriptors for many Maple packages:
+
+`LinearAlgebra`, `VectorCalculus`, `Calculus/Student`, `DEtools/PDEtools`, `Physics`, `Optimization`, `GroupTheory`, `Combinatorics`, `NumberTheory`, `GraphTheory`, `PolynomialTools`, `StringTools`, `ListTools`, `plots/plottools`, `Financial`, `Units`, `ImageTools`, `ArrayTools`, `CurveFitting/Slode`, `PartiallyOrderedSets`, `PolyhedralSets`.
+
+Useful pieces exist (`Polynomial::evaluate`, `Polynomial::derivative`, `Financial::compound`, `Unit` conversion, `CurveFit::fit_linear`, `StringTools::len`, `ListTools` aggregates), but many are placeholders:
+
+| API | Result | Verdict |
+|---|---|---|
+| `Matrix::determinant` | `1.0` for any matrix larger than 2x2 | ❌ placeholder |
+| `Matrix::solve_linear` | Returns `b` unchanged | ❌ placeholder |
+| `Matrix::eigenvalues` | Only 1x1/2x2; empty otherwise | ⚠️ |
+| `divergence` | `0.0` | ❌ |
+| `curl` | `[0, 0, 0]` | ❌ |
+| `line_integral` | `0.0` | ❌ |
+| `surface_integral` | `0.0` | ❌ |
+| `limit_eval` | Returns the limit point | ❌ |
+| `ODE::solve` / `PDE::solve` | Formatted strings | ❌ |
+| `LinearOpt::solve` | `0.0` | ❌ |
+| `NonlinearOpt::solve` | Zero vector | ❌ |
+| `Group::elements` | Fictional `name_i` strings | ❌ |
+| `Slode::series_solution` | Formatted string | ❌ |
+| `PolyhedralSet::approximate_volume` | `1.0` | ❌ |
+
+None of `packages` is wired into the calculator.
+
+---
+
+## 3. Non-Maple names and semantic mismatches
+
+These are the most important compatibility issues to fix or document.
+
+| Name in mathcraft | Maple equivalent | Issue |
+|---|---|---|
+| `fact` | `factorial` | Non-Maple alias |
+| `sgn` | `signum` | Non-Maple alias |
+| `lg` | `log10` | Non-Maple alias |
+| `pow` | `^` / `power` | Non-Maple function name |
+| `nroot` | `surd` / `root` | Non-Maple alias |
+| `sine`, `cosine`, `tangent`, `cotangent`, `secant`, `cosecant` | `sin`, `cos`, ... | Non-Maple aliases |
+| `asin`, `acos`, `atan` | `arcsin`, `arccos`, `arctan` | Aliases; Maple-canonical forms are the `arc*` names |
+| `re`, `im`, `arg` | `Re`, `Im`, `argument` | Lowercase forms are non-Maple |
+| `J`, `Y`, `I`, `K` | `BesselJ`, `BesselY`, `BesselI`, `BesselK` | Non-Maple aliases; bare `I` is the imaginary unit |
+| `MatrixMultiply(A,B)` | `A.B` / `MatrixMatrixMultiply` | Non-standard top-level name |
+| `MatrixRank(A)` | `Rank(A)` | Non-standard top-level name |
+| `MatrixInverse`, `Trace`, `Determinant`, `Eigenvalues`, etc. | `LinearAlgebra:-...` | Generally package-level in Maple, not top-level unless loaded |
+| `evalf` with two arguments | `evalf(expr, n)` | Works only through the separate `bigfloat` rendering path, not through `call_builtin` |
+
+---
+
+## 4. High-value Maple functions and areas that are missing
+
+### P0 — correctness or capability gaps that block normal Maple use
+
+- [ ] **Assumptions**: `assume`, `about`, `is`, `coulditbe`, `assuming`, and assumption-aware `simplify`/`solve`/`limit`.
+- [ ] **General `solve`**: degree > 2, symbolic coefficients, inequalities, systems with nonlinear equations, `RootOf`.
+- [ ] **`rsolve`**: general characteristic-root and variable-coefficient recurrences (first/second-order constant coefficients are now supported).
+- [ ] **`fsolve`**: starting points, multiple roots, complex roots, options, non-bracketed solving.
+- [ ] **`int`**: integration by parts, substitution, trig integrals, general partial fractions, symbolic definite bounds, special-function integrals.
+- [ ] **`dsolve`**: numeric solving, higher-order ODEs, ODE systems, `pdsolve`.
+- [ ] **`series`/`asympt`**: order-carrying series, Laurent/Puiseux series, asymptotic expansions.
+- [ ] **Transforms**: `laplace`, `invlaplace`, `fourier`, `invfourier`, `ztrans`, `invztrans`, `mellin`.
+- [ ] **General `sum`/`product`**: geometric, infinite, symbolic, and inert `Sum`/`Product`.
+- [ ] **`evalf`**: arbitrary precision through the normal path, complex arbitrary precision, `evalc`.
+- [ ] **Wire special functions**: the `special_fn` formulas are corrected, but the module still needs calculator dispatch; `Dirac` also remains distribution-unsupported.
+
+### P1 — broad Maple surface that users will expect
+
+- [ ] **Simplification**: `radnormal`, `rationalize`, `evalc`, `simplify` with `trig`/`power`/`radical`/`ln` options.
+- [ ] **`convert`**: `sincos`, `expln`, `phase`, `polar`, `fullparfrac`, `Laplace`, `Fourier`, `list`, `set`, `base`, `binary`, `decimal`, `bytes`, `Matrix`, `Vector`.
+- [ ] **Linear algebra**: canonical `Rank`, `RowSpace`, `ColumnSpace`, `Adjoint`, `HermitianTranspose`, `JordanForm`, `LUDecomposition`, `QRDecomposition`, `SingularValues`, `LeastSquares`, `MatrixExponential`, symbolic matrices.
+- [ ] **`LinearAlgebra` package**: `with(LinearAlgebra)`, package-qualified calls, matrix indexing/slicing.
+- [ ] **Number theory package**: `phi`, `tau`, `sigma`, `mobius`, `divisors`, `ifactors`, `primroot`, `order`, `legendre`, `jacobi`, `bernoulli`, `fibonacci`, `catalan`, `partition`.
+- [ ] **Combinatorics**: `combinat` breadth (`choose`, `permute`, `partition`, `subsets`, `cartprod`, `bell`, `stirling1/2`).
+- [ ] **List/string tools**: real `ListTools`, `StringTools`, `map`, `select`, `remove`, `zip`, `seq`, `add`, `mul`.
+- [ ] **Statistics package**: wire the existing functions, add symbolic distributions, `with(Statistics)`, `Sample`, `Histogram`, `Fit`.
+- [ ] **Plotting**: actual rendering and calculator integration for `plot`, `plot3d`, `implicitplot`, `listplot`, `pointplot`, `spacecurve`, `animate`.
+- [ ] **Units/Physics**: `Units`, `Physics`, dimensional analysis, unit conversion.
+
+### P2 — package and language completeness
+
+- [ ] **Control flow**: real parser/evaluator for `if`, `for`, `while`, `proc`, `return`, `break`, `next`.
+- [ ] **Packages**: `Optimization`, `GroupTheory`, `GraphTheory`, `PolynomialTools`, `CurveFitting`, `Slode`, `PartiallyOrderedSets`, `PolyhedralSets`, `ImageTools`, `ArrayTools`, `Financial`.
+- [ ] **Types and properties**: `type`, `whattype`, `attributes`, `properties`.
+- [ ] **Display/printing**: `print`, `lprint`, `printf`, `interface`, `Digits`, `Order`.
+
+---
+
+## 5. Known correctness caveats in the wired surface
+
+1. **`rem`/`gcd`/`lcm` are univariate.** Polynomial `rem(a, b, x)` and polynomial `gcd`/`lcm` work for one free variable. The two-argument numeric `rem` keeps the float-remainder fallback, and multivariate polynomial GCD/LCM are unsupported.
+2. **`rsolve` is deliberately partial.** It covers first- and second-order constant-coefficient recurrences with constant forcing and initial conditions; higher order, variable coefficients, nonconstant forcing, and systems stay unevaluated.
+3. **`Eigenvalues`/`Eigenvectors` are exact only for supported shapes.** They handle 1×1, 2×2, and triangular matrices. Larger non-triangular matrices and defective triangular matrices stay unevaluated rather than returning a wrong answer. `NullSpace` is general for exact numeric matrices.
+4. **`special_fn` is corrected but still library-only.** The known-wrong formulas were replaced and tested, but the module remains unreachable from the calculator; several helpers are real-branch or convergence-region limited.
+5. **`erfc` is now available normally.** Both `call_builtin` and the higher-precision `evalf` path support it.
+6. **`series`/`taylor` do not carry an order term.** They return ordinary truncated polynomials, not Maple `series` objects.
+7. **`dsolve(..., numeric)` is explicitly unsupported.**
+8. **`solve` intentionally leaves degree > 2 unevaluated.** The test suite asserts this behavior.
+9. **`fsolve` requires a sign-changing bracket.** It cannot find roots from a single starting point or handle multiple/complex roots.
+10. **`limit` is numeric sampling.** It can misclassify oscillatory limits, limits with parameters, and some one-sided cases.
+11. **`sum` and `product` are pattern-based.** They handle only `i`, `i^2`, `i^3`, and constants.
+12. **`convert` silently returns the input for unknown forms.** There is no diagnostic.
+13. **`factor`/`normal`/`simplify` are deliberately limited.** They are not full Maple algebraic engines.
+14. **`special_fn` relies on numerical approximations.** Quadrature, series truncation, and Runge–Kutta integration are accurate in their stated domains but do not provide Maple's analytic continuation, branch tracking, or symbolic identities.
+15. **`packages` contains many placeholders.** See the table in §2.5.
+16. **Help text has at least one inconsistency.** It says `sqrt(2)` stays exact in one section and shows `1.414213562` in the Examples section.
+
+---
+
+## 6. Decision checklist
+
+Choose the track(s) to work on next.
+
+### Track A — Wire what already exists (fastest visible coverage)
+- [ ] Expose `special_fn` through `call_builtin` (formulas are now corrected and tested).
+- [ ] Expose `statistics` through a `Statistics` package or top-level names.
+- [ ] Expose `plot` descriptors through calculator commands.
+- [ ] Replace `packages` placeholders or hide them from the public API.
+
+### Track B — Fix correctness first (highest trust impact) — completed
+- [x] Fix `rem` vs polynomial remainder, and `gcd`/`lcm` semantics (univariate polynomials; numeric fallback retained).
+- [x] Add `erfc` to `call_builtin` with a stable numeric implementation.
+- [x] Implement `rsolve` for first/second-order constant-coefficient recurrences; leave unsupported shapes unevaluated.
+- [x] Implement `Eigenvalues`, `Eigenvectors`, `NullSpace` for exact small/triangular matrices.
+- [x] Fix the incorrect `special_fn` formulas (numeric quadrature/series where a closed form is unavailable).
+- [x] Add regression tests for every corrected function.
+
+### Track C — Expand core Maple capability (highest long-term value)
+- [ ] Assumptions (`assume`, `is`, `coulditbe`, `assuming`).
+- [ ] General `solve` + `RootOf`.
+- [ ] Integration techniques + symbolic definite integrals.
+- [ ] `dsolve` numeric and broader ODE coverage; `pdsolve`.
+- [ ] Series/asympt/transforms.
+- [ ] General `sum`/`product` and inert `Sum`/`Product`.
+- [ ] Arbitrary-precision/complex `evalf`.
+
+### Track D — Package breadth and UX
+- [ ] `LinearAlgebra`, `Statistics`, `plots`, `numtheory`, `combinat`, `ListTools`, `StringTools`, `Units`, `Physics`.
+- [ ] Real control-flow parsing/evaluation.
+- [ ] Plot rendering.
+- [ ] Help text generated from the actual dispatch tables so it cannot drift.
+
+---
+
+## 7. Suggested next step
+
+If the goal is a credible Maple-compatible calculator rather than a broad library, the highest-value sequence is:
+
+1. **Track B** (correctness and trust) — done in the working tree.
+2. **Track C P0** (assumptions, general solve, integration, series, `evalf`).
+3. **Track A** for statistics/plotting and for wiring the now-corrected special functions.
+4. **Track D** for package breadth.
+
+---
+
+## 8. Track B verification
+
+| Check | Result |
+|---|---|
+| `cargo test --no-default-features --test maple_functions` | 41 passed |
+| `cargo test --no-default-features --test cli_tests` | 61 passed |
+| `cargo test --no-default-features --lib symbolic::special_fn` | 21 passed |
+| `cargo test --no-default-features --test symbolic_api --test operators --test parser_tests --test ast_tests --test dag_tests` | all passed |
+
+The full `--lib` run still reports three unrelated pre-existing failures: an AESNI hash test that does not hold on this host, and two `symbolic::control_flow` tests whose condition parser does not handle `>`.
+
+Files changed for Track B: `src/symbolic/{builtins,calculus,linear_algebra,pipeline,render,special_fn}.rs`, `src/ffi/c_api.rs`, `tests/{cli_tests,maple_functions}.rs`, plus this untracked audit document.

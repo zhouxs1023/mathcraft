@@ -511,41 +511,210 @@ fn determinant_symbolic(mat: &[Vec<Term>]) -> Term {
     result
 }
 
-/// `Eigenvalues(A)` — roots of characteristic polynomial.
-/// For now returns the characteristic polynomial as `RootOf`-style expression.
+/// `Eigenvalues(A)` — exact eigenvalues for 1×1, 2×2 and triangular matrices.
+///
+/// Larger non-triangular matrices are left unevaluated instead of returning a
+/// characteristic polynomial in place of eigenvalues.
 fn eigenvalues_command(children: &[Term]) -> Option<Term> {
-    let m = extract_matrix(&children[0])?;
-    let n = m.len();
-    if n == 0 || m.iter().any(|row| row.len() != n) {
-        return None;
-    }
-    // Return characteristic polynomial in terms of a dummy variable `_lambda`.
-    let lambda = Term::Var("_lambda".to_owned());
-    let mut mat: Vec<Vec<Term>> = Vec::with_capacity(n);
-    for i in 0..n {
-        let mut row = Vec::with_capacity(n);
-        for j in 0..n {
-            let entry = if i == j {
-                Term::Op(
-                    OpKind::Sub,
-                    vec![
-                        Term::Num(m[i][j]),
-                        lambda.clone(),
-                    ],
-                )
-            } else {
-                Term::Num(m[i][j])
-            };
-            row.push(entry);
-        }
-        mat.push(row);
-    }
-    Some(determinant_symbolic(&mat))
+    let matrix = extract_matrix(children.first()?)?;
+    let values = eigenvalue_list(&matrix)?;
+    Some(build_vector(&values))
 }
 
-/// `Eigenvectors(A)` — not implemented symbolically; returns the matrix itself.
-fn eigenvectors_command(_children: &[Term]) -> Option<Term> {
+/// `Eigenvectors(A)` — `[eigenvalues, eigenvectors]`, with one eigenvector per
+/// column of the matrix. Exact for the matrices [`eigenvalue_list`] supports.
+fn eigenvectors_command(children: &[Term]) -> Option<Term> {
+    let matrix = extract_matrix(children.first()?)?;
+    let values = eigenvalue_list(&matrix)?;
+    let n = matrix.len();
+    let mut columns: Vec<Vec<Value>> = Vec::new();
+    for value in &values {
+        let shifted = shift_matrix(&matrix, *value)?;
+        for vector in nullspace_basis(&shifted)? {
+            if !columns.contains(&vector) {
+                columns.push(vector);
+            }
+            if columns.len() == n {
+                break;
+            }
+        }
+        if columns.len() == n {
+            break;
+        }
+    }
+    // A triangular matrix can be defective: if the null spaces do not supply a
+    // full basis, leave the answer unevaluated instead of returning a matrix
+    // with fewer columns than unknowns.
+    if columns.len() != n {
+        return None;
+    }
+    let vectors = build_matrix_columns(&columns);
+    Some(Term::Call(
+        "list".to_owned(),
+        vec![build_vector(&values), vectors],
+    ))
+}
+
+/// The exact eigenvalues of a small or triangular matrix.
+fn eigenvalue_list(matrix: &Matrix) -> Option<Vec<Value>> {
+    let n = matrix.len();
+    if n == 0 || matrix.iter().any(|row| row.len() != n) {
+        return None;
+    }
+    if n == 1 {
+        return Some(vec![*matrix.first()?.first()?]);
+    }
+    if n == 2 {
+        let a = *matrix.first()?.first()?;
+        let b = *matrix.first()?.get(1)?;
+        let c = *matrix.get(1)?.first()?;
+        let d = *matrix.get(1)?.get(1)?;
+        let trace = a.add(d);
+        let determinant = a.mul(d).sub(b.mul(c));
+        let discriminant = trace
+            .mul(trace)
+            .sub(Value::from_int(4).mul(determinant));
+        let root = discriminant.sqrt();
+        let two = Value::from_int(2);
+        return Some(vec![trace.add(root).div(two), trace.sub(root).div(two)]);
+    }
+    if is_triangular(matrix) {
+        return Some(
+            (0..n)
+                .map(|index| matrix.get(index)?.get(index).copied())
+                .collect::<Option<Vec<_>>>()?,
+        );
+    }
     None
+}
+
+fn is_triangular(matrix: &Matrix) -> bool {
+    let n = matrix.len();
+    let upper = (0..n).all(|row| {
+        (0..row).all(|column| {
+            matrix
+                .get(row)
+                .and_then(|values| values.get(column))
+                .is_some_and(|value| value.is_zero())
+        })
+    });
+    let lower = (0..n).all(|row| {
+        ((row + 1)..n).all(|column| {
+            matrix
+                .get(row)
+                .and_then(|values| values.get(column))
+                .is_some_and(|value| value.is_zero())
+        })
+    });
+    upper || lower
+}
+
+/// `A - lambda*I`, used for the eigenvector null space.
+fn shift_matrix(matrix: &Matrix, lambda: Value) -> Option<Matrix> {
+    let n = matrix.len();
+    let mut shifted = Vec::with_capacity(n);
+    for (row_index, row) in matrix.iter().enumerate() {
+        let mut shifted_row = Vec::with_capacity(row.len());
+        for (column_index, value) in row.iter().enumerate() {
+            if row_index == column_index {
+                shifted_row.push(value.sub(lambda));
+            } else {
+                shifted_row.push(*value);
+            }
+        }
+        shifted.push(shifted_row);
+    }
+    Some(shifted)
+}
+
+/// Reduced row echelon form and its pivot columns.
+fn rref(matrix: &Matrix) -> Option<(Matrix, Vec<usize>)> {
+    let rows = matrix.len();
+    let columns = matrix.first()?.len();
+    if matrix.iter().any(|row| row.len() != columns) {
+        return None;
+    }
+    let mut reduced = matrix.clone();
+    let mut pivots = Vec::new();
+    let mut pivot_row = 0usize;
+    for column in 0..columns {
+        if pivot_row >= rows {
+            break;
+        }
+        let Some(found) = (pivot_row..rows).find(|row| {
+            reduced
+                .get(*row)
+                .and_then(|values| values.get(column))
+                .is_some_and(|value| !value.is_zero())
+        }) else {
+            continue;
+        };
+        reduced.swap(pivot_row, found);
+        let pivot = *reduced.get(pivot_row)?.get(column)?;
+        let row = reduced.get_mut(pivot_row)?;
+        for value in row.iter_mut() {
+            *value = value.div(pivot);
+        }
+        for other in 0..rows {
+            if other == pivot_row {
+                continue;
+            }
+            let factor = *reduced.get(other)?.get(column)?;
+            if factor.is_zero() {
+                continue;
+            }
+            let pivot_values = reduced.get(pivot_row)?.clone();
+            let row = reduced.get_mut(other)?;
+            for (value, pivot_value) in row.iter_mut().zip(pivot_values.iter()) {
+                *value = value.sub(factor.mul(*pivot_value));
+            }
+        }
+        pivots.push(column);
+        pivot_row += 1;
+    }
+    Some((reduced, pivots))
+}
+
+/// A basis for the null space of `matrix`, using the free columns of its RREF.
+fn nullspace_basis(matrix: &Matrix) -> Option<Vec<Vec<Value>>> {
+    let columns = matrix.first()?.len();
+    let (reduced, pivots) = rref(matrix)?;
+    let mut basis = Vec::new();
+    for free in 0..columns {
+        if pivots.contains(&free) {
+            continue;
+        }
+        let mut vector = vec![Value::from_int(0); columns];
+        if let Some(entry) = vector.get_mut(free) {
+            *entry = Value::from_int(1);
+        }
+        for (row, column) in pivots.iter().enumerate() {
+            let value = *reduced.get(row)?.get(free)?;
+            if let Some(entry) = vector.get_mut(*column) {
+                *entry = value.neg();
+            }
+        }
+        basis.push(vector);
+    }
+    Some(basis)
+}
+
+fn build_matrix_columns(columns: &[Vec<Value>]) -> Term {
+    let rows = columns.first().map_or(0, Vec::len);
+    if rows == 0 || columns.is_empty() {
+        return Term::Call("Matrix".to_owned(), Vec::new());
+    }
+    let mut data = vec![vec![Value::from_int(0); columns.len()]; rows];
+    for (column_index, column) in columns.iter().enumerate() {
+        for (row_index, value) in column.iter().enumerate() {
+            if let Some(row) = data.get_mut(row_index)
+                && let Some(entry) = row.get_mut(column_index)
+            {
+                *entry = *value;
+            }
+        }
+    }
+    build_matrix(&data)
 }
 
 // ============================================================================
@@ -609,9 +778,12 @@ fn linear_solve_command(children: &[Term]) -> Option<Term> {
     Some(build_vector(&x))
 }
 
-/// `NullSpace(A)` — not implemented symbolically; returns None.
-fn nullspace_command(_children: &[Term]) -> Option<Term> {
-    None
+/// `NullSpace(A)` — a basis for the null space of `A` as a list of vectors.
+fn nullspace_command(children: &[Term]) -> Option<Term> {
+    let matrix = extract_matrix(children.first()?)?;
+    let basis = nullspace_basis(&matrix)?;
+    let vectors = basis.iter().map(|vector| build_vector(vector)).collect();
+    Some(Term::Call("list".to_owned(), vectors))
 }
 
 /// `GramSchmidt([v1, v2, ...])` — orthogonalize vectors.

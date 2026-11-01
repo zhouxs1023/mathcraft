@@ -96,6 +96,10 @@ fn exact_roots_and_negation() {
     assert_eq!(eval("sqrt(8)/sqrt(2)"), "2");
     assert_eq!(eval("1+sqrt(2)"), "1+sqrt(2)");
     assert_eq!(eval("sqrt(2)/2"), "sqrt(2)/2");
+    // The rational and surd parts carry independent signs.
+    assert_eq!(eval("1-sqrt(2)"), "1-sqrt(2)");
+    assert_eq!(eval("sqrt(2)-1"), "-1+sqrt(2)");
+    assert_eq!(eval("-1-sqrt(2)"), "-1-sqrt(2)");
     assert_eq!(eval("(1+sqrt(2))*(1-sqrt(2))"), "-1");
     // A radical raised to an integer power stays in Q(√d).
     assert_eq!(eval("sqrt(2)^3"), "2*sqrt(2)");

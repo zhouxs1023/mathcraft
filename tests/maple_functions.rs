@@ -2,7 +2,7 @@
 //! Run with: `cargo test --test maple_functions`
 
 use mathcraft::symbolic::builtins::constant_name;
-use mathcraft::symbolic::pipeline::{evaluate, Term};
+use mathcraft::symbolic::pipeline::{collapse, evaluate, Term};
 use mathcraft::symbolic::render::render;
 
 /// Evaluates with free symbols, so the symbolic layer takes over.
@@ -413,8 +413,7 @@ fn matrix_characteristic_polynomial() {
 }
 
 #[test]
-fn lazy_forms_and_value() {
-    // value(Limit(sin(x)/x, x=0)) = 1
+fn lazy_forms_and_value() {    // value(Limit(sin(x)/x, x=0)) = 1
     let result = symbolic("value(Limit(sin(x)/x, x=0))");
     assert_eq!(result, "1", "unexpected value(Limit): {result}");
     // value(Diff(x^3, x)) = 3*x^2
@@ -423,4 +422,82 @@ fn lazy_forms_and_value() {
     // value(Int(x^2, x)) = x^3/3
     let result = symbolic("value(Int(x^2, x))");
     assert!(result.contains("x^3"), "unexpected value(Int): {result}");
+}
+
+fn numeric(expr: &str) -> f64 {
+    let resolve = |name: &str| {
+        constant_name(name)
+            .map(|constant| Term::Const(constant))
+            .unwrap_or_else(|| Term::Var(name.to_owned()))
+    };
+    let term = evaluate(expr, resolve).expect("parses: {expr}");
+    let value = collapse(&term)
+        .unwrap_or_else(|message| panic!("evaluation failed for {expr}: {message}"))
+        .unwrap_or_else(|| panic!("no numeric value for {expr}"));
+    value.to_f64()
+}
+
+#[test]
+fn erfc_is_available_and_stable() {
+    assert!((numeric("erfc(0.0)") - 1.0).abs() < 1e-12);
+    assert!((numeric("erfc(1.0)") - 0.157_299_207_050_285_1).abs() < 1e-10);
+    // Reflection: erfc(-x) = 2 - erfc(x), even far in the tail.
+    let positive = numeric("erfc(5.0)");
+    let negative = numeric("erfc(-5.0)");
+    assert!((negative - (2.0 - positive)).abs() < 1e-12);
+}
+
+#[test]
+fn polynomial_rem_gcd_lcm() {
+    assert_eq!(symbolic("rem(x^2+1, x+1, x)"), "2");
+    assert_eq!(symbolic("rem(x^3-1, x-1, x)"), "0");
+    assert_eq!(symbolic("rem(x^2-1, x-1)"), "0");
+
+    assert_eq!(symbolic("gcd(x^2-1, x^2-2*x+1)"), "x-1");
+    let least_common = symbolic("lcm(x^2-1, x^2-2*x+1)");
+    assert_eq!(symbolic(&format!("eval({least_common}, x=2)")), "3");
+    // Integer content is retained, as in Maple.
+    assert_eq!(symbolic("gcd(2*x+2, 4*x+4)"), "2*x+2");
+    assert_eq!(symbolic("lcm(2*x, 4*x)"), "4*x");
+
+    // Numeric forms still take the integer path.
+    assert_eq!(symbolic("gcd(48, 18)"), "6");
+    assert_eq!(symbolic("lcm(48, 18)"), "144");
+}
+
+#[test]
+fn rsolve_constant_coefficients() {
+    assert_eq!(symbolic("rsolve({f(n)=2*f(n-1), f(0)=3}, f)"), "3*2^n");
+    assert_eq!(
+        symbolic("rsolve({f(n)=2*f(n-1)-f(n-2), f(0)=0, f(1)=1}, f)"),
+        "n"
+    );
+    assert_eq!(symbolic("rsolve({f(n)=f(n-1)+1, f(0)=0}, f)"), "n");
+    assert_eq!(
+        symbolic("eval(rsolve({f(n)=2*f(n-1), f(0)=3}, f), n=4)"),
+        "48"
+    );
+
+    // Binet's formula is kept symbolic with its quadratic surd.
+    let result = symbolic("rsolve({f(n)=f(n-1)+f(n-2), f(0)=0, f(1)=1}, f)");
+    assert!(result.contains("^n"), "Binet should depend on n: {result}");
+    assert!(result.contains("sqrt(5)"), "Binet should contain sqrt(5): {result}");
+}
+
+#[test]
+fn eigenvalues_and_nullspace() {
+    let values = symbolic("Eigenvalues(Matrix(Vector(1,2), Vector(3,4)))");
+    assert!(values.contains("Vector"), "unexpected eigenvalues: {values}");
+    assert!(values.contains("33"), "2x2 roots should use sqrt(33): {values}");
+
+    let triangular = symbolic("Eigenvalues(Matrix(Vector(1,2,3), Vector(0,4,5), Vector(0,0,6)))");
+    assert_eq!(triangular, "Vector(1, 4, 6)");
+
+    let null = symbolic("NullSpace(Matrix(Vector(1,2), Vector(2,4)))");
+    assert_eq!(null, "[Vector(-2, 1)]");
+
+    let pair = symbolic("Eigenvectors(Matrix(Vector(2,0), Vector(0,3)))");
+    assert!(pair.starts_with('['), "unexpected eigenvectors: {pair}");
+    assert!(pair.contains("2") && pair.contains("3"), "missing eigenvalues: {pair}");
+    assert!(pair.contains("Matrix"), "missing eigenvector matrix: {pair}");
 }

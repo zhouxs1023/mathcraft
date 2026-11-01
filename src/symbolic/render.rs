@@ -130,6 +130,10 @@ pub fn raw_render(term: &Term, digits: usize) -> String {
                 // `solve` reports two roots as a set, the way Maple does.
                 let parts: Vec<String> = args.iter().map(|arg| raw_at(arg, 0, digits)).collect();
                 format!("{{{}}}", parts.join(", "))
+            } else if name == "list" {
+                // `NullSpace` and `Eigenvectors` answer with a list.
+                let parts: Vec<String> = args.iter().map(|arg| raw_at(arg, 0, digits)).collect();
+                format!("[{}]", parts.join(", "))
             } else if name == "RootOf" && args.len() == 2 {
                 // `RootOf(expr, x)` — an implicit root representation.
                 format!(
@@ -248,7 +252,6 @@ fn algebraic_text(a: Algebraic) -> String {
         return rat_text(rational);
     }
 
-    let negative = rational.num < 0 || (rational.num == 0 && surd.num < 0);
     let magnitude = surd.num.unsigned_abs() as i128;
     let coefficient = if magnitude == 1 && surd.den == 1 {
         String::new()
@@ -266,15 +269,18 @@ fn algebraic_text(a: Algebraic) -> String {
         format!("{magnitude}*sqrt({radicand})/{}", surd.den)
     };
 
-    match (rational.num, negative) {
-        (_, true) => format!("-{radical}"),
-        (0, false) => radical,
-        _ => format!(
-            "{}{}{}",
-            rat_text(rational),
-            if negative { "-" } else { "+" },
+    // The sign of the surd is independent of the rational part: `-1+sqrt(2)`
+    // and `1-sqrt(2)` are different numbers and must render differently.
+    if rational.num == 0 {
+        if surd.num < 0 {
+            format!("-{radical}")
+        } else {
             radical
-        ),
+        }
+    } else if surd.num < 0 {
+        format!("{}-{radical}", rat_text(rational))
+    } else {
+        format!("{}+{radical}", rat_text(rational))
     }
 }
 

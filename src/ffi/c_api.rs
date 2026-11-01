@@ -710,6 +710,7 @@ pub extern "C" fn rssn_dag_execute_batch(
 
 /// Helper wrapper to safely send raw column pointers and output pointer
 /// across fiber boundaries in the parallel evaluator.
+#[cfg(feature = "cranelift-jit")]
 struct SendRaw {
     col_ptrs: Vec<*const f64>,
     out_ptr: *mut f64,
@@ -718,7 +719,9 @@ struct SendRaw {
 // SAFETY: The FFI caller guarantees that all pointer columns and the output
 // pointer remain valid for the duration of the call, and each worker fiber
 // writes to a disjoint sub-slice of `out_ptr`.
+#[cfg(feature = "cranelift-jit")]
 unsafe impl Send for SendRaw {}
+#[cfg(feature = "cranelift-jit")]
 unsafe impl Sync for SendRaw {}
 
 /// Dispatches a batch-compiled function over `n_rows` rows using the

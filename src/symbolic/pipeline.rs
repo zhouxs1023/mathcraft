@@ -265,6 +265,7 @@ pub fn collapse(term: &Term) -> Result<Option<Value>, String> {
                 || matches!(
                     name.as_str(),
                     "set"
+                        | "list"
                         | "eval"
                         | "limit"
                         | "solve"

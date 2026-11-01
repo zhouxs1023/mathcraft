@@ -315,6 +315,10 @@ pub fn call_builtin(name: &str, args: &[Value]) -> Result<Value, String> {
             arity(1)?;
             Value::from_f64(erf(x))
         }
+        "erfc" => {
+            arity(1)?;
+            Value::from_f64(erfc(x))
+        }
         // Maple's Gamma function is `GAMMA`; `gamma` (bare) is Euler's
         // constant, but `gamma(x)` still reads as the function here.
         "GAMMA" | "gamma" => {
@@ -689,6 +693,30 @@ pub fn erf(x: f64) -> f64 {
     }
     let tail = if z < 1.5 { gser(z) } else { 1.0 - gcf(z) };
     x.signum() * tail
+}
+
+/// Complementary error function `erfc(x) = 1 - erf(x)`.
+///
+/// Computing `1 - erf(x)` loses every significant digit once `erf(x)` is close
+/// to one, so the positive tail is taken straight from the continued fraction
+/// `Q(1/2, x²)` and the negative side uses the reflection `erfc(-x) = 2 -
+/// erfc(x)`.
+pub fn erfc(x: f64) -> f64 {
+    if x.is_nan() {
+        return f64::NAN;
+    }
+    if x == 0.0 {
+        return 1.0;
+    }
+    if x.is_infinite() {
+        return if x > 0.0 { 0.0 } else { 2.0 };
+    }
+    let z = x * x;
+    if z.is_infinite() {
+        return if x > 0.0 { 0.0 } else { 2.0 };
+    }
+    let positive = if z < 1.5 { 1.0 - gser(z) } else { gcf(z) };
+    if x > 0.0 { positive } else { 2.0 - positive }
 }
 
 /// `P(1/2, x)` by its convergent power series, for `x < a + 1 = 1.5`.

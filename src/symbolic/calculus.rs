@@ -13,11 +13,14 @@
 use crate::dag::symbol::OpKind;
 use crate::symbolic::diff::{self, mentions};
 use crate::symbolic::builtins::{integer_sqrt, is_prime, next_prime, nth_prime, prev_prime};
+use crate::symbolic::factor::{
+    coefficients, free_variables, poly_divmod, poly_mul, poly_to_term, trim,
+};
 use crate::symbolic::identity;
 use crate::symbolic::int;
 use crate::symbolic::linear_algebra;
 use crate::symbolic::pipeline::{Term, collapse};
-use crate::symbolic::value::{Rat, Value};
+use crate::symbolic::value::{Algebraic, Rat, Value};
 
 /// Lowers `eval`, `limit`, `solve` and `simplify` while the structure is still
 /// there to read, returning `None` for every other name so the caller falls
@@ -45,6 +48,9 @@ pub fn command(name: &str, children: &[Term]) -> Option<Term> {
         "diff" => diff_command(children),
         "int" => int_command(children).map(|t| crate::symbolic::identity::simplify(&t)).map(keep),
         "ifactor" => ifactor_command(children),
+        "rem" => polynomial_rem_command(children),
+        "gcd" => polynomial_gcd_command(children),
+        "lcm" => polynomial_lcm_command(children),
         "isprime" => number_theory_command("isprime", children),
         "ithprime" => number_theory_command("ithprime", children),
         "isqrt" => number_theory_command("isqrt", children),
@@ -1089,29 +1095,428 @@ fn solve_for_constant(term: &Term, name: &str) -> Option<Rat> {
 // rsolve
 // ---------------------------------------------------------------------------
 
-/// `rsolve(rec, f(n))` — solves a linear recurrence with constant coefficients.
-/// Handles `f(n) = a*f(n-1) + b*f(n-2)` style recurrences via characteristic
-/// roots, with initial conditions fixing the constants.  E.g.
-/// `rsolve({f(n)=f(n-1)+f(n-2), f(0)=0, f(1)=1}, f)` → Binet's formula.
+/// `rsolve(rec, f)` — solves a linear recurrence with constant coefficients.
+///
+/// Handles first- and second-order recurrences of the form
+/// `f(n) = a1*f(n-1) + a2*f(n-2) + c`, with initial conditions fixing the
+/// constants, e.g. `rsolve({f(n)=f(n-1)+f(n-2), f(0)=0, f(1)=1}, f)` gives
+/// Binet's formula. Roots are kept exact (including quadratic surds) whenever
+/// they fit the algebraic representation; otherwise the call is left
+/// unevaluated rather than returning an approximation.
 fn rsolve(children: &[Term]) -> Option<Term> {
-    // `rsolve(rec, f(n))` — recurrence solving via characteristic roots is
-    // not yet implemented.  Accept the call shape but return None so the
-    // call is left unevaluated (like Maple's `RootOf` fallback).
-    match children {
-        [Term::Call(name, args), Term::Var(_)]
-            if name == "set" =>
-        {
-            // Validate that at least one equation is present.
-            let has_eq = args.iter().any(|a| {
-                matches!(a, Term::Call(en, _) if en == "eq")
-            });
-            has_eq.then_some(())?;
-        }
-        [Term::Call(name, _), Term::Var(_)] if name == "eq" => {}
+    let [system, target] = children else {
+        return None;
+    };
+    let fname = match target {
+        Term::Var(name) => name.clone(),
+        Term::Call(name, args) if args.len() == 1 => name.clone(),
         _ => return None,
+    };
+    let equations = match system {
+        Term::Call(name, args) if name == "set" => args
+            .iter()
+            .map(|equation| match equation {
+                Term::Call(inner, pair) if inner == "eq" && pair.len() == 2 => {
+                    Some((pair.first()?.clone(), pair.get(1)?.clone()))
+                }
+                _ => None,
+            })
+            .collect::<Option<Vec<_>>>()?,
+        Term::Call(name, pair) if name == "eq" && pair.len() == 2 => {
+            vec![(pair.first()?.clone(), pair.get(1)?.clone())]
+        }
+        _ => return None,
+    };
+
+    let mut nvar = None;
+    let mut recurrence = None;
+    let mut initials = std::collections::BTreeMap::new();
+    for (lhs, rhs) in equations {
+        let Term::Call(lhs_name, lhs_args) = &lhs else {
+            continue;
+        };
+        if lhs_name != &fname || lhs_args.len() != 1 {
+            continue;
+        }
+        let argument = lhs_args.first()?;
+        if let Term::Var(name) = argument {
+            if recurrence.is_some() {
+                return None;
+            }
+            nvar = Some(name.clone());
+            recurrence = Some(rhs);
+        } else if let Some(index) = exact_index(argument) {
+            initials.insert(index, exact_rat(&rhs)?);
+        } else {
+            return None;
+        }
     }
-    None // TODO: characteristic-root recurrence solver
+    let nvar = nvar?;
+    let recurrence = recurrence?;
+    let (coefficients, constant) = parse_recurrence_side(&recurrence, &fname, &nvar)?;
+    match coefficients.as_slice() {
+        [a1] => solve_first_order(*a1, constant, &initials, &nvar),
+        [a1, a2] => solve_second_order(*a1, *a2, constant, &initials, &nvar),
+        _ => None,
+    }
 }
+
+/// One additive term of a recurrence's right-hand side.
+enum RecurrenceTerm {
+    Constant(Rat),
+    /// `coefficient * f(n - lag)`, with `lag >= 1`.
+    State(Rat, usize),
+}
+
+/// Reads `f(n) = a1*f(n-1) + ... + c` into `([a1, ..., ad], c)`.
+fn parse_recurrence_side(rhs: &Term, fname: &str, nvar: &str) -> Option<(Vec<Rat>, Rat)> {
+    let mut signed = Vec::new();
+    collect_signed_terms(rhs, 1, &mut signed);
+
+    let mut coefficients: Vec<Rat> = Vec::new();
+    let mut constant = Rat::from_int(0);
+    for (sign, term) in signed {
+        match classify_recurrence_term(&term, fname, nvar)? {
+            RecurrenceTerm::Constant(value) => {
+                constant = constant.add(signed_rat(sign, value)?)?;
+            }
+            RecurrenceTerm::State(value, lag) => {
+                if lag == 0 {
+                    return None;
+                }
+                let index = lag.checked_sub(1)?;
+                if coefficients.len() <= index {
+                    coefficients.resize(index.checked_add(1)?, Rat::from_int(0));
+                }
+                let slot = coefficients.get_mut(index)?;
+                *slot = slot.add(signed_rat(sign, value)?)?;
+            }
+        }
+    }
+    while coefficients.last().is_some_and(|value| value.num == 0) {
+        coefficients.pop();
+    }
+    if coefficients.is_empty() {
+        return None;
+    }
+    Some((coefficients, constant))
+}
+
+/// Flattens `Add`/`Sub`/`Neg` into `(sign, term)` pairs.
+fn collect_signed_terms(term: &Term, sign: i128, out: &mut Vec<(i128, Term)>) {
+    match term {
+        Term::Op(OpKind::Add, args) => {
+            for arg in args {
+                collect_signed_terms(arg, sign, out);
+            }
+        }
+        Term::Op(OpKind::Sub, args) => {
+            let mut iter = args.iter();
+            if let Some(first) = iter.next() {
+                collect_signed_terms(first, sign, out);
+            }
+            let opposite = sign.checked_neg().unwrap_or(sign);
+            for rest in iter {
+                collect_signed_terms(rest, opposite, out);
+            }
+        }
+        Term::Op(OpKind::Neg, args) => {
+            let opposite = sign.checked_neg().unwrap_or(sign);
+            if let Some(inner) = args.first() {
+                collect_signed_terms(inner, opposite, out);
+            }
+        }
+        _ => out.push((sign, term.clone())),
+    }
+}
+
+fn classify_recurrence_term(
+    term: &Term,
+    fname: &str,
+    nvar: &str,
+) -> Option<RecurrenceTerm> {
+    if let Some(lag) = recurrence_lag(term, fname, nvar) {
+        return Some(RecurrenceTerm::State(Rat::from_int(1), lag));
+    }
+    match term {
+        Term::Op(OpKind::Mul, factors) => {
+            let mut lag = None;
+            let mut coefficient = Rat::from_int(1);
+            for factor in factors {
+                if let Some(index) = recurrence_lag(factor, fname, nvar) {
+                    if lag.is_some() {
+                        return None;
+                    }
+                    lag = Some(index);
+                } else {
+                    coefficient = coefficient.mul(exact_rat(factor)?)?;
+                }
+            }
+            Some(RecurrenceTerm::State(coefficient, lag?))
+        }
+        Term::Op(OpKind::Div, args) if args.len() == 2 => {
+            let lag = recurrence_lag(args.first()?, fname, nvar)?;
+            let divisor = exact_rat(args.get(1)?)?;
+            Some(RecurrenceTerm::State(
+                Rat::from_int(1).div(divisor)?,
+                lag,
+            ))
+        }
+        _ => Some(RecurrenceTerm::Constant(exact_rat(term)?)),
+    }
+}
+
+/// If `term` is `f(n)` or `f(n - k)`, returns `k`.
+fn recurrence_lag(term: &Term, fname: &str, nvar: &str) -> Option<usize> {
+    let Term::Call(name, args) = term else {
+        return None;
+    };
+    if name != fname || args.len() != 1 {
+        return None;
+    }
+    match args.first()? {
+        Term::Var(name) if name == nvar => Some(0),
+        Term::Op(OpKind::Sub, parts) if parts.len() == 2 => {
+            let Term::Var(name) = parts.first()? else {
+                return None;
+            };
+            if name != nvar {
+                return None;
+            }
+            let offset = exact_rat(parts.get(1)?)?;
+            if offset.den == 1 && offset.num >= 0 {
+                usize::try_from(offset.num).ok()
+            } else {
+                None
+            }
+        }
+        Term::Op(OpKind::Add, parts) if parts.len() == 2 => {
+            let Term::Var(name) = parts.first()? else {
+                return None;
+            };
+            if name != nvar {
+                return None;
+            }
+            let offset = exact_rat(parts.get(1)?)?;
+            if offset.den == 1 && offset.num <= 0 {
+                usize::try_from(offset.num.checked_neg()?).ok()
+            } else {
+                None
+            }
+        }
+        _ => None,
+    }
+}
+
+fn signed_rat(sign: i128, value: Rat) -> Option<Rat> {
+    if sign < 0 {
+        value.neg()
+    } else {
+        Some(value)
+    }
+}
+
+fn exact_rat(term: &Term) -> Option<Rat> {
+    match collapse(term).ok().flatten()? {
+        Value::Exact(value) => Some(value),
+        _ => None,
+    }
+}
+
+fn exact_index(term: &Term) -> Option<usize> {
+    let value = exact_rat(term)?;
+    if value.den == 1 && value.num >= 0 {
+        usize::try_from(value.num).ok()
+    } else {
+        None
+    }
+}
+
+fn solve_first_order(
+    a1: Rat,
+    constant: Rat,
+    initials: &std::collections::BTreeMap<usize, Rat>,
+    nvar: &str,
+) -> Option<Term> {
+    let (&index, &value) = initials.iter().next()?;
+    if a1.num == 0 {
+        return None;
+    }
+    if a1.num == 1 && a1.den == 1 {
+        if constant.num == 0 {
+            return Some(Term::Num(Value::Exact(value)));
+        }
+        let index = Rat::from_int(i128::try_from(index).ok()?);
+        let intercept = value.sub(constant.mul(index)?)?;
+        let linear = scale_exact_term(constant, Term::Var(nvar.to_owned()))?;
+        return Some(add_terms(vec![
+            Term::Num(Value::Exact(intercept)),
+            linear,
+        ]));
+    }
+    let particular = constant.div(Rat::from_int(1).sub(a1)?)?;
+    let shifted = value.sub(particular)?;
+    let power = a1.pow_int(i64::try_from(index).ok()?)?;
+    let coefficient = shifted.div(power)?;
+    let homogeneous = scale_exact_term(
+        coefficient,
+        rational_power_term(Algebraic::rational(a1), nvar),
+    )?;
+    Some(add_terms(vec![
+        Term::Num(Value::Exact(particular)),
+        homogeneous,
+    ]))
+}
+
+fn solve_second_order(
+    a1: Rat,
+    a2: Rat,
+    constant: Rat,
+    initials: &std::collections::BTreeMap<usize, Rat>,
+    nvar: &str,
+) -> Option<Term> {
+    let mut pairs = initials.iter();
+    let (&first_index, &first_value) = pairs.next()?;
+    let (&second_index, &second_value) = pairs.next()?;
+
+    let sum = a1.add(a2)?;
+    let particular = if constant.num == 0 {
+        Rat::from_int(0)
+    } else {
+        let denominator = Rat::from_int(1).sub(sum)?;
+        if denominator.num == 0 {
+            return None;
+        }
+        constant.div(denominator)?
+    };
+
+    let discriminant = a1.mul(a1)?.add(Rat::from_int(4).mul(a2)?)?;
+    if discriminant.num < 0 {
+        return None;
+    }
+    let root_discriminant = Algebraic::sqrt_rational(discriminant)?;
+    let two = Algebraic::rational(Rat::from_int(2));
+    let center = Algebraic::rational(a1);
+    let root1 = center.add(root_discriminant)?.div(two)?;
+    let root2 = center.sub(root_discriminant)?.div(two)?;
+    let repeated = discriminant.num == 0;
+
+    let (a, b) = if repeated {
+        let power1 = algebraic_pow(root1, first_index)?;
+        let power2 = algebraic_pow(root1, second_index)?;
+        (
+            (power1, algebraic_mul_int(power1, first_index)?),
+            (power2, algebraic_mul_int(power2, second_index)?),
+        )
+    } else {
+        (
+            (
+                algebraic_pow(root1, first_index)?,
+                algebraic_pow(root2, first_index)?,
+            ),
+            (
+                algebraic_pow(root1, second_index)?,
+                algebraic_pow(root2, second_index)?,
+            ),
+        )
+    };
+
+    let rhs1 = Algebraic::rational(first_value.sub(particular)?);
+    let rhs2 = Algebraic::rational(second_value.sub(particular)?);
+    let determinant = a.0.mul(b.1)?.sub(a.1.mul(b.0)?)?;
+    if determinant.is_zero() {
+        return None;
+    }
+    let c1 = rhs1
+        .mul(b.1)?
+        .sub(a.1.mul(rhs2)?)?
+        .div(determinant)?;
+    let c2 = a.0
+        .mul(rhs2)?
+        .sub(rhs1.mul(b.0)?)?
+        .div(determinant)?;
+
+    let basis1 = rational_power_term(root1, nvar);
+    let basis2 = if repeated {
+        Term::Op(
+            OpKind::Mul,
+            vec![Term::Var(nvar.to_owned()), rational_power_term(root1, nvar)],
+        )
+    } else {
+        rational_power_term(root2, nvar)
+    };
+
+    let mut parts = Vec::new();
+    if particular.num != 0 {
+        parts.push(Term::Num(Value::Exact(particular)));
+    }
+    if let Some(term) = scale_algebraic_term(c1, basis1) {
+        parts.push(term);
+    }
+    if let Some(term) = scale_algebraic_term(c2, basis2) {
+        parts.push(term);
+    }
+    Some(add_terms(parts))
+}
+
+fn algebraic_pow(mut base: Algebraic, mut exponent: usize) -> Option<Algebraic> {
+    let mut result = Algebraic::one();
+    while exponent > 0 {
+        if exponent & 1 == 1 {
+            result = result.mul(base)?;
+        }
+        exponent >>= 1;
+        if exponent > 0 {
+            base = base.mul(base)?;
+        }
+    }
+    Some(result)
+}
+
+fn algebraic_mul_int(value: Algebraic, integer: usize) -> Option<Algebraic> {
+    let integer = Algebraic::rational(Rat::from_int(i128::try_from(integer).ok()?));
+    value.mul(integer)
+}
+
+/// `root^n`, collapsed to `1` when the root is one.
+fn rational_power_term(root: Algebraic, nvar: &str) -> Term {
+    if root.is_one() {
+        return Term::Num(Value::algebraic(root));
+    }
+    Term::Op(
+        OpKind::Pow,
+        vec![Term::Num(Value::algebraic(root)), Term::Var(nvar.to_owned())],
+    )
+}
+
+fn scale_exact_term(coefficient: Rat, term: Term) -> Option<Term> {
+    scale_algebraic_term(Algebraic::rational(coefficient), term)
+}
+
+fn scale_algebraic_term(coefficient: Algebraic, term: Term) -> Option<Term> {
+    if coefficient.is_zero() {
+        return None;
+    }
+    if coefficient.is_one() {
+        return Some(term);
+    }
+    if term == Term::Num(Value::from_int(1)) {
+        return Some(Term::Num(Value::algebraic(coefficient)));
+    }
+    Some(Term::Op(
+        OpKind::Mul,
+        vec![Term::Num(Value::algebraic(coefficient)), term],
+    ))
+}
+
+fn add_terms(parts: Vec<Term>) -> Term {
+    match parts.len() {
+        0 => Term::Num(Value::from_int(0)),
+        1 => parts.into_iter().next().unwrap_or_else(|| Term::Num(Value::from_int(0))),
+        _ => Term::Op(OpKind::Add, parts),
+    }
+}
+
 
 // ---------------------------------------------------------------------------
 // isolve
@@ -2419,6 +2824,248 @@ fn ifactor_command(children: &[Term]) -> Option<Term> {
     };
 
     Some(Term::Var(factored))
+}
+
+// ---------------------------------------------------------------------------
+// polynomial arithmetic (top-level command dispatch)
+// ---------------------------------------------------------------------------
+
+/// `rem(a, b[, x])`: polynomial remainder of `a` divided by `b` in `x`.
+///
+/// Maple's `rem` is a polynomial operation, not the floating-point remainder
+/// operator. Numeric arguments keep the historical `rem(a, b)` behaviour by
+/// falling through to [`crate::symbolic::builtins::call_builtin`].
+fn polynomial_rem_command(children: &[Term]) -> Option<Term> {
+    let (dividend, divisor, variable) = match children {
+        [dividend, divisor] => {
+            if numeric_term(dividend) && numeric_term(divisor) {
+                return numeric_builtin("rem", children);
+            }
+            let variable = single_variable(children)?;
+            (dividend, divisor, variable)
+        }
+        [dividend, divisor, variable] => {
+            let Term::Var(variable) = variable else {
+                return None;
+            };
+            (dividend, divisor, variable.clone())
+        }
+        _ => return None,
+    };
+    let dividend = coefficients(dividend, &variable)?;
+    let divisor = coefficients(divisor, &variable)?;
+    let (_, remainder) = poly_divmod(&dividend, &divisor)?;
+    Some(poly_to_term(&remainder, &variable))
+}
+
+/// `gcd(a, b)`: polynomial GCD, or the integer GCD when both arguments are
+/// numbers. The result is normalized over the integers when the inputs have
+/// integer coefficients (primitive part, positive leading coefficient, with
+/// the common content retained), matching Maple's polynomial normalization.
+fn polynomial_gcd_command(children: &[Term]) -> Option<Term> {
+    polynomial_common_command(children, ContentCombine::Gcd)
+}
+
+/// `lcm(a, b)`: polynomial LCM, or the integer LCM when both arguments are
+/// numbers.
+fn polynomial_lcm_command(children: &[Term]) -> Option<Term> {
+    polynomial_common_command(children, ContentCombine::Lcm)
+}
+
+#[derive(Clone, Copy)]
+enum ContentCombine {
+    Gcd,
+    Lcm,
+}
+
+fn polynomial_common_command(children: &[Term], combine: ContentCombine) -> Option<Term> {
+    let [left, right] = children else {
+        return None;
+    };
+    if numeric_term(left) && numeric_term(right) {
+        let name = match combine {
+            ContentCombine::Gcd => "gcd",
+            ContentCombine::Lcm => "lcm",
+        };
+        return numeric_builtin(name, children);
+    }
+    let variable = single_variable(children)?;
+    let left_poly = coefficients(left, &variable)?;
+    let right_poly = coefficients(right, &variable)?;
+    let gcd = poly_gcd(&left_poly, &right_poly)?;
+    let result = match combine {
+        ContentCombine::Gcd => gcd,
+        ContentCombine::Lcm => {
+            if poly_is_zero(&left_poly) || poly_is_zero(&right_poly) {
+                return Some(Term::Num(Value::from_int(0)));
+            }
+            let product = poly_mul(&left_poly, &right_poly)?;
+            let (quotient, _) = poly_divmod(&product, &gcd)?;
+            quotient
+        }
+    };
+    let normalized = normalize_polynomial(&result, &left_poly, &right_poly, combine)?;
+    Some(poly_to_term(&normalized, &variable))
+}
+
+/// True when the term has no free symbols and can be folded to a number.
+fn numeric_term(term: &Term) -> bool {
+    collapse(term).ok().flatten().is_some()
+}
+
+/// Runs a numeric fallback through the ordinary builtins, so `gcd(48, 18)`
+/// answers `6` even when only the symbolic pipeline is in use.
+fn numeric_builtin(name: &str, children: &[Term]) -> Option<Term> {
+    let args = children
+        .iter()
+        .map(|term| collapse(term).ok().flatten())
+        .collect::<Option<Vec<_>>>()?;
+    crate::symbolic::builtins::call_builtin(name, &args)
+        .ok()
+        .map(Term::Num)
+}
+
+/// The single free variable shared by all arguments, if there is exactly one.
+fn single_variable(children: &[Term]) -> Option<String> {
+    let mut names = std::collections::BTreeSet::new();
+    for child in children {
+        names.extend(free_variables(child));
+    }
+    if names.len() == 1 {
+        names.into_iter().next()
+    } else {
+        None
+    }
+}
+
+fn poly_is_zero(poly: &[Rat]) -> bool {
+    poly.iter().all(|coefficient| coefficient.num == 0)
+}
+
+/// Euclid's algorithm over the rationals, normalized to a monic polynomial.
+fn poly_gcd(left: &[Rat], right: &[Rat]) -> Option<Vec<Rat>> {
+    let mut a = trim(left.to_vec());
+    let mut b = trim(right.to_vec());
+    while !poly_is_zero(&b) {
+        let (_, remainder) = poly_divmod(&a, &b)?;
+        a = b;
+        b = remainder;
+    }
+    if poly_is_zero(&a) {
+        return Some(vec![Rat::from_int(0)]);
+    }
+    monic(&a)
+}
+
+fn monic(poly: &[Rat]) -> Option<Vec<Rat>> {
+    let poly = trim(poly.to_vec());
+    if poly_is_zero(&poly) {
+        return Some(poly);
+    }
+    let leading = *poly.last()?;
+    poly.iter()
+        .map(|coefficient| coefficient.div(leading))
+        .collect()
+}
+
+/// Normalizes `poly` for a GCD/LCM result.
+///
+/// With integer inputs the primitive integer polynomial (positive leading
+/// coefficient) is multiplied by the GCD or LCM of the input contents, so
+/// `gcd(2*x+2, 4*x+4)` is `2*x+2` rather than `x+1`. Rational inputs fall back
+/// to the monic representative.
+fn normalize_polynomial(
+    poly: &[Rat],
+    left: &[Rat],
+    right: &[Rat],
+    combine: ContentCombine,
+) -> Option<Vec<Rat>> {
+    let (Some(left_content), Some(right_content)) =
+        (integer_content(left), integer_content(right))
+    else {
+        return monic(poly);
+    };
+    let primitive = primitive_integer(poly)?;
+    let content = match combine {
+        ContentCombine::Gcd => gcd_u128(left_content, right_content),
+        ContentCombine::Lcm => lcm_u128(left_content, right_content)?,
+    };
+    let content = i128::try_from(content).ok()?;
+    if content <= 1 {
+        return Some(primitive);
+    }
+    primitive
+        .iter()
+        .map(|coefficient| coefficient.mul(Rat::from_int(content)))
+        .collect()
+}
+
+/// Content of a polynomial with integer coefficients: the GCD of its
+/// coefficient magnitudes. `None` when a coefficient is not an integer.
+fn integer_content(poly: &[Rat]) -> Option<u128> {
+    let mut content = 0u128;
+    for coefficient in poly {
+        if coefficient.num == 0 {
+            continue;
+        }
+        if coefficient.den != 1 {
+            return None;
+        }
+        content = gcd_u128(content, coefficient.num.unsigned_abs());
+    }
+    Some(content)
+}
+
+/// Clears denominators, removes the integer content and fixes the sign so the
+/// leading coefficient is positive.
+fn primitive_integer(poly: &[Rat]) -> Option<Vec<Rat>> {
+    let poly = trim(poly.to_vec());
+    if poly_is_zero(&poly) {
+        return Some(poly);
+    }
+    let mut denominator_lcm = 1u128;
+    for coefficient in &poly {
+        denominator_lcm = lcm_u128(denominator_lcm, coefficient.den.unsigned_abs())?;
+    }
+    let mut integers = Vec::with_capacity(poly.len());
+    for coefficient in &poly {
+        let denominator = coefficient.den.unsigned_abs();
+        let factor = i128::try_from(denominator_lcm.checked_div(denominator)?).ok()?;
+        integers.push(coefficient.num.checked_mul(factor)?);
+    }
+    let mut content = 0u128;
+    for value in &integers {
+        content = gcd_u128(content, value.unsigned_abs());
+    }
+    if content == 0 {
+        return Some(vec![Rat::from_int(0)]);
+    }
+    let content = i128::try_from(content).ok()?;
+    if integers.last().is_some_and(|value| *value < 0) {
+        for value in &mut integers {
+            *value = value.checked_neg()?;
+        }
+    }
+    integers
+        .iter()
+        .map(|value| value.checked_div(content).map(Rat::from_int))
+        .collect()
+}
+
+const fn gcd_u128(mut a: u128, mut b: u128) -> u128 {
+    while b != 0 {
+        let remainder = a % b;
+        a = b;
+        b = remainder;
+    }
+    a
+}
+
+fn lcm_u128(a: u128, b: u128) -> Option<u128> {
+    if a == 0 || b == 0 {
+        return Some(0);
+    }
+    a.checked_div(gcd_u128(a, b))?.checked_mul(b)
 }
 
 // ---------------------------------------------------------------------------
