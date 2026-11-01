@@ -24,7 +24,7 @@ are in [`src/rubi/README.md`](../src/rubi/README.md) and the license in
 |-----------|-------|-------|
 | M0 | license review, upstream pin, architecture | done |
 | M1 | expression layer, parser, matcher, conditions, verifier, orchestration | done |
-| M2 | Rubi runtime primitives (`Subst`, `RemoveContent`, `Coefficient`, `LinearQ`, …) | not started |
+| M2 | Rubi runtime primitives (`Subst`, `RemoveContent`, `Coefficient`, `LinearQ`, …) | in progress: `Expand`, `Together`, `Cancel`, `Simplify`, `Numerator`, `Denominator`, `FreeFactors`, `NonfreeFactors`, `NumericFactor`, `NonnumericFactors`, `Subst`, `Coefficient`, `Exponent`, `RemoveContent`, `PolynomialQ`, `LinearQ`, `SumQ`, `ProductQ` |
 | M3 | rule porting, category by category, with corpus pass rates | not started |
 | M4 | replace fast-path categories where Rubi is strictly better | not started |
 
@@ -41,12 +41,51 @@ module does not change any existing answer. The four real rules from Rubi file
 | `pattern` | matching: bindings, orderless `Plus`/`Times`, `x_.`, `x__`, `_Head` |
 | `condition` | `/;` conditions, three-valued (`Tri`) |
 | `rule` | `Rule`, `RuleSet`, and the integrand-head index |
+| `runtime` | Rubi's helper functions (`Expand`, `Subst`, `Coefficient`, `RemoveContent`, …) |
 | `verify` | differentiation-based acceptance test |
 | `table` | the rules actually switched on |
 
 `Expr` is separate from `Term` on purpose: `Term` has no pattern or condition
 nodes, and leaking them into the calculator would mean rewriting the parser,
 the simplifier and the renderer.
+
+## Runtime helpers
+
+Rule right-hand sides are written in Rubi's helper vocabulary, for example
+`Log[RemoveContent[a + b*x, x]]/b`. `runtime` evaluates those calls before a
+candidate leaves the engine:
+
+| helper | meaning |
+|--------|---------|
+| `Expand[u]` | distribute products over sums, multiply out small integer powers |
+| `Together[u]` | put a sum of fractions over one denominator |
+| `Cancel[u]` | combine fractions and drop structurally shared factors |
+| `Simplify[u]` | `Cancel`; never fails, since `u` is a valid answer |
+| `Subst[u, x, v]` | replace the symbol `x` with `v` |
+| `Coefficient[u, x, n]` | coefficient of `x^n` (`n` defaults to 1) |
+| `Exponent[u, x]` | degree of `u` in `x` |
+| `RemoveContent[u, x]` | `u` divided by its exact rational content in `x` |
+| `Numerator[u]`, `Denominator[u]` | split a fraction, combining a sum first |
+| `FreeFactors[u, x]`, `NonfreeFactors[u, x]` | split a product at `x` |
+| `NumericFactor[u]`, `NonnumericFactors[u]` | split off the numeric part |
+
+Two properties keep this conservative. A helper returns `None` when it cannot
+decide — malformed arity, a non-symbol variable, a non-polynomial such as
+`Sin[x]*x`, the zero polynomial's `-Infinity` degree — and the rule is dropped,
+exactly as if the helper were still unimplemented. A helper also never guesses:
+`RemoveContent` leaves symbolic coefficients alone, which is correct for the
+`Log` arguments the rules use it on, if not maximally simplified. The
+value-preserving helpers (`Together`, `Cancel`, `Simplify`, the factor splits)
+likewise return an equivalent expression when nothing applies, and an
+equivalent answer is still a correct answer.
+
+`Cancel` reduces structurally equal factors only — there is no polynomial gcd,
+so `(x^2 - 1)/(x - 1)` stays as written. `Simplify` is `Cancel`: the rules use
+it as a tidier, not as a decision procedure.
+
+Helpers this milestone does not know (`Simp`, `Denest`, …) survive into the
+candidate as inert calls; `to_term` then produces a `Term::Call` that the
+verifier cannot confirm, so the rule does not fire.
 
 ## The acceptance rule
 
@@ -80,9 +119,10 @@ Conditions are three-valued:
 
 Implemented: `FreeQ`, `NeQ`/`Unequal`, `EqQ`, `SameQ`/`UnsameQ`, `Equal`,
 `AtomQ`, `ListQ`, `MatchQ`, `TrueQ`/`FalseQ`, `IntegerQ`, `RationalQ`, `RealQ`,
-`NumberQ`, `PosQ`, `NegQ`, `GtQ`, `LtQ`, `GeQ`, `LeQ`, `And`, `Or`, `Not`.
+`NumberQ`, `PosQ`, `NegQ`, `GtQ`, `LtQ`, `GeQ`, `LeQ`, `SumQ`, `ProductQ`,
+`PolynomialQ`, `LinearQ`, `And`, `Or`, `Not`.
 
-Everything else — `LinearQ`, `PolynomialQ`, `SumQ`, `ProductQ`, `HyperQ`, the
+Everything else — `HyperQ`, `SumSimplerQ`, `SimplerQ`, the rest of the
 simplification helpers — is `Unknown`, so the rule cannot fire. `GtQ`/`LtQ`
 answer `False` when a comparison is undecidable (Mathematica's behaviour
 without assumptions), and `NeQ` answers `True` unless the two sides are

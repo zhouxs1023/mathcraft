@@ -26,6 +26,7 @@
 //! | [`condition`] | `/;` conditions, three-valued |
 //! | [`parse`] | the Mathematica subset rules are written in |
 //! | [`rule`] | [`Rule`] and the head-indexed [`RuleSet`] |
+//! | [`runtime`] | Rubi's helper functions (`RemoveContent`, `Coefficient`, `Subst`, …) |
 //! | [`verify`] | differentiation-based acceptance test |
 //! | [`table`] | the rules actually switched on |
 //!
@@ -47,12 +48,15 @@ pub mod expr;
 pub mod parse;
 pub mod pattern;
 pub mod rule;
+pub mod runtime;
 pub mod table;
 pub mod verify;
+pub mod m3_translator;
 
 pub use expr::Expr;
 pub use rule::{Rule, RuleSet};
 pub use verify::Verdict;
+pub use m3_translator::{RuleData, load_table, pass_rate};
 
 use std::time::{Duration, Instant};
 
@@ -119,6 +123,9 @@ fn solve(
             continue;
         }
         let Some(candidate) = substitute(&rule.rhs, &bindings) else {
+            continue;
+        };
+        let Some(candidate) = runtime::eval(&candidate) else {
             continue;
         };
         let Some(candidate) = resolve_nested(rules, &candidate, depth, budget) else {

@@ -24,6 +24,9 @@ rule added to the table has to name the file and line it came from.
 
 * [`mod.rs`](mod.rs) — the engine: expression layer, parser, matcher,
   conditions, verifier, and the orchestration behind `int`.
+* [`runtime.rs`](runtime.rs) — Rubi's helper functions (`Expand`, `Together`,
+  `Cancel`, `Simplify`, `Subst`, `Coefficient`, `Exponent`, `RemoveContent`,
+  the factor splits), evaluated on rule answers.
 * [`LICENSE`](LICENSE) — verbatim Rubi MIT notice. It has to accompany any
   copied rule text, because the rules are Rubi's copyrighted work.
 * [`../docs/RUBI.md`](../../docs/RUBI.md) — status, architecture and the
@@ -40,7 +43,7 @@ rule files, category by category.
 |-----------|-------|-------|
 | M0 | license review, upstream pin, architecture | done |
 | M1 | expression layer, parser, matcher, conditions, verifier, orchestration | done |
-| M2 | Rubi runtime primitives (`Subst`, `RemoveContent`, `Coefficient`, `LinearQ`, …) | not started |
+| M2 | Rubi runtime primitives (`Subst`, `RemoveContent`, `Coefficient`, `LinearQ`, …) | in progress |
 | M3 | rule porting, category by category, with corpus pass rates | not started |
 | M4 | replace the hand-written fast path where Rubi is strictly better | not started |
 

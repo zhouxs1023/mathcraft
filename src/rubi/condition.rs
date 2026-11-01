@@ -16,15 +16,20 @@
 //! Numeric: `IntegerQ`, `RationalQ`, `RealQ`, `NumberQ`, `PosQ`, `NegQ`,
 //! `GtQ`, `LtQ`, `GeQ`, `LeQ`.
 //!
+//! Structural heads: `SumQ`, `ProductQ`.
+//!
+//! Polynomials, through [`runtime`](super::runtime): `PolynomialQ`, `LinearQ`.
+//!
 //! Logic: `And`, `Or`, `Not`.
 //!
-//! Everything else — `LinearQ`, `PolynomialQ`, `SumQ`, `ProductQ`, `HyperQ`
-//! and the simplification helpers — reports [`Tri::Unknown`] for now.
+//! Everything else — `HyperQ`, `SumSimplerQ`, `SimplerQ` and the rest of the
+//! simplification helpers — reports [`Tri::Unknown`] for now.
 
 use std::cmp::Ordering;
 
 use super::expr::Expr;
 use super::pattern::{self, Bindings, Slot};
+use super::runtime;
 use crate::symbolic::value::Value;
 
 /// A condition's three-valued result.
@@ -147,6 +152,8 @@ fn predicate(head: &str, arguments: &[Expr]) -> Tri {
         "GreaterEqual" => ordering(left, right, |order| order != Ordering::Less),
         "LessEqual" => ordering(left, right, |order| order != Ordering::Greater),
         "MatchQ" => settle(pattern::matches(right, left, &mut Bindings::new())),
+        "PolynomialQ" => symbolic_test(right, |name| runtime::polynomial_q(left, name)),
+        "LinearQ" => symbolic_test(right, |name| runtime::linear_q(left, name)),
         _ => Tri::Unknown,
     }
 }
@@ -164,6 +171,8 @@ fn unary_predicate(head: &str, arguments: &[Expr]) -> Tri {
         "AtomQ" => settle(matches!(subject, Expr::Num(_) | Expr::Sym(_))),
         "ListQ" => settle(matches!(subject, Expr::Call(name, _) if name == "List")),
         "SymbolQ" => settle(matches!(subject, Expr::Sym(_))),
+        "SumQ" => settle(matches!(subject, Expr::Call(name, _) if name == "Plus")),
+        "ProductQ" => settle(matches!(subject, Expr::Call(name, _) if name == "Times")),
         "PosQ" => settle(ordering_against_zero(subject).is_some_and(|order| order == Ordering::Greater)),
         "NegQ" => settle(ordering_against_zero(subject).is_some_and(|order| order == Ordering::Less)),
         "TrueQ" => settle(evaluate(subject).is_true()),
@@ -175,6 +184,17 @@ fn unary_predicate(head: &str, arguments: &[Expr]) -> Tri {
 /// `True` / `False` from a Rust boolean.
 fn settle(value: bool) -> Tri {
     if value { Tri::True } else { Tri::False }
+}
+
+/// Applies a polynomial test that needs the variable as a symbol.
+///
+/// A non-symbol second argument (`LinearQ[u, _Symbol]`, say) is not something
+/// the tests can answer, so it stays undecided instead of guessing.
+fn symbolic_test(variable: &Expr, test: impl FnOnce(&str) -> Option<bool>) -> Tri {
+    let Expr::Sym(name) = variable else {
+        return Tri::Unknown;
+    };
+    test(name).map_or(Tri::Unknown, settle)
 }
 
 /// `FreeQ[expr, symbol]`, the predicate that decides whether a parameter is
