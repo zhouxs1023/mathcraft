@@ -5,8 +5,6 @@
 //! `return`/`break`/`next`, `type`, `whattype`, `eval`/`evalf`/`evalc`,
 //! `lprint`/`print`, `ERROR`.
 
-use crate::symbolic::value::Value;
-
 /// Conditional branch descriptor.
 /// Maple: `if ... then ... elif ... else ... end if`
 pub struct IfBranch {

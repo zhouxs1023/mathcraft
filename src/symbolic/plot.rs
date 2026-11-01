@@ -4,9 +4,6 @@
 //! Provides: `plot`, `plot3d`, `implicitplot`, `listplot`, `pointplot`,
 //! `spacecurve`, `animate`.
 
-#[allow(missing_docs)]
-use crate::symbolic::value::Value;
-
 /// 2D function plot descriptor.
 /// Maple: `plot(f, x=a..b)`
 /// 2D plot descriptor.

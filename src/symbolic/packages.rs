@@ -7,8 +7,6 @@
 //! Financial, Units, ImageTools, ArrayTools, CurveFitting, Slode,
 //! PartiallyOrderedSets, PolyhedralSets.
 
-use crate::symbolic::value::Value;
-
 // ============================================================================
 // LinearAlgebra
 // ============================================================================
@@ -47,8 +45,6 @@ impl Matrix {
         }
         if self.rows == 2 {
             let a = self.data[0];
-            let b = self.data[1];
-            let c = self.data[2];
             let d = self.data[3];
             let trace = a + d;
             let det = self.determinant();
@@ -118,24 +114,23 @@ impl Gradient {
     }
 }
 
-/// Divergence.
-pub fn divergence(field: &[Vec<f64>]) -> f64 {
-    // Simplified approximation
+/// Divergence. Placeholder: the field is not inspected yet.
+pub fn divergence(_field: &[Vec<f64>]) -> f64 {
     0.0
 }
 
-/// Curl (3D vector field).
-pub fn curl(field: &[Vec<f64>]) -> Vec<f64> {
+/// Curl (3D vector field). Placeholder: the field is not inspected yet.
+pub fn curl(_field: &[Vec<f64>]) -> Vec<f64> {
     vec![0.0, 0.0, 0.0]
 }
 
-/// Line integral approximation.
-pub fn line_integral(field: &[Vec<f64>], path: &[(f64, f64)]) -> f64 {
+/// Line integral approximation. Placeholder: neither argument is used yet.
+pub fn line_integral(_field: &[Vec<f64>], _path: &[(f64, f64)]) -> f64 {
     0.0
 }
 
-/// Surface integral approximation.
-pub fn surface_integral(field: &[Vec<f64>], surface: &[(f64, f64, f64)]) -> f64 {
+/// Surface integral approximation. Placeholder: neither argument is used yet.
+pub fn surface_integral(_field: &[Vec<f64>], _surface: &[(f64, f64, f64)]) -> f64 {
     0.0
 }
 
@@ -148,8 +143,8 @@ pub fn eval_step(expr: &str, var: &str, val: f64) -> String {
     format!("{} evaluated at {} = {}", expr, var, val)
 }
 
-/// Limit evaluation (simplified).
-pub fn limit_eval(expr: &str, var: &str, point: f64) -> f64 {
+/// Limit evaluation (simplified placeholder: returns the point).
+pub fn limit_eval(_expr: &str, _var: &str, point: f64) -> f64 {
     point
 }
 
