@@ -273,6 +273,11 @@ pub fn call_builtin(name: &str, args: &[Value]) -> Result<Value, String> {
             arity(1)?;
             a.sqrt()
         }
+        // Symbolic square root form (Maple: sqrt(x, symbolic)).
+        "sqrt_symbolic" => {
+            arity(1)?;
+            a.sqrt()
+        }
         "cbrt" => {
             arity(1)?;
             Value::from_f64(x.cbrt())
