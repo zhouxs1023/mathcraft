@@ -1,4 +1,5 @@
 #![allow(missing_docs)]
+#![allow(missing_docs)]
 //! Maple's calculus commands: `eval`, `limit`, `solve`, `simplify`.
 //!
 //! They read a [`Term`] tree and answer with another one, because their answer
@@ -71,6 +72,7 @@ pub fn command(name: &str, children: &[Term]) -> Option<Term> {
         "sum" => sum_command(children)
             .map(|t| identity::simplify(&t))
             .map(keep),
+        "Sum" => sum_inert(children),
         "product" => product_command(children)
             .map(|t| identity::simplify(&t))
             .map(keep),
@@ -2297,6 +2299,14 @@ fn product_command(children: &[Term]) -> Option<Term> {
     }
 
     None
+}
+
+/// `Sum` — inert form of sum (display only, does not compute).
+fn sum_inert(children: &[Term]) -> Option<Term> {
+    if children.len() != 2 {
+        return None;
+    }
+    Some(Term::Call("Sum".to_owned(), children.to_vec()))
 }
 
 /// `Product` — inert form of product (display only, does not compute).
