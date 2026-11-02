@@ -296,6 +296,7 @@ int main(void)
 │                                                         │
 │  asm_presets / simd  (fixed-width f64×2 / f64×4)        │
 │  ffi  (extern "C", cbindgen-compatible)                  │
+│  symbolic / rubi  (symbolic core + integration engine)    │
 │  parallel / storage / runtime  (infrastructure)          │
 └─────────────────────────────────────────────────────────┘
 ```
@@ -313,6 +314,8 @@ int main(void)
 | `asm_presets` | `f64×2` / `f64×4` inline-asm for `x86_64` / `AArch64` / riscv64 |
 | `ffi` | Flat `extern "C"` API + async bridge (fiber-backed via `dtact`) |
 | `parallel` | Fiber-based parallel simplification |
+| `symbolic` | Symbolic math engine: value arithmetic, calculus, statistics, special functions, plot, control flow, packages |
+| `rubi` | Rubi rule-based integration engine: parser, pattern matcher, runtime primitives, verifier, translator |
 | `storage` | Disk-backed spill + hot-node frequency cache |
 
 ---
