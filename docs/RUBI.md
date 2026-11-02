@@ -24,13 +24,14 @@ are in [`src/rubi/README.md`](../src/rubi/README.md) and the license in
 |-----------|-------|-------|
 | M0 | license review, upstream pin, architecture | done |
 | M1 | expression layer, parser, matcher, conditions, verifier, orchestration | done |
-| M2 | Rubi runtime primitives (`Subst`, `RemoveContent`, `Coefficient`, `LinearQ`, …) | in progress: `Expand`, `Together`, `Cancel`, `Simplify`, `Numerator`, `Denominator`, `FreeFactors`, `NonfreeFactors`, `NumericFactor`, `NonnumericFactors`, `Subst`, `Coefficient`, `Exponent`, `RemoveContent`, `PolynomialQ`, `LinearQ`, `SumQ`, `ProductQ` |
-| M3 | rule porting, category by category, with corpus pass rates | not started |
-| M4 | replace fast-path categories where Rubi is strictly better | not started |
+| M2 | Rubi runtime primitives (`Subst`, `RemoveContent`, `Coefficient`, `LinearQ`, …) | in progress: `Expand`, `Together`, `Cancel` (structural and univariate gcd), `Simplify`, `Simp`, `Denest`, `Numerator`, `Denominator`, `FreeFactors`, `NonfreeFactors`, `NumericFactor`, `NonnumericFactors`, `Subst` (symbol and `Rule` form), `Coefficient`, `Exponent`, `RemoveContent`, `PolynomialQ`, `LinearQ`, `SumQ`, `ProductQ`, `PowerQ`, `LogQ`, `TrigQ`, `InverseTrigQ`, `HyperbolicQ`, `InverseHyperbolicQ` |
+| M3 | rule porting, category by category, with corpus pass rates | in progress: `m3_translator` loads the first categories |
+| M4 | replace fast-path categories where Rubi is strictly better | in progress: extended table entries added |
 
-M1 ships an **empty** rule table (`src/rubi/table.rs`), so enabling the
-module does not change any existing answer. The four real rules from Rubi file
-`1.1.1.1` are exercised in `tests/rubi.rs` through an explicit `RuleSet`.
+The production table is wired through `table.rs` and `m3_translator`; it is no
+longer the empty M1 table. `tests/rubi.rs` still exercises the original seed
+rules from Rubi file `1.1.1.1` through an explicit `RuleSet`, so the engine can
+be tested without depending on the ported table.
 
 ## Layers
 
@@ -59,9 +60,11 @@ candidate leaves the engine:
 |--------|---------|
 | `Expand[u]` | distribute products over sums, multiply out small integer powers |
 | `Together[u]` | put a sum of fractions over one denominator |
-| `Cancel[u]` | combine fractions and drop structurally shared factors |
+| `Cancel[u]` | combine fractions; structural and univariate rational gcd cancellation |
 | `Simplify[u]` | `Cancel`; never fails, since `u` is a valid answer |
-| `Subst[u, x, v]` | replace the symbol `x` with `v` |
+| `Simp[u]` | `Simplify` plus integer-power distribution over products |
+| `Denest[u]` | radical denesting is not implemented; returns `Simp[u]` |
+| `Subst[u, x, v]`, `Subst[u, Rule[x, v]]` | replace the symbol `x` with `v` |
 | `Coefficient[u, x, n]` | coefficient of `x^n` (`n` defaults to 1) |
 | `Exponent[u, x]` | degree of `u` in `x` |
 | `RemoveContent[u, x]` | `u` divided by its exact rational content in `x` |
@@ -75,17 +78,21 @@ decide — malformed arity, a non-symbol variable, a non-polynomial such as
 exactly as if the helper were still unimplemented. A helper also never guesses:
 `RemoveContent` leaves symbolic coefficients alone, which is correct for the
 `Log` arguments the rules use it on, if not maximally simplified. The
-value-preserving helpers (`Together`, `Cancel`, `Simplify`, the factor splits)
-likewise return an equivalent expression when nothing applies, and an
-equivalent answer is still a correct answer.
+value-preserving helpers (`Together`, `Cancel`, `Simplify`, `Simp`, `Denest`,
+the factor splits) likewise return an equivalent expression when nothing
+applies, and an equivalent answer is still a correct answer.
 
-`Cancel` reduces structurally equal factors only — there is no polynomial gcd,
-so `(x^2 - 1)/(x - 1)` stays as written. `Simplify` is `Cancel`: the rules use
-it as a tidier, not as a decision procedure.
+`Cancel` reduces structurally equal factors and, when the fraction is a
+polynomial fraction in one symbol with exact rational coefficients and degree at
+most 16, divides out the polynomial gcd. Multi-symbol or symbolic-coefficient
+fractions are only cancelled structurally, so `(a*x^2 - a)/(x - 1)` stays as
+written. `Simplify` is `Cancel`; `Simp` adds only rewrites that hold for every
+integer exponent; `Denest` is currently `Simp` because this runtime does not
+port radical denesting.
 
-Helpers this milestone does not know (`Simp`, `Denest`, …) survive into the
-candidate as inert calls; `to_term` then produces a `Term::Call` that the
-verifier cannot confirm, so the rule does not fire.
+Helpers this milestone does not know (`SimpHelp`, `SmartSimplify`, …) survive
+into the candidate as inert calls; `to_term` then produces a `Term::Call` that
+the verifier cannot confirm, so the rule does not fire.
 
 ## The acceptance rule
 
@@ -120,13 +127,14 @@ Conditions are three-valued:
 Implemented: `FreeQ`, `NeQ`/`Unequal`, `EqQ`, `SameQ`/`UnsameQ`, `Equal`,
 `AtomQ`, `ListQ`, `MatchQ`, `TrueQ`/`FalseQ`, `IntegerQ`, `RationalQ`, `RealQ`,
 `NumberQ`, `PosQ`, `NegQ`, `GtQ`, `LtQ`, `GeQ`, `LeQ`, `SumQ`, `ProductQ`,
-`PolynomialQ`, `LinearQ`, `And`, `Or`, `Not`.
+`PowerQ`, `LogQ`, `TrigQ`, `InverseTrigQ`, `HyperbolicQ`,
+`InverseHyperbolicQ`, `PolynomialQ`, `LinearQ`, `And`, `Or`, `Not`.
 
-Everything else — `HyperQ`, `SumSimplerQ`, `SimplerQ`, the rest of the
-simplification helpers — is `Unknown`, so the rule cannot fire. `GtQ`/`LtQ`
-answer `False` when a comparison is undecidable (Mathematica's behaviour
-without assumptions), and `NeQ` answers `True` unless the two sides are
-provably identical.
+Everything else — `HyperQ` (from older Rubi versions, unused by the pinned
+corpus), `SumSimplerQ`, `SimplerQ`, the rest of the simplification helpers — is
+`Unknown`, so the rule cannot fire. `GtQ`/`LtQ` answer `False` when a comparison
+is undecidable (Mathematica's behaviour without assumptions), and `NeQ` answers
+`True` unless the two sides are provably identical.
 
 ## Adding rules (M3)
 

@@ -236,6 +236,17 @@ fn conditions_are_three_valued() {
     assert_eq!(condition_holds("SumQ[a + b]", &[]), Tri::True);
     assert_eq!(condition_holds("SumQ[5]", &[]), Tri::False);
     assert_eq!(condition_holds("ProductQ[a*b]", &[]), Tri::True);
+    // Function-head predicates, the ones Rubi's utility file defines.
+    assert_eq!(condition_holds("TrigQ[Sin[x]]", &[]), Tri::True);
+    assert_eq!(condition_holds("TrigQ[x]", &[]), Tri::False);
+    assert_eq!(condition_holds("InverseTrigQ[ArcTan[x]]", &[]), Tri::True);
+    assert_eq!(condition_holds("HyperbolicQ[Cosh[x]]", &[]), Tri::True);
+    assert_eq!(
+        condition_holds("InverseHyperbolicQ[ArcTanh[x]]", &[]),
+        Tri::True
+    );
+    assert_eq!(condition_holds("LogQ[Log[x]]", &[]), Tri::True);
+    assert_eq!(condition_holds("PowerQ[x^2]", &[]), Tri::True);
     // Predicates that are not implemented yet stay Unknown so a gap can be
     // measured instead of being silently approximated.
     assert_eq!(condition_holds("HyperQ[u, x]", &[]), Tri::Unknown);
@@ -333,10 +344,29 @@ fn runtime_combines_fractions() {
 fn runtime_cancels_structural_factors() {
     assert_eq!(runtime_eval("Cancel[x^2/x]"), Some(expr("x")));
     assert_eq!(runtime_eval("Cancel[(x + 1)/(x + 1)]"), Some(expr("1")));
-    // There is no polynomial gcd, so a difference of squares stays as written.
+    // A difference of squares has a polynomial gcd, so it reduces too.
     assert_eq!(
         runtime_eval("Cancel[(x^2 - 1)/(x - 1)]"),
-        Some(expr("(x^2 - 1)/(x - 1)"))
+        Some(expr("1 + x"))
+    );
+    assert_eq!(
+        runtime_eval("Cancel[(x^2 - 1)/(x + 1)]"),
+        Some(expr("-1 + x"))
+    );
+    // No common factor: left as written.
+    assert_eq!(
+        runtime_eval("Cancel[(x^2 + 1)/(x - 1)]"),
+        Some(expr("(x^2 + 1)/(x - 1)"))
+    );
+    // The gcd is computed over the exact rationals, not just structurally.
+    assert_eq!(
+        runtime_eval("Simplify[(x^3 - x)/(x^2 - 1)]"),
+        Some(expr("x"))
+    );
+    // Symbolic coefficients are outside the gcd's scope: unchanged.
+    assert_eq!(
+        runtime_eval("Cancel[(a*x^2 - a)/(x - 1)]"),
+        Some(expr("(a*x^2 - a)/(x - 1)"))
     );
     // `Simplify` never fails: unchanged is still a correct answer.
     assert_eq!(runtime_eval("Simplify[Sin[x]]"), Some(expr("Sin[x]")));
@@ -368,11 +398,37 @@ fn runtime_splits_numerator_and_denominator() {
 }
 
 #[test]
+fn runtime_simp_and_denest_are_value_preserving() {
+    assert_eq!(runtime_eval("Simp[(x^2 - 1)/(x - 1)]"), Some(expr("1 + x")));
+    // Integer powers distribute over a product.
+    assert_eq!(runtime_eval("Simp[(a*b)^3]"), Some(expr("a^3*b^3")));
+    // Denesting is left to a later milestone; unchanged is still correct.
+    assert_eq!(
+        runtime_eval("Denest[Sqrt[x + 1]]"),
+        Some(expr("Sqrt[x + 1]"))
+    );
+    assert_eq!(runtime_eval("Denest[x + 1]"), Some(expr("x + 1")));
+}
+
+#[test]
+fn runtime_substitutes_the_rule_form() {
+    assert_eq!(
+        runtime_eval("Subst[x + a, Rule[x, 3]]"),
+        Some(expr("3 + a"))
+    );
+    assert_eq!(
+        runtime_eval("Subst[x + a, Rule[y, 3]]"),
+        Some(expr("x + a"))
+    );
+}
+
+#[test]
 fn runtime_refuses_malformed_helper_calls() {
     // The variable argument has to be a symbol.
     assert_eq!(runtime_eval("Coefficient[x, 3]"), None);
     // Wrong arity is not guessed at either.
     assert_eq!(runtime_eval("Subst[x, x]"), None);
+    assert_eq!(runtime_eval("Subst[x, Rule[3, y]]"), None);
     assert_eq!(runtime_eval("RemoveContent[x]"), None);
 }
 
@@ -465,12 +521,12 @@ fn remove_content_unlocks_the_linear_denominator_rule() {
 
 #[test]
 fn unimplemented_helpers_do_not_fire() {
-    // `Simp` is a real Rubi helper this runtime does not implement yet. The
-    // call survives into the candidate, which the verifier then drops.
+    // `SmartSimplify` is a real Rubi helper this runtime does not implement
+    // yet. The call survives into the candidate, which the verifier then drops.
     let rules = RuleSet::new(vec![
         Rule::parse(
             "simplified",
-            "Int[1/(a_ + b_.*x_), x_Symbol] := Log[Simp[a + b*x]]/b /; FreeQ[{a, b}, x]",
+            "Int[1/(a_ + b_.*x_), x_Symbol] := Log[SmartSimplify[a + b*x]]/b /; FreeQ[{a, b}, x]",
         )
         .unwrap(),
     ]);
@@ -516,16 +572,18 @@ fn cyclic_rule_terminates() {
 }
 
 #[test]
-fn empty_table_leaves_the_calculator_untouched() {
+fn an_explicit_empty_table_leaves_the_calculator_untouched() {
     let empty = RuleSet::new(Vec::new());
     assert!(empty.is_empty());
     assert_eq!(integrate_text(&empty, "x^2"), None);
-    // The production table ships empty in this milestone.
-    assert!(mathcraft::rubi::table::rules().is_empty());
-    assert_eq!(
-        integrate_with(mathcraft::rubi::table::rules(), &term("x^2"), "x"),
-        None
-    );
+    assert_eq!(integrate_with(&empty, &term("x^2"), "x"), None);
+}
+
+#[test]
+fn the_production_table_is_wired_up() {
+    // M3 loads a rule table into `rubi::table`; it is no longer the empty M1
+    // table. What those rules cover is their own test suite's job.
+    assert!(!mathcraft::rubi::table::rules().is_empty());
 }
 
 #[test]

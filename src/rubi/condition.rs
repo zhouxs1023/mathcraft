@@ -16,14 +16,16 @@
 //! Numeric: `IntegerQ`, `RationalQ`, `RealQ`, `NumberQ`, `PosQ`, `NegQ`,
 //! `GtQ`, `LtQ`, `GeQ`, `LeQ`.
 //!
-//! Structural heads: `SumQ`, `ProductQ`.
+//! Structural heads: `SumQ`, `ProductQ`, `PowerQ`, `LogQ`, `TrigQ`,
+//! `InverseTrigQ`, `HyperbolicQ`, `InverseHyperbolicQ`.
 //!
 //! Polynomials, through [`runtime`](super::runtime): `PolynomialQ`, `LinearQ`.
 //!
 //! Logic: `And`, `Or`, `Not`.
 //!
-//! Everything else — `HyperQ`, `SumSimplerQ`, `SimplerQ` and the rest of the
-//! simplification helpers — reports [`Tri::Unknown`] for now.
+//! Everything else — `HyperQ` (from older Rubi versions and unused by the
+//! pinned corpus), `SumSimplerQ`, `SimplerQ` and the rest of the simplification
+//! helpers — reports [`Tri::Unknown`] for now.
 
 use std::cmp::Ordering;
 
@@ -113,14 +115,8 @@ fn evaluate(condition: &Expr) -> Tri {
         Expr::Sym(name) if name == "True" => Tri::True,
         Expr::Sym(name) if name == "False" => Tri::False,
         Expr::Call(head, arguments) => match head.as_str() {
-            "And" => arguments
-                .iter()
-                .map(evaluate)
-                .fold(Tri::True, Tri::and),
-            "Or" => arguments
-                .iter()
-                .map(evaluate)
-                .fold(Tri::False, Tri::or),
+            "And" => arguments.iter().map(evaluate).fold(Tri::True, Tri::and),
+            "Or" => arguments.iter().map(evaluate).fold(Tri::False, Tri::or),
             "Not" => match arguments.as_slice() {
                 [single] => evaluate(single).not(),
                 _ => Tri::Unknown,
@@ -164,7 +160,9 @@ fn unary_predicate(head: &str, arguments: &[Expr]) -> Tri {
         return Tri::Unknown;
     };
     match head {
-        "IntegerQ" => settle(matches!(subject, Expr::Num(Value::Exact(rational)) if rational.den == 1)),
+        "IntegerQ" => {
+            settle(matches!(subject, Expr::Num(Value::Exact(rational)) if rational.den == 1))
+        }
         "RationalQ" => settle(matches!(subject, Expr::Num(Value::Exact(_)))),
         "RealQ" => settle(matches!(subject, Expr::Num(Value::Float(_)))),
         "NumberQ" => settle(matches!(subject, Expr::Num(_))),
@@ -173,8 +171,18 @@ fn unary_predicate(head: &str, arguments: &[Expr]) -> Tri {
         "SymbolQ" => settle(matches!(subject, Expr::Sym(_))),
         "SumQ" => settle(matches!(subject, Expr::Call(name, _) if name == "Plus")),
         "ProductQ" => settle(matches!(subject, Expr::Call(name, _) if name == "Times")),
-        "PosQ" => settle(ordering_against_zero(subject).is_some_and(|order| order == Ordering::Greater)),
-        "NegQ" => settle(ordering_against_zero(subject).is_some_and(|order| order == Ordering::Less)),
+        "PowerQ" => settle(matches!(subject, Expr::Call(name, _) if name == "Power")),
+        "LogQ" => settle(matches!(subject, Expr::Call(name, _) if name == "Log")),
+        "TrigQ" => settle(is_trig(subject)),
+        "InverseTrigQ" => settle(is_inverse_trig(subject)),
+        "HyperbolicQ" => settle(is_hyperbolic(subject)),
+        "InverseHyperbolicQ" => settle(is_inverse_hyperbolic(subject)),
+        "PosQ" => {
+            settle(ordering_against_zero(subject).is_some_and(|order| order == Ordering::Greater))
+        }
+        "NegQ" => {
+            settle(ordering_against_zero(subject).is_some_and(|order| order == Ordering::Less))
+        }
         "TrueQ" => settle(evaluate(subject).is_true()),
         "FalseQ" => settle(evaluate(subject) == Tri::False),
         _ => Tri::Unknown,
@@ -184,6 +192,44 @@ fn unary_predicate(head: &str, arguments: &[Expr]) -> Tri {
 /// `True` / `False` from a Rust boolean.
 fn settle(value: bool) -> Tri {
     if value { Tri::True } else { Tri::False }
+}
+
+/// Mathematica's `Head[u]`-based function predicates: an atom can itself be
+/// the function head (`TrigQ[Sin]`), so symbols are checked too.
+fn head_in(subject: &Expr, heads: &[&str]) -> bool {
+    match subject {
+        Expr::Call(head, _) => heads.contains(&head.as_str()),
+        Expr::Sym(name) => heads.contains(&name.as_str()),
+        _ => false,
+    }
+}
+
+/// `TrigQ[u]`: `Sin`, `Cos`, `Tan`, `Cot`, `Sec`, `Csc`.
+fn is_trig(subject: &Expr) -> bool {
+    head_in(subject, &["Sin", "Cos", "Tan", "Cot", "Sec", "Csc"])
+}
+
+/// `InverseTrigQ[u]`: the six inverse circular functions.
+fn is_inverse_trig(subject: &Expr) -> bool {
+    head_in(
+        subject,
+        &["ArcSin", "ArcCos", "ArcTan", "ArcCot", "ArcSec", "ArcCsc"],
+    )
+}
+
+/// `HyperbolicQ[u]`: `Sinh`, `Cosh`, `Tanh`, `Coth`, `Sech`, `Csch`.
+fn is_hyperbolic(subject: &Expr) -> bool {
+    head_in(subject, &["Sinh", "Cosh", "Tanh", "Coth", "Sech", "Csch"])
+}
+
+/// `InverseHyperbolicQ[u]`: the six inverse hyperbolic functions.
+fn is_inverse_hyperbolic(subject: &Expr) -> bool {
+    head_in(
+        subject,
+        &[
+            "ArcSinh", "ArcCosh", "ArcTanh", "ArcCoth", "ArcSech", "ArcCsch",
+        ],
+    )
 }
 
 /// Applies a polynomial test that needs the variable as a symbol.

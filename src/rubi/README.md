@@ -25,17 +25,19 @@ rule added to the table has to name the file and line it came from.
 * [`mod.rs`](mod.rs) — the engine: expression layer, parser, matcher,
   conditions, verifier, and the orchestration behind `int`.
 * [`runtime.rs`](runtime.rs) — Rubi's helper functions (`Expand`, `Together`,
-  `Cancel`, `Simplify`, `Subst`, `Coefficient`, `Exponent`, `RemoveContent`,
-  the factor splits), evaluated on rule answers.
+  `Cancel`, `Simplify`, `Simp`, `Denest`, `Subst`, `Coefficient`, `Exponent`,
+  `RemoveContent`, the factor splits), evaluated on rule answers.
+* [`m3_translator.rs`](m3_translator.rs) — the data table of ported rules.
 * [`LICENSE`](LICENSE) — verbatim Rubi MIT notice. It has to accompany any
   copied rule text, because the rules are Rubi's copyrighted work.
 * [`../docs/RUBI.md`](../../docs/RUBI.md) — status, architecture and the
   acceptance policy.
 
-Rule text is not checked in yet. M1 ships the engine with an empty
-`src/rubi/table.rs`, so `int(...)` behaves exactly as before Rubi was
-added. M2 ports Rubi's runtime helper functions, and M3 starts transcribing
-rule files, category by category.
+The rule table is populated from [`m3_translator.rs`](m3_translator.rs);
+`table.rs` is the access point the engine uses. The engine itself is still
+tested against explicit rule sets, including the seed rules from Rubi file
+`1.1.1.1`, so a change to the ported table does not hide a matcher or verifier
+bug.
 
 ## Status
 
@@ -44,8 +46,8 @@ rule files, category by category.
 | M0 | license review, upstream pin, architecture | done |
 | M1 | expression layer, parser, matcher, conditions, verifier, orchestration | done |
 | M2 | Rubi runtime primitives (`Subst`, `RemoveContent`, `Coefficient`, `LinearQ`, …) | in progress |
-| M3 | rule porting, category by category, with corpus pass rates | not started |
-| M4 | replace the hand-written fast path where Rubi is strictly better | not started |
+| M3 | rule porting, category by category, with corpus pass rates | in progress |
+| M4 | replace the hand-written fast path where Rubi is strictly better | in progress |
 
 The hand-written rules in [`src/symbolic/int.rs`](../symbolic/int.rs) stay
 first in M1–M3. Rubi is only consulted when they decline, and a query that no

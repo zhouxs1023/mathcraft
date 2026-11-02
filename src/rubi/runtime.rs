@@ -22,9 +22,11 @@
 //! |--------|---------|
 //! | `Expand[u]` | distribute products over sums, expand integer powers |
 //! | `Together[u]` | put a sum of fractions over one denominator |
-//! | `Cancel[u]` | combine fractions and drop structurally shared factors |
+//! | `Cancel[u]` | combine fractions, structural and univariate-gcd cancellation |
 //! | `Simplify[u]` | `Cancel`; never fails, since `u` is a valid answer |
-//! | `Subst[u, x, v]` | replace the symbol `x` with `v` |
+//! | `Simp[u]` | `Simplify` plus integer-power distribution over products |
+//! | `Denest[u]` | radical denesting is not implemented; returns `Simp[u]` |
+//! | `Subst[u, x, v]`, `Subst[u, Rule[x, v]]` | replace the symbol `x` with `v` |
 //! | `Coefficient[u, x, n]` | coefficient of `x^n` (`n` defaults to 1) |
 //! | `Exponent[u, x]` | degree of `u` in `x` |
 //! | `RemoveContent[u, x]` | `u` divided by its rational content in `x` |
@@ -45,6 +47,9 @@ const EXPAND_POWER_LIMIT: i128 = 16;
 /// Distinct denominator factors `Together` will combine before giving up.
 const FACTOR_LIMIT: usize = 16;
 
+/// Largest degree `Cancel` will run Euclid's algorithm on.
+const GCD_DEGREE_LIMIT: usize = 16;
+
 /// Evaluates the helper calls in `expression`, innermost first.
 ///
 /// `None` means a helper could not decide, so the rule that produced the
@@ -62,15 +67,7 @@ pub fn eval(expression: &Expr) -> Option<Expr> {
             };
             Some(expand(subject))
         }
-        "Subst" => {
-            let [subject, symbol, replacement] = arguments.as_slice() else {
-                return None;
-            };
-            let Expr::Sym(name) = symbol else {
-                return None;
-            };
-            Some(substitute(subject, name, replacement))
-        }
+        "Subst" => subst_call(&arguments),
         "Coefficient" => {
             let (subject, symbol, degree) = match arguments.as_slice() {
                 [subject, symbol] => (subject, symbol, 1),
@@ -109,6 +106,11 @@ pub fn eval(expression: &Expr) -> Option<Expr> {
             [subject] | [subject, _] => Some(simplify(subject)),
             _ => None,
         },
+        "Simp" => match arguments.as_slice() {
+            [subject] | [subject, _] => Some(simp(subject)),
+            _ => None,
+        },
+        "Denest" => unary(&arguments, denest),
         "Numerator" => unary(&arguments, numerator),
         "Denominator" => unary(&arguments, denominator),
         "NumericFactor" => unary(&arguments, numeric_factor),
@@ -175,15 +177,40 @@ pub fn expand(expression: &Expr) -> Expr {
     }
 }
 
-/// `Subst[u, x, v]`.
-fn substitute(expression: &Expr, name: &str, replacement: &Expr) -> Expr {
+/// `Subst[u, x, v]` and `Subst[u, Rule[x, v]]` (Mathematica's `x -> v`).
+///
+/// Rubi's `Subst` also rewrites constant terms to zero (`x - x` becomes `0`
+/// when `x` is replaced by a variable-free value). That matters for rules that
+/// substitute a trig identity; here the plain replacement is still a correct
+/// answer, so the difference only shows up as a missed simplification.
+fn subst_call(arguments: &[Expr]) -> Option<Expr> {
+    match arguments {
+        [subject, Expr::Sym(name), replacement] => Some(subst(subject, name, replacement)),
+        [subject, target] => {
+            let Expr::Call(head, pair) = target else {
+                return None;
+            };
+            if head != "Rule" || pair.len() != 2 {
+                return None;
+            }
+            let Expr::Sym(name) = &pair[0] else {
+                return None;
+            };
+            Some(subst(subject, name, &pair[1]))
+        }
+        _ => None,
+    }
+}
+
+/// Replaces the symbol `name` throughout `expression`.
+fn subst(expression: &Expr, name: &str, replacement: &Expr) -> Expr {
     match expression {
         Expr::Sym(symbol) if symbol == name => replacement.clone(),
         Expr::Call(head, arguments) => Expr::Call(
             head.clone(),
             arguments
                 .iter()
-                .map(|argument| substitute(argument, name, replacement))
+                .map(|argument| subst(argument, name, replacement))
                 .collect(),
         )
         .normalize(),
@@ -272,12 +299,19 @@ pub fn together(subject: &Expr) -> Expr {
     combine_fraction(numerator, &common)
 }
 
-/// `Cancel[u]`: combine fractions and drop factors the numerator and
-/// denominator share structurally.
+/// `Cancel[u]`: combine fractions, drop structurally shared factors, and — for
+/// a univariate polynomial fraction over the rationals — divide out the
+/// polynomial gcd.
 ///
-/// There is no polynomial gcd here, so `(x^2-1)/(x-1)` is left as it is; the
-/// answer is always equivalent to the input, just not maximally reduced.
+/// The gcd is deliberately narrow: one symbol, exact rational coefficients,
+/// degree bounded by [`GCD_DEGREE_LIMIT`]. Everything else falls back to the
+/// structural cancellation. The result is always equivalent to the input.
 pub fn cancel(subject: &Expr) -> Expr {
+    reduce_fraction(subject).unwrap_or_else(|| cancel_structural(subject))
+}
+
+/// Structural half of [`cancel`], also used inside the gcd pass.
+fn cancel_structural(subject: &Expr) -> Expr {
     cancel_combined(&together(subject))
 }
 
@@ -286,6 +320,55 @@ pub fn cancel(subject: &Expr) -> Expr {
 /// still a correct answer, so this helper never fails a rule.
 pub fn simplify(subject: &Expr) -> Expr {
     cancel(subject)
+}
+
+/// `Simp[u]` (and `Simp[u,x]`): Rubi's simplification helper.
+///
+/// Its specific rules move common factors through fractional powers. The
+/// approximation here only performs rewrites that hold for every integer
+/// exponent, then falls back to [`simplify`]; an unchanged expression is a
+/// correct answer, so the helper never fails a rule.
+pub fn simp(subject: &Expr) -> Expr {
+    distribute_integer_powers(&simplify(subject))
+}
+
+/// `Denest[u]`: Rubi's radical denester.
+///
+/// Denesting rewrites an expression to an equivalent one, so returning `u`
+/// unchanged is correct; this runtime leaves the work to [`simp`]. Rules that
+/// need a genuinely denested form simply do not verify here.
+pub fn denest(subject: &Expr) -> Expr {
+    simp(subject)
+}
+
+/// `(u*v)^n` with an integer `n` becomes `u^n*v^n`, recursively.
+fn distribute_integer_powers(expression: &Expr) -> Expr {
+    let Expr::Call(head, arguments) = expression else {
+        return expression.clone();
+    };
+    if head == "Power"
+        && let [base, Expr::Num(Value::Exact(power))] = arguments.as_slice()
+        && power.den == 1
+    {
+        let base = distribute_integer_powers(base);
+        let factors = product_factors(&base);
+        if factors.len() > 1 {
+            return Expr::Call(
+                "Times".into(),
+                factors
+                    .iter()
+                    .map(|factor| power_value(factor, Value::Exact(*power)))
+                    .collect(),
+            )
+            .normalize();
+        }
+        return power_value(&base, Value::Exact(*power));
+    }
+    Expr::Call(
+        head.clone(),
+        arguments.iter().map(distribute_integer_powers).collect(),
+    )
+    .normalize()
 }
 
 /// `Numerator[u]`: the numerator after putting a sum of fractions together,
@@ -297,6 +380,155 @@ pub fn numerator(subject: &Expr) -> Expr {
 /// `Denominator[u]`: the denominator that [`numerator`] pairs with.
 pub fn denominator(subject: &Expr) -> Expr {
     fraction_parts(&together(subject)).1.to_expr()
+}
+
+/// Reduces a univariate rational function over the exact rationals by its
+/// polynomial gcd. `None` means "not simple enough", and the caller falls back
+/// to structural cancellation.
+fn reduce_fraction(subject: &Expr) -> Option<Expr> {
+    let combined = together(subject);
+    let (numerator, denominator) = fraction_parts(&combined);
+    let denominator = denominator.to_expr();
+    if is_one(&denominator) {
+        return None;
+    }
+    let symbols = common_symbols(&numerator, &denominator);
+    let [name] = symbols.as_slice() else {
+        return None;
+    };
+    let top = coefficients(&numerator, name)?;
+    let bottom = coefficients(&denominator, name)?;
+    let top = rational_coefficients(&top)?;
+    let bottom = rational_coefficients(&bottom)?;
+    if top.len().max(bottom.len()).saturating_sub(1) > GCD_DEGREE_LIMIT {
+        return None;
+    }
+    let gcd = polynomial_gcd(&top, &bottom)?;
+    if gcd.len() <= 1 {
+        return None;
+    }
+    let top = polynomial_div(&top, &gcd)?;
+    let bottom = polynomial_div(&bottom, &gcd)?;
+    let top = build_polynomial(&expression_coefficients(&top), name);
+    let bottom = build_polynomial(&expression_coefficients(&bottom), name);
+    let bottom = cancel_structural(&bottom);
+    if is_zero(&bottom) {
+        return None;
+    }
+    Some(combine_fraction(top, &Factors::from_product(&bottom)))
+}
+
+/// The distinct symbols mentioned by two expressions.
+fn common_symbols(left: &Expr, right: &Expr) -> Vec<String> {
+    let mut names = Vec::new();
+    collect_symbols(left, &mut names);
+    collect_symbols(right, &mut names);
+    names.sort_unstable();
+    names.dedup();
+    names
+}
+
+fn collect_symbols(expression: &Expr, names: &mut Vec<String>) {
+    match expression {
+        Expr::Sym(name) => names.push(name.clone()),
+        Expr::Call(_, arguments) => {
+            for argument in arguments {
+                collect_symbols(argument, names);
+            }
+        }
+        Expr::Num(_) | Expr::Pattern(_) => {}
+    }
+}
+
+fn rational_coefficients(coefficients: &[Expr]) -> Option<Vec<Rat>> {
+    coefficients
+        .iter()
+        .map(|coefficient| match coefficient {
+            Expr::Num(Value::Exact(value)) => Some(*value),
+            _ => None,
+        })
+        .collect()
+}
+
+fn expression_coefficients(coefficients: &[Rat]) -> Vec<Expr> {
+    coefficients
+        .iter()
+        .map(|coefficient| Expr::Num(Value::Exact(*coefficient)))
+        .collect()
+}
+
+/// Euclid's algorithm on rational polynomials, returned monic.
+fn polynomial_gcd(left: &[Rat], right: &[Rat]) -> Option<Vec<Rat>> {
+    let mut a = trim_polynomial(left);
+    let mut b = trim_polynomial(right);
+    while !b.is_empty() {
+        let remainder = polynomial_remainder(&a, &b)?;
+        a = b;
+        b = remainder;
+    }
+    monic(&a)
+}
+
+fn trim_polynomial(polynomial: &[Rat]) -> Vec<Rat> {
+    let mut trimmed = polynomial.to_vec();
+    while trimmed
+        .last()
+        .is_some_and(|coefficient| coefficient.num == 0)
+    {
+        trimmed.pop();
+    }
+    trimmed
+}
+
+fn monic(polynomial: &[Rat]) -> Option<Vec<Rat>> {
+    let polynomial = trim_polynomial(polynomial);
+    let leading = *polynomial.last()?;
+    polynomial
+        .iter()
+        .map(|coefficient| coefficient.div(leading))
+        .collect()
+}
+
+/// `dividend mod divisor`, polynomial long division.
+fn polynomial_remainder(dividend: &[Rat], divisor: &[Rat]) -> Option<Vec<Rat>> {
+    let mut remainder = trim_polynomial(dividend);
+    let degree = divisor.len().checked_sub(1)?;
+    let leading = *divisor.last()?;
+    while remainder.len() > degree {
+        let shift = remainder.len() - 1 - degree;
+        let factor = remainder.last()?.div(leading)?;
+        for (index, coefficient) in divisor.iter().enumerate() {
+            let position = index + shift;
+            let product = coefficient.mul(factor)?;
+            remainder[position] = remainder[position].sub(product)?;
+        }
+        remainder = trim_polynomial(&remainder);
+    }
+    Some(remainder)
+}
+
+/// Exact polynomial division, or `None` when the division does not come out
+/// even (which cannot happen for a gcd, but the arithmetic is checked).
+fn polynomial_div(dividend: &[Rat], divisor: &[Rat]) -> Option<Vec<Rat>> {
+    let mut remainder = trim_polynomial(dividend);
+    let degree = divisor.len().checked_sub(1)?;
+    let leading = *divisor.last()?;
+    let mut quotient = vec![Rat::from_int(0); remainder.len().saturating_sub(degree)];
+    while remainder.len() > degree {
+        let shift = remainder.len() - 1 - degree;
+        let factor = remainder.last()?.div(leading)?;
+        quotient[shift] = factor;
+        for (index, coefficient) in divisor.iter().enumerate() {
+            let position = index + shift;
+            let product = coefficient.mul(factor)?;
+            remainder[position] = remainder[position].sub(product)?;
+        }
+        remainder = trim_polynomial(&remainder);
+    }
+    if remainder.iter().any(|coefficient| coefficient.num != 0) {
+        return None;
+    }
+    Some(trim_polynomial(&quotient))
 }
 
 /// `FreeFactors[u, x]`: the product of the factors of `u` that do not mention
