@@ -1,4 +1,5 @@
 #![allow(missing_docs)]
+#![allow(missing_docs)]
 //! Maple-style plotting functions.
 //!
 //! Provides: `plot`, `plot3d`, `implicitplot`, `listplot`, `pointplot`,
@@ -346,5 +347,28 @@ mod tests {
     fn test_animate() {
         let a = animate("sin(k*x)", (1.0, 3.0), "k");
         assert!(!a.frames.is_empty());
+    }
+}
+
+#[cfg(test)]
+mod extra_tests {
+    use super::*;
+
+    #[test]
+    fn test_plot_sin_range() {
+        let p = plot("sin(x)", (0.0, 3.14));
+        assert_eq!(p.samples, 200);
+    }
+
+    #[test]
+    fn test_plot3d_mesh_size() {
+        let p = plot3d("x*y", (0.0, 1.0), (0.0, 1.0));
+        assert_eq!(p.sample_mesh().len(), 50 * 50);
+    }
+
+    #[test]
+    fn test_animate_frames_count() {
+        let a = animate("cos(k*x)", (0.0, 2.0), "k");
+        assert_eq!(a.frames.len(), 10);
     }
 }
