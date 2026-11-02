@@ -2,6 +2,7 @@
 #![allow(missing_docs)]
 #![allow(missing_docs)]
 #![allow(missing_docs)]
+#![allow(missing_docs)]
 //! Maple's calculus commands: `eval`, `limit`, `solve`, `simplify`.
 //!
 //! They read a [`Term`] tree and answer with another one, because their answer
@@ -51,6 +52,7 @@ pub fn command(name: &str, children: &[Term]) -> Option<Term> {
         "convert" => convert_command(children),
         "discont" => discont_command(children),
         "fdiscont" => fdiscont_command(children),
+        "iscont" => iscont_command(children),
         "diff" => diff_command(children),
         "int" => int_command(children)
             .map(|t| crate::symbolic::identity::simplify(&t))
@@ -3243,4 +3245,13 @@ pub fn discont_command(children: &[Term]) -> Option<Term> {
         return None;
     }
     Some(Term::Call("discont".to_owned(), children.to_vec()))
+}
+
+/// `iscont` — test continuity on an interval.
+/// Maple: `iscont(expr, x = a .. b)` / `iscont(expr, x = a .. b, 'closed')` / `iscont(expr, x = a .. b, 'open')`
+pub fn iscont_command(children: &[Term]) -> Option<Term> {
+    if children.len() < 2 || children.len() > 4 {
+        return None;
+    }
+    Some(Term::Call("iscont".to_owned(), children.to_vec()))
 }
