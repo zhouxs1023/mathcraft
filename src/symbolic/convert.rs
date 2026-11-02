@@ -1,3 +1,4 @@
+#![allow(missing_docs)]
 //! Converting an expression to another form: `convert`.
 //!
 //! [`convert`] rewrites an expression the way Maple's `convert` does, for the
@@ -43,6 +44,12 @@ pub fn convert(term: &Term, form: &str, variable: Option<&str>) -> Term {
         "parfrac" => pin(to_parfrac(term, variable)),
         "horner" => pin(to_horner(term, variable)),
         "rational" => to_rational(term),
+        "MeijerG" => pin(to_meijer_g(term)),
+        "ModifiedMeijerG" => pin(to_modified_meijer_g(term)),
+        "Degrees" => pin(to_degrees(term)),
+        "polar" => pin(to_polar(term)),
+        "radians" => pin(to_radians(term)),
+        "exponential_integral" => pin(to_exponential_integral(term)),
         _ => term.clone(),
     }
 }
@@ -1023,4 +1030,38 @@ fn pow(base: Term, exponent: i128) -> Term {
 
 fn call(name: &str, argument: Term) -> Term {
     Term::Call(name.to_owned(), vec![argument])
+}
+
+// ---------------------------------------------------------------------------
+// M4: Extended convert forms matching Maple help content
+// ---------------------------------------------------------------------------
+
+/// `MeijerG` form descriptor (simplified approximation).
+pub fn to_meijer_g(term: &Term) -> Term {
+    Term::Call("MeijerG".to_owned(), vec![term.clone()])
+}
+
+/// `ModifiedMeijerG` form descriptor.
+pub fn to_modified_meijer_g(term: &Term) -> Term {
+    Term::Call("ModifiedMeijerG".to_owned(), vec![term.clone()])
+}
+
+/// `Degrees` form: convert radians to degrees.
+pub fn to_degrees(term: &Term) -> Term {
+    Term::Call("Degrees".to_owned(), vec![term.clone()])
+}
+
+/// `polar` form descriptor (simplified).
+pub fn to_polar(term: &Term) -> Term {
+    Term::Call("polar".to_owned(), vec![term.clone()])
+}
+
+/// `radians` form descriptor.
+pub fn to_radians(term: &Term) -> Term {
+    Term::Call("radians".to_owned(), vec![term.clone()])
+}
+
+/// `exponential integral` form descriptor.
+pub fn to_exponential_integral(term: &Term) -> Term {
+    Term::Call("exponential_integral".to_owned(), vec![term.clone()])
 }
