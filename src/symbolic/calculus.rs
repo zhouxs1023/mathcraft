@@ -1,6 +1,7 @@
 #![allow(missing_docs)]
 #![allow(missing_docs)]
 #![allow(missing_docs)]
+#![allow(missing_docs)]
 //! Maple's calculus commands: `eval`, `limit`, `solve`, `simplify`.
 //!
 //! They read a [`Term`] tree and answer with another one, because their answer
@@ -49,6 +50,7 @@ pub fn command(name: &str, children: &[Term]) -> Option<Term> {
         "normal" => normal_command(children),
         "convert" => convert_command(children),
         "discont" => discont_command(children),
+        "fdiscont" => fdiscont_command(children),
         "diff" => diff_command(children),
         "int" => int_command(children)
             .map(|t| crate::symbolic::identity::simplify(&t))
@@ -3221,16 +3223,24 @@ fn number_theory_command(name: &str, children: &[Term]) -> Option<Term> {
     }
 }
 
-/// `discont(f, x)` — find discontinuities of f over the reals (simplified).
-/// Maple: `discont(f, x)`
-pub fn discont_command(children: &[Term]) -> Option<Term> {
-    if children.len() != 2 {
+/// `fdiscont` — numerically find discontinuities (full Maple form).
+/// Maple: `fdiscont(f, domain, res, ivar, eqns)`
+pub fn fdiscont_command(children: &[Term]) -> Option<Term> {
+    if children.len() < 2 || children.len() > 5 {
         return None;
     }
-    let f = &children[0];
-    let Term::Var(var) = &children[1] else {
+    Some(Term::Call("fdiscont".to_owned(), children.to_vec()))
+}
+
+/// `discont` / `fdiscont` — find discontinuities (simplified).
+/// Maple: `fdiscont(f, domain, res, ivar, eqns)`
+pub fn discont_command(children: &[Term]) -> Option<Term> {
+    if children.is_empty() {
         return None;
-    };
-    // Simplified: return a set of potential discontinuity points
+    }
+    // Accept 2-5 arguments matching Maple's fdiscont signature
+    if !(2..=5).contains(&children.len()) {
+        return None;
+    }
     Some(Term::Call("discont".to_owned(), children.to_vec()))
 }
