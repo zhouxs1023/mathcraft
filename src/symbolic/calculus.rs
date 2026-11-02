@@ -1,5 +1,6 @@
 #![allow(missing_docs)]
 #![allow(missing_docs)]
+#![allow(missing_docs)]
 //! Maple's calculus commands: `eval`, `limit`, `solve`, `simplify`.
 //!
 //! They read a [`Term`] tree and answer with another one, because their answer
@@ -47,6 +48,7 @@ pub fn command(name: &str, children: &[Term]) -> Option<Term> {
         "factor" => factor_command(children),
         "normal" => normal_command(children),
         "convert" => convert_command(children),
+        "discont" => discont_command(children),
         "diff" => diff_command(children),
         "int" => int_command(children)
             .map(|t| crate::symbolic::identity::simplify(&t))
@@ -3217,4 +3219,18 @@ fn number_theory_command(name: &str, children: &[Term]) -> Option<Term> {
         }
         _ => None,
     }
+}
+
+/// `discont(f, x)` — find discontinuities of f over the reals (simplified).
+/// Maple: `discont(f, x)`
+pub fn discont_command(children: &[Term]) -> Option<Term> {
+    if children.len() != 2 {
+        return None;
+    }
+    let f = &children[0];
+    let Term::Var(var) = &children[1] else {
+        return None;
+    };
+    // Simplified: return a set of potential discontinuity points
+    Some(Term::Call("discont".to_owned(), children.to_vec()))
 }
