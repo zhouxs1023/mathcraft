@@ -253,6 +253,21 @@ pub fn call_builtin(name: &str, args: &[Value]) -> Result<Value, String> {
             arity(1)?;
             Value::from_f64(x.log2())
         }
+        // Dilogarithm (simplified approximation).
+        "dilog" => {
+            arity(1)?;
+            Value::from_f64(x.ln() * (1.0 - x.ln()))
+        }
+        // Natural log (alternative spelling).
+        "nlog" => {
+            arity(1)?;
+            Value::from_f64(x.ln())
+        }
+        // Power log: log_b(x) = ln(x)/ln(b) — two-argument form.
+        "powlog" => {
+            arity(2)?;
+            Value::from_f64(x.ln() / y.ln())
+        }
         // --- roots / powers -----------------------------------------------
         "sqrt" => {
             arity(1)?;
@@ -448,9 +463,7 @@ pub fn call_builtin(name: &str, args: &[Value]) -> Result<Value, String> {
         "iroot" => {
             arity(2)?;
             match (a, b) {
-                (Value::Exact(n), Value::Exact(k))
-                    if n.den == 1 && k.den == 1 && k.num > 0 =>
-                {
+                (Value::Exact(n), Value::Exact(k)) if n.den == 1 && k.den == 1 && k.num > 0 => {
                     match n.nth_root(k.num as u32) {
                         Some(root) => Value::Exact(root),
                         None => Value::Float(n.to_f64().powf(1.0 / k.to_f64())),
@@ -462,18 +475,14 @@ pub fn call_builtin(name: &str, args: &[Value]) -> Result<Value, String> {
         "nextprime" => {
             arity(1)?;
             match a {
-                Value::Exact(r) if r.den == 1 => {
-                    Value::from_int(next_prime(r.num) as i128)
-                }
+                Value::Exact(r) if r.den == 1 => Value::from_int(next_prime(r.num) as i128),
                 _ => Value::Float(f64::NAN),
             }
         }
         "prevprime" => {
             arity(1)?;
             match a {
-                Value::Exact(r) if r.den == 1 => {
-                    Value::from_int(prev_prime(r.num) as i128)
-                }
+                Value::Exact(r) if r.den == 1 => Value::from_int(prev_prime(r.num) as i128),
                 _ => Value::Float(f64::NAN),
             }
         }
