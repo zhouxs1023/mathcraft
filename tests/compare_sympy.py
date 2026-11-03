@@ -1,7 +1,7 @@
 """
 mathcraft JIT — multi-backend evaluation benchmark.
 
-Compares the RSSN JIT (scalar bulk, f64x2 batch, f64x4 batch) against:
+Compares the MATH JIT (scalar bulk, f64x2 batch, f64x4 batch) against:
   • NumPy      — hand-optimised ufunc chain
   • numexpr    — JIT-compiled string expressions (multi-threaded, optional)
   • Numba      — LLVM-JIT compiled nopython ufuncs (optional, AOT warmed)
@@ -86,7 +86,7 @@ def _sig(fn, argtypes, restype):
     fn.restype = restype
 
 
-class RssnEGraphConfig(ctypes.Structure):
+class MathEGraphConfig(ctypes.Structure):
     _fields_ = [
         ("max_rounds", ctypes.c_uint32),
         ("max_merges", ctypes.c_uint32),
@@ -95,24 +95,24 @@ class RssnEGraphConfig(ctypes.Structure):
     ]
 
 
-_sig(lib.rssn_dag_new, [], c_void_p)
-_sig(lib.rssn_dag_free, [c_void_p], None)
-_sig(lib.rssn_dag_parse, [c_void_p, c_char_p, UInt32P], c_int)
-_sig(lib.rssn_dag_simplify, [c_void_p, c_uint32], c_uint32)
+_sig(lib.math_dag_new, [], c_void_p)
+_sig(lib.math_dag_free, [c_void_p], None)
+_sig(lib.math_dag_parse, [c_void_p, c_char_p, UInt32P], c_int)
+_sig(lib.math_dag_simplify, [c_void_p, c_uint32], c_uint32)
 _sig(
-    lib.rssn_dag_simplify_with_egraph,
-    [c_void_p, c_uint32, RssnEGraphConfig, UInt32P],
+    lib.math_dag_simplify_with_egraph,
+    [c_void_p, c_uint32, MathEGraphConfig, UInt32P],
     c_int,
 )
-_sig(lib.rssn_dag_compile, [c_void_p, c_uint32, VoidPP], c_int)
-_sig(lib.rssn_dag_compile_batch, [c_void_p, c_uint32, VoidPP], c_int)
-_sig(lib.rssn_dag_compile_batch_f64x4, [c_void_p, c_uint32, VoidPP], c_int)
-_sig(lib.rssn_dag_compile_batch_f64x8, [c_void_p, c_uint32, VoidPP], c_int)
-_sig(lib.rssn_dag_execute_bulk, [c_void_p, VoidPP, c_uint32, c_size_t, DoubleP], c_int)
-_sig(lib.rssn_dag_execute_batch, [c_void_p, VoidPP, c_size_t, DoubleP], c_int)
+_sig(lib.math_dag_compile, [c_void_p, c_uint32, VoidPP], c_int)
+_sig(lib.math_dag_compile_batch, [c_void_p, c_uint32, VoidPP], c_int)
+_sig(lib.math_dag_compile_batch_f64x4, [c_void_p, c_uint32, VoidPP], c_int)
+_sig(lib.math_dag_compile_batch_f64x8, [c_void_p, c_uint32, VoidPP], c_int)
+_sig(lib.math_dag_execute_bulk, [c_void_p, VoidPP, c_uint32, c_size_t, DoubleP], c_int)
+_sig(lib.math_dag_execute_batch, [c_void_p, VoidPP, c_size_t, DoubleP], c_int)
 # n_workers=0 → auto-detect (logical CPUs, capped at 16)
 _sig(
-    lib.rssn_dag_execute_batch_parallel,
+    lib.math_dag_execute_batch_parallel,
     [c_void_p, VoidPP, c_uint32, c_size_t, DoubleP, c_uint32],
     c_int,
 )
@@ -129,40 +129,40 @@ def build_expr(expr_str: str):
     """Parse, simplify, and JIT-compile an expression string.
     Returns (builder, scalar_ptr, batch_ptr_or_None, batch_f64x4_ptr_or_None).
     """
-    builder = lib.rssn_dag_new()
+    builder = lib.math_dag_new()
     root_id = ctypes.c_uint32(0)
-    status = lib.rssn_dag_parse(builder, expr_str.encode(), ctypes.byref(root_id))
+    status = lib.math_dag_parse(builder, expr_str.encode(), ctypes.byref(root_id))
     assert status == 0, f"parse failed ({status}) for: {expr_str!r}"
 
     # Use the powerful E-graph saturation simplifier.
-    cfg = RssnEGraphConfig(
+    cfg = MathEGraphConfig(
         max_rounds=8, max_merges=512, max_new_nodes=1024, strict_ieee754_signed_zero=0
     )
     simp_id_val = ctypes.c_uint32(0)
-    status = lib.rssn_dag_simplify_with_egraph(
+    status = lib.math_dag_simplify_with_egraph(
         builder, root_id, cfg, ctypes.byref(simp_id_val)
     )
     assert status == 0, f"egraph simplify failed ({status})"
     simp_id = simp_id_val.value
 
     scalar_ptr = ctypes.c_void_p()
-    status = lib.rssn_dag_compile(builder, simp_id, ctypes.byref(scalar_ptr))
+    status = lib.math_dag_compile(builder, simp_id, ctypes.byref(scalar_ptr))
     assert status == 0 and scalar_ptr.value, (
         f"scalar compile failed ({status}) for: {expr_str!r}"
     )
 
     batch_ptr = ctypes.c_void_p()
-    bst = lib.rssn_dag_compile_batch(builder, simp_id, ctypes.byref(batch_ptr))
+    bst = lib.math_dag_compile_batch(builder, simp_id, ctypes.byref(batch_ptr))
     has_batch = bst == 0 and bool(batch_ptr.value)
 
     batch_f64x4_ptr = ctypes.c_void_p()
-    bst_f64x4 = lib.rssn_dag_compile_batch_f64x4(
+    bst_f64x4 = lib.math_dag_compile_batch_f64x4(
         builder, simp_id, ctypes.byref(batch_f64x4_ptr)
     )
     has_batch_f64x4 = bst_f64x4 == 0 and bool(batch_f64x4_ptr.value)
 
     batch_f64x8_ptr = ctypes.c_void_p()
-    bst_f64x8 = lib.rssn_dag_compile_batch_f64x8(
+    bst_f64x8 = lib.math_dag_compile_batch_f64x8(
         builder, simp_id, ctypes.byref(batch_f64x8_ptr)
     )
     has_batch_f64x8 = bst_f64x8 == 0 and bool(batch_f64x8_ptr.value)
@@ -204,7 +204,7 @@ def speedup_str(ref_t, t):
 
 # ── Expression suite ───────────────────────────────────────────────────────
 # Each entry:
-#   (display_name, rssn_expr_str, n_vars,
+#   (display_name, math_expr_str, n_vars,
 #    numpy_fn(*arrays) -> array,
 #    numexpr_str,          # expression string for ne.evaluate(); None to skip
 #    numba_fn_factory,     # callable(N) -> jit_fn(*arrays); None to skip
@@ -441,81 +441,81 @@ def run_benchmark():
         args = [cols_data[v] for v in var_order[:n_vars]]
 
         # warm-up the instruction cache
-        lib.rssn_dag_execute_bulk(scalar_ptr, cols, n_vars, N, out_p)
+        lib.math_dag_execute_bulk(scalar_ptr, cols, n_vars, N, out_p)
 
-        # ── RSSN JIT bulk ─────────────────────────────────────────────────
+        # ── MATH JIT bulk ─────────────────────────────────────────────────
         def rust_bulk():
-            lib.rssn_dag_execute_bulk(scalar_ptr, cols, n_vars, N, out_p)
+            lib.math_dag_execute_bulk(scalar_ptr, cols, n_vars, N, out_p)
 
         t_bulk = bench_fn(rust_bulk)
         rust_bulk_out = out.copy()
 
-        # ── RSSN JIT batch f64x2 ─────────────────────────────────────────
+        # ── MATH JIT batch f64x2 ─────────────────────────────────────────
         t_batch = None
         rust_batch_out = None
         if batch_ptr is not None:
 
             def rust_batch():
-                lib.rssn_dag_execute_batch(batch_ptr, cols, N, out_p)
+                lib.math_dag_execute_batch(batch_ptr, cols, N, out_p)
 
             t_batch = bench_fn(rust_batch)
             rust_batch_out = out.copy()
 
-        # ── RSSN JIT batch f64x4 ─────────────────────────────────────────
+        # ── MATH JIT batch f64x4 ─────────────────────────────────────────
         t_batch4 = None
         rust_batch4_out = None
         if batch_f64x4_ptr is not None:
 
             def rust_batch4():
-                lib.rssn_dag_execute_batch(batch_f64x4_ptr, cols, N, out_p)
+                lib.math_dag_execute_batch(batch_f64x4_ptr, cols, N, out_p)
 
             t_batch4 = bench_fn(rust_batch4)
             rust_batch4_out = out.copy()
 
-        # ── RSSN JIT batch f64x8 (4×F64X2, ILP-8) ────────────────────────
+        # ── MATH JIT batch f64x8 (4×F64X2, ILP-8) ────────────────────────
         t_batch8 = None
         rust_batch8_out = None
         if batch_f64x8_ptr is not None:
 
             def rust_batch8():
-                lib.rssn_dag_execute_batch(batch_f64x8_ptr, cols, N, out_p)
+                lib.math_dag_execute_batch(batch_f64x8_ptr, cols, N, out_p)
 
             t_batch8 = bench_fn(rust_batch8)
             rust_batch8_out = out.copy()
 
-        # ── RSSN JIT batch f64x2 parallel ────────────────────────────────
+        # ── MATH JIT batch f64x2 parallel ────────────────────────────────
         t_batch_par = None
         rust_batch_par_out = None
         if batch_ptr is not None:
 
             def rust_batch_par():
-                lib.rssn_dag_execute_batch_parallel(
+                lib.math_dag_execute_batch_parallel(
                     batch_ptr, cols, n_vars, N, out_p, 0
                 )
 
             t_batch_par = bench_fn(rust_batch_par)
             rust_batch_par_out = out.copy()
 
-        # ── RSSN JIT batch f64x4 parallel ────────────────────────────────
+        # ── MATH JIT batch f64x4 parallel ────────────────────────────────
         t_batch4_par = None
         rust_batch4_par_out = None
         if batch_f64x4_ptr is not None:
 
             def rust_batch4_par():
-                lib.rssn_dag_execute_batch_parallel(
+                lib.math_dag_execute_batch_parallel(
                     batch_f64x4_ptr, cols, n_vars, N, out_p, 0
                 )
 
             t_batch4_par = bench_fn(rust_batch4_par)
             rust_batch4_par_out = out.copy()
 
-        # ── RSSN JIT batch f64x8 parallel (4×F64X2 × dtact workers) ─────
+        # ── MATH JIT batch f64x8 parallel (4×F64X2 × dtact workers) ─────
         t_batch8_par = None
         rust_batch8_par_out = None
         if batch_f64x8_ptr is not None:
 
             def rust_batch8_par():
-                lib.rssn_dag_execute_batch_parallel(
+                lib.math_dag_execute_batch_parallel(
                     batch_f64x8_ptr, cols, n_vars, N, out_p, 0
                 )
 
@@ -572,20 +572,20 @@ def run_benchmark():
 
         # ── Print timing rows ─────────────────────────────────────────────
         print()
-        print_row("RSSN JIT  bulk  (scalar, Rust loop)", t_bulk, N, t_numpy)
+        print_row("MATH JIT  bulk  (scalar, Rust loop)", t_bulk, N, t_numpy)
         if t_batch is not None:
-            print_row("RSSN JIT  batch f64x2", t_batch, N, t_numpy)
+            print_row("MATH JIT  batch f64x2", t_batch, N, t_numpy)
         if t_batch_par is not None:
-            print_row("RSSN JIT  f64x2 parallel", t_batch_par, N, t_numpy)
+            print_row("MATH JIT  f64x2 parallel", t_batch_par, N, t_numpy)
         if t_batch4 is not None:
-            print_row("RSSN JIT  batch f64x4 (2×F64X2)", t_batch4, N, t_numpy)
+            print_row("MATH JIT  batch f64x4 (2×F64X2)", t_batch4, N, t_numpy)
         if t_batch4_par is not None:
-            print_row("RSSN JIT  f64x4 parallel", t_batch4_par, N, t_numpy)
+            print_row("MATH JIT  f64x4 parallel", t_batch4_par, N, t_numpy)
         if t_batch8 is not None:
-            print_row("RSSN JIT  batch f64x8 (4×F64X2)", t_batch8, N, t_numpy)
+            print_row("MATH JIT  batch f64x8 (4×F64X2)", t_batch8, N, t_numpy)
         if t_batch8_par is not None:
             print_row(
-                "RSSN JIT  f64x8 parallel (dtact fibers)", t_batch8_par, N, t_numpy
+                "MATH JIT  f64x8 parallel (dtact fibers)", t_batch8_par, N, t_numpy
             )
         print_row("NumPy     (SIMD/C, hand-optimised)", t_numpy, N)
         if t_ne is not None:
@@ -639,7 +639,7 @@ def run_benchmark():
         ops = sum(expr_str.count(c) for c in "+-*/^")
         tmp_mb = ops * N * 8 / 1024 / 1024
         print(f"\n  NumPy temp arrays: ~{ops} binary ops → ~{tmp_mb:.0f} MB peak")
-        print("  RSSN JIT: 0 temp arrays — register-resident across entire expression")
+        print("  MATH JIT: 0 temp arrays — register-resident across entire expression")
         if HAS_NUMEXPR:
             print("  numexpr:  ≈0 temp arrays — its own AST-based evaluator")
         if HAS_NUMBA:
@@ -661,7 +661,7 @@ def run_benchmark():
                 t_sympy,
             )
         )
-        lib.rssn_dag_free(builder)
+        lib.math_dag_free(builder)
 
     # ── Summary table ───────────────────────────────────────────────────────
     print(f"\n{sep}")
@@ -715,12 +715,12 @@ def run_benchmark():
   Observations:
   • Speedup grows with expression complexity as NumPy's intermediates
     overflow L2/L3 cache at N={N:,}.
-  • RSSN JIT is register-resident: pays one mem read/write per input.
+  • MATH JIT is register-resident: pays one mem read/write per input.
   • numexpr parses a string AST and avoids most temporaries; competitive
-    on simple expressions, RSSN wins on deeply nested trees (no Python
+    on simple expressions, MATH wins on deeply nested trees (no Python
     overhead, full algebraic simplification, custom FMA peepholes).
   • Numba (vectorized) compiles a scalar kernel to LLVM; matches or
-    exceeds NumPy on simple ops, RSSN f64x4 pulls ahead on complex ones.
+    exceeds NumPy on simple ops, MATH f64x4 pulls ahead on complex ones.
 """)
     print(sep)
 

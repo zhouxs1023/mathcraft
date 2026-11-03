@@ -3,13 +3,13 @@
 [![Crates.io](https://img.shields.io/crates/v/mathcraft.svg)](https://crates.io/crates/mathcraft)
 [![Docs.rs](https://docs.rs/mathcraft/badge.svg)](https://docs.rs/mathcraft)
 [![License](https://img.shields.io/crates/l/mathcraft)](LICENSE)
-[![Scc Count Badge Code](https://sloc.xyz/github/Apich-Organization/mathcraft/?category=code)](https://github.com/Apich-Organization/mathcraft/)
-[![Scc Count Badge Lines](https://sloc.xyz/github/Apich-Organization/mathcraft/?category=lines)](https://github.com/Apich-Organization/mathcraft/)
-[![Scc Count Badge Comments](https://sloc.xyz/github/Apich-Organization/mathcraft/?category=comments)](https://github.com/Apich-Organization/mathcraft/)
+[![Scc Count Badge Code](https://sloc.xyz/github/zhouxs1023/mathcraft/?category=code)](https://github.com/zhouxs1023/mathcraft/)
+[![Scc Count Badge Lines](https://sloc.xyz/github/zhouxs1023/mathcraft/?category=lines)](https://github.com/zhouxs1023/mathcraft/)
+[![Scc Count Badge Comments](https://sloc.xyz/github/zhouxs1023/mathcraft/?category=comments)](https://github.com/zhouxs1023/mathcraft/)
 [![Discord Server](https://img.shields.io/discord/1459399539403522074.svg?label=Discord&logo=discord&color=blue)](https://discord.gg/D5e2czMTT9)
 [![DOI](https://zenodo.org/badge/DOI/10.6084/m9.figshare.31044715.svg)](https://doi.org/10.6084/m9.figshare.31044715)
 
-**mathcraft** is the symbolic computation engine of the [rssn](https://github.com/Apich-Organization/rssn) project.
+**mathcraft** is the symbolic computation engine of the [math](https://github.com/zhouxs1023/mathcraft) project.
 It provides:
 
 - a **hash-consed expression DAG** for structurally-shared, deduplicated storage of symbolic expressions;
@@ -177,8 +177,8 @@ let _rule_reg = reg.build_rule_registry();
 
 #define CHECK(call, msg)                                        \
     do {                                                        \
-        enum RssnStatus _s = (call);                           \
-        if (_s != RssnStatusSuccess) {                          \
+        enum MathStatus _s = (call);                           \
+        if (_s != MathStatusSuccess) {                          \
             fprintf(stderr, "FAIL [status=%d]: %s\n", _s, msg); \
             exit(1);                                            \
         }                                                       \
@@ -192,25 +192,25 @@ static double relu_impl(double x) { return x > 0.0 ? x : 0.0; }
 int main(void)
 {
     /* ── 1. Build the expression: x^2 + 2*x + 1 ─────────────────────────── */
-    struct DagBuilder *dag = rssn_dag_new();
-    if (!dag) { fputs("rssn_dag_new failed\n", stderr); return 1; }
+    struct DagBuilder *dag = math_dag_new();
+    if (!dag) { fputs("math_dag_new failed\n", stderr); return 1; }
 
     uint32_t x_id, two_id, one_id;
     uint32_t x2_id, two_x_id, sum1_id, root_id;
 
-    CHECK(rssn_dag_variable_v2(dag, "x", &x_id),       "variable x");
-    CHECK(rssn_dag_constant_v2(dag, 2.0, &two_id),     "constant 2");
-    CHECK(rssn_dag_constant_v2(dag, 1.0, &one_id),     "constant 1");
-    CHECK(rssn_dag_pow_v2    (dag, x_id, two_id, &x2_id),    "x^2");
-    CHECK(rssn_dag_mul_v2    (dag, two_id, x_id, &two_x_id), "2*x");
-    CHECK(rssn_dag_add_v2    (dag, x2_id, two_x_id, &sum1_id), "x^2+2x");
-    CHECK(rssn_dag_add_v2    (dag, sum1_id, one_id, &root_id), "x^2+2x+1");
+    CHECK(math_dag_variable_v2(dag, "x", &x_id),       "variable x");
+    CHECK(math_dag_constant_v2(dag, 2.0, &two_id),     "constant 2");
+    CHECK(math_dag_constant_v2(dag, 1.0, &one_id),     "constant 1");
+    CHECK(math_dag_pow_v2    (dag, x_id, two_id, &x2_id),    "x^2");
+    CHECK(math_dag_mul_v2    (dag, two_id, x_id, &two_x_id), "2*x");
+    CHECK(math_dag_add_v2    (dag, x2_id, two_x_id, &sum1_id), "x^2+2x");
+    CHECK(math_dag_add_v2    (dag, sum1_id, one_id, &root_id), "x^2+2x+1");
 
     printf("Expression built.  Root node id = %u\n", root_id);
 
     /* ── 2. JIT compile ──────────────────────────────────────────────────── */
     void *fn_ptr = NULL;
-    CHECK(rssn_dag_compile_v2(dag, root_id, &fn_ptr), "compile x^2+2x+1");
+    CHECK(math_dag_compile_v2(dag, root_id, &fn_ptr), "compile x^2+2x+1");
 
     /* ── 3. Evaluate at several x values ────────────────────────────────── */
     printf("\nx^2 + 2x + 1  (should equal (x+1)^2):\n");
@@ -218,7 +218,7 @@ int main(void)
     for (int i = 0; i < 6; i++) {
         double result = 0.0;
         double vars[] = { xs[i] };
-        CHECK(rssn_dag_execute_v2(fn_ptr, vars, &result), "execute");
+        CHECK(math_dag_execute_v2(fn_ptr, vars, &result), "execute");
         printf("  f(%.1f) = %.1f   expected %.1f%s\n",
                xs[i], result, (xs[i] + 1.0) * (xs[i] + 1.0),
                result == (xs[i]+1.0)*(xs[i]+1.0) ? " ✓" : " ✗");
@@ -227,42 +227,42 @@ int main(void)
     /* ── 4. Custom operator: relu ────────────────────────────────────────── */
     printf("\nCustom operator  relu(x + 3):\n");
 
-    struct RssnCustomOpRegistry *reg = rssn_custom_op_registry_new();
+    struct MathCustomOpRegistry *reg = math_custom_op_registry_new();
     if (!reg) { fputs("registry_new failed\n", stderr); return 1; }
 
     /* Build relu(x + 3) first so we can intern the function name and get
      * the stable FnId assigned by the DagBuilder.  That same FnId must be
      * used when registering the eval_fn pointer in the custom-op registry. */
-    struct DagBuilder *dag2 = rssn_dag_new();
+    struct DagBuilder *dag2 = math_dag_new();
     uint32_t x2, three_id, xp3_id, relu_fn_id, relu_node;
-    CHECK(rssn_dag_variable_v2(dag2, "x",    &x2),       "variable x");
-    CHECK(rssn_dag_constant_v2(dag2, 3.0,    &three_id), "constant 3");
-    CHECK(rssn_dag_add_v2     (dag2, x2, three_id, &xp3_id), "x+3");
+    CHECK(math_dag_variable_v2(dag2, "x",    &x2),       "variable x");
+    CHECK(math_dag_constant_v2(dag2, 3.0,    &three_id), "constant 3");
+    CHECK(math_dag_add_v2     (dag2, x2, three_id, &xp3_id), "x+3");
 
     /* Intern "relu" in dag2 — this allocates the FnId we must use everywhere. */
-    relu_fn_id = rssn_dag_intern_function(dag2, "relu");
+    relu_fn_id = math_dag_intern_function(dag2, "relu");
     if (relu_fn_id == (uint32_t)-1) {
-        fputs("rssn_dag_intern_function failed\n", stderr); return 1;
+        fputs("math_dag_intern_function failed\n", stderr); return 1;
     }
 
     /* Register the eval pointer under the SAME FnId that the builder assigned. */
-    CHECK(rssn_custom_op_register_fn1(reg, relu_fn_id, "relu",
+    CHECK(math_custom_op_register_fn1(reg, relu_fn_id, "relu",
                                       (double(*)(double))relu_impl,
                                       /*vectorizable=*/1),
           "register relu");
 
-    CHECK(rssn_dag_call_fn_v2 (dag2, relu_fn_id, &xp3_id, 1, &relu_node),
+    CHECK(math_dag_call_fn_v2 (dag2, relu_fn_id, &xp3_id, 1, &relu_node),
           "relu(x+3)");
 
     void *relu_fn = NULL;
-    CHECK(rssn_dag_compile_with_custom_ops(dag2, relu_node, reg, &relu_fn),
+    CHECK(math_dag_compile_with_custom_ops(dag2, relu_node, reg, &relu_fn),
           "compile relu(x+3)");
 
     double test_xs[] = { -5.0, -3.0, -1.0, 0.0, 2.0 };
     for (int i = 0; i < 5; i++) {
         double result = 0.0, expected;
         double v[] = { test_xs[i] };
-        CHECK(rssn_dag_execute_v2(relu_fn, v, &result), "execute relu");
+        CHECK(math_dag_execute_v2(relu_fn, v, &result), "execute relu");
         expected = (test_xs[i] + 3.0) > 0.0 ? (test_xs[i] + 3.0) : 0.0;
         printf("  relu(%.1f + 3) = %.1f   expected %.1f%s\n",
                test_xs[i], result, expected,
@@ -270,9 +270,9 @@ int main(void)
     }
 
     /* ── cleanup ─────────────────────────────────────────────────────────── */
-    rssn_custom_op_registry_free(reg);
-    rssn_dag_free(dag2);
-    rssn_dag_free(dag);
+    math_custom_op_registry_free(reg);
+    math_dag_free(dag2);
+    math_dag_free(dag);
 
     puts("\nDone.");
     return 0;
@@ -371,4 +371,4 @@ Licensed under the [Apache 2.0 License](LICENSE).
 - [SECURITY.md](SECURITY.md) — responsible disclosure policy
 - [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md) — community standards
 - [bench_reports.md](bench_reports.md) — full benchmark output
-- [GitHub Wiki](https://github.com/Apich-Organization/mathcraft/wiki) — extended documentation
+- [GitHub Wiki](https://github.com/zhouxs1023/mathcraft/wiki) — extended documentation

@@ -293,7 +293,7 @@ fn build_dag_node(
 /// Like [`dag_to_ast`] but returns `Err(AstError)` instead of an empty
 /// or partial projection when the input is empty or `root` is `DagNodeId::NONE`.
 ///
-/// This variant integrates with the `rssn_error!`-based error system so callers
+/// This variant integrates with the `math_error!`-based error system so callers
 /// can distinguish "empty input" from "conversion succeeded".
 ///
 /// # Errors

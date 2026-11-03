@@ -24,7 +24,7 @@ use crate::asm_presets::{
     div_f64x4, fma_f64x4, mul_f64x2, mul_f64x4, neg_f64x2, neg_f64x4, sqrt_f64x2, sqrt_f64x4,
     sub_f64x2, sub_f64x4,
 };
-use crate::rssn_error;
+use crate::math_error;
 
 // =========================================================================
 // Private scalar lane helpers (Change 7: deduplicate scalar fallback)
@@ -113,7 +113,7 @@ fn neon_available() -> bool {
     *HAS_NEON.get_or_init(crate::simd::detect::has_neon)
 }
 
-rssn_error! {
+math_error! {
     /// Reasons a batch arithmetic operation cannot proceed.
     #[derive(Debug, Clone, Copy, PartialEq, Eq)]
     pub enum BatchError {

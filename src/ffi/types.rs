@@ -9,7 +9,7 @@
 /// C consumers richer diagnostics without needing to inspect Rust error types.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[repr(C)]
-pub enum RssnStatus {
+pub enum MathStatus {
     /// Operation completed successfully.
     Success = 0,
     /// A null pointer was passed for a mandatory parameter.

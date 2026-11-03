@@ -304,7 +304,7 @@ mod tests {
     #[test]
     fn open_round_trip_via_tmpfile() {
         let dir = std::env::temp_dir();
-        let path = dir.join(format!("rssn_mmap_test_{}.bin", std::process::id()));
+        let path = dir.join(format!("math_mmap_test_{}.bin", std::process::id()));
         {
             let mut f = std::fs::File::create(&path).expect("create");
             f.write_all(&[0xDE, 0xAD, 0xBE, 0xEF, 0x42, 0x00, 0x11, 0x22, 0x33])
@@ -323,7 +323,7 @@ mod tests {
     #[test]
     fn empty_file_works() {
         let dir = std::env::temp_dir();
-        let path = dir.join(format!("rssn_mmap_empty_{}.bin", std::process::id()));
+        let path = dir.join(format!("math_mmap_empty_{}.bin", std::process::id()));
         std::fs::File::create(&path).expect("create");
         let buf = MmapBuffer::open(&path).expect("open");
         assert_eq!(buf.len(), 0);

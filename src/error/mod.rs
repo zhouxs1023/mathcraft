@@ -1,6 +1,6 @@
 //! Cold-path error infrastructure.
 //!
-//! Provides the `rssn_error!` macro that generates, for every variant of an
+//! Provides the `math_error!` macro that generates, for every variant of an
 //! error enum, a `cold_*` constructor marked `#[cold]` `#[inline(never)]`
 //! `#[track_caller]`. The hot path branches into these constructors only on
 //! genuine failure, keeping the success path's I-cache footprint minimal and
@@ -14,7 +14,7 @@
 use core::fmt;
 
 // =========================================================================
-// The rssn_error! macro
+// The math_error! macro
 // =========================================================================
 
 /// Declares an error enum together with one `#[cold]` constructor per variant.
@@ -32,7 +32,7 @@ use core::fmt;
 /// preserve caller location.
 #[doc(hidden)]
 #[macro_export]
-macro_rules! rssn_error {
+macro_rules! math_error {
     (
         $(#[$meta:meta])*
         $vis:vis enum $name:ident {
@@ -72,7 +72,7 @@ macro_rules! rssn_error {
 // Module-level error enums
 // =========================================================================
 
-rssn_error! {
+math_error! {
     /// AST / projection-layer failures.
     #[derive(Debug, Clone, PartialEq, Eq)]
     pub enum AstError {
@@ -87,7 +87,7 @@ rssn_error! {
     }
 }
 
-rssn_error! {
+math_error! {
     /// DAG arena / dedup / interning failures.
     #[derive(Debug, Clone, PartialEq, Eq)]
     pub enum DagError {
@@ -102,7 +102,7 @@ rssn_error! {
     }
 }
 
-rssn_error! {
+math_error! {
     /// JIT compilation pipeline failures.
     #[derive(Debug, Clone, PartialEq, Eq)]
     pub enum JitError {
@@ -119,7 +119,7 @@ rssn_error! {
     }
 }
 
-rssn_error! {
+math_error! {
     /// Parallel evaluation / chunking failures.
     #[derive(Debug, Clone, PartialEq, Eq)]
     pub enum ParallelError {
@@ -132,7 +132,7 @@ rssn_error! {
     }
 }
 
-rssn_error! {
+math_error! {
     /// Parser surface failures (token / grammar level).
     #[derive(Debug, Clone, PartialEq, Eq)]
     pub enum ParserError {
@@ -147,7 +147,7 @@ rssn_error! {
     }
 }
 
-rssn_error! {
+math_error! {
     /// Storage / cache / serialization failures.
     #[derive(Debug, Clone, PartialEq, Eq)]
     pub enum StorageError {
@@ -162,7 +162,7 @@ rssn_error! {
     }
 }
 
-rssn_error! {
+math_error! {
     /// FFI boundary failures.
     #[derive(Debug, Clone, PartialEq, Eq)]
     pub enum FfiError {

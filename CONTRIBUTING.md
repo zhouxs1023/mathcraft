@@ -69,7 +69,7 @@ Custom operators plug into all three back-ends at once via a
 
 ```bash
 # 1. Fork and clone
-git clone https://github.com/Apich-Organization/mathcraft.git
+git clone https://github.com/zhouxs1023/mathcraft.git
 cd mathcraft
 
 # 2. Build (JIT enabled by default)
@@ -151,7 +151,7 @@ The crate enforces an **intentionally strict** lint configuration in
 `src/asm_presets/add_f64x2_neon.rs` for the canonical pattern.
 
 **FFI functions** must:
-- return `RssnStatus` (not panic or abort on bad input);
+- return `MathStatus` (not panic or abort on bad input);
 - wrap the body in `catch_unwind(std::panic::AssertUnwindSafe(|| { … }))`;
 - check all pointer arguments for null before dereferencing.
 
@@ -226,7 +226,7 @@ Before marking a PR ready for review, confirm:
 ## 8. Good first issues
 
 Look for issues tagged
-[`good first issue`](https://github.com/Apich-Organization/mathcraft/issues?q=is%3Aissue+label%3A%22good+first+issue%22)
+[`good first issue`](https://github.com/zhouxs1023/mathcraft/issues?q=is%3Aissue+label%3A%22good+first+issue%22)
 on GitHub.  Typical entry points:
 
 - Adding a missing doc comment or example to an existing public item.

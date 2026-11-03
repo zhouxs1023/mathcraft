@@ -3,9 +3,9 @@
 #[cfg(test)]
 mod simd_ffi_tests {
     use mathcraft::ffi::{
-        RssnStatus, rssn_async_join, rssn_dag_add, rssn_dag_compile, rssn_dag_compile_batch,
-        rssn_dag_compile_batch_f64x4, rssn_dag_constant, rssn_dag_execute, rssn_dag_execute_batch,
-        rssn_dag_free, rssn_dag_new, rssn_dag_simplify, rssn_dag_simplify_async, rssn_dag_variable,
+        MathStatus, math_async_join, math_dag_add, math_dag_compile, math_dag_compile_batch,
+        math_dag_compile_batch_f64x4, math_dag_constant, math_dag_execute, math_dag_execute_batch,
+        math_dag_free, math_dag_new, math_dag_simplify, math_dag_simplify_async, math_dag_variable,
     };
     use mathcraft::simd::{batch_add, batch_add_scalar, batch_hash, batch_mul, has_avx2};
     use std::ffi::CString;
@@ -43,89 +43,89 @@ mod simd_ffi_tests {
 
     #[test]
     fn test_ffi_builder_and_jit_lifecycle() {
-        let builder = rssn_dag_new();
+        let builder = math_dag_new();
         assert!(!builder.is_null());
 
         let x_name = CString::new("x").unwrap();
         let y_name = CString::new("y").unwrap();
 
-        let x = rssn_dag_variable(builder, x_name.as_ptr());
-        let y = rssn_dag_variable(builder, y_name.as_ptr());
-        let c = rssn_dag_constant(builder, 10.0);
+        let x = math_dag_variable(builder, x_name.as_ptr());
+        let y = math_dag_variable(builder, y_name.as_ptr());
+        let c = math_dag_constant(builder, 10.0);
 
-        let add1 = rssn_dag_add(builder, x, y);
-        let add2 = rssn_dag_add(builder, add1, c);
+        let add1 = math_dag_add(builder, x, y);
+        let add2 = math_dag_add(builder, add1, c);
 
         assert_ne!(add2, u32::MAX);
 
         // Simplify expression
-        let simplified = rssn_dag_simplify(builder, add2);
+        let simplified = math_dag_simplify(builder, add2);
         assert_ne!(simplified, u32::MAX);
 
         // Compile expression (requires cranelift JIT feature)
         let mut func_ptr: *mut c_void = std::ptr::null_mut();
-        let status = rssn_dag_compile(builder, simplified, &mut func_ptr);
+        let status = math_dag_compile(builder, simplified, &mut func_ptr);
 
-        if status == RssnStatus::Success {
+        if status == MathStatus::Success {
             assert!(!func_ptr.is_null());
             // Execute: x = 5.0, y = 3.0, (5.0 + 3.0) + 10.0 = 18.0
             let variables = vec![5.0, 3.0];
-            let val = rssn_dag_execute(func_ptr, variables.as_ptr());
+            let val = math_dag_execute(func_ptr, variables.as_ptr());
             assert_eq!(val, 18.0);
         }
 
-        rssn_dag_free(builder);
+        math_dag_free(builder);
     }
 
     #[test]
     fn test_ffi_async_simplification() {
-        let builder = rssn_dag_new();
+        let builder = math_dag_new();
         let x_name = CString::new("x").unwrap();
-        let x = rssn_dag_variable(builder, x_name.as_ptr());
-        let y = rssn_dag_constant(builder, 4.0);
-        let expr = rssn_dag_add(builder, x, y);
+        let x = math_dag_variable(builder, x_name.as_ptr());
+        let y = math_dag_constant(builder, 4.0);
+        let expr = math_dag_add(builder, x, y);
 
         // Use joinable handle — no callback, no use-after-free hazard.
-        let handle = rssn_dag_simplify_async(builder, expr);
+        let handle = math_dag_simplify_async(builder, expr);
         assert!(!handle.is_null());
 
         let mut out_root: u32 = u32::MAX;
-        let status = rssn_async_join(handle, &mut out_root);
+        let status = math_async_join(handle, &mut out_root);
 
-        assert_eq!(status, RssnStatus::Success);
+        assert_eq!(status, MathStatus::Success);
         assert_ne!(out_root, u32::MAX);
 
-        rssn_dag_free(builder);
+        math_dag_free(builder);
     }
 
     #[test]
     fn test_ffi_jit_batch_f64x4() {
-        let builder = rssn_dag_new();
+        let builder = math_dag_new();
         assert!(!builder.is_null());
 
         let x_name = CString::new("x").unwrap();
         let y_name = CString::new("y").unwrap();
 
-        let x = rssn_dag_variable(builder, x_name.as_ptr());
-        let y = rssn_dag_variable(builder, y_name.as_ptr());
-        let c = rssn_dag_constant(builder, 10.0);
+        let x = math_dag_variable(builder, x_name.as_ptr());
+        let y = math_dag_variable(builder, y_name.as_ptr());
+        let c = math_dag_constant(builder, 10.0);
 
-        let add1 = rssn_dag_add(builder, x, y);
-        let add2 = rssn_dag_add(builder, add1, c);
+        let add1 = math_dag_add(builder, x, y);
+        let add2 = math_dag_add(builder, add1, c);
 
         assert_ne!(add2, u32::MAX);
 
-        let simplified = rssn_dag_simplify(builder, add2);
+        let simplified = math_dag_simplify(builder, add2);
         assert_ne!(simplified, u32::MAX);
 
         let mut func_ptr_f64x2: *mut c_void = std::ptr::null_mut();
-        let status_f64x2 = rssn_dag_compile_batch(builder, simplified, &mut func_ptr_f64x2);
+        let status_f64x2 = math_dag_compile_batch(builder, simplified, &mut func_ptr_f64x2);
 
         let mut func_ptr_f64x4: *mut c_void = std::ptr::null_mut();
-        let status_f64x4 = rssn_dag_compile_batch_f64x4(builder, simplified, &mut func_ptr_f64x4);
+        let status_f64x4 = math_dag_compile_batch_f64x4(builder, simplified, &mut func_ptr_f64x4);
 
-        assert_eq!(status_f64x2, RssnStatus::Success);
-        assert_eq!(status_f64x4, RssnStatus::Success);
+        assert_eq!(status_f64x2, MathStatus::Success);
+        assert_eq!(status_f64x4, MathStatus::Success);
         assert!(!func_ptr_f64x2.is_null());
         assert!(!func_ptr_f64x4.is_null());
 
@@ -138,14 +138,14 @@ mod simd_ffi_tests {
             // 1. Execute F64X2
             let mut out_f64x2 = vec![0.0; 5];
             let exec_status_f64x2 =
-                rssn_dag_execute_batch(func_ptr_f64x2, cols.as_ptr(), 5, out_f64x2.as_mut_ptr());
-            assert_eq!(exec_status_f64x2, RssnStatus::Success);
+                math_dag_execute_batch(func_ptr_f64x2, cols.as_ptr(), 5, out_f64x2.as_mut_ptr());
+            assert_eq!(exec_status_f64x2, MathStatus::Success);
 
             // 2. Execute F64X4
             let mut out_f64x4 = vec![0.0; 5];
             let exec_status_f64x4 =
-                rssn_dag_execute_batch(func_ptr_f64x4, cols.as_ptr(), 5, out_f64x4.as_mut_ptr());
-            assert_eq!(exec_status_f64x4, RssnStatus::Success);
+                math_dag_execute_batch(func_ptr_f64x4, cols.as_ptr(), 5, out_f64x4.as_mut_ptr());
+            assert_eq!(exec_status_f64x4, MathStatus::Success);
 
             // Expected values: (x + y) + 10.0
             let expected = vec![21.0, 32.0, 43.0, 54.0, 65.0];
@@ -153,6 +153,6 @@ mod simd_ffi_tests {
             assert_eq!(out_f64x4, expected);
         }
 
-        rssn_dag_free(builder);
+        math_dag_free(builder);
     }
 }

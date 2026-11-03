@@ -473,7 +473,7 @@ impl CustomOpRegistry {
     /// Feed all custom operator evaluation functions into a [`JitCompiler`](crate::jit::compiler::JitCompiler).
     ///
     /// This populates the compiler's internal custom-function registry (so
-    /// the JIT can emit `call rssn_custom_fn_N` instructions) and stores the
+    /// the JIT can emit `call math_custom_fn_N` instructions) and stores the
     /// registry reference so `compile_batch_f64x2` can check `is_vectorizable`.
     #[cfg(feature = "cranelift-jit")]
     pub fn apply_to_jit(
@@ -487,7 +487,7 @@ impl CustomOpRegistry {
     /// all registered descriptors.
     ///
     /// Pass the result to `HeuristicEngine::with_rule_registry` or to
-    /// `rssn_dag_simplify_with_rules`.
+    /// `math_dag_simplify_with_rules`.
     #[must_use]
     pub fn build_rule_registry(&self) -> RuleRegistry {
         let mut registry = RuleRegistry::new();

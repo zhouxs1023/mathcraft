@@ -200,7 +200,7 @@ mod tests {
     use crate::dag::builder::DagBuilder;
 
     fn tmp_subdir(name: &str) -> PathBuf {
-        std::env::temp_dir().join(format!("rssn_diskcache_{}_{}", std::process::id(), name))
+        std::env::temp_dir().join(format!("math_diskcache_{}_{}", std::process::id(), name))
     }
 
     #[test]

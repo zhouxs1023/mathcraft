@@ -42,20 +42,20 @@
 //!
 //! ## C FFI
 //!
-//! C/C++ callers use the `rssn_custom_op_*` family of functions in
+//! C/C++ callers use the `math_custom_op_*` family of functions in
 //! [`crate::ffi::c_api`]:
 //!
 //! ```c
-//! RssnCustomOpRegistry* reg = rssn_custom_op_registry_new();
-//! rssn_custom_op_register_fn1(reg, 10, "sigmoid", my_sigmoid_c, /*vectorizable=*/1);
-//! rssn_custom_op_add_simplify_rule(reg, 10, "no-op rule", 5, my_rule_cb, NULL);
+//! MathCustomOpRegistry* reg = math_custom_op_registry_new();
+//! math_custom_op_register_fn1(reg, 10, "sigmoid", my_sigmoid_c, /*vectorizable=*/1);
+//! math_custom_op_add_simplify_rule(reg, 10, "no-op rule", 5, my_rule_cb, NULL);
 //!
 //! // Use registry in each pipeline step:
-//! rssn_dag_compile_with_custom_ops(builder, root, reg, &fn_ptr);
-//! rssn_dag_simplify_with_custom_ops(builder, root, reg, &out_id);
-//! rssn_dag_egraph_with_custom_ops(builder, root, config, reg, &out_id);
+//! math_dag_compile_with_custom_ops(builder, root, reg, &fn_ptr);
+//! math_dag_simplify_with_custom_ops(builder, root, reg, &out_id);
+//! math_dag_egraph_with_custom_ops(builder, root, config, reg, &out_id);
 //!
-//! rssn_custom_op_registry_free(reg);
+//! math_custom_op_registry_free(reg);
 //! ```
 
 pub mod descriptor;

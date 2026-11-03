@@ -4,10 +4,10 @@ version = "0.1.5"
 edition = "2024"
 rust-version = "1.93.0"
 authors = ["The mathcraft developers"]
-description = "This is mathcraft: The next generation symbolic core of rssn."
+description = "This is mathcraft: The next generation symbolic core of math."
 license = "Apache-2.0"
-repository = "https://github.com/Apich-Organization/mathcraft"
-homepage = "https://github.com/Apich-Organization/mathcraft"
+repository = "https://github.com/zhouxs1023/mathcraft"
+homepage = "https://github.com/zhouxs1023/mathcraft"
 readme = "README.md"
 keywords = [
     "scientific-computing",

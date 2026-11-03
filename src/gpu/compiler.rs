@@ -238,7 +238,7 @@ impl GpuExecutor {
             return None;
         };
         let (device, queue) = pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor {
-            label: Some("RSSN JIT GPU Device"),
+            label: Some("MATH JIT GPU Device"),
             required_features: wgpu::Features::empty(),
             required_limits: wgpu::Limits::default(),
             memory_hints: wgpu::MemoryHints::default(),
@@ -296,14 +296,14 @@ impl GpuExecutor {
             let shader_module = self
                 .device
                 .create_shader_module(wgpu::ShaderModuleDescriptor {
-                    label: Some("RSSN JIT Compute Shader"),
+                    label: Some("MATH JIT Compute Shader"),
                     source: wgpu::ShaderSource::Wgsl(shader_src.into()),
                 });
 
             let compute_pipeline =
                 self.device
                     .create_compute_pipeline(&wgpu::ComputePipelineDescriptor {
-                        label: Some("RSSN JIT GPU Compute Pipeline"),
+                        label: Some("MATH JIT GPU Compute Pipeline"),
                         layout: None,
                         module: &shader_module,
                         entry_point: Some("main"),
@@ -407,7 +407,7 @@ impl GpuExecutor {
         });
 
         let bind_group = self.device.create_bind_group(&wgpu::BindGroupDescriptor {
-            label: Some("RSSN JIT GPU Bind Group"),
+            label: Some("MATH JIT GPU Bind Group"),
             layout: &cached.bind_group_layout,
             entries: &bind_group_entries,
         });
@@ -416,12 +416,12 @@ impl GpuExecutor {
         let mut encoder = self
             .device
             .create_command_encoder(&wgpu::CommandEncoderDescriptor {
-                label: Some("RSSN JIT GPU Compute Encoder"),
+                label: Some("MATH JIT GPU Compute Encoder"),
             });
 
         {
             let mut compute_pass = encoder.begin_compute_pass(&wgpu::ComputePassDescriptor {
-                label: Some("RSSN JIT Compute Pass"),
+                label: Some("MATH JIT Compute Pass"),
                 timestamp_writes: None,
             });
             compute_pass.set_pipeline(&cached.pipeline);

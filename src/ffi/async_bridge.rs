@@ -5,15 +5,15 @@
 //! one-shot evaluation without blocking the calling thread.
 //!
 //! Dispatches through the `dtact` fiber pool; the fiber handle is returned
-//! to the caller and joined explicitly via a `rssn_async_*_join` function.
+//! to the caller and joined explicitly via a `math_async_*_join` function.
 //!
 //! # Handle types
 //!
 //! | Handle | Async operation | Join function |
 //! |--------|----------------|---------------|
-//! | [`RssnAsyncHandle`] | simplify | [`rssn_async_join`] |
-//! | [`RssnAsyncCompileHandle`] | simplify → compile | [`rssn_async_compile_join`] |
-//! | [`RssnAsyncEvalHandle`] | simplify → compile → execute | [`rssn_async_eval_join`] |
+//! | [`MathAsyncHandle`] | simplify | [`math_async_join`] |
+//! | [`MathAsyncCompileHandle`] | simplify → compile | [`math_async_compile_join`] |
+//! | [`MathAsyncEvalHandle`] | simplify → compile → execute | [`math_async_eval_join`] |
 //!
 //! # Safety contract
 //!
@@ -26,7 +26,7 @@
 use std::os::raw::c_void;
 use std::panic::catch_unwind;
 
-use super::types::RssnStatus;
+use super::types::MathStatus;
 use crate::dag::builder::DagBuilder;
 use crate::dag::node::DagNodeId;
 use crate::heuristic::{HeuristicConfig, HeuristicEngine, SearchStrategy};
@@ -37,39 +37,39 @@ use crate::runtime::{TaskHandle, ensure_runtime, join, spawn_task};
 // =========================================================================
 
 /// Opaque async simplification handle. Returned by
-/// [`rssn_dag_simplify_async`]; pass to [`rssn_async_join`] to block
+/// [`math_dag_simplify_async`]; pass to [`math_async_join`] to block
 /// until the fiber completes and obtain the result.
 ///
 /// The handle stores the `TaskHandle` value as a `u64` for C ABI
 /// compatibility. A value of `u64::MAX` signals an early error (null
 /// builder, etc.).
 #[repr(C)]
-pub struct RssnAsyncHandle {
+pub struct MathAsyncHandle {
     /// Internal fiber handle, or `u64::MAX` on error.
     pub handle_id: u64,
     /// Predicted simplified root (written by the fiber before completion).
-    /// Zero until the fiber writes it; read only after [`rssn_async_join`].
+    /// Zero until the fiber writes it; read only after [`math_async_join`].
     pub simplified_root: u32,
     /// Status code set by the fiber.
-    pub status: RssnStatus,
+    pub status: MathStatus,
 }
 
 /// Fires a simplification fiber and returns an opaque handle.
 ///
-/// The caller must call [`rssn_async_join`] before freeing `builder`, making
+/// The caller must call [`math_async_join`] before freeing `builder`, making
 /// the use-after-free hazard explicit and auditable from C.
 ///
-/// The returned [`RssnAsyncHandle`] must be freed with [`rssn_async_join`].
+/// The returned [`MathAsyncHandle`] must be freed with [`math_async_join`].
 #[unsafe(no_mangle)]
 #[allow(clippy::not_unsafe_ptr_arg_deref)]
-pub extern "C" fn rssn_dag_simplify_async(
+pub extern "C" fn math_dag_simplify_async(
     builder: *mut DagBuilder,
     root: u32,
-) -> *mut RssnAsyncHandle {
-    let handle_box = Box::new(RssnAsyncHandle {
+) -> *mut MathAsyncHandle {
+    let handle_box = Box::new(MathAsyncHandle {
         handle_id: u64::MAX,
         simplified_root: u32::MAX,
-        status: RssnStatus::NullPointer,
+        status: MathStatus::NullPointer,
     });
     let handle_ptr = Box::into_raw(handle_box);
 
@@ -92,21 +92,21 @@ pub extern "C" fn rssn_dag_simplify_async(
         }));
 
         // SAFETY: `handle_ptr` was heap-allocated above and is not freed
-        // until `rssn_async_join` is called (which happens after this fiber
+        // until `math_async_join` is called (which happens after this fiber
         // completes — the join blocks).
-        let h = unsafe { &mut *(handle_addr as *mut RssnAsyncHandle) };
+        let h = unsafe { &mut *(handle_addr as *mut MathAsyncHandle) };
         match result {
             Ok(simplified) => {
                 h.simplified_root = simplified;
-                h.status = RssnStatus::Success;
+                h.status = MathStatus::Success;
             }
             Err(_) => {
-                h.status = RssnStatus::Panic;
+                h.status = MathStatus::Panic;
             }
         }
     });
 
-    // Stash the task handle id so `rssn_async_join` can await it.
+    // Stash the task handle id so `math_async_join` can await it.
     // SAFETY: we wrote handle_ptr just above; the fiber hasn't touched it yet
     // because it's racing to acquire builder_ref after we return.
     unsafe {
@@ -119,17 +119,17 @@ pub extern "C" fn rssn_dag_simplify_async(
 /// Blocks until the fiber behind `handle` completes, then frees the handle
 /// and writes the result to `*out_root` (if non-null).
 ///
-/// Returns the final [`RssnStatus`]. After this call, `builder` may be freed.
+/// Returns the final [`MathStatus`]. After this call, `builder` may be freed.
 ///
 /// # Safety
 ///
-/// `handle` must have been obtained from [`rssn_dag_simplify_async`] and
+/// `handle` must have been obtained from [`math_dag_simplify_async`] and
 /// must not be used after this call.
 #[unsafe(no_mangle)]
 #[allow(clippy::not_unsafe_ptr_arg_deref)]
-pub extern "C" fn rssn_async_join(handle: *mut RssnAsyncHandle, out_root: *mut u32) -> RssnStatus {
+pub extern "C" fn math_async_join(handle: *mut MathAsyncHandle, out_root: *mut u32) -> MathStatus {
     if handle.is_null() {
-        return RssnStatus::NullPointer;
+        return MathStatus::NullPointer;
     }
     let h = unsafe { &*handle };
     if h.handle_id != u64::MAX {
@@ -158,37 +158,37 @@ pub extern "C" fn rssn_async_join(handle: *mut RssnAsyncHandle, out_root: *mut u
 // The compiled function pointer is stored as a `u64` (raw usize cast) so the
 // handle struct is `Send` without additional unsafe markers.
 
-/// Opaque handle returned by [`rssn_dag_compile_async`].
+/// Opaque handle returned by [`math_dag_compile_async`].
 ///
-/// Pass to [`rssn_async_compile_join`] to block until the fiber finishes and
+/// Pass to [`math_async_compile_join`] to block until the fiber finishes and
 /// retrieve the compiled function pointer.
 ///
 /// The `fn_ptr_bits` field stores the raw function pointer as a `u64`; it is
 /// undefined until after a successful join.
 #[repr(C)]
-pub struct RssnAsyncCompileHandle {
+pub struct MathAsyncCompileHandle {
     /// Internal fiber handle id, or `u64::MAX` on early error.
     pub handle_id: u64,
     /// Compiled function pointer bits (valid only after a successful join).
     /// Cast to `double (*)(const double*)` before calling.
     pub fn_ptr_bits: u64,
     /// Status set by the fiber; valid after join.
-    pub status: RssnStatus,
+    pub status: MathStatus,
 }
 
 // SAFETY: `fn_ptr_bits` is a raw function pointer stored as an integer.
 // It is only written by the fiber and only read after `join` — no concurrent
 // access.  The `DagBuilder` lifetime is the caller's responsibility.
-unsafe impl Send for RssnAsyncCompileHandle {}
+unsafe impl Send for MathAsyncCompileHandle {}
 
 /// Simplifies and JIT-compiles an expression asynchronously.
 ///
 /// Fires a fiber that runs `simplify(builder, root)` followed by
 /// `JitCompiler::compile(ast)` using the process-level JIT context.
-/// Returns immediately with an opaque handle; call [`rssn_async_compile_join`]
+/// Returns immediately with an opaque handle; call [`math_async_compile_join`]
 /// to block until the fiber finishes and obtain the function pointer.
 ///
-/// The caller **must** call [`rssn_async_compile_join`] before freeing `builder`.
+/// The caller **must** call [`math_async_compile_join`] before freeing `builder`.
 ///
 /// Returns a non-null handle even on early error (null `builder`) — the handle
 /// will have `status = NullPointer` and joining it is a no-op.
@@ -196,19 +196,19 @@ unsafe impl Send for RssnAsyncCompileHandle {}
 /// # Safety
 ///
 /// - `builder` must remain valid and unmodified until after
-///   [`rssn_async_compile_join`] returns.
-/// - The returned handle must be freed by [`rssn_async_compile_join`].
+///   [`math_async_compile_join`] returns.
+/// - The returned handle must be freed by [`math_async_compile_join`].
 #[cfg(feature = "cranelift-jit")]
 #[unsafe(no_mangle)]
 #[allow(clippy::not_unsafe_ptr_arg_deref)]
-pub extern "C" fn rssn_dag_compile_async(
+pub extern "C" fn math_dag_compile_async(
     builder: *mut DagBuilder,
     root: u32,
-) -> *mut RssnAsyncCompileHandle {
-    let handle_box = Box::new(RssnAsyncCompileHandle {
+) -> *mut MathAsyncCompileHandle {
+    let handle_box = Box::new(MathAsyncCompileHandle {
         handle_id: u64::MAX,
         fn_ptr_bits: 0,
-        status: RssnStatus::NullPointer,
+        status: MathStatus::NullPointer,
     });
     let handle_ptr = Box::into_raw(handle_box);
 
@@ -239,17 +239,17 @@ pub extern "C" fn rssn_dag_compile_async(
             ctx.compiler_mut().compile(&ast).map(|f| f as usize as u64)
         }));
 
-        let h = unsafe { &mut *(handle_addr as *mut RssnAsyncCompileHandle) };
+        let h = unsafe { &mut *(handle_addr as *mut MathAsyncCompileHandle) };
         match result {
             Ok(Ok(fn_bits)) => {
                 h.fn_ptr_bits = fn_bits;
-                h.status = RssnStatus::Success;
+                h.status = MathStatus::Success;
             }
             Ok(Err(_)) => {
-                h.status = RssnStatus::CompilationError;
+                h.status = MathStatus::CompilationError;
             }
             Err(_) => {
-                h.status = RssnStatus::Panic;
+                h.status = MathStatus::Panic;
             }
         }
     });
@@ -262,14 +262,14 @@ pub extern "C" fn rssn_dag_compile_async(
 #[cfg(not(feature = "cranelift-jit"))]
 #[unsafe(no_mangle)]
 #[allow(clippy::not_unsafe_ptr_arg_deref)]
-pub extern "C" fn rssn_dag_compile_async(
+pub extern "C" fn math_dag_compile_async(
     _builder: *mut DagBuilder,
     _root: u32,
-) -> *mut RssnAsyncCompileHandle {
-    Box::into_raw(Box::new(RssnAsyncCompileHandle {
+) -> *mut MathAsyncCompileHandle {
+    Box::into_raw(Box::new(MathAsyncCompileHandle {
         handle_id: u64::MAX,
         fn_ptr_bits: 0,
-        status: RssnStatus::CompilationError,
+        status: MathStatus::CompilationError,
     }))
 }
 
@@ -282,16 +282,16 @@ pub extern "C" fn rssn_dag_compile_async(
 ///
 /// # Safety
 ///
-/// `handle` must have been obtained from [`rssn_dag_compile_async`] and must
+/// `handle` must have been obtained from [`math_dag_compile_async`] and must
 /// not be used after this call.
 #[unsafe(no_mangle)]
 #[allow(clippy::not_unsafe_ptr_arg_deref)]
-pub extern "C" fn rssn_async_compile_join(
-    handle: *mut RssnAsyncCompileHandle,
+pub extern "C" fn math_async_compile_join(
+    handle: *mut MathAsyncCompileHandle,
     out_fn: *mut *mut c_void,
-) -> RssnStatus {
+) -> MathStatus {
     if handle.is_null() {
-        return RssnStatus::NullPointer;
+        return MathStatus::NullPointer;
     }
     let h = unsafe { &*handle };
     if h.handle_id != u64::MAX {
@@ -314,56 +314,56 @@ pub extern "C" fn rssn_async_compile_join(
 // Useful for benchmarks and first-time evaluations where the expression has
 // never been compiled before.  The caller provides the variable array up-front;
 // the fiber holds a raw pointer to it and the caller must keep it alive until
-// after `rssn_async_eval_join` returns.
+// after `math_async_eval_join` returns.
 //
 // Result is a `f64` stored in the handle.
 
-/// Opaque handle returned by [`rssn_dag_eval_async`].
+/// Opaque handle returned by [`math_dag_eval_async`].
 ///
-/// Pass to [`rssn_async_eval_join`] to block until the fiber finishes and
+/// Pass to [`math_async_eval_join`] to block until the fiber finishes and
 /// retrieve the computed `f64` result.
 #[repr(C)]
-pub struct RssnAsyncEvalHandle {
+pub struct MathAsyncEvalHandle {
     /// Internal fiber handle id, or `u64::MAX` on early error.
     pub handle_id: u64,
     /// Computed result (valid only after a successful join).
     pub result: f64,
     /// Status set by the fiber; valid after join.
-    pub status: RssnStatus,
+    pub status: MathStatus,
 }
 
-// SAFETY: same reasoning as RssnAsyncCompileHandle.
-unsafe impl Send for RssnAsyncEvalHandle {}
+// SAFETY: same reasoning as MathAsyncCompileHandle.
+unsafe impl Send for MathAsyncEvalHandle {}
 
 /// Simplifies, JIT-compiles, and evaluates an expression asynchronously.
 ///
 /// The full pipeline — `simplify → compile → execute(vars)` — runs in a fiber.
-/// Returns immediately; call [`rssn_async_eval_join`] to block and get the
+/// Returns immediately; call [`math_async_eval_join`] to block and get the
 /// `f64` result.
 ///
-/// The caller **must** call [`rssn_async_eval_join`] before freeing `builder`
+/// The caller **must** call [`math_async_eval_join`] before freeing `builder`
 /// **or** `vars`.
 ///
 /// # Safety
 ///
 /// - `builder` must remain valid and unmodified until after
-///   [`rssn_async_eval_join`] returns.
+///   [`math_async_eval_join`] returns.
 /// - `vars` must point to an array of at least as many `f64` values as there
 ///   are distinct variables in the expression, ordered by `SymbolId`.  It must
-///   remain valid and unmodified until after [`rssn_async_eval_join`] returns.
-/// - The returned handle must be freed by [`rssn_async_eval_join`].
+///   remain valid and unmodified until after [`math_async_eval_join`] returns.
+/// - The returned handle must be freed by [`math_async_eval_join`].
 #[cfg(feature = "cranelift-jit")]
 #[unsafe(no_mangle)]
 #[allow(clippy::not_unsafe_ptr_arg_deref)]
-pub extern "C" fn rssn_dag_eval_async(
+pub extern "C" fn math_dag_eval_async(
     builder: *mut DagBuilder,
     root: u32,
     vars: *const f64,
-) -> *mut RssnAsyncEvalHandle {
-    let handle_box = Box::new(RssnAsyncEvalHandle {
+) -> *mut MathAsyncEvalHandle {
+    let handle_box = Box::new(MathAsyncEvalHandle {
         handle_id: u64::MAX,
         result: f64::NAN,
-        status: RssnStatus::NullPointer,
+        status: MathStatus::NullPointer,
     });
     let handle_ptr = Box::into_raw(handle_box);
 
@@ -401,17 +401,17 @@ pub extern "C" fn rssn_dag_eval_async(
             Ok::<f64, crate::error::JitError>(compiled_fn(vars_ptr))
         }));
 
-        let h = unsafe { &mut *(handle_addr as *mut RssnAsyncEvalHandle) };
+        let h = unsafe { &mut *(handle_addr as *mut MathAsyncEvalHandle) };
         match result {
             Ok(Ok(val)) => {
                 h.result = val;
-                h.status = RssnStatus::Success;
+                h.status = MathStatus::Success;
             }
             Ok(Err(_)) => {
-                h.status = RssnStatus::CompilationError;
+                h.status = MathStatus::CompilationError;
             }
             Err(_) => {
-                h.status = RssnStatus::Panic;
+                h.status = MathStatus::Panic;
             }
         }
     });
@@ -424,15 +424,15 @@ pub extern "C" fn rssn_dag_eval_async(
 #[cfg(not(feature = "cranelift-jit"))]
 #[unsafe(no_mangle)]
 #[allow(clippy::not_unsafe_ptr_arg_deref)]
-pub extern "C" fn rssn_dag_eval_async(
+pub extern "C" fn math_dag_eval_async(
     _builder: *mut DagBuilder,
     _root: u32,
     _vars: *const f64,
-) -> *mut RssnAsyncEvalHandle {
-    Box::into_raw(Box::new(RssnAsyncEvalHandle {
+) -> *mut MathAsyncEvalHandle {
+    Box::into_raw(Box::new(MathAsyncEvalHandle {
         handle_id: u64::MAX,
         result: f64::NAN,
-        status: RssnStatus::CompilationError,
+        status: MathStatus::CompilationError,
     }))
 }
 
@@ -443,16 +443,16 @@ pub extern "C" fn rssn_dag_eval_async(
 ///
 /// # Safety
 ///
-/// `handle` must have been obtained from [`rssn_dag_eval_async`] and must
+/// `handle` must have been obtained from [`math_dag_eval_async`] and must
 /// not be used after this call.
 #[unsafe(no_mangle)]
 #[allow(clippy::not_unsafe_ptr_arg_deref)]
-pub extern "C" fn rssn_async_eval_join(
-    handle: *mut RssnAsyncEvalHandle,
+pub extern "C" fn math_async_eval_join(
+    handle: *mut MathAsyncEvalHandle,
     out_val: *mut f64,
-) -> RssnStatus {
+) -> MathStatus {
     if handle.is_null() {
-        return RssnStatus::NullPointer;
+        return MathStatus::NullPointer;
     }
     let h = unsafe { &*handle };
     if h.handle_id != u64::MAX {

@@ -1,5 +1,5 @@
-#ifndef RSSNADV_H
-#define RSSNADV_H
+#ifndef MATHADV_H
+#define MATHADV_H
 
 /* Generated with cbindgen:0.29.3 */
 
@@ -100,80 +100,80 @@ constexpr static const uint8_t VARIABLE = 0;
  Values 0–6 are the original surface; 7–13 are new variants added to give
  C consumers richer diagnostics without needing to inspect Rust error types.
  */
-enum class RssnStatus {
+enum class MathStatus {
     /*
      Operation completed successfully.
      */
-    RssnStatusSuccess = 0,
+    MathStatusSuccess = 0,
     /*
      A null pointer was passed for a mandatory parameter.
      */
-    RssnStatusNullPointer = 1,
+    MathStatusNullPointer = 1,
     /*
      Failed to parse expression.
      */
-    RssnStatusParseError = 2,
+    MathStatusParseError = 2,
     /*
      Failed to JIT compile the target expression.
      */
-    RssnStatusCompilationError = 3,
+    MathStatusCompilationError = 3,
     /*
      A panic occurred during execution.
      */
-    RssnStatusPanic = 4,
+    MathStatusPanic = 4,
     /*
      A C string argument was not valid UTF-8.
      */
-    RssnStatusInvalidUtf8 = 5,
+    MathStatusInvalidUtf8 = 5,
     /*
      A `DagNodeId` argument referred to an arena slot that doesn't
      exist (or is the null sentinel where one wasn't expected).
      */
-    RssnStatusInvalidNodeId = 6,
+    MathStatusInvalidNodeId = 6,
     /*
      The DAG arena reached its maximum capacity (`u32::MAX - 1` nodes).
      */
-    RssnStatusArenaFull = 7,
+    MathStatusArenaFull = 7,
     /*
      Attempted to register a symbol that already exists in the registry.
      */
-    RssnStatusDuplicateSymbol = 8,
+    MathStatusDuplicateSymbol = 8,
     /*
      An underlying I/O operation failed (file open, read, write, or mmap).
      */
-    RssnStatusStorageIo = 9,
+    MathStatusStorageIo = 9,
     /*
      The on-disk arena format is corrupt or incompatible.
      */
-    RssnStatusStorageFormat = 10,
+    MathStatusStorageFormat = 10,
     /*
      A rewrite rule conflicts with an existing rule in the registry.
      */
-    RssnStatusRuleConflict = 11,
+    MathStatusRuleConflict = 11,
     /*
      SIMD batch operation received slices of different lengths.
      */
-    RssnStatusSimdLengthMismatch = 12,
+    MathStatusSimdLengthMismatch = 12,
     /*
      A node was constructed with the wrong number of children for its operator.
      */
-    RssnStatusInvalidArity = 13,
+    MathStatusInvalidArity = 13,
     /*
      A node descriptor referenced an invalid kind or out-of-range child index.
      */
-    RssnStatusInvalidNode = 14,
+    MathStatusInvalidNode = 14,
     /*
      A caller-provided output buffer was too small to hold the result.
      */
-    RssnStatusBufferTooSmall = 15,
+    MathStatusBufferTooSmall = 15,
     /*
      An index was out of bounds.
      */
-    RssnStatusOutOfBounds = 16,
+    MathStatusOutOfBounds = 16,
     /*
      A broadcast operation failed due to incompatible dimensions.
      */
-    RssnStatusBroadcastError = 17,
+    MathStatusBroadcastError = 17,
 };
 
 /*
@@ -228,32 +228,32 @@ struct Option;
 /*
  Opaque handle to a [`CustomOpRegistry`].
 
- Heap-allocated; must be freed exactly once via [`rssn_custom_op_registry_free`].
+ Heap-allocated; must be freed exactly once via [`math_custom_op_registry_free`].
  */
-struct RssnCustomOpRegistry;
+struct MathCustomOpRegistry;
 
-#if defined(RSSNADV_CRANELIFT_JIT)
+#if defined(MATHADV_CRANELIFT_JIT)
 /*
  Opaque persistent JIT context. Holds the Cranelift `JitCompiler` so it
- can be reused across multiple `rssn_dag_compile_with_ctx` calls without
+ can be reused across multiple `math_dag_compile_with_ctx` calls without
  re-paying the per-call ISA detection / module initialisation cost.
  */
-struct RssnJitContext;
+struct MathJitContext;
 #endif
 
-#if !defined(RSSNADV_CRANELIFT_JIT)
+#if !defined(MATHADV_CRANELIFT_JIT)
 /*
  Opaque persistent JIT context. Dummy definition for non-JIT builds.
  */
-struct RssnJitContext;
+struct MathJitContext;
 #endif
 
 /*
  Opaque handle for a registered C rewrite rule registry.
 
- Create with [`rssn_rule_registry_new`]; free with [`rssn_rule_registry_free`].
+ Create with [`math_rule_registry_new`]; free with [`math_rule_registry_free`].
  */
-struct RssnRuleRegistry;
+struct MathRuleRegistry;
 
 /*
  Dimension extents for a tensor (e.g. `[batch, rows, cols]`).
@@ -289,15 +289,15 @@ struct TensorView;
 struct TensorViewMut;
 
 /*
- Opaque handle returned by [`rssn_dag_compile_async`].
+ Opaque handle returned by [`math_dag_compile_async`].
 
- Pass to [`rssn_async_compile_join`] to block until the fiber finishes and
+ Pass to [`math_async_compile_join`] to block until the fiber finishes and
  retrieve the compiled function pointer.
 
  The `fn_ptr_bits` field stores the raw function pointer as a `u64`; it is
  undefined until after a successful join.
  */
-struct RssnAsyncCompileHandle {
+struct MathAsyncCompileHandle {
     /*
      Internal fiber handle id, or `u64::MAX` on early error.
      */
@@ -310,22 +310,22 @@ struct RssnAsyncCompileHandle {
     /*
      Status set by the fiber; valid after join.
      */
-    RssnStatus mStatus;
+    MathStatus mStatus;
 
-    RssnAsyncCompileHandle(uint64_t const& aMHandleId,
+    MathAsyncCompileHandle(uint64_t const& aMHandleId,
                            uint64_t const& aMFnPtrBits,
-                           RssnStatus const& aMStatus)
+                           MathStatus const& aMStatus)
       : mHandleId(aMHandleId),
         mFnPtrBits(aMFnPtrBits),
         mStatus(aMStatus)
     {}
 
-    bool operator==(const RssnAsyncCompileHandle& aOther) const {
+    bool operator==(const MathAsyncCompileHandle& aOther) const {
         return mHandleId == aOther.mHandleId &&
                mFnPtrBits == aOther.mFnPtrBits &&
                mStatus == aOther.mStatus;
     }
-    bool operator!=(const RssnAsyncCompileHandle& aOther) const {
+    bool operator!=(const MathAsyncCompileHandle& aOther) const {
         return mHandleId != aOther.mHandleId ||
                mFnPtrBits != aOther.mFnPtrBits ||
                mStatus != aOther.mStatus;
@@ -333,12 +333,12 @@ struct RssnAsyncCompileHandle {
 };
 
 /*
- Opaque handle returned by [`rssn_dag_eval_async`].
+ Opaque handle returned by [`math_dag_eval_async`].
 
- Pass to [`rssn_async_eval_join`] to block until the fiber finishes and
+ Pass to [`math_async_eval_join`] to block until the fiber finishes and
  retrieve the computed `f64` result.
  */
-struct RssnAsyncEvalHandle {
+struct MathAsyncEvalHandle {
     /*
      Internal fiber handle id, or `u64::MAX` on early error.
      */
@@ -350,22 +350,22 @@ struct RssnAsyncEvalHandle {
     /*
      Status set by the fiber; valid after join.
      */
-    RssnStatus mStatus;
+    MathStatus mStatus;
 
-    RssnAsyncEvalHandle(uint64_t const& aMHandleId,
+    MathAsyncEvalHandle(uint64_t const& aMHandleId,
                         double const& aMResult,
-                        RssnStatus const& aMStatus)
+                        MathStatus const& aMStatus)
       : mHandleId(aMHandleId),
         mResult(aMResult),
         mStatus(aMStatus)
     {}
 
-    bool operator==(const RssnAsyncEvalHandle& aOther) const {
+    bool operator==(const MathAsyncEvalHandle& aOther) const {
         return mHandleId == aOther.mHandleId &&
                mResult == aOther.mResult &&
                mStatus == aOther.mStatus;
     }
-    bool operator!=(const RssnAsyncEvalHandle& aOther) const {
+    bool operator!=(const MathAsyncEvalHandle& aOther) const {
         return mHandleId != aOther.mHandleId ||
                mResult != aOther.mResult ||
                mStatus != aOther.mStatus;
@@ -374,42 +374,42 @@ struct RssnAsyncEvalHandle {
 
 /*
  Opaque async simplification handle. Returned by
- [`rssn_dag_simplify_async`]; pass to [`rssn_async_join`] to block
+ [`math_dag_simplify_async`]; pass to [`math_async_join`] to block
  until the fiber completes and obtain the result.
 
  The handle stores the `TaskHandle` value as a `u64` for C ABI
  compatibility. A value of `u64::MAX` signals an early error (null
  builder, etc.).
  */
-struct RssnAsyncHandle {
+struct MathAsyncHandle {
     /*
      Internal fiber handle, or `u64::MAX` on error.
      */
     uint64_t mHandleId;
     /*
      Predicted simplified root (written by the fiber before completion).
-     Zero until the fiber writes it; read only after [`rssn_async_join`].
+     Zero until the fiber writes it; read only after [`math_async_join`].
      */
     uint32_t mSimplifiedRoot;
     /*
      Status code set by the fiber.
      */
-    RssnStatus mStatus;
+    MathStatus mStatus;
 
-    RssnAsyncHandle(uint64_t const& aMHandleId,
+    MathAsyncHandle(uint64_t const& aMHandleId,
                     uint32_t const& aMSimplifiedRoot,
-                    RssnStatus const& aMStatus)
+                    MathStatus const& aMStatus)
       : mHandleId(aMHandleId),
         mSimplifiedRoot(aMSimplifiedRoot),
         mStatus(aMStatus)
     {}
 
-    bool operator==(const RssnAsyncHandle& aOther) const {
+    bool operator==(const MathAsyncHandle& aOther) const {
         return mHandleId == aOther.mHandleId &&
                mSimplifiedRoot == aOther.mSimplifiedRoot &&
                mStatus == aOther.mStatus;
     }
-    bool operator!=(const RssnAsyncHandle& aOther) const {
+    bool operator!=(const MathAsyncHandle& aOther) const {
         return mHandleId != aOther.mHandleId ||
                mSimplifiedRoot != aOther.mSimplifiedRoot ||
                mStatus != aOther.mStatus;
@@ -419,7 +419,7 @@ struct RssnAsyncHandle {
 /*
  Callback type for a custom batch-build operator.
 
- Called during [`rssn_dag_batch_build`] when the node `kind` field matches
+ Called during [`math_dag_batch_build`] when the node `kind` field matches
  a registered custom kind.  The callback receives a `DagBuilder`, the
  resolved child node IDs and their count, and the `user_data` pointer
  supplied at registration.  Return a new valid node ID allocated in
@@ -429,10 +429,10 @@ struct RssnAsyncHandle {
 
  - `builder` is valid and non-null for the duration of this call.
  - `child_ids` points to an array of exactly `n_children` resolved node IDs.
- - `user_data` is the opaque pointer provided at `rssn_batch_op_register` time;
+ - `user_data` is the opaque pointer provided at `math_batch_op_register` time;
    the caller is responsible for its lifetime.
  */
-using RssnBatchOpCallback = uint32_t(*)(DagBuilder *builder,
+using MathBatchOpCallback = uint32_t(*)(DagBuilder *builder,
                                         const uint32_t *child_ids,
                                         uint32_t n_children,
                                         void *user_data);
@@ -443,12 +443,12 @@ using RssnBatchOpCallback = uint32_t(*)(DagBuilder *builder,
  Called for each node during saturation. Return the ID of an equivalent
  node to merge into the same e-class, or `u32::MAX` to decline.
 
- `kind`       — discriminant of the current node's kind (see `RssnKind`).
+ `kind`       — discriminant of the current node's kind (see `MathKind`).
  `children`   — pointer to the *canonical* child IDs (length `n_children`).
  `n_children` — number of children.
  `user_data`  — opaque pointer forwarded unchanged from the registration call.
  */
-using RssnEGraphRuleCallback = uint32_t(*)(DagBuilder *builder,
+using MathEGraphRuleCallback = uint32_t(*)(DagBuilder *builder,
                                            uint8_t kind,
                                            const uint32_t *children,
                                            uint32_t n_children,
@@ -457,8 +457,8 @@ using RssnEGraphRuleCallback = uint32_t(*)(DagBuilder *builder,
 /*
  C-callable rewrite rule callback.
 
- - `builder`: pointer to the `DagBuilder`; call `rssn_dag_*` to create nodes.
- - `kind`: node kind discriminant (see [`RssnKind`]).
+ - `builder`: pointer to the `DagBuilder`; call `math_dag_*` to create nodes.
+ - `kind`: node kind discriminant (see [`MathKind`]).
  - `children`: pointer to an array of child node ids (length `n_children`).
  - `n_children`: number of children.
  - `user_data`: the opaque pointer supplied at registration time.
@@ -466,7 +466,7 @@ using RssnEGraphRuleCallback = uint32_t(*)(DagBuilder *builder,
  Return the replacement node id, or `u32::MAX` to leave the node unchanged
  (pass to the next rule).
  */
-using RssnRuleCallback = uint32_t(*)(DagBuilder *builder,
+using MathRuleCallback = uint32_t(*)(DagBuilder *builder,
                                      uint8_t kind,
                                      const uint32_t *children,
                                      uint32_t n_children,
@@ -477,7 +477,7 @@ using RssnRuleCallback = uint32_t(*)(DagBuilder *builder,
 
  The caller allocates an array of these, fills them in topological order
  (children before parents), and passes the whole array to
- [`rssn_dag_batch_build`]. The output array receives the allocated IDs.
+ [`math_dag_batch_build`]. The output array receives the allocated IDs.
 
  Field semantics by `kind`:
 
@@ -497,7 +497,7 @@ using RssnRuleCallback = uint32_t(*)(DagBuilder *builder,
  same batch call — they are NOT `DagNodeId` values. Index `u32::MAX`
  means "no child". This allows forward-reference-free batch construction.
  */
-struct RssnNodeDesc {
+struct MathNodeDesc {
     /*
      Constant value (used when `kind == 1`).
      */
@@ -519,7 +519,7 @@ struct RssnNodeDesc {
      */
     uint8_t mName[31];
 
-    RssnNodeDesc(double const& aMValue,
+    MathNodeDesc(double const& aMValue,
                  uint32_t const& aMChild0,
                  uint32_t const& aMChild1,
                  uint8_t const& aMKind,
@@ -533,14 +533,14 @@ struct RssnNodeDesc {
 
 };
 
-#if defined(RSSNADV_CRANELIFT_JIT)
+#if defined(MATHADV_CRANELIFT_JIT)
 /*
  C-compatible JIT optimisation configuration.
 
  Fields mirror [`crate::jit::compiler::OptConfig`]. Pass a pointer to this
- struct to [`rssn_dag_compile_with_opts`]; pass NULL to use the defaults.
+ struct to [`math_dag_compile_with_opts`]; pass NULL to use the defaults.
  */
-struct RssnOptConfig {
+struct MathOptConfig {
     /*
      Maximum integer exponent expanded without a `powf` call (default: 16).
      */
@@ -563,7 +563,7 @@ struct RssnOptConfig {
      */
     uint32_t mEnableCse;
 
-    RssnOptConfig(uint32_t const& aMMaxIntPow,
+    MathOptConfig(uint32_t const& aMMaxIntPow,
                   uint32_t const& aMExpandSqrt,
                   uint32_t const& aMAllowReciprocalMath,
                   uint32_t const& aMElideNanGuard,
@@ -575,14 +575,14 @@ struct RssnOptConfig {
         mEnableCse(aMEnableCse)
     {}
 
-    bool operator==(const RssnOptConfig& aOther) const {
+    bool operator==(const MathOptConfig& aOther) const {
         return mMaxIntPow == aOther.mMaxIntPow &&
                mExpandSqrt == aOther.mExpandSqrt &&
                mAllowReciprocalMath == aOther.mAllowReciprocalMath &&
                mElideNanGuard == aOther.mElideNanGuard &&
                mEnableCse == aOther.mEnableCse;
     }
-    bool operator!=(const RssnOptConfig& aOther) const {
+    bool operator!=(const MathOptConfig& aOther) const {
         return mMaxIntPow != aOther.mMaxIntPow ||
                mExpandSqrt != aOther.mExpandSqrt ||
                mAllowReciprocalMath != aOther.mAllowReciprocalMath ||
@@ -592,11 +592,11 @@ struct RssnOptConfig {
 };
 #endif
 
-#if !defined(RSSNADV_CRANELIFT_JIT)
+#if !defined(MATHADV_CRANELIFT_JIT)
 /*
  Dummy C-compatible JIT optimisation configuration for non-JIT builds.
  */
-struct RssnOptConfig {
+struct MathOptConfig {
 
 };
 #endif
@@ -606,7 +606,7 @@ struct RssnOptConfig {
 
  Passed by value across the FFI boundary; zero-initialise for defaults.
  */
-struct RssnEGraphConfig {
+struct MathEGraphConfig {
     /*
      Maximum saturation rounds (0 → use library default of 8).
      */
@@ -627,7 +627,7 @@ struct RssnEGraphConfig {
      */
     uint8_t mStrictIeee754SignedZero;
 
-    RssnEGraphConfig(uint32_t const& aMMaxRounds,
+    MathEGraphConfig(uint32_t const& aMMaxRounds,
                      uint32_t const& aMMaxMerges,
                      uint32_t const& aMMaxNewNodes,
                      uint8_t const& aMStrictIeee754SignedZero)
@@ -637,13 +637,13 @@ struct RssnEGraphConfig {
         mStrictIeee754SignedZero(aMStrictIeee754SignedZero)
     {}
 
-    bool operator==(const RssnEGraphConfig& aOther) const {
+    bool operator==(const MathEGraphConfig& aOther) const {
         return mMaxRounds == aOther.mMaxRounds &&
                mMaxMerges == aOther.mMaxMerges &&
                mMaxNewNodes == aOther.mMaxNewNodes &&
                mStrictIeee754SignedZero == aOther.mStrictIeee754SignedZero;
     }
-    bool operator!=(const RssnEGraphConfig& aOther) const {
+    bool operator!=(const MathEGraphConfig& aOther) const {
         return mMaxRounds != aOther.mMaxRounds ||
                mMaxMerges != aOther.mMaxMerges ||
                mMaxNewNodes != aOther.mMaxNewNodes ||
@@ -654,10 +654,10 @@ struct RssnEGraphConfig {
 /*
  C-compatible simplification configuration.
 
- Pass a pointer to this struct to [`rssn_dag_simplify_with_config`] to
+ Pass a pointer to this struct to [`math_dag_simplify_with_config`] to
  override the default heuristic parameters. Pass NULL to use defaults.
  */
-struct RssnSimplifyConfig {
+struct MathSimplifyConfig {
     /*
      Maximum rewrite depth (default: 10).
      */
@@ -671,7 +671,7 @@ struct RssnSimplifyConfig {
      */
     double mAggressiveness;
 
-    RssnSimplifyConfig(uint32_t const& aMMaxDepth,
+    MathSimplifyConfig(uint32_t const& aMMaxDepth,
                        uint64_t const& aMTimeoutMs,
                        double const& aMAggressiveness)
       : mMaxDepth(aMMaxDepth),
@@ -679,12 +679,12 @@ struct RssnSimplifyConfig {
         mAggressiveness(aMAggressiveness)
     {}
 
-    bool operator==(const RssnSimplifyConfig& aOther) const {
+    bool operator==(const MathSimplifyConfig& aOther) const {
         return mMaxDepth == aOther.mMaxDepth &&
                mTimeoutMs == aOther.mTimeoutMs &&
                mAggressiveness == aOther.mAggressiveness;
     }
-    bool operator!=(const RssnSimplifyConfig& aOther) const {
+    bool operator!=(const MathSimplifyConfig& aOther) const {
         return mMaxDepth != aOther.mMaxDepth ||
                mTimeoutMs != aOther.mTimeoutMs ||
                mAggressiveness != aOther.mAggressiveness;
@@ -694,7 +694,7 @@ struct RssnSimplifyConfig {
 /*
  Type for a C-callable `extern "C" fn(f64, f64) -> f64` for binary operations.
  */
-using RssnBinaryOpFn = double(*)(double,
+using MathBinaryOpFn = double(*)(double,
                                  double);
 
 
@@ -717,11 +717,11 @@ extern "C" {
 
  # Safety
 
- `handle` must have been obtained from [`rssn_dag_compile_async`] and must
+ `handle` must have been obtained from [`math_dag_compile_async`] and must
  not be used after this call.
  */
 
-RssnStatus rssn_async_compile_join(RssnAsyncCompileHandle *aHandle,
+MathStatus math_async_compile_join(MathAsyncCompileHandle *aHandle,
                                    void **aOutFn)
 ;
 
@@ -733,11 +733,11 @@ RssnStatus rssn_async_compile_join(RssnAsyncCompileHandle *aHandle,
 
  # Safety
 
- `handle` must have been obtained from [`rssn_dag_eval_async`] and must
+ `handle` must have been obtained from [`math_dag_eval_async`] and must
  not be used after this call.
  */
 
-RssnStatus rssn_async_eval_join(RssnAsyncEvalHandle *aHandle,
+MathStatus math_async_eval_join(MathAsyncEvalHandle *aHandle,
                                 double *aOutVal)
 ;
 
@@ -745,53 +745,53 @@ RssnStatus rssn_async_eval_join(RssnAsyncEvalHandle *aHandle,
  Blocks until the fiber behind `handle` completes, then frees the handle
  and writes the result to `*out_root` (if non-null).
 
- Returns the final [`RssnStatus`]. After this call, `builder` may be freed.
+ Returns the final [`MathStatus`]. After this call, `builder` may be freed.
 
  # Safety
 
- `handle` must have been obtained from [`rssn_dag_simplify_async`] and
+ `handle` must have been obtained from [`math_dag_simplify_async`] and
  must not be used after this call.
  */
 
-RssnStatus rssn_async_join(RssnAsyncHandle *aHandle,
+MathStatus math_async_join(MathAsyncHandle *aHandle,
                            uint32_t *aOutRoot)
 ;
 
 /*
- Registers a custom batch operator for use with [`rssn_dag_batch_build`].
+ Registers a custom batch operator for use with [`math_dag_batch_build`].
 
  `kind` must be in the range `16..=255`; kinds `0..=15` are reserved for
- built-in operators and this function returns [`RssnStatus::InvalidNodeId`]
+ built-in operators and this function returns [`MathStatus::InvalidNodeId`]
  if `kind` falls in that range.  Registering the same `kind` twice returns
- [`RssnStatus::RuleConflict`].
+ [`MathStatus::RuleConflict`].
 
  The `callback` receives the resolved child node IDs for the batch node and
  must allocate a new DAG node in `builder`, returning its id.  `n_children`
  specifies how many of `child0`/`child1` are meaningful in the descriptor
- (currently capped at 2 by the `RssnNodeDesc` layout).
+ (currently capped at 2 by the `MathNodeDesc` layout).
 
  # Safety
 
  - `callback` must be a valid function pointer that remains valid until
-   [`rssn_batch_op_unregister`] is called for the same `kind`.
+   [`math_batch_op_unregister`] is called for the same `kind`.
  - `user_data` is forwarded to the callback opaquely; its lifetime is the
    caller's responsibility.
  */
 
-RssnStatus rssn_batch_op_register(uint8_t aKind,
+MathStatus math_batch_op_register(uint8_t aKind,
                                   uint32_t aNChildren,
-                                  Option<RssnBatchOpCallback> aCallback,
+                                  Option<MathBatchOpCallback> aCallback,
                                   void *aUserData)
 ;
 
 /*
  Unregisters a previously registered custom batch operator.
 
- Returns [`RssnStatus::Success`] if the kind was registered, or
- [`RssnStatus::InvalidNodeId`] if it was not (or if `kind < 16`).
+ Returns [`MathStatus::Success`] if the kind was registered, or
+ [`MathStatus::InvalidNodeId`] if it was not (or if `kind < 16`).
  */
 
-RssnStatus rssn_batch_op_unregister(uint8_t aKind)
+MathStatus math_batch_op_unregister(uint8_t aKind)
 ;
 
 /*
@@ -801,20 +801,20 @@ RssnStatus rssn_batch_op_unregister(uint8_t aKind)
 
  # Safety
 
- Same as [`rssn_custom_op_add_simplify_rule`].
+ Same as [`math_custom_op_add_simplify_rule`].
  */
 
-RssnStatus rssn_custom_op_add_egraph_rule(RssnCustomOpRegistry *aReg,
+MathStatus math_custom_op_add_egraph_rule(MathCustomOpRegistry *aReg,
                                           uint32_t aFnId,
                                           uint8_t aAfterBuiltins,
-                                          Option<RssnEGraphRuleCallback> aCallback,
+                                          Option<MathEGraphRuleCallback> aCallback,
                                           void *aUserData)
 ;
 
 /*
  Adds a heuristic simplification rule to a custom operator.
 
- `fn_id` must already be registered via `rssn_custom_op_register_fn*`.
+ `fn_id` must already be registered via `math_custom_op_register_fn*`.
  `callback` is called by the simplifier for every node it visits.
  Return `u32::MAX` from the callback to pass (no rewrite); any other value
  is treated as the replacement node ID.
@@ -822,14 +822,14 @@ RssnStatus rssn_custom_op_add_egraph_rule(RssnCustomOpRegistry *aReg,
  # Safety
 
  `reg`, `rule_name`, and `user_data` must remain valid for the lifetime of
- the registry (until [`rssn_custom_op_registry_free`]).
+ the registry (until [`math_custom_op_registry_free`]).
  */
 
-RssnStatus rssn_custom_op_add_simplify_rule(RssnCustomOpRegistry *aReg,
+MathStatus math_custom_op_add_simplify_rule(MathCustomOpRegistry *aReg,
                                             uint32_t aFnId,
                                             const char *aRuleName,
                                             int32_t aPriority,
-                                            Option<RssnRuleCallback> aCallback,
+                                            Option<MathRuleCallback> aCallback,
                                             void *aUserData)
 ;
 
@@ -848,7 +848,7 @@ RssnStatus rssn_custom_op_add_simplify_rule(RssnCustomOpRegistry *aReg,
  this call.
  */
 
-RssnStatus rssn_custom_op_register_fn1(RssnCustomOpRegistry *aReg,
+MathStatus math_custom_op_register_fn1(MathCustomOpRegistry *aReg,
                                        uint32_t aFnId,
                                        const char *aName,
                                        double (*aEvalFn)(double),
@@ -860,10 +860,10 @@ RssnStatus rssn_custom_op_register_fn1(RssnCustomOpRegistry *aReg,
 
  # Safety
 
- Same as [`rssn_custom_op_register_fn1`].
+ Same as [`math_custom_op_register_fn1`].
  */
 
-RssnStatus rssn_custom_op_register_fn2(RssnCustomOpRegistry *aReg,
+MathStatus math_custom_op_register_fn2(MathCustomOpRegistry *aReg,
                                        uint32_t aFnId,
                                        const char *aName,
                                        double (*aEvalFn)(double,
@@ -876,10 +876,10 @@ RssnStatus rssn_custom_op_register_fn2(RssnCustomOpRegistry *aReg,
 
  # Safety
 
- Same as [`rssn_custom_op_register_fn1`].
+ Same as [`math_custom_op_register_fn1`].
  */
 
-RssnStatus rssn_custom_op_register_fn3(RssnCustomOpRegistry *aReg,
+MathStatus math_custom_op_register_fn3(MathCustomOpRegistry *aReg,
                                        uint32_t aFnId,
                                        const char *aName,
                                        double (*aEvalFn)(double,
@@ -889,40 +889,40 @@ RssnStatus rssn_custom_op_register_fn3(RssnCustomOpRegistry *aReg,
 ;
 
 /*
- Frees a [`RssnCustomOpRegistry`] allocated by [`rssn_custom_op_registry_new`].
+ Frees a [`MathCustomOpRegistry`] allocated by [`math_custom_op_registry_new`].
 
  # Safety
 
- `reg` must be a pointer from [`rssn_custom_op_registry_new`], or NULL.
+ `reg` must be a pointer from [`math_custom_op_registry_new`], or NULL.
  Double-free is undefined behaviour.
  */
 
-void rssn_custom_op_registry_free(RssnCustomOpRegistry *aReg)
+void math_custom_op_registry_free(MathCustomOpRegistry *aReg)
 ;
 
 /*
- Allocates an empty [`RssnCustomOpRegistry`].
+ Allocates an empty [`MathCustomOpRegistry`].
 
  # Safety
 
  The returned pointer must be freed exactly once via
- [`rssn_custom_op_registry_free`].
+ [`math_custom_op_registry_free`].
  */
 
-RssnCustomOpRegistry *rssn_custom_op_registry_new()
+MathCustomOpRegistry *math_custom_op_registry_new()
 ;
 
 /*
  Allocates a new addition node in the DAG: `lhs + rhs`.
 
- Returns `u32::MAX` on error.  **Deprecated** — use [`rssn_dag_add_v2`].
+ Returns `u32::MAX` on error.  **Deprecated** — use [`math_dag_add_v2`].
 
  # Safety
 
- `builder` must be a valid, non-null pointer to a `DagBuilder` from [`rssn_dag_new`].
+ `builder` must be a valid, non-null pointer to a `DagBuilder` from [`math_dag_new`].
  */
 
-uint32_t rssn_dag_add(DagBuilder *aBuilder,
+uint32_t math_dag_add(DagBuilder *aBuilder,
                       uint32_t aLhs,
                       uint32_t aRhs)
 ;
@@ -932,11 +932,11 @@ uint32_t rssn_dag_add(DagBuilder *aBuilder,
 
  # Safety
 
- - `builder` must be a valid, non-null pointer to a `DagBuilder` from [`rssn_dag_new`].
+ - `builder` must be a valid, non-null pointer to a `DagBuilder` from [`math_dag_new`].
  - `out_id` must be a valid, non-null, writable `u32` pointer.
  */
 
-RssnStatus rssn_dag_add_v2(DagBuilder *aBuilder,
+MathStatus math_dag_add_v2(DagBuilder *aBuilder,
                            uint32_t aLhs,
                            uint32_t aRhs,
                            uint32_t *aOutId)
@@ -950,21 +950,21 @@ RssnStatus rssn_dag_add_v2(DagBuilder *aBuilder,
  **index in the batch** (not their `DagNodeId`); the builder translates
  indices to IDs after allocating each node.
 
- Returns `RssnStatus::Success` on success. On any error the output array
+ Returns `MathStatus::Success` on success. On any error the output array
  may be partially populated — already-built nodes remain valid.
 
  # Safety
 
- - `builder` must be a valid, non-null `DagBuilder` from `rssn_dag_new`.
- - `descs` must point to an array of at least `n` `RssnNodeDesc` values,
+ - `builder` must be a valid, non-null `DagBuilder` from `math_dag_new`.
+ - `descs` must point to an array of at least `n` `MathNodeDesc` values,
    valid for the duration of this call.
  - `out_ids` must point to a writable array of at least `n` `u32` values.
  - Children referenced by `child0`/`child1` must have indices strictly
    less than the current node's index (topological order).
  */
 
-RssnStatus rssn_dag_batch_build(DagBuilder *aBuilder,
-                                const RssnNodeDesc *aDescs,
+MathStatus math_dag_batch_build(DagBuilder *aBuilder,
+                                const MathNodeDesc *aDescs,
                                 uint32_t aN,
                                 uint32_t *aOutIds)
 ;
@@ -979,12 +979,12 @@ RssnStatus rssn_dag_batch_build(DagBuilder *aBuilder,
 
  # Safety
 
- - `builder` must be a valid, non-null pointer from [`rssn_dag_new`].
+ - `builder` must be a valid, non-null pointer from [`math_dag_new`].
  - `args` must point to an array of at least `n_args` valid `u32` values,
    or be null when `n_args == 0`.
  */
 
-uint32_t rssn_dag_call_fn(DagBuilder *aBuilder,
+uint32_t math_dag_call_fn(DagBuilder *aBuilder,
                           uint32_t aFnId,
                           const uint32_t *aArgs,
                           uint32_t aNArgs)
@@ -995,62 +995,62 @@ uint32_t rssn_dag_call_fn(DagBuilder *aBuilder,
 
  # Safety
 
- - `builder` must be a valid, non-null pointer from [`rssn_dag_new`].
+ - `builder` must be a valid, non-null pointer from [`math_dag_new`].
  - `args` must point to an array of at least `n_args` valid `u32` values,
    or be null when `n_args == 0`.
  - `out_id` must be a valid, non-null writable `u32` pointer.
  */
 
-RssnStatus rssn_dag_call_fn_v2(DagBuilder *aBuilder,
+MathStatus math_dag_call_fn_v2(DagBuilder *aBuilder,
                                uint32_t aFnId,
                                const uint32_t *aArgs,
                                uint32_t aNArgs,
                                uint32_t *aOutId)
 ;
 
-#if defined(RSSNADV_CRANELIFT_JIT)
+#if defined(MATHADV_CRANELIFT_JIT)
 /*
  JIT compiles a target expression and writes the native function pointer to `out_fn`.
 
- `out_fn` can be called via `rssn_dag_execute` or cast directly as `double (*)(const double*)`.
+ `out_fn` can be called via `math_dag_execute` or cast directly as `double (*)(const double*)`.
 
  # Safety
 
- - `builder` must be a valid, non-null pointer to a `DagBuilder` from [`rssn_dag_new`].
+ - `builder` must be a valid, non-null pointer to a `DagBuilder` from [`math_dag_new`].
  - `out_fn` must be a valid, non-null pointer to a `*mut c_void` that the function will write to.
  - The compiled function pointer written to `*out_fn` remains valid until the `JITModule`
    backing this compiler is dropped. Do not call it after that.
  */
 
-RssnStatus rssn_dag_compile(DagBuilder *aBuilder,
+MathStatus math_dag_compile(DagBuilder *aBuilder,
                             uint32_t aRoot,
                             void **aOutFn)
 ;
 #endif
 
-#if !defined(RSSNADV_CRANELIFT_JIT)
+#if !defined(MATHADV_CRANELIFT_JIT)
 /*
  JIT compiles a target expression and writes the native function pointer to `out_fn`.
 
- `out_fn` can be called via `rssn_dag_execute` or cast directly as `double (*)(const double*)`.
+ `out_fn` can be called via `math_dag_execute` or cast directly as `double (*)(const double*)`.
  */
 
-RssnStatus rssn_dag_compile(DagBuilder *aBuilder,
+MathStatus math_dag_compile(DagBuilder *aBuilder,
                             uint32_t aRoot,
                             void **aOutFn)
 ;
 #endif
 
-#if defined(RSSNADV_CRANELIFT_JIT)
+#if defined(MATHADV_CRANELIFT_JIT)
 /*
  Simplifies and JIT-compiles an expression asynchronously.
 
  Fires a fiber that runs `simplify(builder, root)` followed by
  `JitCompiler::compile(ast)` using the process-level JIT context.
- Returns immediately with an opaque handle; call [`rssn_async_compile_join`]
+ Returns immediately with an opaque handle; call [`math_async_compile_join`]
  to block until the fiber finishes and obtain the function pointer.
 
- The caller **must** call [`rssn_async_compile_join`] before freeing `builder`.
+ The caller **must** call [`math_async_compile_join`] before freeing `builder`.
 
  Returns a non-null handle even on early error (null `builder`) — the handle
  will have `status = NullPointer` and joining it is a no-op.
@@ -1058,26 +1058,26 @@ RssnStatus rssn_dag_compile(DagBuilder *aBuilder,
  # Safety
 
  - `builder` must remain valid and unmodified until after
-   [`rssn_async_compile_join`] returns.
- - The returned handle must be freed by [`rssn_async_compile_join`].
+   [`math_async_compile_join`] returns.
+ - The returned handle must be freed by [`math_async_compile_join`].
  */
 
-RssnAsyncCompileHandle *rssn_dag_compile_async(DagBuilder *aBuilder,
+MathAsyncCompileHandle *math_dag_compile_async(DagBuilder *aBuilder,
                                                uint32_t aRoot)
 ;
 #endif
 
-#if !defined(RSSNADV_CRANELIFT_JIT)
+#if !defined(MATHADV_CRANELIFT_JIT)
 /*
  Stub for non-JIT builds: returns an immediately-joined error handle.
  */
 
-RssnAsyncCompileHandle *rssn_dag_compile_async(DagBuilder *aBuilder,
+MathAsyncCompileHandle *math_dag_compile_async(DagBuilder *aBuilder,
                                                uint32_t aRoot)
 ;
 #endif
 
-#if defined(RSSNADV_CRANELIFT_JIT)
+#if defined(MATHADV_CRANELIFT_JIT)
 /*
  Compiles a 2-row ILP-vectorised version of the expression.
 
@@ -1088,92 +1088,92 @@ RssnAsyncCompileHandle *rssn_dag_compile_async(DagBuilder *aBuilder,
  available instruction-level parallelism.
 
  On success writes the batch function pointer to `*out_fn`.
- Use [`rssn_dag_execute_batch`] to dispatch the compiled function.
+ Use [`math_dag_execute_batch`] to dispatch the compiled function.
 
- Returns [`RssnStatus::CompilationError`] if the expression cannot be
+ Returns [`MathStatus::CompilationError`] if the expression cannot be
  vectorised (e.g. contains non-vectorisable operations).
 
  # Safety
 
- Same as [`rssn_dag_compile`].
+ Same as [`math_dag_compile`].
  */
 
-RssnStatus rssn_dag_compile_batch(DagBuilder *aBuilder,
+MathStatus math_dag_compile_batch(DagBuilder *aBuilder,
                                   uint32_t aRoot,
                                   void **aOutFn)
 ;
 #endif
 
-#if !defined(RSSNADV_CRANELIFT_JIT)
+#if !defined(MATHADV_CRANELIFT_JIT)
 /*
  Stub for non-JIT builds.
  */
 
-RssnStatus rssn_dag_compile_batch(DagBuilder *aBuilder,
+MathStatus math_dag_compile_batch(DagBuilder *aBuilder,
                                   uint32_t aRoot,
                                   void **aOutFn)
 ;
 #endif
 
-#if defined(RSSNADV_CRANELIFT_JIT)
+#if defined(MATHADV_CRANELIFT_JIT)
 /*
  Compiles a vectorized batch evaluation function using true F64X4 SIMD.
 
- Same as [`rssn_dag_compile_batch`] but targets F64X4 wide vectors.
+ Same as [`math_dag_compile_batch`] but targets F64X4 wide vectors.
 
  # Safety
 
- Same as [`rssn_dag_compile`].
+ Same as [`math_dag_compile`].
  */
 
-RssnStatus rssn_dag_compile_batch_f64x4(DagBuilder *aBuilder,
+MathStatus math_dag_compile_batch_f64x4(DagBuilder *aBuilder,
                                         uint32_t aRoot,
                                         void **aOutFn)
 ;
 #endif
 
-#if !defined(RSSNADV_CRANELIFT_JIT)
+#if !defined(MATHADV_CRANELIFT_JIT)
 /*
  Stub for non-JIT builds.
  */
 
-RssnStatus rssn_dag_compile_batch_f64x4(DagBuilder *aBuilder,
+MathStatus math_dag_compile_batch_f64x4(DagBuilder *aBuilder,
                                         uint32_t aRoot,
                                         void **aOutFn)
 ;
 #endif
 
-#if defined(RSSNADV_CRANELIFT_JIT)
+#if defined(MATHADV_CRANELIFT_JIT)
 /*
  Compiles a vectorized batch evaluation function processing 8 rows per
  loop iteration via four independent `F64X2` SIMD chains (ILP-8).
 
- Same calling convention as [`rssn_dag_compile_batch`]; use
- [`rssn_dag_execute_batch`] to dispatch the returned function pointer.
+ Same calling convention as [`math_dag_compile_batch`]; use
+ [`math_dag_execute_batch`] to dispatch the returned function pointer.
 
  # Safety
 
- Same as [`rssn_dag_compile`].
+ Same as [`math_dag_compile`].
  */
 
-RssnStatus rssn_dag_compile_batch_f64x8(DagBuilder *aBuilder,
+MathStatus math_dag_compile_batch_f64x8(DagBuilder *aBuilder,
                                         uint32_t aRoot,
                                         void **aOutFn)
 ;
 #endif
 
-#if !defined(RSSNADV_CRANELIFT_JIT)
+#if !defined(MATHADV_CRANELIFT_JIT)
 /*
  Stub for non-JIT builds.
  */
 
-RssnStatus rssn_dag_compile_batch_f64x8(DagBuilder *aBuilder,
+MathStatus math_dag_compile_batch_f64x8(DagBuilder *aBuilder,
                                         uint32_t aRoot,
                                         void **aOutFn)
 ;
 #endif
 
-#if defined(RSSNADV_CRANELIFT_JIT)
+#if defined(MATHADV_CRANELIFT_JIT)
 /*
  JIT compiles a target expression. Status-returning variant.
 
@@ -1181,123 +1181,123 @@ RssnStatus rssn_dag_compile_batch_f64x8(DagBuilder *aBuilder,
 
  # Safety
 
- - `builder` must be a valid, non-null pointer to a `DagBuilder` from [`rssn_dag_new`].
+ - `builder` must be a valid, non-null pointer to a `DagBuilder` from [`math_dag_new`].
  - `out_fn` must be a valid, non-null, writable `*mut c_void` pointer.
  - The compiled function pointer remains valid until the `JITModule` is dropped.
  */
 
-RssnStatus rssn_dag_compile_v2(DagBuilder *aBuilder,
+MathStatus math_dag_compile_v2(DagBuilder *aBuilder,
                                uint32_t aRoot,
                                void **aOutFn)
 ;
 #endif
 
-#if !defined(RSSNADV_CRANELIFT_JIT)
+#if !defined(MATHADV_CRANELIFT_JIT)
 /*
  JIT compiles a target expression (stub for non-JIT builds).
 
- Always returns [`RssnStatus::CompilationError`] when the `cranelift-jit`
+ Always returns [`MathStatus::CompilationError`] when the `cranelift-jit`
  feature is not enabled.
  */
 
-RssnStatus rssn_dag_compile_v2(DagBuilder *aBuilder,
+MathStatus math_dag_compile_v2(DagBuilder *aBuilder,
                                uint32_t aRoot,
                                void **aOutFn)
 ;
 #endif
 
-#if defined(RSSNADV_CRANELIFT_JIT)
+#if defined(MATHADV_CRANELIFT_JIT)
 /*
  Compiles a DAG expression using a persistent JIT context.
 
  Reuses the Cranelift module stored in `ctx`, skipping the per-call
- ISA detection + module setup that `rssn_dag_compile` pays. On
+ ISA detection + module setup that `math_dag_compile` pays. On
  `Success`, writes the compiled function pointer to `*out_fn`.
  */
 
-RssnStatus rssn_dag_compile_with_ctx(RssnJitContext *aCtx,
+MathStatus math_dag_compile_with_ctx(MathJitContext *aCtx,
                                      DagBuilder *aBuilder,
                                      uint32_t aRoot,
                                      void **aOutFn)
 ;
 #endif
 
-#if !defined(RSSNADV_CRANELIFT_JIT)
+#if !defined(MATHADV_CRANELIFT_JIT)
 /*
  Stub for non-JIT builds: always returns `CompilationError`.
  */
 
-RssnStatus rssn_dag_compile_with_ctx(RssnJitContext *aCtx,
+MathStatus math_dag_compile_with_ctx(MathJitContext *aCtx,
                                      DagBuilder *aBuilder,
                                      uint32_t aRoot,
                                      void **aOutFn)
 ;
 #endif
 
-#if defined(RSSNADV_CRANELIFT_JIT)
+#if defined(MATHADV_CRANELIFT_JIT)
 /*
  JIT-compiles `root` using operators from `reg`.
 
- Internally calls [`rssn_dag_compile`] after feeding all `eval_fn` pointers
+ Internally calls [`math_dag_compile`] after feeding all `eval_fn` pointers
  from the registry into the global JIT context.  The batch f64×2 path
  honours `vectorizable` flags for `Function` nodes.
 
  # Safety
 
- Same as [`rssn_dag_compile`].
+ Same as [`math_dag_compile`].
  */
 
-RssnStatus rssn_dag_compile_with_custom_ops(DagBuilder *aBuilder,
+MathStatus math_dag_compile_with_custom_ops(DagBuilder *aBuilder,
                                             uint32_t aRoot,
-                                            RssnCustomOpRegistry *aReg,
+                                            MathCustomOpRegistry *aReg,
                                             void **aOutFn)
 ;
 #endif
 
-#if !defined(RSSNADV_CRANELIFT_JIT)
+#if !defined(MATHADV_CRANELIFT_JIT)
 /*
  Non-JIT stub.
  */
 
-RssnStatus rssn_dag_compile_with_custom_ops(DagBuilder *aBuilder,
+MathStatus math_dag_compile_with_custom_ops(DagBuilder *aBuilder,
                                             uint32_t aRoot,
-                                            RssnCustomOpRegistry *aReg,
+                                            MathCustomOpRegistry *aReg,
                                             void **aOutFn)
 ;
 #endif
 
-#if defined(RSSNADV_CRANELIFT_JIT)
+#if defined(MATHADV_CRANELIFT_JIT)
 /*
  Compiles a DAG expression with explicit optimisation knobs.
 
- If `opts` is NULL, uses [`RssnOptConfig`] defaults (equivalent to
- [`rssn_dag_compile_v2`]).
+ If `opts` is NULL, uses [`MathOptConfig`] defaults (equivalent to
+ [`math_dag_compile_v2`]).
 
  # Safety
 
- - `ctx` must be a valid, non-null pointer from [`rssn_jit_context_new`](crate::ffi::jit_context::rssn_jit_context_new).
- - `builder` must be a valid, non-null pointer from [`rssn_dag_new`].
+ - `ctx` must be a valid, non-null pointer from [`math_jit_context_new`](crate::ffi::jit_context::math_jit_context_new).
+ - `builder` must be a valid, non-null pointer from [`math_dag_new`].
  - `out_fn` must be a valid, non-null writable pointer.
- - If `opts` is non-null it must point to a valid [`RssnOptConfig`].
+ - If `opts` is non-null it must point to a valid [`MathOptConfig`].
  */
 
-RssnStatus rssn_dag_compile_with_opts(RssnJitContext *aCtx,
+MathStatus math_dag_compile_with_opts(MathJitContext *aCtx,
                                       DagBuilder *aBuilder,
                                       uint32_t aRoot,
-                                      const RssnOptConfig *aOpts,
+                                      const MathOptConfig *aOpts,
                                       void **aOutFn)
 ;
 #endif
 
-#if !defined(RSSNADV_CRANELIFT_JIT)
+#if !defined(MATHADV_CRANELIFT_JIT)
 /*
  Stub for non-JIT builds: always returns `CompilationError`.
  */
 
-RssnStatus rssn_dag_compile_with_opts(RssnJitContext *aCtx,
+MathStatus math_dag_compile_with_opts(MathJitContext *aCtx,
                                       DagBuilder *aBuilder,
                                       uint32_t aRoot,
-                                      const RssnOptConfig *aOpts,
+                                      const MathOptConfig *aOpts,
                                       void **aOutFn)
 ;
 #endif
@@ -1305,14 +1305,14 @@ RssnStatus rssn_dag_compile_with_opts(RssnJitContext *aCtx,
 /*
  Allocates a new constant node in the DAG.
 
- Returns `u32::MAX` on error.  **Deprecated** — use [`rssn_dag_constant_v2`].
+ Returns `u32::MAX` on error.  **Deprecated** — use [`math_dag_constant_v2`].
 
  # Safety
 
- `builder` must be a valid, non-null pointer to a `DagBuilder` from [`rssn_dag_new`].
+ `builder` must be a valid, non-null pointer to a `DagBuilder` from [`math_dag_new`].
  */
 
-uint32_t rssn_dag_constant(DagBuilder *aBuilder,
+uint32_t math_dag_constant(DagBuilder *aBuilder,
                            double aVal)
 ;
 
@@ -1321,11 +1321,11 @@ uint32_t rssn_dag_constant(DagBuilder *aBuilder,
 
  # Safety
 
- - `builder` must be a valid, non-null pointer to a `DagBuilder` from [`rssn_dag_new`].
+ - `builder` must be a valid, non-null pointer to a `DagBuilder` from [`math_dag_new`].
  - `out_id` must be a valid, non-null, writable `u32` pointer.
  */
 
-RssnStatus rssn_dag_constant_v2(DagBuilder *aBuilder,
+MathStatus math_dag_constant_v2(DagBuilder *aBuilder,
                                 double aVal,
                                 uint32_t *aOutId)
 ;
@@ -1337,10 +1337,10 @@ RssnStatus rssn_dag_constant_v2(DagBuilder *aBuilder,
 
  # Safety
 
- `builder` must be a valid, non-null pointer from [`rssn_dag_new`].
+ `builder` must be a valid, non-null pointer from [`math_dag_new`].
  */
 
-uint32_t rssn_dag_div(DagBuilder *aBuilder,
+uint32_t math_dag_div(DagBuilder *aBuilder,
                       uint32_t aLhs,
                       uint32_t aRhs)
 ;
@@ -1350,11 +1350,11 @@ uint32_t rssn_dag_div(DagBuilder *aBuilder,
 
  # Safety
 
- - `builder` must be a valid, non-null pointer from [`rssn_dag_new`].
+ - `builder` must be a valid, non-null pointer from [`math_dag_new`].
  - `out_id` must be a valid, non-null writable `u32` pointer.
  */
 
-RssnStatus rssn_dag_div_v2(DagBuilder *aBuilder,
+MathStatus math_dag_div_v2(DagBuilder *aBuilder,
                            uint32_t aLhs,
                            uint32_t aRhs,
                            uint32_t *aOutId)
@@ -1367,9 +1367,9 @@ RssnStatus rssn_dag_div_v2(DagBuilder *aBuilder,
  # C example
 
  ```c
- uint32_t best = rssn_dag_egraph_saturate_extract(
+ uint32_t best = math_dag_egraph_saturate_extract(
      builder, expr_id,
-     (RssnEGraphConfig){ .max_rounds = 4, .max_merges = 256, .max_new_nodes = 512 },
+     (MathEGraphConfig){ .max_rounds = 4, .max_merges = 256, .max_new_nodes = 512 },
      NULL, 0,   // no user rules
      NULL
  );
@@ -1377,16 +1377,16 @@ RssnStatus rssn_dag_div_v2(DagBuilder *aBuilder,
 
  # Safety
 
- - `builder` must be a valid, non-null `DagBuilder` from `rssn_dag_new`.
+ - `builder` must be a valid, non-null `DagBuilder` from `math_dag_new`.
  - If `rules` is non-null, `n_rules` must be the number of valid callback
    pointers in the array.
  - `user_data` pointers must remain valid for the duration of this call.
  */
 
-RssnStatus rssn_dag_egraph_saturate_extract(DagBuilder *aBuilder,
+MathStatus math_dag_egraph_saturate_extract(DagBuilder *aBuilder,
                                             uint32_t aRoot,
-                                            RssnEGraphConfig aCfg,
-                                            const RssnEGraphRuleCallback *aRules,
+                                            MathEGraphConfig aCfg,
+                                            const MathEGraphRuleCallback *aRules,
                                             uint32_t aNRules,
                                             uint32_t *aOut)
 ;
@@ -1402,83 +1402,83 @@ RssnStatus rssn_dag_egraph_saturate_extract(DagBuilder *aBuilder,
  `builder`, `reg`, and `out_id` must be valid non-null pointers.
  */
 
-RssnStatus rssn_dag_egraph_with_custom_ops(DagBuilder *aBuilder,
+MathStatus math_dag_egraph_with_custom_ops(DagBuilder *aBuilder,
                                            uint32_t aRoot,
-                                           RssnEGraphConfig aConfig,
-                                           RssnCustomOpRegistry *aReg,
+                                           MathEGraphConfig aConfig,
+                                           MathCustomOpRegistry *aReg,
                                            uint32_t *aOutId)
 ;
 
-#if defined(RSSNADV_CRANELIFT_JIT)
+#if defined(MATHADV_CRANELIFT_JIT)
 /*
  Simplifies, JIT-compiles, and evaluates an expression asynchronously.
 
  The full pipeline — `simplify → compile → execute(vars)` — runs in a fiber.
- Returns immediately; call [`rssn_async_eval_join`] to block and get the
+ Returns immediately; call [`math_async_eval_join`] to block and get the
  `f64` result.
 
- The caller **must** call [`rssn_async_eval_join`] before freeing `builder`
+ The caller **must** call [`math_async_eval_join`] before freeing `builder`
  **or** `vars`.
 
  # Safety
 
  - `builder` must remain valid and unmodified until after
-   [`rssn_async_eval_join`] returns.
+   [`math_async_eval_join`] returns.
  - `vars` must point to an array of at least as many `f64` values as there
    are distinct variables in the expression, ordered by `SymbolId`.  It must
-   remain valid and unmodified until after [`rssn_async_eval_join`] returns.
- - The returned handle must be freed by [`rssn_async_eval_join`].
+   remain valid and unmodified until after [`math_async_eval_join`] returns.
+ - The returned handle must be freed by [`math_async_eval_join`].
  */
 
-RssnAsyncEvalHandle *rssn_dag_eval_async(DagBuilder *aBuilder,
+MathAsyncEvalHandle *math_dag_eval_async(DagBuilder *aBuilder,
                                          uint32_t aRoot,
                                          const double *aVars)
 ;
 #endif
 
-#if !defined(RSSNADV_CRANELIFT_JIT)
+#if !defined(MATHADV_CRANELIFT_JIT)
 /*
  Stub for non-JIT builds.
  */
 
-RssnAsyncEvalHandle *rssn_dag_eval_async(DagBuilder *aBuilder,
+MathAsyncEvalHandle *math_dag_eval_async(DagBuilder *aBuilder,
                                          uint32_t aRoot,
                                          const double *aVars)
 ;
 #endif
 
-#if defined(RSSNADV_CRANELIFT_JIT)
+#if defined(MATHADV_CRANELIFT_JIT)
 /*
  Executes a previously compiled JIT function with the given variable input array.
 
  Returns `0.0` on error, which is indistinguishable from a legitimate zero result.
- **Deprecated** — use [`rssn_dag_execute_v2`] to get a distinct error status.
+ **Deprecated** — use [`math_dag_execute_v2`] to get a distinct error status.
 
  # Safety
 
- - `func` must be a valid function pointer previously written by [`rssn_dag_compile`],
+ - `func` must be a valid function pointer previously written by [`math_dag_compile`],
    with signature `double (*)(const double*)`.
  - `variables` must be a valid pointer to an array of at least as many `f64` values
    as there are distinct variables in the compiled expression, ordered by `SymbolId`.
  - Both pointers must remain valid for the duration of this call.
  */
 
-double rssn_dag_execute(const void *aFunc,
+double math_dag_execute(const void *aFunc,
                         const double *aVariables)
 ;
 #endif
 
-#if !defined(RSSNADV_CRANELIFT_JIT)
+#if !defined(MATHADV_CRANELIFT_JIT)
 /*
  Executes a previously compiled JIT function with the given variable input array.
  */
 
-double rssn_dag_execute(const void *aFunc,
+double math_dag_execute(const void *aFunc,
                         const double *aVariables)
 ;
 #endif
 
-#if defined(RSSNADV_CRANELIFT_JIT)
+#if defined(MATHADV_CRANELIFT_JIT)
 /*
  Dispatches a batch-compiled function over `n_rows` rows.
 
@@ -1488,31 +1488,31 @@ double rssn_dag_execute(const void *aFunc,
 
  # Safety
 
- - `batch_fn` must be a valid function pointer from [`rssn_dag_compile_batch`].
+ - `batch_fn` must be a valid function pointer from [`math_dag_compile_batch`].
  - `vars_cols` must point to an array of column pointers, each of length `n_rows`.
  - `out` must point to a writable array of `n_rows` `f64` values.
  */
 
-RssnStatus rssn_dag_execute_batch(const void *aBatchFn,
+MathStatus math_dag_execute_batch(const void *aBatchFn,
                                   const double *const *aVarsCols,
                                   size_t aNRows,
                                   double *aOut)
 ;
 #endif
 
-#if !defined(RSSNADV_CRANELIFT_JIT)
+#if !defined(MATHADV_CRANELIFT_JIT)
 /*
  Stub for non-JIT builds.
  */
 
-RssnStatus rssn_dag_execute_batch(const void *aBatchFn,
+MathStatus math_dag_execute_batch(const void *aBatchFn,
                                   const double *const *aVarsCols,
                                   size_t aNRows,
                                   double *aOut)
 ;
 #endif
 
-#if defined(RSSNADV_CRANELIFT_JIT)
+#if defined(MATHADV_CRANELIFT_JIT)
 /*
  Dispatches a batch-compiled function over `n_rows` rows using the
  dtact fiber runtime for multi-core parallelism.
@@ -1521,7 +1521,7 @@ RssnStatus rssn_dag_execute_batch(const void *aBatchFn,
  logical CPUs, capped at 16) and evaluates each chunk on a separate dtact
  fiber, then joins all fibers before returning.
 
- **When to prefer over [`rssn_dag_execute_batch`]:**
+ **When to prefer over [`math_dag_execute_batch`]:**
  - `n_rows` > ~100 000 (fiber-spawn overhead amortised)
  - Expression is compute-heavy (many operators, not trivially vectorizable)
  - Multiple CPU cores are available and not already saturated
@@ -1531,11 +1531,11 @@ RssnStatus rssn_dag_execute_batch(const void *aBatchFn,
 
  # Safety
 
- Same as [`rssn_dag_execute_batch`]. Additionally the `vars_cols` and `out`
+ Same as [`math_dag_execute_batch`]. Additionally the `vars_cols` and `out`
  pointers must remain valid until the call returns (all fibers have joined).
  */
 
-RssnStatus rssn_dag_execute_batch_parallel(const void *aBatchFn,
+MathStatus math_dag_execute_batch_parallel(const void *aBatchFn,
                                            const double *const *aVarsCols,
                                            uint32_t aNVars,
                                            size_t aNRows,
@@ -1544,12 +1544,12 @@ RssnStatus rssn_dag_execute_batch_parallel(const void *aBatchFn,
 ;
 #endif
 
-#if !defined(RSSNADV_CRANELIFT_JIT)
+#if !defined(MATHADV_CRANELIFT_JIT)
 /*
  Stub for non-JIT builds.
  */
 
-RssnStatus rssn_dag_execute_batch_parallel(const void *aBatchFn,
+MathStatus math_dag_execute_batch_parallel(const void *aBatchFn,
                                            const double *const *aVarsCols,
                                            uint32_t aNVars,
                                            size_t aNRows,
@@ -1558,7 +1558,7 @@ RssnStatus rssn_dag_execute_batch_parallel(const void *aBatchFn,
 ;
 #endif
 
-#if defined(RSSNADV_CRANELIFT_JIT)
+#if defined(MATHADV_CRANELIFT_JIT)
 /*
  Evaluates a scalar JIT function over `n_rows` rows in a tight Rust loop,
  eliminating per-row FFI overhead from the calling language.
@@ -1573,14 +1573,14 @@ RssnStatus rssn_dag_execute_batch_parallel(const void *aBatchFn,
 
  # Safety
 
- - `func` must be a valid function pointer from [`rssn_dag_compile`].
+ - `func` must be a valid function pointer from [`math_dag_compile`].
  - `vars_cols` must point to `n_vars` valid column pointers, each of length
    `n_rows`.
  - `out` must point to a writable array of `n_rows` `f64` values.
  - All pointers must remain valid for the duration of this call.
  */
 
-RssnStatus rssn_dag_execute_bulk(const void *aFunc,
+MathStatus math_dag_execute_bulk(const void *aFunc,
                                  const double *const *aVarsCols,
                                  uint32_t aNVars,
                                  size_t aNRows,
@@ -1588,12 +1588,12 @@ RssnStatus rssn_dag_execute_bulk(const void *aFunc,
 ;
 #endif
 
-#if !defined(RSSNADV_CRANELIFT_JIT)
+#if !defined(MATHADV_CRANELIFT_JIT)
 /*
  Stub for non-JIT builds.
  */
 
-RssnStatus rssn_dag_execute_bulk(const void *aFunc,
+MathStatus math_dag_execute_bulk(const void *aFunc,
                                  const double *const *aVarsCols,
                                  uint32_t aNVars,
                                  size_t aNRows,
@@ -1601,7 +1601,7 @@ RssnStatus rssn_dag_execute_bulk(const void *aFunc,
 ;
 #endif
 
-#if defined(RSSNADV_CRANELIFT_JIT)
+#if defined(MATHADV_CRANELIFT_JIT)
 /*
  Executes a previously compiled JIT function. Status-returning variant.
 
@@ -1609,25 +1609,25 @@ RssnStatus rssn_dag_execute_bulk(const void *aFunc,
 
  # Safety
 
- - `func` must be a valid function pointer previously written by [`rssn_dag_compile`].
+ - `func` must be a valid function pointer previously written by [`math_dag_compile`].
  - `variables` must be a valid pointer to an array of at least as many `f64` values
    as there are variables in the compiled expression, ordered by `SymbolId`.
  - `out_val` must be a valid, non-null, writable `f64` pointer.
  - All pointers must remain valid for the duration of this call.
  */
 
-RssnStatus rssn_dag_execute_v2(const void *aFunc,
+MathStatus math_dag_execute_v2(const void *aFunc,
                                const double *aVariables,
                                double *aOutVal)
 ;
 #endif
 
-#if !defined(RSSNADV_CRANELIFT_JIT)
+#if !defined(MATHADV_CRANELIFT_JIT)
 /*
  Executes a previously compiled JIT function (stub for non-JIT builds).
  */
 
-RssnStatus rssn_dag_execute_v2(const void *aFunc,
+MathStatus math_dag_execute_v2(const void *aFunc,
                                const double *aVariables,
                                double *aOutVal)
 ;
@@ -1638,12 +1638,12 @@ RssnStatus rssn_dag_execute_v2(const void *aFunc,
 
  # Safety
 
- `builder` must be a pointer previously returned by [`rssn_dag_new`], or NULL.
+ `builder` must be a pointer previously returned by [`math_dag_new`], or NULL.
  After this call the pointer is dangling and must not be used.
- Passing a pointer not from `rssn_dag_new`, or freeing twice, is undefined behaviour.
+ Passing a pointer not from `math_dag_new`, or freeing twice, is undefined behaviour.
  */
 
-void rssn_dag_free(DagBuilder *aBuilder)
+void math_dag_free(DagBuilder *aBuilder)
 ;
 
 /*
@@ -1652,7 +1652,7 @@ void rssn_dag_free(DagBuilder *aBuilder)
  On success, `*bytes_written` receives the number of bytes written.
  Call once with `buf = NULL` to query the required buffer size
  (`*bytes_written` will be the needed byte count and the return value
- is `RssnStatus::Success`).
+ is `MathStatus::Success`).
 
  The layout is: a little-endian `u64` node count, then `n × 32` bytes
  of packed node data (`PackedDagNode`), then a little-endian `u64` pool
@@ -1667,7 +1667,7 @@ void rssn_dag_free(DagBuilder *aBuilder)
  - `bytes_written` must be a valid non-null pointer to a `u64`.
  */
 
-RssnStatus rssn_dag_get_packed(const DagBuilder *aBuilder,
+MathStatus math_dag_get_packed(const DagBuilder *aBuilder,
                                uint8_t *aBuf,
                                size_t aBufLen,
                                size_t *aBytesWritten)
@@ -1676,7 +1676,7 @@ RssnStatus rssn_dag_get_packed(const DagBuilder *aBuilder,
 /*
  Interns a function name and returns its numeric `FnId`.
 
- The returned id can be used with [`rssn_dag_call_fn`] to build
+ The returned id can be used with [`math_dag_call_fn`] to build
  function-call nodes, and with the JIT custom-function registration
  APIs to bind native implementations.
 
@@ -1684,11 +1684,11 @@ RssnStatus rssn_dag_get_packed(const DagBuilder *aBuilder,
 
  # Safety
 
- - `builder` must be a valid, non-null pointer from [`rssn_dag_new`].
+ - `builder` must be a valid, non-null pointer from [`math_dag_new`].
  - `name` must be a valid, non-null, null-terminated C string.
  */
 
-uint32_t rssn_dag_intern_function(DagBuilder *aBuilder,
+uint32_t math_dag_intern_function(DagBuilder *aBuilder,
                                   const char *aName)
 ;
 
@@ -1699,10 +1699,10 @@ uint32_t rssn_dag_intern_function(DagBuilder *aBuilder,
 
  # Safety
 
- `builder` must be a valid, non-null pointer from [`rssn_dag_new`].
+ `builder` must be a valid, non-null pointer from [`math_dag_new`].
  */
 
-uint32_t rssn_dag_mod(DagBuilder *aBuilder,
+uint32_t math_dag_mod(DagBuilder *aBuilder,
                       uint32_t aLhs,
                       uint32_t aRhs)
 ;
@@ -1712,11 +1712,11 @@ uint32_t rssn_dag_mod(DagBuilder *aBuilder,
 
  # Safety
 
- - `builder` must be a valid, non-null pointer from [`rssn_dag_new`].
+ - `builder` must be a valid, non-null pointer from [`math_dag_new`].
  - `out_id` must be a valid, non-null writable `u32` pointer.
  */
 
-RssnStatus rssn_dag_mod_v2(DagBuilder *aBuilder,
+MathStatus math_dag_mod_v2(DagBuilder *aBuilder,
                            uint32_t aLhs,
                            uint32_t aRhs,
                            uint32_t *aOutId)
@@ -1729,10 +1729,10 @@ RssnStatus rssn_dag_mod_v2(DagBuilder *aBuilder,
 
  # Safety
 
- `builder` must be a valid, non-null pointer from [`rssn_dag_new`].
+ `builder` must be a valid, non-null pointer from [`math_dag_new`].
  */
 
-uint32_t rssn_dag_mul(DagBuilder *aBuilder,
+uint32_t math_dag_mul(DagBuilder *aBuilder,
                       uint32_t aLhs,
                       uint32_t aRhs)
 ;
@@ -1742,11 +1742,11 @@ uint32_t rssn_dag_mul(DagBuilder *aBuilder,
 
  # Safety
 
- - `builder` must be a valid, non-null pointer from [`rssn_dag_new`].
+ - `builder` must be a valid, non-null pointer from [`math_dag_new`].
  - `out_id` must be a valid, non-null writable `u32` pointer.
  */
 
-RssnStatus rssn_dag_mul_v2(DagBuilder *aBuilder,
+MathStatus math_dag_mul_v2(DagBuilder *aBuilder,
                            uint32_t aLhs,
                            uint32_t aRhs,
                            uint32_t *aOutId)
@@ -1759,10 +1759,10 @@ RssnStatus rssn_dag_mul_v2(DagBuilder *aBuilder,
 
  # Safety
 
- `builder` must be a valid, non-null pointer from [`rssn_dag_new`].
+ `builder` must be a valid, non-null pointer from [`math_dag_new`].
  */
 
-uint32_t rssn_dag_neg(DagBuilder *aBuilder,
+uint32_t math_dag_neg(DagBuilder *aBuilder,
                       uint32_t aOperand)
 ;
 
@@ -1771,11 +1771,11 @@ uint32_t rssn_dag_neg(DagBuilder *aBuilder,
 
  # Safety
 
- - `builder` must be a valid, non-null pointer from [`rssn_dag_new`].
+ - `builder` must be a valid, non-null pointer from [`math_dag_new`].
  - `out_id` must be a valid, non-null writable `u32` pointer.
  */
 
-RssnStatus rssn_dag_neg_v2(DagBuilder *aBuilder,
+MathStatus math_dag_neg_v2(DagBuilder *aBuilder,
                            uint32_t aOperand,
                            uint32_t *aOutId)
 ;
@@ -1784,10 +1784,10 @@ RssnStatus rssn_dag_neg_v2(DagBuilder *aBuilder,
  Creates a new `DagBuilder` context.
 
  Returns a raw pointer to the builder, or NULL if creation failed or panicked.
- The returned pointer must be freed exactly once via [`rssn_dag_free`].
+ The returned pointer must be freed exactly once via [`math_dag_free`].
  */
 
-DagBuilder *rssn_dag_new()
+DagBuilder *math_dag_new()
 ;
 
 /*
@@ -1798,16 +1798,16 @@ DagBuilder *rssn_dag_new()
  and identifier names for variables.
 
  On `Success`, writes the root node id of the parsed expression to
- `*out_id`. On failure returns [`RssnStatus::ParseError`].
+ `*out_id`. On failure returns [`MathStatus::ParseError`].
 
  # Safety
 
- - `builder` must be a valid, non-null pointer from [`rssn_dag_new`].
+ - `builder` must be a valid, non-null pointer from [`math_dag_new`].
  - `expr` must be a valid, non-null, null-terminated C string.
  - `out_id` must be a valid, non-null writable `u32` pointer.
  */
 
-RssnStatus rssn_dag_parse(DagBuilder *aBuilder,
+MathStatus math_dag_parse(DagBuilder *aBuilder,
                           const char *aExpr,
                           uint32_t *aOutId)
 ;
@@ -1819,10 +1819,10 @@ RssnStatus rssn_dag_parse(DagBuilder *aBuilder,
 
  # Safety
 
- `builder` must be a valid, non-null pointer from [`rssn_dag_new`].
+ `builder` must be a valid, non-null pointer from [`math_dag_new`].
  */
 
-uint32_t rssn_dag_pow(DagBuilder *aBuilder,
+uint32_t math_dag_pow(DagBuilder *aBuilder,
                       uint32_t aBase,
                       uint32_t aExp)
 ;
@@ -1832,11 +1832,11 @@ uint32_t rssn_dag_pow(DagBuilder *aBuilder,
 
  # Safety
 
- - `builder` must be a valid, non-null pointer from [`rssn_dag_new`].
+ - `builder` must be a valid, non-null pointer from [`math_dag_new`].
  - `out_id` must be a valid, non-null writable `u32` pointer.
  */
 
-RssnStatus rssn_dag_pow_v2(DagBuilder *aBuilder,
+MathStatus math_dag_pow_v2(DagBuilder *aBuilder,
                            uint32_t aBase,
                            uint32_t aExp,
                            uint32_t *aOutId)
@@ -1846,27 +1846,27 @@ RssnStatus rssn_dag_pow_v2(DagBuilder *aBuilder,
  Simplifies a target expression using the default heuristic engine.
 
  Returns the new root node index, or `u32::MAX` on error.
- **Deprecated** — use [`rssn_dag_simplify_v2`] or [`rssn_dag_simplify_with_config`].
+ **Deprecated** — use [`math_dag_simplify_v2`] or [`math_dag_simplify_with_config`].
 
  # Safety
 
- `builder` must be a valid, non-null pointer to a `DagBuilder` from [`rssn_dag_new`].
+ `builder` must be a valid, non-null pointer to a `DagBuilder` from [`math_dag_new`].
  */
 
-uint32_t rssn_dag_simplify(DagBuilder *aBuilder,
+uint32_t math_dag_simplify(DagBuilder *aBuilder,
                            uint32_t aRoot)
 ;
 
 /*
  Fires a simplification fiber and returns an opaque handle.
 
- The caller must call [`rssn_async_join`] before freeing `builder`, making
+ The caller must call [`math_async_join`] before freeing `builder`, making
  the use-after-free hazard explicit and auditable from C.
 
- The returned [`RssnAsyncHandle`] must be freed with [`rssn_async_join`].
+ The returned [`MathAsyncHandle`] must be freed with [`math_async_join`].
  */
 
-RssnAsyncHandle *rssn_dag_simplify_async(DagBuilder *aBuilder,
+MathAsyncHandle *math_dag_simplify_async(DagBuilder *aBuilder,
                                          uint32_t aRoot)
 ;
 
@@ -1875,11 +1875,11 @@ RssnAsyncHandle *rssn_dag_simplify_async(DagBuilder *aBuilder,
 
  # Safety
 
- - `builder` must be a valid, non-null pointer to a `DagBuilder` from [`rssn_dag_new`].
+ - `builder` must be a valid, non-null pointer to a `DagBuilder` from [`math_dag_new`].
  - `out_id` must be a valid, non-null, writable `u32` pointer.
  */
 
-RssnStatus rssn_dag_simplify_v2(DagBuilder *aBuilder,
+MathStatus math_dag_simplify_v2(DagBuilder *aBuilder,
                                 uint32_t aRoot,
                                 uint32_t *aOutId)
 ;
@@ -1887,18 +1887,18 @@ RssnStatus rssn_dag_simplify_v2(DagBuilder *aBuilder,
 /*
  Simplifies an expression using a caller-supplied configuration.
 
- If `config` is NULL, behaves identically to [`rssn_dag_simplify_v2`].
+ If `config` is NULL, behaves identically to [`math_dag_simplify_v2`].
 
  # Safety
 
  - `builder` must be a valid, non-null pointer to a `DagBuilder`.
  - `out_id` must be a valid, non-null, writable `u32` pointer.
- - If `config` is non-null, it must point to a valid `RssnSimplifyConfig`.
+ - If `config` is non-null, it must point to a valid `MathSimplifyConfig`.
  */
 
-RssnStatus rssn_dag_simplify_with_config(DagBuilder *aBuilder,
+MathStatus math_dag_simplify_with_config(DagBuilder *aBuilder,
                                          uint32_t aRoot,
-                                         const RssnSimplifyConfig *aConfig,
+                                         const MathSimplifyConfig *aConfig,
                                          uint32_t *aOutId)
 ;
 
@@ -1913,25 +1913,25 @@ RssnStatus rssn_dag_simplify_with_config(DagBuilder *aBuilder,
  `builder`, `reg`, and `out_id` must be valid non-null pointers.
  */
 
-RssnStatus rssn_dag_simplify_with_custom_ops(DagBuilder *aBuilder,
+MathStatus math_dag_simplify_with_custom_ops(DagBuilder *aBuilder,
                                              uint32_t aRoot,
-                                             RssnCustomOpRegistry *aReg,
+                                             MathCustomOpRegistry *aReg,
                                              uint32_t *aOutId)
 ;
 
 /*
- Like [`rssn_dag_egraph_saturate_extract`] but also enables the E-graph
+ Like [`math_dag_egraph_saturate_extract`] but also enables the E-graph
  pass inside the full heuristic simplification pipeline and returns the
  result after both passes.
 
  # Safety
 
- Same as `rssn_dag_egraph_saturate_extract`.
+ Same as `math_dag_egraph_saturate_extract`.
  */
 
-RssnStatus rssn_dag_simplify_with_egraph(DagBuilder *aBuilder,
+MathStatus math_dag_simplify_with_egraph(DagBuilder *aBuilder,
                                          uint32_t aRoot,
-                                         RssnEGraphConfig aEgraphCfg,
+                                         MathEGraphConfig aEgraphCfg,
                                          uint32_t *aOut)
 ;
 
@@ -1944,14 +1944,14 @@ RssnStatus rssn_dag_simplify_with_egraph(DagBuilder *aBuilder,
  # Safety
 
  - `builder` and `out_id` must be valid, non-null pointers.
- - If `registry` is non-null it must be from [`rssn_rule_registry_new`].
- - If `config` is non-null it must point to a valid [`RssnSimplifyConfig`].
+ - If `registry` is non-null it must be from [`math_rule_registry_new`].
+ - If `config` is non-null it must point to a valid [`MathSimplifyConfig`].
  */
 
-RssnStatus rssn_dag_simplify_with_rules(DagBuilder *aBuilder,
+MathStatus math_dag_simplify_with_rules(DagBuilder *aBuilder,
                                         uint32_t aRoot,
-                                        RssnRuleRegistry *aRegistry,
-                                        const RssnSimplifyConfig *aConfig,
+                                        MathRuleRegistry *aRegistry,
+                                        const MathSimplifyConfig *aConfig,
                                         uint32_t *aOutId)
 ;
 
@@ -1962,10 +1962,10 @@ RssnStatus rssn_dag_simplify_with_rules(DagBuilder *aBuilder,
 
  # Safety
 
- `builder` must be a valid, non-null pointer from [`rssn_dag_new`].
+ `builder` must be a valid, non-null pointer from [`math_dag_new`].
  */
 
-uint32_t rssn_dag_sub(DagBuilder *aBuilder,
+uint32_t math_dag_sub(DagBuilder *aBuilder,
                       uint32_t aLhs,
                       uint32_t aRhs)
 ;
@@ -1975,11 +1975,11 @@ uint32_t rssn_dag_sub(DagBuilder *aBuilder,
 
  # Safety
 
- - `builder` must be a valid, non-null pointer from [`rssn_dag_new`].
+ - `builder` must be a valid, non-null pointer from [`math_dag_new`].
  - `out_id` must be a valid, non-null writable `u32` pointer.
  */
 
-RssnStatus rssn_dag_sub_v2(DagBuilder *aBuilder,
+MathStatus math_dag_sub_v2(DagBuilder *aBuilder,
                            uint32_t aLhs,
                            uint32_t aRhs,
                            uint32_t *aOutId)
@@ -1991,16 +1991,16 @@ RssnStatus rssn_dag_sub_v2(DagBuilder *aBuilder,
  Returns the index of the variable node, or `u32::MAX` if a panic
  occurred, the builder was null, or `name` was not valid UTF-8.
 
- **Deprecated** — use [`rssn_dag_variable_v2`] for richer error reporting.
+ **Deprecated** — use [`math_dag_variable_v2`] for richer error reporting.
 
  # Safety
 
- - `builder` must be a valid, non-null pointer to a `DagBuilder` from [`rssn_dag_new`].
+ - `builder` must be a valid, non-null pointer to a `DagBuilder` from [`math_dag_new`].
  - `name` must be a valid, non-null, null-terminated C string valid for the duration of
    this call.
  */
 
-uint32_t rssn_dag_variable(DagBuilder *aBuilder,
+uint32_t math_dag_variable(DagBuilder *aBuilder,
                            const char *aName)
 ;
 
@@ -2011,12 +2011,12 @@ uint32_t rssn_dag_variable(DagBuilder *aBuilder,
 
  # Safety
 
- - `builder` must be a valid, non-null pointer to a `DagBuilder` from [`rssn_dag_new`].
+ - `builder` must be a valid, non-null pointer to a `DagBuilder` from [`math_dag_new`].
  - `name` must be a valid, non-null, null-terminated C string valid for this call.
  - `out_id` must be a valid, non-null, writable `u32` pointer.
  */
 
-RssnStatus rssn_dag_variable_v2(DagBuilder *aBuilder,
+MathStatus math_dag_variable_v2(DagBuilder *aBuilder,
                                 const char *aName,
                                 uint32_t *aOutId)
 ;
@@ -2025,7 +2025,7 @@ RssnStatus rssn_dag_variable_v2(DagBuilder *aBuilder,
  Compiles a DAG expression into WGSL shader code for GPU execution.
 
  On `Success`, writes a pointer to a C-string containing the WGSL code to `*out_wgsl`.
- The caller is responsible for freeing this string using [`rssn_string_free`].
+ The caller is responsible for freeing this string using [`math_string_free`].
 
  # Safety
 
@@ -2034,7 +2034,7 @@ RssnStatus rssn_dag_variable_v2(DagBuilder *aBuilder,
  - `var_order` must point to an array of `n_vars` valid, null-terminated C strings.
  */
 
-RssnStatus rssn_gpu_compile_wgsl(DagBuilder *aBuilder,
+MathStatus math_gpu_compile_wgsl(DagBuilder *aBuilder,
                                  uint32_t aRoot,
                                  const char *const *aVarOrder,
                                  uint32_t aNVars,
@@ -2058,7 +2058,7 @@ RssnStatus rssn_gpu_compile_wgsl(DagBuilder *aBuilder,
  - All pointers must remain valid for the duration of this call.
  */
 
-RssnStatus rssn_gpu_execute_batch(GpuExecutor *aExecutor,
+MathStatus math_gpu_execute_batch(GpuExecutor *aExecutor,
                                   const char *aWgslSrc,
                                   size_t aNRows,
                                   const double *const *aVarsCols,
@@ -2071,70 +2071,70 @@ RssnStatus rssn_gpu_execute_batch(GpuExecutor *aExecutor,
 
  # Safety
 
- `executor` must be a pointer previously returned by [`rssn_gpu_executor_new`], or NULL.
+ `executor` must be a pointer previously returned by [`math_gpu_executor_new`], or NULL.
  After this call the pointer is dangling and must not be used.
- Passing a pointer not from `rssn_gpu_executor_new`, or freeing twice, is undefined behaviour.
+ Passing a pointer not from `math_gpu_executor_new`, or freeing twice, is undefined behaviour.
  */
 
-void rssn_gpu_executor_free(GpuExecutor *aExecutor)
+void math_gpu_executor_free(GpuExecutor *aExecutor)
 ;
 
 /*
  Creates a new `GpuExecutor` context.
 
  Returns a raw pointer to the executor, or NULL if creation failed or panicked.
- The returned pointer must be freed exactly once via [`rssn_gpu_executor_free`].
+ The returned pointer must be freed exactly once via [`math_gpu_executor_free`].
  */
 
-GpuExecutor *rssn_gpu_executor_new()
+GpuExecutor *math_gpu_executor_new()
 ;
 
-#if defined(RSSNADV_CRANELIFT_JIT)
+#if defined(MATHADV_CRANELIFT_JIT)
 /*
  Frees a persistent JIT context previously created by
- [`rssn_jit_context_new`]. Passing NULL is a safe no-op.
+ [`math_jit_context_new`]. Passing NULL is a safe no-op.
  */
 
-void rssn_jit_context_free(RssnJitContext *aCtx)
+void math_jit_context_free(MathJitContext *aCtx)
 ;
 #endif
 
-#if !defined(RSSNADV_CRANELIFT_JIT)
+#if !defined(MATHADV_CRANELIFT_JIT)
 /*
  Stub for non-JIT builds: no-op.
  */
 
-void rssn_jit_context_free(RssnJitContext *aCtx)
+void math_jit_context_free(MathJitContext *aCtx)
 ;
 #endif
 
-#if defined(RSSNADV_CRANELIFT_JIT)
+#if defined(MATHADV_CRANELIFT_JIT)
 /*
  Creates a new persistent JIT context.
 
  Returns a raw pointer to the context, or NULL if construction panicked.
- The caller must free the returned context with [`rssn_jit_context_free`].
+ The caller must free the returned context with [`math_jit_context_free`].
  */
 
-RssnJitContext *rssn_jit_context_new()
+MathJitContext *math_jit_context_new()
 ;
 #endif
 
-#if !defined(RSSNADV_CRANELIFT_JIT)
+#if !defined(MATHADV_CRANELIFT_JIT)
 /*
  Stub for non-JIT builds: always returns NULL.
  */
 
-RssnJitContext *rssn_jit_context_new()
+MathJitContext *math_jit_context_new()
 ;
 #endif
 
-#if defined(RSSNADV_CRANELIFT_JIT)
+#if defined(MATHADV_CRANELIFT_JIT)
 /*
  Registers a one-argument native function with the persistent JIT context
  so it can be called from compiled expressions.
 
- The `fn_id` must have been obtained via [`rssn_dag_intern_function`].
+ The `fn_id` must have been obtained via [`math_dag_intern_function`].
  The `func` pointer must remain valid for the lifetime of the JIT context.
 
  # Safety
@@ -2142,24 +2142,24 @@ RssnJitContext *rssn_jit_context_new()
  `func` must be a valid function pointer with the signature `double(double)`.
  */
 
-RssnStatus rssn_jit_register_fn_1(RssnJitContext *aCtx,
+MathStatus math_jit_register_fn_1(MathJitContext *aCtx,
                                   uint32_t aFnId,
                                   double (*aFunc)(double))
 ;
 #endif
 
-#if !defined(RSSNADV_CRANELIFT_JIT)
+#if !defined(MATHADV_CRANELIFT_JIT)
 /*
  Registers a one-argument native function (stub for non-JIT builds).
  */
 
-RssnStatus rssn_jit_register_fn_1(RssnJitContext *aCtx,
+MathStatus math_jit_register_fn_1(MathJitContext *aCtx,
                                   uint32_t aFnId,
                                   double (*aFunc)(double))
 ;
 #endif
 
-#if defined(RSSNADV_CRANELIFT_JIT)
+#if defined(MATHADV_CRANELIFT_JIT)
 /*
  Registers a two-argument native function with the persistent JIT context.
 
@@ -2168,26 +2168,26 @@ RssnStatus rssn_jit_register_fn_1(RssnJitContext *aCtx,
  `func` must be a valid function pointer with the signature `double(double, double)`.
  */
 
-RssnStatus rssn_jit_register_fn_2(RssnJitContext *aCtx,
+MathStatus math_jit_register_fn_2(MathJitContext *aCtx,
                                   uint32_t aFnId,
                                   double (*aFunc)(double,
                                                   double))
 ;
 #endif
 
-#if !defined(RSSNADV_CRANELIFT_JIT)
+#if !defined(MATHADV_CRANELIFT_JIT)
 /*
  Registers a two-argument native function (stub for non-JIT builds).
  */
 
-RssnStatus rssn_jit_register_fn_2(RssnJitContext *aCtx,
+MathStatus math_jit_register_fn_2(MathJitContext *aCtx,
                                   uint32_t aFnId,
                                   double (*aFunc)(double,
                                                   double))
 ;
 #endif
 
-#if defined(RSSNADV_CRANELIFT_JIT)
+#if defined(MATHADV_CRANELIFT_JIT)
 /*
  Registers a three-argument native function with the persistent JIT context.
 
@@ -2196,7 +2196,7 @@ RssnStatus rssn_jit_register_fn_2(RssnJitContext *aCtx,
  `func` must be a valid function pointer with the signature `double(double, double, double)`.
  */
 
-RssnStatus rssn_jit_register_fn_3(RssnJitContext *aCtx,
+MathStatus math_jit_register_fn_3(MathJitContext *aCtx,
                                   uint32_t aFnId,
                                   double (*aFunc)(double,
                                                   double,
@@ -2204,12 +2204,12 @@ RssnStatus rssn_jit_register_fn_3(RssnJitContext *aCtx,
 ;
 #endif
 
-#if !defined(RSSNADV_CRANELIFT_JIT)
+#if !defined(MATHADV_CRANELIFT_JIT)
 /*
  Registers a three-argument native function (stub for non-JIT builds).
  */
 
-RssnStatus rssn_jit_register_fn_3(RssnJitContext *aCtx,
+MathStatus math_jit_register_fn_3(MathJitContext *aCtx,
                                   uint32_t aFnId,
                                   double (*aFunc)(double,
                                                   double,
@@ -2224,46 +2224,46 @@ RssnStatus rssn_jit_register_fn_3(RssnJitContext *aCtx,
  - `callback`: the rule function; called during simplification for each node.
  - `priority`: higher values are tried first (default-priority rules use 0).
  - `kind_filter`: if non-negative, the rule is only tried for nodes with this
-   kind discriminant (see [`RssnKind`]). Pass `-1` for a wildcard rule.
+   kind discriminant (see [`MathKind`]). Pass `-1` for a wildcard rule.
  - `user_data`: opaque pointer forwarded to every callback invocation.
 
  # Safety
 
- - `registry` must be a valid, non-null pointer from [`rssn_rule_registry_new`].
+ - `registry` must be a valid, non-null pointer from [`math_rule_registry_new`].
  - `name` must be a valid, non-null, null-terminated C string.
  - `callback` must be a valid, non-null function pointer.
  - `user_data` must remain valid for the lifetime of the registry.
  */
 
-RssnStatus rssn_rule_register(RssnRuleRegistry *aRegistry,
+MathStatus math_rule_register(MathRuleRegistry *aRegistry,
                               const char *aName,
-                              Option<RssnRuleCallback> aCallback,
+                              Option<MathRuleCallback> aCallback,
                               int32_t aPriority,
                               int32_t aKindFilter,
                               void *aUserData)
 ;
 
 /*
- Frees a rule registry previously created by [`rssn_rule_registry_new`].
+ Frees a rule registry previously created by [`math_rule_registry_new`].
 
  Passing NULL is a safe no-op.
 
  # Safety
 
- `registry` must be a pointer returned by [`rssn_rule_registry_new`] or NULL.
+ `registry` must be a pointer returned by [`math_rule_registry_new`] or NULL.
  */
 
-void rssn_rule_registry_free(RssnRuleRegistry *aRegistry)
+void math_rule_registry_free(MathRuleRegistry *aRegistry)
 ;
 
 /*
  Creates a new, empty rule registry.
 
- The returned pointer must be freed with [`rssn_rule_registry_free`].
+ The returned pointer must be freed with [`math_rule_registry_free`].
  Returns NULL if construction panics.
  */
 
-RssnRuleRegistry *rssn_rule_registry_new()
+MathRuleRegistry *math_rule_registry_new()
 ;
 
 /*
@@ -2277,33 +2277,33 @@ RssnRuleRegistry *rssn_rule_registry_new()
    The returned `*const usize` is only valid as long as the `Shape` object is alive.
  */
 
-RssnStatus rssn_shape_dims(Shape *aShape,
+MathStatus math_shape_dims(Shape *aShape,
                            const size_t **aOutDims,
                            uint32_t *aOutNDims)
 ;
 
 /*
- Frees a `Shape` previously returned by [`rssn_shape_new`].
+ Frees a `Shape` previously returned by [`math_shape_new`].
 
  # Safety
 
- `shape` must be a pointer previously returned by [`rssn_shape_new`], or NULL.
+ `shape` must be a pointer previously returned by [`math_shape_new`], or NULL.
  */
 
-void rssn_shape_free(Shape *aShape)
+void math_shape_free(Shape *aShape)
 ;
 
 /*
  Creates a new `Shape` from a slice of dimension extents.
 
- The returned pointer must be freed exactly once via [`rssn_shape_free`].
+ The returned pointer must be freed exactly once via [`math_shape_free`].
 
  # Safety
 
  `dims` must point to an array of `n_dims` valid `usize` values.
  */
 
-Shape *rssn_shape_new(const size_t *aDims,
+Shape *math_shape_new(const size_t *aDims,
                       uint32_t aNDims)
 ;
 
@@ -2316,7 +2316,7 @@ Shape *rssn_shape_new(const size_t *aDims,
  `out_numel` must be a valid, non-null, writable `usize` pointer.
  */
 
-RssnStatus rssn_shape_numel(Shape *aShape,
+MathStatus math_shape_numel(Shape *aShape,
                             size_t *aOutNumel)
 ;
 
@@ -2329,21 +2329,21 @@ RssnStatus rssn_shape_numel(Shape *aShape,
  `out_rank` must be a valid, non-null, writable `u32` pointer.
  */
 
-RssnStatus rssn_shape_rank(Shape *aShape,
+MathStatus math_shape_rank(Shape *aShape,
                            uint32_t *aOutRank)
 ;
 
 /*
  Computes row-major (C-order) strides for a given `Shape`.
 
- The returned pointer must be freed exactly once via [`rssn_strides_free`].
+ The returned pointer must be freed exactly once via [`math_strides_free`].
 
  # Safety
 
  `shape` must be a valid, non-null pointer to a `Shape`.
  */
 
-Strides *rssn_shape_row_major_strides(Shape *aShape)
+Strides *math_shape_row_major_strides(Shape *aShape)
 ;
 
 /*
@@ -2357,7 +2357,7 @@ Strides *rssn_shape_row_major_strides(Shape *aShape)
    The returned `*const usize` is only valid as long as the `Strides` object is alive.
  */
 
-RssnStatus rssn_strides_as_slice(Strides *aStrides,
+MathStatus math_strides_as_slice(Strides *aStrides,
                                  const size_t **aOutStrides,
                                  uint32_t *aOutNStrides)
 ;
@@ -2372,21 +2372,21 @@ RssnStatus rssn_strides_as_slice(Strides *aStrides,
  - `out_flat_idx` must be a valid, non-null, writable `usize` pointer.
  */
 
-RssnStatus rssn_strides_flat_index(Strides *aStrides,
+MathStatus math_strides_flat_index(Strides *aStrides,
                                    const size_t *aIdx,
                                    uint32_t aNIdx,
                                    size_t *aOutFlatIdx)
 ;
 
 /*
- Frees a `Strides` object previously returned by [`rssn_shape_row_major_strides`].
+ Frees a `Strides` object previously returned by [`math_shape_row_major_strides`].
 
  # Safety
 
- `strides` must be a pointer previously returned by `rssn_shape_row_major_strides`, or NULL.
+ `strides` must be a pointer previously returned by `math_shape_row_major_strides`, or NULL.
  */
 
-void rssn_strides_free(Strides *aStrides)
+void math_strides_free(Strides *aStrides)
 ;
 
 /*
@@ -2397,7 +2397,7 @@ void rssn_strides_free(Strides *aStrides)
  `s` must be a pointer to a `CString` allocated by Rust (e.g., via `CString::into_raw`).
  */
 
-void rssn_string_free(char *aS)
+void math_string_free(char *aS)
 ;
 
 /*
@@ -2407,25 +2407,25 @@ void rssn_string_free(char *aS)
 
  - `a`, `b` must be valid, non-null pointers to `TensorView`s.
  - `out` must be a valid, non-null pointer to a `TensorViewMut`.
- - `op` must be a valid, non-null function pointer to an `RssnBinaryOpFn`.
+ - `op` must be a valid, non-null function pointer to an `MathBinaryOpFn`.
  - The underlying data for `a`, `b`, and `out` must not alias.
  */
 
-RssnStatus rssn_tensor_elementwise_binary_op(const TensorView *aA,
+MathStatus math_tensor_elementwise_binary_op(const TensorView *aA,
                                              const TensorView *aB,
                                              TensorViewMut *aOut,
-                                             Option<RssnBinaryOpFn> aOp)
+                                             Option<MathBinaryOpFn> aOp)
 ;
 
 /*
- Frees a `TensorView` previously returned by [`rssn_tensor_view_new`].
+ Frees a `TensorView` previously returned by [`math_tensor_view_new`].
 
  # Safety
 
- `view` must be a pointer previously returned by `rssn_tensor_view_new`, or NULL.
+ `view` must be a pointer previously returned by `math_tensor_view_new`, or NULL.
  */
 
-void rssn_tensor_view_free(TensorView *aView)
+void math_tensor_view_free(TensorView *aView)
 ;
 
 /*
@@ -2438,21 +2438,21 @@ void rssn_tensor_view_free(TensorView *aView)
  - `out_val` must be a valid, non-null, writable `f64` pointer.
  */
 
-RssnStatus rssn_tensor_view_get(TensorView *aView,
+MathStatus math_tensor_view_get(TensorView *aView,
                                 const size_t *aIdx,
                                 uint32_t aNIdx,
                                 double *aOutVal)
 ;
 
 /*
- Frees a `TensorViewMut` previously returned by [`rssn_tensor_view_mut_new`].
+ Frees a `TensorViewMut` previously returned by [`math_tensor_view_mut_new`].
 
  # Safety
 
- `view_mut` must be a pointer previously returned by `rssn_tensor_view_mut_new`, or NULL.
+ `view_mut` must be a pointer previously returned by `math_tensor_view_mut_new`, or NULL.
  */
 
-void rssn_tensor_view_mut_free(TensorViewMut *aViewMut)
+void math_tensor_view_mut_free(TensorViewMut *aViewMut)
 ;
 
 /*
@@ -2465,7 +2465,7 @@ void rssn_tensor_view_mut_free(TensorViewMut *aViewMut)
  - `out_val` must be a valid, non-null, writable `f64` pointer.
  */
 
-RssnStatus rssn_tensor_view_mut_get(TensorViewMut *aViewMut,
+MathStatus math_tensor_view_mut_get(TensorViewMut *aViewMut,
                                     const size_t *aIdx,
                                     uint32_t aNIdx,
                                     double *aOutVal)
@@ -2474,7 +2474,7 @@ RssnStatus rssn_tensor_view_mut_get(TensorViewMut *aViewMut,
 /*
  Creates a new mutable `TensorViewMut`.
 
- The returned pointer must be freed exactly once via [`rssn_tensor_view_mut_free`].
+ The returned pointer must be freed exactly once via [`math_tensor_view_mut_free`].
 
  # Safety
 
@@ -2482,7 +2482,7 @@ RssnStatus rssn_tensor_view_mut_get(TensorViewMut *aViewMut,
  - `shape` must be a valid, non-null pointer to a `Shape`.
  */
 
-TensorViewMut *rssn_tensor_view_mut_new(double *aData,
+TensorViewMut *math_tensor_view_mut_new(double *aData,
                                         size_t aNData,
                                         Shape *aShape,
                                         size_t aStorageOffset)
@@ -2497,7 +2497,7 @@ TensorViewMut *rssn_tensor_view_mut_new(double *aData,
  - `idx` must point to an array of `n_idx` valid `usize` values.
  */
 
-RssnStatus rssn_tensor_view_mut_set(TensorViewMut *aViewMut,
+MathStatus math_tensor_view_mut_set(TensorViewMut *aViewMut,
                                     const size_t *aIdx,
                                     uint32_t aNIdx,
                                     double aVal)
@@ -2506,7 +2506,7 @@ RssnStatus rssn_tensor_view_mut_set(TensorViewMut *aViewMut,
 /*
  Creates a new read-only `TensorView`.
 
- The returned pointer must be freed exactly once via [`rssn_tensor_view_free`].
+ The returned pointer must be freed exactly once via [`math_tensor_view_free`].
 
  # Safety
 
@@ -2514,7 +2514,7 @@ RssnStatus rssn_tensor_view_mut_set(TensorViewMut *aViewMut,
  - `shape` must be a valid, non-null pointer to a `Shape`.
  */
 
-TensorView *rssn_tensor_view_new(const double *aData,
+TensorView *math_tensor_view_new(const double *aData,
                                  size_t aNData,
                                  Shape *aShape,
                                  size_t aStorageOffset)
@@ -2524,4 +2524,4 @@ TensorView *rssn_tensor_view_new(const double *aData,
 
 }  // namespace mathcraft
 
-#endif  // RSSNADV_H
+#endif  // MATHADV_H

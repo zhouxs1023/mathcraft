@@ -244,7 +244,7 @@ impl JitCompiler {
         let custom_fns: CustomFnRegistry = Arc::new(RwLock::new(HashMap::new()));
         let lookup_registry = Arc::clone(&custom_fns);
         builder.symbol_lookup_fn(Box::new(move |name: &str| -> Option<*const u8> {
-            let id_str = name.strip_prefix("rssn_custom_fn_")?;
+            let id_str = name.strip_prefix("math_custom_fn_")?;
             let id: u32 = id_str.parse().ok()?;
             let guard = lookup_registry
                 .read()
@@ -340,7 +340,7 @@ impl JitCompiler {
     /// This method:
     /// 1. Populates the internal `CustomFnRegistry` (function pointer lookup table)
     ///    from every descriptor's [`EvalFn`][crate::custom::descriptor::EvalFn],
-    ///    so the JIT linker resolves `rssn_custom_fn_N` symbols correctly.
+    ///    so the JIT linker resolves `math_custom_fn_N` symbols correctly.
     /// 2. Stores the `Arc` reference so [`Self::compile_batch_f64x2`] can query
     ///    [`CustomOpRegistry::is_vectorizable`](crate::custom::descriptor::CustomOpRegistry::is_vectorizable) per `Function` node, enabling the
     ///    ILP batch path for operators flagged `vectorizable`.
@@ -486,7 +486,7 @@ impl JitCompiler {
                     .copied()
                     .ok_or(crate::error::JitError::UnknownFunction)?;
                 let sig = make_fn_sig(arity);
-                let sym = format!("rssn_custom_fn_{}", fn_id.0);
+                let sym = format!("math_custom_fn_{}", fn_id.0);
                 let fid = self
                     .module
                     .declare_function(&sym, Linkage::Import, &sig)
@@ -3258,7 +3258,7 @@ mod tests {
         assert!((r - 7.0).abs() < f64::EPSILON);
     }
 
-    extern "C" fn rssn_test_double(x: f64) -> f64 {
+    extern "C" fn math_test_double(x: f64) -> f64 {
         x * 2.0
     }
 
@@ -3275,7 +3275,7 @@ mod tests {
         let ast = dag_to_ast(b.arena(), expr);
 
         let mut compiler = JitCompiler::new();
-        compiler.register_custom_function(fn_id, rssn_test_double);
+        compiler.register_custom_function(fn_id, math_test_double);
         let f = compiler.compile(&ast).expect("compile with custom fn");
 
         let vars = vec![3.5_f64];

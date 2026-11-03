@@ -537,17 +537,17 @@ mod analysis_props {
 mod ffi_props {
     use super::*;
     use mathcraft::ffi::c_api::{
-        rssn_dag_add, rssn_dag_constant, rssn_dag_div, rssn_dag_free, rssn_dag_mul, rssn_dag_neg,
-        rssn_dag_new, rssn_dag_parse, rssn_dag_pow, rssn_dag_sub,
+        math_dag_add, math_dag_constant, math_dag_div, math_dag_free, math_dag_mul, math_dag_neg,
+        math_dag_new, math_dag_parse, math_dag_pow, math_dag_sub,
     };
-    use mathcraft::ffi::types::RssnStatus;
+    use mathcraft::ffi::types::MathStatus;
 
     proptest! {
         /// Constant nodes built via FFI match the value inserted.
         #[test]
         fn ffi_constant_round_trip(val in 1.0f64..1e6) {
-            let builder = rssn_dag_new();
-            let id = rssn_dag_constant(builder, val);
+            let builder = math_dag_new();
+            let id = math_dag_constant(builder, val);
             prop_assert_ne!(id, u32::MAX, "constant must not fail");
             let b = unsafe { &mut *builder };
             let node = b.arena().get(mathcraft::dag::node::DagNodeId::new(id))
@@ -560,24 +560,24 @@ mod ffi_props {
                 (node_val - val).abs() < f64::EPSILON,
                 "FFI constant value mismatch: {} vs {}", node_val, val
             );
-            rssn_dag_free(builder);
+            math_dag_free(builder);
         }
 
         /// FFI binary operators return valid (non-MAX) node ids for valid inputs.
         #[test]
         fn ffi_binary_ops_ok(x in 1.0f64..100.0, y in 1.0f64..100.0) {
-            let b = rssn_dag_new();
-            let xid = rssn_dag_constant(b, x);
-            let yid = rssn_dag_constant(b, y);
+            let b = math_dag_new();
+            let xid = math_dag_constant(b, x);
+            let yid = math_dag_constant(b, y);
 
-            prop_assert_ne!(rssn_dag_add(b, xid, yid), u32::MAX);
-            prop_assert_ne!(rssn_dag_sub(b, xid, yid), u32::MAX);
-            prop_assert_ne!(rssn_dag_mul(b, xid, yid), u32::MAX);
-            prop_assert_ne!(rssn_dag_div(b, xid, yid), u32::MAX);
-            prop_assert_ne!(rssn_dag_pow(b, xid, yid), u32::MAX);
-            prop_assert_ne!(rssn_dag_neg(b, xid), u32::MAX);
+            prop_assert_ne!(math_dag_add(b, xid, yid), u32::MAX);
+            prop_assert_ne!(math_dag_sub(b, xid, yid), u32::MAX);
+            prop_assert_ne!(math_dag_mul(b, xid, yid), u32::MAX);
+            prop_assert_ne!(math_dag_div(b, xid, yid), u32::MAX);
+            prop_assert_ne!(math_dag_pow(b, xid, yid), u32::MAX);
+            prop_assert_ne!(math_dag_neg(b, xid), u32::MAX);
 
-            rssn_dag_free(b);
+            math_dag_free(b);
         }
 
         /// FFI parse handles valid arithmetic expressions without panicking.
@@ -585,12 +585,12 @@ mod ffi_props {
         fn ffi_parse_simple(c in 0.1f64..999.0) {
             let expr = format!("{c:.4} + {c:.4}");
             let expr_c = std::ffi::CString::new(expr).unwrap();
-            let b = rssn_dag_new();
+            let b = math_dag_new();
             let mut out = u32::MAX;
-            let status = rssn_dag_parse(b, expr_c.as_ptr(), &mut out);
-            prop_assert_eq!(status, RssnStatus::Success);
+            let status = math_dag_parse(b, expr_c.as_ptr(), &mut out);
+            prop_assert_eq!(status, MathStatus::Success);
             prop_assert_ne!(out, u32::MAX);
-            rssn_dag_free(b);
+            math_dag_free(b);
         }
     }
 }
