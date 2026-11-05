@@ -8,7 +8,7 @@
 //! and `ln(exp(x))` are left alone.
 
 use crate::dag::symbol::OpKind;
-use crate::symbolic::pipeline::Term;
+use crate::symbolic::pipeline::{Term, collapse};
 use crate::symbolic::simplify::collect_summands;
 use crate::symbolic::value::Value;
 
@@ -289,9 +289,12 @@ fn rewrite_product(args: &[Term]) -> Term {
         flatten_product(arg, &mut factors);
     }
 
+    // sqrt(u)*sqrt(u) = u, whether the root is written `sqrt(u)` or `u^(1/2)`.
+    let mut changed = fold_square_roots(&mut factors);
+
     // exp(a)*exp(b)*... = exp(a+b+...).
     let exponents: Vec<Term> = factors.iter().filter_map(exp_arg).cloned().collect();
-    let changed = if exponents.len() >= 2 {
+    if exponents.len() >= 2 {
         let rest: Vec<Term> = factors
             .iter()
             .filter(|factor| exp_arg(factor).is_none())
@@ -304,10 +307,8 @@ fn rewrite_product(args: &[Term]) -> Term {
         } else {
             call("exp", argument)
         });
-        true
-    } else {
-        false
-    };
+        changed = true;
+    }
 
     // c*sin(u)*cos(u) = (c/2)*sin(2u).
     if let Some(rewritten) = double_angle(&factors) {
@@ -430,6 +431,21 @@ fn rewrite_power(args: &[Term]) -> Term {
             return inner[0].clone();
         }
     }
+    // (u^(1/n))^n = u, for every positive integer n: the principal root is
+    // defined so that this holds.
+    if args.len() == 2
+        && let Some(Value::Exact(outer)) = args.get(1).and_then(exact_exponent)
+        && outer.den == 1
+        && outer.num > 1
+        && let Term::Op(OpKind::Pow, inner) = &args[0]
+        && inner.len() == 2
+        && let (Some(base), Some(Value::Exact(root))) =
+            (inner.first(), inner.get(1).and_then(exact_exponent))
+        && root.num == 1
+        && root.den == outer.num
+    {
+        return base.clone();
+    }
     Term::Op(OpKind::Pow, args.to_vec())
 }
 
@@ -467,6 +483,56 @@ fn is_int(term: &Term, expected: i128) -> bool {
 
 const fn is_zero(term: &Term) -> bool {
     matches!(term, Term::Num(value) if value.is_zero())
+}
+
+/// The radicand of a square root, whether written `sqrt(u)` or `u^(1/2)`.
+fn square_root_arg(term: &Term) -> Option<&Term> {
+    if let Term::Call(name, args) = term
+        && name == "sqrt"
+        && args.len() == 1
+    {
+        return Some(&args[0]);
+    }
+    if let Term::Op(OpKind::Pow, args) = term
+        && args.len() == 2
+        && let Some(Value::Exact(root)) = args.get(1).and_then(exact_exponent)
+        && root.num == 1
+        && root.den == 2
+    {
+        return args.first();
+    }
+    None
+}
+
+/// The exact value an exponent expression denotes, reducing `1/2` written as
+/// the parsed `Div(1, 2)` as well as the already-evaluated `Num(1/2)`.
+fn exact_exponent(term: &Term) -> Option<Value> {
+    match term {
+        Term::Num(value) => Some(*value),
+        _ => collapse(term).ok().flatten(),
+    }
+}
+
+/// Folds pairs of equal square roots into their radicand.
+fn fold_square_roots(factors: &mut Vec<Term>) -> bool {
+    let mut changed = false;
+    let mut index = 0;
+    while index < factors.len() {
+        let Some(argument) = square_root_arg(&factors[index]).cloned() else {
+            index += 1;
+            continue;
+        };
+        if let Some(other) = (index + 1..factors.len())
+            .find(|&other| square_root_arg(&factors[other]) == Some(&argument))
+        {
+            factors.remove(other);
+            factors[index] = argument;
+            changed = true;
+        } else {
+            index += 1;
+        }
+    }
+    changed
 }
 
 /// The argument of `sin(u)`, `cos(u)`, … when `term` is that call.

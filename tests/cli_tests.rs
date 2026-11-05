@@ -558,6 +558,19 @@ fn simplify_applies_the_standard_identities() {
 }
 
 #[test]
+fn simplify_folds_square_roots_and_reciprocal_powers() {
+    // Two equal square roots multiply back to their radicand.
+    assert_eq!(eval("simplify(sqrt(x)*sqrt(x))"), "x");
+    assert_eq!(eval("simplify(x^(1/2)*x^(1/2))"), "x");
+    assert_eq!(eval("simplify(sqrt(x)*x^(1/2))"), "x");
+    // A root raised to its own index is the radicand.
+    assert_eq!(eval("simplify((x^(1/2))^2)"), "x");
+    assert_eq!(eval("simplify((x^(1/3))^3)"), "x");
+    // A square root of an unknown sign still needs an assumption.
+    assert_eq!(eval("simplify(sqrt(x^2))"), "sqrt(x^2)");
+}
+
+#[test]
 fn simplify_with_trig_uses_the_trigonometric_rules() {
     // Pythagorean relation, both families.
     assert_eq!(eval("simplify(sin(x)^2+cos(x)^2, trig)"), "1");
