@@ -737,6 +737,7 @@ pub fn power_parts(term: &Term) -> (Term, i128) {
     if let Term::Op(OpKind::Pow, args) = term
         && let (Some(base), Some(exponent)) = (args.first(), args.get(1))
         && let Term::Num(Value::Exact(r)) = exponent
+        && r.den == 1
         && (1_i128..=64).contains(&r.num)
     {
         return (base.clone(), r.num);

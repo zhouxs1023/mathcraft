@@ -1045,6 +1045,10 @@ fn expand_distributes_products_over_sums() {
     assert_eq!(eval("expand((a+b)^0)"), "1");
     assert_eq!(eval("expand((a+b)^(-1))"), "(a+b)^-1");
     assert_eq!(eval("expand((a+b)^(1/2))"), "(a+b)^(1/2)");
+    // A fractional exponent is not an integer power: repeated factors keep
+    // their root instead of collapsing to `x^2`.
+    assert_eq!(eval("expand(x^(1/2)*x^(1/2))"), "(x^(1/2))^2");
+    assert_eq!(eval("expand(x^(1/3)*x^(1/3))"), "(x^(1/3))^2");
     assert_eq!(eval("expand((x+1)^100)"), "(x+1)^100");
     assert_eq!(eval("expand((x+1)^65)"), "(x+1)^65");
     // …while a power at the limit is fully multiplied out: 65 binomial terms.
