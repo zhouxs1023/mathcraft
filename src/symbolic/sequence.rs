@@ -110,7 +110,8 @@ pub fn member(x: f64, data: &[f64]) -> bool {
 /// Substitution (simplified).
 /// Maple: `subs(x=a, expr)`
 pub fn subs(expr: &str, var: &str, val: f64) -> String {
-    format!("subs({}={}, {})", var, val, expr)
+    // Keep the decimal point so a float value reads back as a float.
+    format!("subs({var}={val:?}, {expr})")
 }
 
 #[cfg(test)]
