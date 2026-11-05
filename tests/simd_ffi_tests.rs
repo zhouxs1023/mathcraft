@@ -2,10 +2,12 @@
 
 #[cfg(test)]
 mod simd_ffi_tests {
+    #[cfg(feature = "jit")]
+    use mathcraft::ffi::math_dag_execute_batch;
     use mathcraft::ffi::{
         MathStatus, math_async_join, math_dag_add, math_dag_compile, math_dag_compile_batch,
-        math_dag_compile_batch_f64x4, math_dag_constant, math_dag_execute, math_dag_execute_batch,
-        math_dag_free, math_dag_new, math_dag_simplify, math_dag_simplify_async, math_dag_variable,
+        math_dag_compile_batch_f64x4, math_dag_constant, math_dag_execute, math_dag_free,
+        math_dag_new, math_dag_simplify, math_dag_simplify_async, math_dag_variable,
     };
     use mathcraft::simd::{batch_add, batch_add_scalar, batch_hash, batch_mul, has_avx2};
     use std::ffi::CString;
@@ -124,12 +126,22 @@ mod simd_ffi_tests {
         let mut func_ptr_f64x4: *mut c_void = std::ptr::null_mut();
         let status_f64x4 = math_dag_compile_batch_f64x4(builder, simplified, &mut func_ptr_f64x4);
 
-        assert_eq!(status_f64x2, MathStatus::Success);
-        assert_eq!(status_f64x4, MathStatus::Success);
-        assert!(!func_ptr_f64x2.is_null());
-        assert!(!func_ptr_f64x4.is_null());
-
+        // Without the Cranelift backend both entry points are deliberate
+        // stubs: they report that batch compilation is unavailable rather than
+        // handing back a dangling function pointer.
+        #[cfg(not(feature = "jit"))]
         {
+            assert_eq!(status_f64x2, MathStatus::CompilationError);
+            assert_eq!(status_f64x4, MathStatus::CompilationError);
+        }
+
+        #[cfg(feature = "jit")]
+        {
+            assert_eq!(status_f64x2, MathStatus::Success);
+            assert_eq!(status_f64x4, MathStatus::Success);
+            assert!(!func_ptr_f64x2.is_null());
+            assert!(!func_ptr_f64x4.is_null());
+
             // Prepare 5 rows of data for x and y
             let x_col = vec![1.0, 2.0, 3.0, 4.0, 5.0];
             let y_col = vec![10.0, 20.0, 30.0, 40.0, 50.0];
