@@ -121,8 +121,9 @@ pub fn raw_render(term: &Term, digits: usize) -> String {
                 format!("{}!", factor_text(&args[0], digits))
             } else if name == "log" && args.len() == 1 {
                 format!("ln({})", raw_at(&args[0], PREC_ADD, digits))
-            } else if name == "Log" && args.len() == 2 {
-                // The two-argument form is Maple's subscripted logarithm.
+            } else if (name == "log" || name == "Log") && args.len() == 2 {
+                // The two-argument form is Maple's subscripted logarithm. The
+                // symbolic layer spells it `log`, while Rubi spells it `Log`.
                 format!(
                     "log[{}]({})",
                     raw_at(&args[0], PREC_ADD, digits),
