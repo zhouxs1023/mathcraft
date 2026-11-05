@@ -571,6 +571,19 @@ fn simplify_folds_square_roots_and_reciprocal_powers() {
 }
 
 #[test]
+fn simplify_folds_fractional_powers() {
+    // Repeated equal roots add their exponents instead of staying `(x^(1/3))^2`.
+    assert_eq!(eval("simplify(x^(1/3)*x^(1/3))"), "x^(2/3)");
+    assert_eq!(eval("simplify(x^(1/3)*x^(1/3)*x^(1/3))"), "x");
+    assert_eq!(eval("simplify(x^(2/3)*x^(1/3))"), "x");
+    assert_eq!(eval("simplify(x^(1/2)*x^(1/3))"), "x^(5/6)");
+    assert_eq!(eval("simplify(x^(1/3)*x)"), "x^(4/3)");
+    assert_eq!(eval("simplify(x^(1/4)*x^(1/4))"), "x^(1/2)");
+    // Different bases are left alone.
+    assert_eq!(eval("simplify(x^(1/3)*y^(1/3))"), "x^(1/3)*y^(1/3)");
+}
+
+#[test]
 fn simplify_cancels_and_combines_rational_expressions() {
     // Common polynomial factors cancel.
     assert_eq!(eval("simplify((x^2-1)/(x-1))"), "x+1");

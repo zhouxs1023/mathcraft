@@ -3,7 +3,8 @@
 //! for `sinh`/`cosh`, the `1+tan^2 = sec^2` and `1+cot^2 = csc^2` relations,
 //! `exp(ln(u)) = u`, `exp(a)*exp(b) = exp(a+b)`, the ratio forms of `tan`
 //! and `cot`, the folding of a sum of logarithms into one, and the root rules
-//! `sqrt(u)*sqrt(u) = u` and `(u^(1/n))^n = u`.
+//! `sqrt(u)*sqrt(u) = u`, `(u^(1/n))^n = u`, and `u^a*u^b = u^(a+b)` for exact
+//! rational exponents.
 //!
 //! Only identities that hold without extra assumptions are used, so `sqrt(x^2)`
 //! and `ln(exp(x))` are left alone.
@@ -11,7 +12,7 @@
 use crate::dag::symbol::OpKind;
 use crate::symbolic::pipeline::{Term, collapse};
 use crate::symbolic::simplify::collect_summands;
-use crate::symbolic::value::Value;
+use crate::symbolic::value::{Rat, Value};
 
 /// `simplify(f)` — simplifies the children, folds the node, and repeats until a
 /// pass changes nothing.
@@ -293,6 +294,10 @@ fn rewrite_product(args: &[Term]) -> Term {
     // sqrt(u)*sqrt(u) = u, whether the root is written `sqrt(u)` or `u^(1/2)`.
     let mut changed = fold_square_roots(&mut factors);
 
+    // u^a * u^b = u^(a+b) for exact rational exponents, so a repeated root such
+    // as `u^(1/3)*u^(1/3)` folds to `u^(2/3)` rather than `(u^(1/3))^2`.
+    changed |= fold_fractional_powers(&mut factors);
+
     // exp(a)*exp(b)*... = exp(a+b+...).
     let exponents: Vec<Term> = factors.iter().filter_map(exp_arg).cloned().collect();
     if exponents.len() >= 2 {
@@ -534,6 +539,96 @@ fn fold_square_roots(factors: &mut Vec<Term>) -> bool {
         }
     }
     changed
+}
+
+/// The base and exact exponent of `u^e` when `e` is an exact rational.
+fn rational_power(term: &Term) -> Option<(&Term, Rat)> {
+    if let Term::Op(OpKind::Pow, args) = term
+        && args.len() == 2
+        && let Some(Value::Exact(exponent)) = args.get(1).and_then(exact_exponent)
+    {
+        return Some((args.first()?, exponent));
+    }
+    None
+}
+
+/// Folds the exponents of factors that share a base, but only when that base
+/// occurs with a fractional exponent: `u^(1/3)*u^(1/3) = u^(2/3)` and
+/// `u^(1/3)*u = u^(4/3)`.
+fn fold_fractional_powers(factors: &mut Vec<Term>) -> bool {
+    let mut bases: Vec<Term> = Vec::new();
+    for factor in factors.iter() {
+        if let Some((base, exponent)) = rational_power(factor)
+            && exponent.den != 1
+            && !bases.iter().any(|seen| seen == base)
+        {
+            bases.push(base.clone());
+        }
+    }
+    if bases.is_empty() {
+        return false;
+    }
+
+    let mut changed = false;
+    let mut consumed = vec![false; factors.len()];
+    let mut result: Vec<Term> = Vec::new();
+    for index in 0..factors.len() {
+        if consumed[index] {
+            continue;
+        }
+        let Some((base, _)) = rational_power(&factors[index]) else {
+            result.push(factors[index].clone());
+            continue;
+        };
+        if !bases.iter().any(|candidate| candidate == base) {
+            result.push(factors[index].clone());
+            continue;
+        }
+        let base = base.clone();
+        let mut total = Rat::from_int(0);
+        let mut count = 0;
+        for other in index..factors.len() {
+            if consumed[other] {
+                continue;
+            }
+            let exponent = if let Some((other_base, exponent)) = rational_power(&factors[other]) {
+                (other_base == &base).then_some(exponent)
+            } else if factors[other] == base {
+                Some(Rat::from_int(1))
+            } else {
+                None
+            };
+            if let Some(exponent) = exponent
+                && let Some(sum) = total.add(exponent)
+            {
+                total = sum;
+                consumed[other] = true;
+                count += 1;
+            }
+        }
+        if count > 1 {
+            result.push(power_term(base, total));
+            changed = true;
+        } else {
+            consumed[index] = false;
+            result.push(factors[index].clone());
+        }
+    }
+    if changed {
+        *factors = result;
+    }
+    changed
+}
+
+/// `base` raised to `exponent`, written `1` or `base` when the exponent says so.
+fn power_term(base: Term, exponent: Rat) -> Term {
+    if exponent.num == 0 {
+        return Term::Num(Value::from_int(1));
+    }
+    if exponent.num == 1 && exponent.den == 1 {
+        return base;
+    }
+    Term::Op(OpKind::Pow, vec![base, Term::Num(Value::Exact(exponent))])
 }
 
 /// The argument of `sin(u)`, `cos(u)`, … when `term` is that call.
