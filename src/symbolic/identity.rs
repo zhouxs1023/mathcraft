@@ -2,7 +2,8 @@
 //! collection: the Pythagorean and double-angle relations for `sin`/`cos` and
 //! for `sinh`/`cosh`, the `1+tan^2 = sec^2` and `1+cot^2 = csc^2` relations,
 //! `exp(ln(u)) = u`, `exp(a)*exp(b) = exp(a+b)`, the ratio forms of `tan`
-//! and `cot`, and the folding of a sum of logarithms into one.
+//! and `cot`, the folding of a sum of logarithms into one, and the root rules
+//! `sqrt(u)*sqrt(u) = u` and `(u^(1/n))^n = u`.
 //!
 //! Only identities that hold without extra assumptions are used, so `sqrt(x^2)`
 //! and `ln(exp(x))` are left alone.

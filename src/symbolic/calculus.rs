@@ -198,9 +198,9 @@ fn eval(children: &[Term]) -> Option<Term> {
 // simplify
 // ---------------------------------------------------------------------------
 
-/// `simplify(f)` — folds whatever became constant and hands the structure
-/// back; the printer already collects like terms and extracts common factors
-/// for the rest.
+/// `simplify(f)` — applies the standard identities, cancels and gathers the
+/// rational part, and hands the structure back; the printer already collects
+/// like terms and extracts common factors for the rest.
 ///
 /// `simplify(f, trig)` takes the trigonometric path instead: multiple angles
 /// are pulled back to a common angle, the Pythagorean relations reduce the
