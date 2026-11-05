@@ -1,8 +1,9 @@
 //! Putting a rational expression in normal form: `normal`.
 //!
 //! [`normal`] gathers a sum of fractions over one common denominator, cancels
-//! the factors numerator and denominator share, and expands both sides, the
-//! way Maple's `normal` leaves `(2*x+3)/(x^2+3*x+2)`.
+//! the factors numerator and denominator share, reduces their numeric content,
+//! and expands both sides, the way Maple's `normal` leaves
+//! `(2*x+3)/(x^2+3*x+2)`.
 //!
 //! ```text
 //! normal(1/(x+1)+1/(x+2)) -> (2*x+3)/(x^2+3*x+2)
@@ -11,7 +12,7 @@
 
 use crate::dag::symbol::OpKind;
 use crate::symbolic::pipeline::Term;
-use crate::symbolic::value::Value;
+use crate::symbolic::value::{Rat, Value};
 
 /// The marker `expand` leaves on a distributed sum.
 const EXPAND: &str = "expand";
@@ -183,12 +184,14 @@ fn split_fraction(term: &Term) -> (Term, Term) {
     (product(numerator), product(denominator))
 }
 
-/// Removes the factors `numerator` and `denominator` have in common.
+/// Removes the factors `numerator` and `denominator` have in common and puts
+/// their numeric content in lowest terms.
 fn cancel(numerator: &Term, denominator: &Term) -> (Term, Term) {
     let numerator = crate::symbolic::factor::factor(numerator);
     let denominator = crate::symbolic::factor::factor(denominator);
     let mut left = product_factors(&numerator);
     let mut right = product_factors(&denominator);
+    let (left_coefficient, right_coefficient) = take_coefficients(&mut left, &mut right);
     let mut index = 0;
     while index < left.len() {
         if let Some(found) = right
@@ -201,7 +204,52 @@ fn cancel(numerator: &Term, denominator: &Term) -> (Term, Term) {
             index += 1;
         }
     }
-    (product(left), product(right))
+    (
+        with_coefficient(left_coefficient, product(left)),
+        with_coefficient(right_coefficient, product(right)),
+    )
+}
+
+/// Pulls the numeric factors out of both sides and reduces the pair, so
+/// `(2*x)/(4*y)` becomes `x/(2*y)`.
+fn take_coefficients(left: &mut Vec<Term>, right: &mut Vec<Term>) -> (Value, Value) {
+    let left_coefficient = take_coefficient(left);
+    let right_coefficient = take_coefficient(right);
+    if let (Value::Exact(numerator), Value::Exact(denominator)) =
+        (left_coefficient, right_coefficient)
+        && let Some(reduced) = numerator.div(denominator)
+    {
+        return (
+            Value::Exact(Rat::from_int(reduced.num)),
+            Value::Exact(Rat::from_int(reduced.den)),
+        );
+    }
+    (left_coefficient, right_coefficient)
+}
+
+/// The product of the numeric factors in `factors`, which are removed from it.
+fn take_coefficient(factors: &mut Vec<Term>) -> Value {
+    let mut coefficient = Value::from_int(1);
+    factors.retain(|factor| {
+        if let Term::Num(value) = factor {
+            coefficient = coefficient.mul(*value);
+            false
+        } else {
+            true
+        }
+    });
+    coefficient
+}
+
+/// Multiplies `term` back by `coefficient`, leaving it unchanged for `1`.
+fn with_coefficient(coefficient: Value, term: Term) -> Term {
+    if coefficient == Value::from_int(1) {
+        return term;
+    }
+    if is_one(&term) {
+        return Term::Num(coefficient);
+    }
+    Term::Op(OpKind::Mul, vec![Term::Num(coefficient), term])
 }
 
 /// A canonical text form that ignores how a difference is spelled, so

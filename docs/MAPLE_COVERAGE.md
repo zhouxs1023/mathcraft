@@ -43,7 +43,7 @@ Anything exported only from `src/symbolic/mod.rs` and not referenced by those th
 | `simplify` | ⚠️ | Like terms, common factors, rational cancellation and common denominators, repeated square roots and reciprocal powers, standard trig/log/exp identities; `simplify(f, trig)` uses a common angle and the Pythagorean relations | Fixed identity list; no assumption-aware simplification, and only the `trig` option is recognised |
 | `expand` | ⚠️ | Distributes products, integer powers, `a^(b+c)` | No full Maple `expand` options (`trig`, `ln`, `power`, `mod`, etc.) |
 | `factor` | ⚠️ | Common factors, rational roots, `x^2-y^2`, `x^3-1`-style identities | No extension fields, no multivariate factorization beyond simple cases |
-| `normal` | ⚠️ | Common denominator and simple cancellation | Rational-function normalization only; no algebraic extensions |
+| `normal` | ⚠️ | Common denominator, simple cancellation, numeric content in lowest terms | Rational-function normalization only; no algebraic extensions |
 | `collect` | ⚠️ | Collects by powers of one variable | No `collect` with function/type arguments, no multivariate collection |
 | `combine` | ⚠️ | Log sums, exp products, simple trig products | No full `combine` option set |
 | `convert` | ⚠️ | `exp`, `trig`, `tan`, `parfrac`, `horner`, `rational` | Only six forms; unknown forms are returned unchanged |

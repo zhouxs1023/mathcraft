@@ -578,6 +578,10 @@ fn simplify_cancels_and_combines_rational_expressions() {
     assert_eq!(eval("simplify((x+1)/(x^2-1))"), "1/(x-1)");
     assert_eq!(eval("simplify((x^2+2*x+1)/(x^2-1))"), "(x+1)/(x-1)");
     assert_eq!(eval("simplify((x*y)/(x*z))"), "y/z");
+    // Numeric content is reduced to lowest terms.
+    assert_eq!(eval("simplify((2*x)/(4*y))"), "x/(2*y)");
+    assert_eq!(eval("simplify((6*x)/(9*y))"), "(2*x)/(3*y)");
+    assert_eq!(eval("simplify((2*x+2)/(4*y))"), "(x+1)/(2*y)");
     // A sum of fractions is gathered over one denominator.
     assert_eq!(eval("simplify(1/x+1/y)"), "(x+y)/(x*y)");
     assert_eq!(eval("simplify(a/b+b/a)"), "(a^2+b^2)/(a*b)");
@@ -1270,6 +1274,10 @@ fn normal_puts_rational_expressions_in_lowest_terms() {
     assert_eq!(eval("normal((x^2-1)/(x-1))"), "x+1");
     assert_eq!(eval("normal((x^2-y^2)/(x-y))"), "x+y");
     assert_eq!(eval("normal((x^3-1)/(x-1))"), "x^2+x+1");
+    // Numeric content is part of lowest terms.
+    assert_eq!(eval("normal((2*x)/(4*y))"), "x/(2*y)");
+    assert_eq!(eval("normal((6*x)/(9*y))"), "(2*x)/(3*y)");
+    assert_eq!(eval("normal((2*x+2)/(4*y))"), "(x+1)/(2*y)");
     assert_eq!(eval("normal(x^2/(x+1)-1/(x+1))"), "x-1");
     assert_eq!(eval("normal(1/(x+1)-1/(x+1))"), "0");
     // Nested fractions flatten out.
