@@ -124,7 +124,8 @@ mod tests {
 
     #[test]
     fn test_op() {
-        assert_eq!(op(&[10.0, 20.0, 30.0], Some(2)), vec![30.0]);
+        // Maple indexes from 1, so `op(2, [10, 20, 30])` is 20, not 30.
+        assert_eq!(op(&[10.0, 20.0, 30.0], Some(2)), vec![20.0]);
         assert_eq!(op(&[10.0, 20.0], None), vec![10.0, 20.0]);
     }
 
