@@ -208,7 +208,15 @@ fn eval(children: &[Term]) -> Option<Term> {
 /// its historical identity set (including double-angle results).
 fn simplify(children: &[Term]) -> Option<Term> {
     match children {
-        [expression] => Some(keep(crate::symbolic::identity::simplify(expression))),
+        [expression] => {
+            // The identities come first, then the rational part is cancelled
+            // and gathered over one denominator, and any newer structure is
+            // given another identity pass.  This keeps `sqrt(x)*sqrt(x) = x`
+            // and `(x^2-1)/(x-1) = x+1` in the same simplification.
+            let simplified = crate::symbolic::identity::simplify(expression);
+            let rational = crate::symbolic::normal::simplify_rational(&simplified);
+            Some(keep(crate::symbolic::identity::simplify(&rational)))
+        }
         [expression, option] if is_trig_option(option) => {
             Some(keep(crate::symbolic::trig::simplify(expression)))
         }

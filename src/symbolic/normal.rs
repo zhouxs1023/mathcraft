@@ -324,3 +324,60 @@ const fn is_one(term: &Term) -> bool {
 const fn is_zero(term: &Term) -> bool {
     matches!(term, Term::Num(Value::Exact(value)) if value.num == 0)
 }
+
+// ---------------------------------------------------------------------------
+// The rational part of simplify
+// ---------------------------------------------------------------------------
+
+/// Simplifies the rational subexpressions of `term` that contain a quotient.
+///
+/// Cancelling a common factor and putting a sum of fractions over one
+/// denominator are part of Maple's `simplify`.  Expressions with no quotient
+/// are left in their current shape, so `a*(b+c)` and `(x+1)^2` are not
+/// expanded just because they are rational.
+#[must_use]
+pub fn simplify_rational(term: &Term) -> Term {
+    if is_rational(term) {
+        return if has_quotient(term) {
+            normal(term)
+        } else {
+            term.clone()
+        };
+    }
+    match term {
+        Term::Op(op, args) => Term::Op(*op, args.iter().map(simplify_rational).collect()),
+        Term::Call(name, args) => {
+            Term::Call(name.clone(), args.iter().map(simplify_rational).collect())
+        }
+        _ => term.clone(),
+    }
+}
+
+/// Whether `term` is a rational expression: built from numbers, constants and
+/// variables with `+`, `-`, `*`, `/` and integer powers.
+fn is_rational(term: &Term) -> bool {
+    match term {
+        Term::Num(_) | Term::Const(_) | Term::Var(_) => true,
+        Term::Op(OpKind::Add | OpKind::Sub | OpKind::Mul | OpKind::Div | OpKind::Neg, args) => {
+            args.iter().all(is_rational)
+        }
+        Term::Op(OpKind::Pow, args) if args.len() == 2 => {
+            is_rational(&args[0]) && matches!(&args[1], Term::Num(Value::Exact(r)) if r.den == 1)
+        }
+        _ => false,
+    }
+}
+
+/// Whether an expression contains a quotient: a division or a negative
+/// integer power.
+fn has_quotient(term: &Term) -> bool {
+    match term {
+        Term::Op(OpKind::Div, args) if args.len() == 2 => true,
+        Term::Op(OpKind::Pow, args) if args.len() == 2 => {
+            matches!(&args[1], Term::Num(Value::Exact(r)) if r.den == 1 && r.num < 0)
+                || args.iter().any(has_quotient)
+        }
+        Term::Op(_, args) | Term::Call(_, args) => args.iter().any(has_quotient),
+        _ => false,
+    }
+}

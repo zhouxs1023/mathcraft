@@ -571,6 +571,24 @@ fn simplify_folds_square_roots_and_reciprocal_powers() {
 }
 
 #[test]
+fn simplify_cancels_and_combines_rational_expressions() {
+    // Common polynomial factors cancel.
+    assert_eq!(eval("simplify((x^2-1)/(x-1))"), "x+1");
+    assert_eq!(eval("simplify((x^3-1)/(x-1))"), "x^2+x+1");
+    assert_eq!(eval("simplify((x+1)/(x^2-1))"), "1/(x-1)");
+    assert_eq!(eval("simplify((x^2+2*x+1)/(x^2-1))"), "(x+1)/(x-1)");
+    assert_eq!(eval("simplify((x*y)/(x*z))"), "y/z");
+    // A sum of fractions is gathered over one denominator.
+    assert_eq!(eval("simplify(1/x+1/y)"), "(x+y)/(x*y)");
+    assert_eq!(eval("simplify(a/b+b/a)"), "(a^2+b^2)/(a*b)");
+    assert_eq!(eval("simplify(1/(x+1)+1/(x+2))"), "(2*x+3)/(x^2+3*x+2)");
+    assert_eq!(eval("simplify(x/(x+1)+1/(x+1))"), "1");
+    // Rational expressions with no quotient keep their given shape.
+    assert_eq!(eval("simplify((x+1)*(x+2))"), "(x+1)*(x+2)");
+    assert_eq!(eval("simplify((x+1)^2)"), "(x+1)^2");
+}
+
+#[test]
 fn simplify_with_trig_uses_the_trigonometric_rules() {
     // Pythagorean relation, both families.
     assert_eq!(eval("simplify(sin(x)^2+cos(x)^2, trig)"), "1");
