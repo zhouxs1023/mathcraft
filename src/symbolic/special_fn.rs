@@ -246,8 +246,7 @@ pub fn gegenbauer_c(n: u64, lambda: f64, x: f64) -> f64 {
         return c1;
     }
     for k in 2..=n {
-        let c2 = (2.0 * (k as f64 + lambda - 1.0) * x * c1
-            - (k as f64 + 2.0 * lambda - 2.0) * c0)
+        let c2 = (2.0 * (k as f64 + lambda - 1.0) * x * c1 - (k as f64 + 2.0 * lambda - 2.0) * c0)
             / (k as f64);
         c0 = c1;
         c1 = c2;
@@ -396,11 +395,7 @@ pub fn elliptic_e_incomplete(phi: f64, k: f64) -> f64 {
     if phi == 0.0 {
         return 0.0;
     }
-    adaptive_simpson(
-        &|t: f64| (1.0 - k * k * t.sin() * t.sin()).sqrt(),
-        0.0,
-        phi,
-    )
+    adaptive_simpson(&|t: f64| (1.0 - k * k * t.sin() * t.sin()).sqrt(), 0.0, phi)
 }
 
 /// Complete elliptic integral of the third kind,
@@ -553,11 +548,7 @@ pub fn appell_f1(a: f64, b1: f64, b2: f64, c: f64, x: f64, y: f64) -> f64 {
 /// A delta is a distribution, not a function; this helper only reports the
 /// numerical spike, so it cannot be used inside an integral.
 pub fn dirac(x: f64) -> f64 {
-    if x == 0.0 {
-        f64::INFINITY
-    } else {
-        0.0
-    }
+    if x == 0.0 { f64::INFINITY } else { 0.0 }
 }
 
 /// Heaviside step function, with `H(0) = 1/2`.
@@ -769,9 +760,7 @@ pub fn fresnel_c(x: f64) -> f64 {
     let mut sum = term;
     for n in 0..500 {
         let nf = n as f64;
-        let ratio = -half_pi * half_pi
-            * x4
-            * (4.0 * nf + 1.0)
+        let ratio = -half_pi * half_pi * x4 * (4.0 * nf + 1.0)
             / ((2.0 * nf + 1.0) * (2.0 * nf + 2.0) * (4.0 * nf + 5.0));
         term *= ratio;
         sum += term;
@@ -797,9 +786,7 @@ pub fn fresnel_s(x: f64) -> f64 {
     let mut sum = term;
     for n in 0..500 {
         let nf = n as f64;
-        let ratio = -half_pi * half_pi
-            * x4
-            * (4.0 * nf + 3.0)
+        let ratio = -half_pi * half_pi * x4 * (4.0 * nf + 3.0)
             / ((2.0 * nf + 2.0) * (2.0 * nf + 3.0) * (4.0 * nf + 7.0));
         term *= ratio;
         sum += term;
@@ -901,7 +888,11 @@ mod tests {
     #[test]
     fn test_incomplete_elliptic_integrals() {
         close(elliptic_f(FRAC_PI_2, 0.5), elliptic_k(0.5), 1e-10);
-        close(elliptic_e_incomplete(FRAC_PI_2, 0.5), elliptic_e(0.5), 1e-10);
+        close(
+            elliptic_e_incomplete(FRAC_PI_2, 0.5),
+            elliptic_e(0.5),
+            1e-10,
+        );
         close(elliptic_f(0.0, 0.7), 0.0, 1e-15);
         close(elliptic_e_incomplete(0.0, 0.7), 0.0, 1e-15);
         close(elliptic_pi(0.0, 0.5), elliptic_k(0.5), 1e-10);
@@ -910,7 +901,11 @@ mod tests {
     #[test]
     fn test_hypergeom() {
         // 2F1(1,1;2;z) = -ln(1-z)/z.
-        close(hypergeom(&[1.0, 1.0], &[2.0], 0.5), 2.0 * 2.0_f64.ln(), 1e-10);
+        close(
+            hypergeom(&[1.0, 1.0], &[2.0], 0.5),
+            2.0 * 2.0_f64.ln(),
+            1e-10,
+        );
         // 1F0(; ; z) = e^z.
         close(hypergeom(&[], &[], 0.5), 0.5_f64.exp(), 1e-10);
     }
@@ -963,8 +958,11 @@ mod tests {
         let expected: f64 = 1.0 + 2.0 * (1..20).map(|n| q.powi(n * n)).sum::<f64>();
         close(jacobi_theta3(0.0, q), expected, 1e-12);
         // θ4(0,q) = 1 + 2 Σ (-1)^n q^(n²).
-        let expected: f64 =
-            1.0 + 2.0 * (1..20).map(|n| if n % 2 == 0 { 1.0 } else { -1.0 } * q.powi(n * n)).sum::<f64>();
+        let expected: f64 = 1.0
+            + 2.0
+                * (1..20)
+                    .map(|n| if n % 2 == 0 { 1.0 } else { -1.0 } * q.powi(n * n))
+                    .sum::<f64>();
         close(jacobi_theta4(0.0, q), expected, 1e-12);
         // θ1(0,q) and θ2(π/2,q) vanish at these arguments.
         close(jacobi_theta1(0.0, q), 0.0, 1e-12);

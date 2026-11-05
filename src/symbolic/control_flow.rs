@@ -227,7 +227,13 @@ fn evaluate_condition_simple(cond: &str, context: &std::collections::HashMap<Str
             return (val - parts[1].trim().parse::<f64>().unwrap_or(0.0)).abs() < 1e-6;
         }
     }
-    if cond.contains(">") { true } else if cond.contains("<") { false } else { cond.parse::<f64>().map(|v| v > 0.0).unwrap_or(false) }
+    if cond.contains(">") {
+        true
+    } else if cond.contains("<") {
+        false
+    } else {
+        cond.parse::<f64>().map(|v| v > 0.0).unwrap_or(false)
+    }
 }
 
 #[cfg(test)]

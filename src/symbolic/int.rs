@@ -23,8 +23,7 @@ pub fn int(children: &[Term]) -> Option<Term> {
     let [expression, Term::Var(variable)] = children else {
         return None;
     };
-    integral(expression, variable)
-        .or_else(|| crate::rubi::integrate(expression, variable))
+    integral(expression, variable).or_else(|| crate::rubi::integrate(expression, variable))
 }
 
 /// The antiderivative: a term free of the variable becomes `f*x`, and
@@ -152,12 +151,18 @@ fn product(factors: &[Term], variable: &str) -> Option<Term> {
                                 if simplified == Value::from_int(1) {
                                     return Some(div_args[0].clone());
                                 }
-                                return Some(Term::Op(OpKind::Div, vec![Term::Num(simplified), div_args[1].clone()]));
+                                return Some(Term::Op(
+                                    OpKind::Div,
+                                    vec![Term::Num(simplified), div_args[1].clone()],
+                                ));
                             }
                             // For polynomial numerators like x^2: check if coefficient c divides den.
                             if let Some(simplified_coeff) = c.div(*den) {
                                 // c/den * num
-                                return Some(mul(vec![Term::Num(Value::Exact(simplified_coeff)), div_args[0].clone()]));
+                                return Some(mul(vec![
+                                    Term::Num(Value::Exact(simplified_coeff)),
+                                    div_args[0].clone(),
+                                ]));
                             }
                             // Otherwise return (c*num)/den.
                             return Some(Term::Op(OpKind::Div, vec![new_num, div_args[1].clone()]));
@@ -179,20 +184,30 @@ fn simplify_coeff_mul_div(term: Term) -> Term {
     if let Term::Op(OpKind::Mul, args) = &term {
         if args.len() == 2 {
             // Check if one arg is a constant and the other is a division
-            if let (Term::Num(Value::Exact(c)), Term::Op(OpKind::Div, div_args)) = (&args[0], &args[1]) {
+            if let (Term::Num(Value::Exact(c)), Term::Op(OpKind::Div, div_args)) =
+                (&args[0], &args[1])
+            {
                 if div_args.len() == 2 {
                     if let Term::Num(Value::Exact(den)) = &div_args[1] {
                         if let Some(simplified_coeff) = c.div(*den) {
                             // c/den * num
-                            return mul(vec![Term::Num(Value::Exact(simplified_coeff)), div_args[0].clone()]);
+                            return mul(vec![
+                                Term::Num(Value::Exact(simplified_coeff)),
+                                div_args[0].clone(),
+                            ]);
                         }
                     }
                 }
-            } else if let (Term::Op(OpKind::Div, div_args), Term::Num(Value::Exact(c))) = (&args[0], &args[1]) {
+            } else if let (Term::Op(OpKind::Div, div_args), Term::Num(Value::Exact(c))) =
+                (&args[0], &args[1])
+            {
                 if div_args.len() == 2 {
                     if let Term::Num(Value::Exact(den)) = &div_args[1] {
                         if let Some(simplified_coeff) = c.div(*den) {
-                            return mul(vec![Term::Num(Value::Exact(simplified_coeff)), div_args[0].clone()]);
+                            return mul(vec![
+                                Term::Num(Value::Exact(simplified_coeff)),
+                                div_args[0].clone(),
+                            ]);
                         }
                     }
                 }
@@ -461,7 +476,14 @@ fn quadratic_fraction(
     };
     let top = coefficients_term(numerator, variable)?;
     let (floor, slope) = if top.len() >= 2 {
-        (top[0].clone(), if top.len() > 1 { top[1].clone() } else { num(0) })
+        (
+            top[0].clone(),
+            if top.len() > 1 {
+                top[1].clone()
+            } else {
+                num(0)
+            },
+        )
     } else if top.len() == 1 {
         (top[0].clone(), num(0))
     } else {

@@ -129,11 +129,27 @@ pub fn raw_render(term: &Term, digits: usize) -> String {
                     raw_at(&args[1], PREC_ADD, digits)
                 )
             } else if name == "ArcTan" && args.len() == 2 {
-                format!("arctan({},{})", raw_at(&args[0], PREC_ADD, digits), raw_at(&args[1], PREC_ADD, digits))
+                format!(
+                    "arctan({},{})",
+                    raw_at(&args[0], PREC_ADD, digits),
+                    raw_at(&args[1], PREC_ADD, digits)
+                )
             } else if name == "AppellF1" && args.len() == 5 {
-                format!("AppellF1({})", args.iter().map(|a| raw_at(a, PREC_ADD, digits)).collect::<Vec<_>>().join(","))
+                format!(
+                    "AppellF1({})",
+                    args.iter()
+                        .map(|a| raw_at(a, PREC_ADD, digits))
+                        .collect::<Vec<_>>()
+                        .join(",")
+                )
             } else if name == "Hypergeometric2F1" && args.len() == 4 {
-                format!("Hypergeometric2F1({})", args.iter().map(|a| raw_at(a, PREC_ADD, digits)).collect::<Vec<_>>().join(","))
+                format!(
+                    "Hypergeometric2F1({})",
+                    args.iter()
+                        .map(|a| raw_at(a, PREC_ADD, digits))
+                        .collect::<Vec<_>>()
+                        .join(",")
+                )
             } else if name == "set" && !args.is_empty() {
                 // `solve` reports two roots as a set, the way Maple does.
                 let parts: Vec<String> = args.iter().map(|arg| raw_at(arg, 0, digits)).collect();
@@ -151,7 +167,11 @@ pub fn raw_render(term: &Term, digits: usize) -> String {
                 )
             } else if name == "$" && args.len() == 2 {
                 // `$` is Maple's repetition operator: `x$2`.
-                format!("{}${}", raw_at(&args[0], 0, digits), raw_at(&args[1], 0, digits))
+                format!(
+                    "{}${}",
+                    raw_at(&args[0], 0, digits),
+                    raw_at(&args[1], 0, digits)
+                )
             } else {
                 // Function arguments need no parentheses around a sum: `f(a+b)`
                 // is unambiguous, and Maple prints it that way.

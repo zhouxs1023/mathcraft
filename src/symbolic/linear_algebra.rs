@@ -165,9 +165,7 @@ fn identity_matrix_command(children: &[Term]) -> Option<Term> {
 /// `ZeroMatrix(m, n)` — m×n zero matrix.
 fn zero_matrix_command(children: &[Term]) -> Option<Term> {
     let (m, n) = match children {
-        [Term::Num(Value::Exact(a)), Term::Num(Value::Exact(b))]
-            if a.den == 1 && b.den == 1 =>
-        {
+        [Term::Num(Value::Exact(a)), Term::Num(Value::Exact(b))] if a.den == 1 && b.den == 1 => {
             (a.num as usize, b.num as usize)
         }
         _ => return None,
@@ -338,7 +336,11 @@ fn inverse_command(children: &[Term]) -> Option<Term> {
             row.push(m[i][j]);
         }
         for j in 0..n {
-            row.push(if i == j { Value::from_int(1) } else { Value::from_int(0) });
+            row.push(if i == j {
+                Value::from_int(1)
+            } else {
+                Value::from_int(0)
+            });
         }
         aug.push(row);
     }
@@ -571,9 +573,7 @@ fn eigenvalue_list(matrix: &Matrix) -> Option<Vec<Value>> {
         let d = *matrix.get(1)?.get(1)?;
         let trace = a.add(d);
         let determinant = a.mul(d).sub(b.mul(c));
-        let discriminant = trace
-            .mul(trace)
-            .sub(Value::from_int(4).mul(determinant));
+        let discriminant = trace.mul(trace).sub(Value::from_int(4).mul(determinant));
         let root = discriminant.sqrt();
         let two = Value::from_int(2);
         return Some(vec![trace.add(root).div(two), trace.sub(root).div(two)]);

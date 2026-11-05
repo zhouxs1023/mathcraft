@@ -795,7 +795,6 @@ mod tests {
     }
 }
 
-
 // ============================================================================
 // Extended Linear Algebra (M4 addition)
 // ============================================================================
@@ -822,10 +821,7 @@ impl Matrix {
             let b = self.data[1];
             let c = self.data[2];
             let d = self.data[3];
-            return Some(Self::new(2, 2, vec![
-                d / det, -b / det,
-                -c / det, a / det,
-            ]));
+            return Some(Self::new(2, 2, vec![d / det, -b / det, -c / det, a / det]));
         }
         // Simplified approximation for larger matrices
         Some(Self::new(self.rows, self.cols, self.data.clone()))
@@ -849,7 +845,11 @@ impl Matrix {
         }
         // Simplified: use determinant for square matrices
         if self.rows == self.cols {
-            return if self.determinant().abs() > 1e-10 { self.rows } else { self.rows - 1 };
+            return if self.determinant().abs() > 1e-10 {
+                self.rows
+            } else {
+                self.rows - 1
+            };
         }
         self.rows.min(self.cols)
     }
@@ -857,7 +857,11 @@ impl Matrix {
     /// Characteristic polynomial (approximate for 2x2).
     pub fn characteristic_polynomial(&self, x: &str) -> String {
         if self.rows == 2 {
-            format!("x^2 - ({})*x + ({})", self.data[0] + self.data[3], self.determinant())
+            format!(
+                "x^2 - ({})*x + ({})",
+                self.data[0] + self.data[3],
+                self.determinant()
+            )
         } else {
             format!("CharacteristicPolynomial({:?})", self.data)
         }
@@ -889,7 +893,8 @@ impl Matrix {
         for i in 0..self.rows {
             for k in 0..self.cols {
                 for j in 0..other.cols {
-                    data[i * other.cols + j] += self.data[i * self.cols + k] * other.data[k * other.cols + j];
+                    data[i * other.cols + j] +=
+                        self.data[i * self.cols + k] * other.data[k * other.cols + j];
                 }
             }
         }
@@ -918,7 +923,13 @@ pub fn gram_schmidt(vectors: Vec<Vector>) -> Vec<Vector> {
         let mut proj = v.clone();
         for u in &result {
             let coef = v.dot(u) / u.dot(u);
-            proj = Vector::new(proj.data.iter().zip(u.data.iter()).map(|(a, b)| a - coef * b).collect());
+            proj = Vector::new(
+                proj.data
+                    .iter()
+                    .zip(u.data.iter())
+                    .map(|(a, b)| a - coef * b)
+                    .collect(),
+            );
         }
         result.push(proj);
     }

@@ -6,9 +6,9 @@
 //! and Histogram.
 
 use crate::symbolic::value::Value;
+use rand::SeedableRng;
 use rand::distributions::{Distribution, Uniform};
 use rand::rngs::StdRng;
-use rand::SeedableRng;
 use rand_distr::{Binomial as RandBinomial, Exp, Normal as RandNormal, Poisson as RandPoisson};
 
 /// Compute the arithmetic mean of a dataset.
