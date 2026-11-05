@@ -329,6 +329,11 @@ Symbols
     simplify(1-sin(x)^2) -> cos(x)^2     simplify(abs(x)^2)        -> x^2
     simplify(1+tan(x)^2) -> sec(x)^2     simplify(cosh(x)^2-sinh(x)^2) -> 1
     simplify(ln(x)+ln(y)) -> ln(x*y)
+  simplify(f, trig) keeps a common angle and never introduces a double angle:
+    simplify(cos(2*x)+sin(x)^2, trig) -> cos(x)^2
+    simplify(sin(x)*cos(x)^2-cos(x)^3+cos(x), trig)
+                                      -> cos(x)*sin(x)*(cos(x)+sin(x))
+    simplify(sin(x)^3, trig) -> sin(x)^3
   numer(f) and denom(f) split a rational expression into its parts:
     numer((x+1)/(x-1)) -> x+1           denom((x+1)/(x-1)) -> x-1
     numer(x) -> x                        denom(x) -> 1

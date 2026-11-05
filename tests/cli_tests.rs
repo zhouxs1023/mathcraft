@@ -24,7 +24,10 @@ fn run(input: &str) -> Vec<String> {
         .write_all(input.as_bytes())
         .expect("write stdin");
     let output = child.wait_with_output().expect("wait");
-    assert!(output.status.success(), "mathcraft-calc exited with a failure");
+    assert!(
+        output.status.success(),
+        "mathcraft-calc exited with a failure"
+    );
 
     String::from_utf8_lossy(&output.stdout)
         .lines()
@@ -552,6 +555,35 @@ fn simplify_applies_the_standard_identities() {
     assert_eq!(eval("simplify(2*ln(x)+ln(y))"), "ln(x^2*y)");
     // Assumption-dependent rewrites are left alone.
     assert_eq!(eval("simplify(sqrt(x^2))"), "sqrt(x^2)");
+}
+
+#[test]
+fn simplify_with_trig_uses_the_trigonometric_rules() {
+    // Pythagorean relation, both families.
+    assert_eq!(eval("simplify(sin(x)^2+cos(x)^2, trig)"), "1");
+    assert_eq!(eval("simplify(cosh(x)^2-sinh(x)^2, trig)"), "1");
+    assert_eq!(eval("simplify(1-cos(x)^2, trig)"), "sin(x)^2");
+    assert_eq!(eval("simplify(1+sinh(x)^2, trig)"), "cosh(x)^2");
+    assert_eq!(eval("simplify(cosh(x)^2-1, trig)"), "sinh(x)^2");
+    // Multiple angles are pulled back to a common angle first.
+    assert_eq!(eval("simplify(cos(2*x)+sin(x)^2, trig)"), "cos(x)^2");
+    assert_eq!(eval("simplify(cos(4*x)+sin(2*x)^2, trig)"), "cos(2*x)^2");
+    // Factoring and cancellation.
+    assert_eq!(
+        eval("simplify(sin(x)*cos(x)^2-cos(x)^3+cos(x), trig)"),
+        "cos(x)*sin(x)*(cos(x)+sin(x))"
+    );
+    assert_eq!(
+        eval("simplify((1-cos(x)^2+sin(x)*cos(x))/(sin(x)*cos(x)+cos(x)^2), trig)"),
+        "tan(x)"
+    );
+    assert_eq!(eval("simplify(sin(x)/cos(x), trig)"), "tan(x)");
+    assert_eq!(eval("simplify(cos(x)/sin(x), trig)"), "cot(x)");
+    // A bare `sin(x)^n` stays put, matching Maple's help page.
+    assert_eq!(eval("simplify(sin(x)^3, trig)"), "sin(x)^3");
+    assert_eq!(eval("simplify(sin(x)^4, trig)"), "sin(x)^4");
+    // Unlike the one-argument form, this path does not introduce double angles.
+    assert_eq!(eval("simplify(2*sin(x)*cos(x), trig)"), "2*cos(x)*sin(x)");
 }
 
 #[test]

@@ -2,7 +2,7 @@
 //! Run with: `cargo test --test maple_functions`
 
 use mathcraft::symbolic::builtins::constant_name;
-use mathcraft::symbolic::pipeline::{collapse, evaluate, Term};
+use mathcraft::symbolic::pipeline::{Term, collapse, evaluate};
 use mathcraft::symbolic::render::render;
 
 /// Evaluates with free symbols, so the symbolic layer takes over.
@@ -40,6 +40,24 @@ fn simplify_applies_identities() {
     assert_eq!(symbolic("simplify(sin(x)^2+cos(x)^2)"), "1");
     assert_eq!(symbolic("simplify(a+2a)"), "3*a");
     assert_eq!(symbolic("simplify(a*b+a*c)"), "a*(b+c)");
+}
+
+#[test]
+fn simplify_with_trig_option_matches_maple_help_page() {
+    assert_eq!(symbolic("simplify(sin(x)^2+cos(x)^2, trig)"), "1");
+    assert_eq!(symbolic("simplify(cosh(x)^2-sinh(x)^2, trig)"), "1");
+    assert_eq!(symbolic("simplify(cos(2*x)+sin(x)^2, trig)"), "cos(x)^2");
+    assert_eq!(
+        symbolic("simplify(sin(x)*cos(x)^2-cos(x)^3+cos(x), trig)"),
+        "cos(x)*sin(x)*(cos(x)+sin(x))"
+    );
+    assert_eq!(
+        symbolic("simplify((1-cos(x)^2+sin(x)*cos(x))/(sin(x)*cos(x)+cos(x)^2), trig)"),
+        "tan(x)"
+    );
+    // A bare power of `sin` is not lowered.
+    assert_eq!(symbolic("simplify(sin(x)^3, trig)"), "sin(x)^3");
+    assert_eq!(symbolic("simplify(sin(x)^4, trig)"), "sin(x)^4");
 }
 
 #[test]
@@ -87,18 +105,30 @@ fn subs_substitutes_value() {
 
 #[test]
 fn convert_partial_fractions_and_more() {
-    assert_eq!(symbolic("convert(1/(x^2-1), parfrac, x)"), "1/(2*(x-1))-1/(2*(x+1))");
-    assert_eq!(symbolic("convert(sin(x), exp)"), "(exp(I*x)-exp(-(I*x)))/(2*I)");
+    assert_eq!(
+        symbolic("convert(1/(x^2-1), parfrac, x)"),
+        "1/(2*(x-1))-1/(2*(x+1))"
+    );
+    assert_eq!(
+        symbolic("convert(sin(x), exp)"),
+        "(exp(I*x)-exp(-(I*x)))/(2*I)"
+    );
     assert_eq!(symbolic("convert(exp(I*x), trig)"), "cos(x)+I*sin(x)");
     assert_eq!(symbolic("convert(sin(x), tan)"), "cos(x)*tan(x)");
-    assert_eq!(symbolic("convert(x^3-3*x^2+7*x+9, horner, x)"), "9+(7+(-3+x)*x)*x");
+    assert_eq!(
+        symbolic("convert(x^3-3*x^2+7*x+9, horner, x)"),
+        "9+(7+(-3+x)*x)*x"
+    );
     assert_eq!(symbolic("convert(1.25, rational)"), "5/4");
 }
 
 #[test]
 fn solve_handles_linear_systems() {
     assert_eq!(symbolic("solve({x+y=3, x-y=1}, {x, y})"), "{x=2, y=1}");
-    assert_eq!(symbolic("solve({2*x+3*y=5, x-y=1}, {x, y})"), "{x=8/5, y=3/5}");
+    assert_eq!(
+        symbolic("solve({2*x+3*y=5, x-y=1}, {x, y})"),
+        "{x=8/5, y=3/5}"
+    );
     // Higher-degree or non-polynomial equations stay unevaluated.
     assert_eq!(symbolic("solve(x^3-1, x)"), "solve(x^3-1, x)");
 }
@@ -109,9 +139,15 @@ fn fsolve_finds_float_root() {
     // First sanity-check that the range syntax parses at all.
     let _range_out = symbolic("x=0..1");
     let result = symbolic("fsolve(cos(x)=x, x=0..1)");
-    assert!(result.starts_with("0."), "unexpected fsolve output: {result}");
+    assert!(
+        result.starts_with("0."),
+        "unexpected fsolve output: {result}"
+    );
     let value: f64 = result.parse().expect("fsolve result should be a float");
-    assert!((value.cos() - value).abs() < 1e-6, "root check failed for {value}");
+    assert!(
+        (value.cos() - value).abs() < 1e-6,
+        "root check failed for {value}"
+    );
 }
 
 #[test]
@@ -127,7 +163,10 @@ fn dsolve_separable_ode() {
 fn dsolve_direct_integration() {
     // y' = x  =>  y = x^2/2 + C  (order may vary due to addition commutativity)
     let result = symbolic("dsolve(diff(y(x),x)=x, y(x))");
-    assert!(result == "x^2/2+_C" || result == "_C+x^2/2", "unexpected: {result}");
+    assert!(
+        result == "x^2/2+_C" || result == "_C+x^2/2",
+        "unexpected: {result}"
+    );
 }
 
 #[test]
@@ -184,7 +223,10 @@ fn int_definite() {
 fn limit_directional() {
     // limit(1/x, x=0, right) = infinity
     let result = symbolic("limit(1/x, x=0, right)");
-    assert!(result.contains("infinity") || result.contains("∞"), "unexpected: {result}");
+    assert!(
+        result.contains("infinity") || result.contains("∞"),
+        "unexpected: {result}"
+    );
     // limit(x^2, x=2, left) = 4
     assert_eq!(symbolic("limit(x^2, x=2, left)"), "4");
 }
@@ -193,52 +235,113 @@ fn limit_directional() {
 fn series_expansion() {
     // series(sin(x), x=0, 5) = x - x^3/6 + ...
     let result = symbolic("series(sin(x), x=0, 5)");
-    assert!(!result.contains("(x-0)"), "series should simplify (x-0) to x: {result}");
-    assert!(result.contains("x") && result.contains("-") && result.contains("/6"),
-        "unexpected series: {result}");
+    assert!(
+        !result.contains("(x-0)"),
+        "series should simplify (x-0) to x: {result}"
+    );
+    assert!(
+        result.contains("x") && result.contains("-") && result.contains("/6"),
+        "unexpected series: {result}"
+    );
     // series(exp(x), x=0, 3) = 1 + x + x^2/2 + ...
     let result = symbolic("series(exp(x), x=0, 3)");
-    assert!(!result.contains("(x-0)"), "series should simplify (x-0) to x: {result}");
-    assert!(result.contains("1") && result.contains("x"), "unexpected series: {result}");
+    assert!(
+        !result.contains("(x-0)"),
+        "series should simplify (x-0) to x: {result}"
+    );
+    assert!(
+        result.contains("1") && result.contains("x"),
+        "unexpected series: {result}"
+    );
     // series around non-zero point keeps (x-a)
     let result = symbolic("series(sin(x), x=1, 2)");
-    assert!(!result.contains("(x-0)"), "series should not have (x-0): {result}");
+    assert!(
+        !result.contains("(x-0)"),
+        "series should not have (x-0): {result}"
+    );
     // series(sin(x), x=1, 5) should use exact fractions like Maple:
     // sin(1)+cos(1)*(x-1)-(1/2)*sin(1)*(x-1)^2-...
     let result = symbolic("series(sin(x), x=1, 5)");
-    assert!(!result.contains("0.5403"), "series should use exact fractions, not decimals: {result}");
-    assert!(!result.contains("/1"), "series should not have /1 denominator: {result}");
-    assert!(!result.contains("*-"), "series should not have *-: {result}");
-    assert!(result.contains("/2"), "series should have 1/2 coefficient: {result}");
-    assert!(result.contains("/6"), "series should have 1/6 coefficient: {result}");
-    assert!(result.contains("/24"), "series should have 1/24 coefficient: {result}");
+    assert!(
+        !result.contains("0.5403"),
+        "series should use exact fractions, not decimals: {result}"
+    );
+    assert!(
+        !result.contains("/1"),
+        "series should not have /1 denominator: {result}"
+    );
+    assert!(
+        !result.contains("*-"),
+        "series should not have *-: {result}"
+    );
+    assert!(
+        result.contains("/2"),
+        "series should have 1/2 coefficient: {result}"
+    );
+    assert!(
+        result.contains("/6"),
+        "series should have 1/6 coefficient: {result}"
+    );
+    assert!(
+        result.contains("/24"),
+        "series should have 1/24 coefficient: {result}"
+    );
 }
 
 #[test]
 fn taylor_expansion() {
     // taylor(exp(x), x=0, 3) = 1 + x + x^2/2 + ...
     let result = symbolic("taylor(exp(x), x=0, 3)");
-    assert!(!result.contains("(x-0)"), "taylor should simplify (x-0) to x: {result}");
-    assert!(result.contains("1") && result.contains("x") && result.contains("/2"), "unexpected taylor: {result}");
+    assert!(
+        !result.contains("(x-0)"),
+        "taylor should simplify (x-0) to x: {result}"
+    );
+    assert!(
+        result.contains("1") && result.contains("x") && result.contains("/2"),
+        "unexpected taylor: {result}"
+    );
     // taylor around non-zero point
     let result = symbolic("taylor(exp(x), x=1, 3)");
-    assert!(!result.contains("0.5403"), "taylor should use exact fractions: {result}");
-    assert!(!result.contains("/1"), "taylor should not have /1 denominator: {result}");
-    assert!(!result.contains("*-"), "taylor should not have *-: {result}");
-    assert!(result.contains("/2"), "taylor should have 1/2 coefficient: {result}");
+    assert!(
+        !result.contains("0.5403"),
+        "taylor should use exact fractions: {result}"
+    );
+    assert!(
+        !result.contains("/1"),
+        "taylor should not have /1 denominator: {result}"
+    );
+    assert!(
+        !result.contains("*-"),
+        "taylor should not have *-: {result}"
+    );
+    assert!(
+        result.contains("/2"),
+        "taylor should have 1/2 coefficient: {result}"
+    );
 }
 
 #[test]
 fn sum_symbolic() {
     // sum(i^2, i=1..n) = n*(n+1)*(2n+1)/6 — should be simplified
     let result = symbolic("sum(i^2, i=1..n)");
-    assert!(result.contains("n") && result.contains("*") && result.contains("/6"),
-        "unexpected sum: {result}");
-    assert!(!result.contains("(1-1)"), "sum should be simplified: {result}");
+    assert!(
+        result.contains("n") && result.contains("*") && result.contains("/6"),
+        "unexpected sum: {result}"
+    );
+    assert!(
+        !result.contains("(1-1)"),
+        "sum should be simplified: {result}"
+    );
     // sum(i, i=1..n) = n*(n+1)/2 — should be simplified
     let result = symbolic("sum(i, i=1..n)");
-    assert!(result.contains("n") && result.contains("/2"), "unexpected sum: {result}");
-    assert!(!result.contains("(1-1)"), "sum should be simplified: {result}");
+    assert!(
+        result.contains("n") && result.contains("/2"),
+        "unexpected sum: {result}"
+    );
+    assert!(
+        !result.contains("(1-1)"),
+        "sum should be simplified: {result}"
+    );
     // sum(i^2, i=1..5) = 55
     assert_eq!(symbolic("sum(i^2, i=1..5)"), "55");
     // sum(1, i=1..n) = n
@@ -250,7 +353,10 @@ fn sum_symbolic() {
 fn product_symbolic() {
     // product(k, k=1..n) = n!
     let result = symbolic("product(k, k=1..n)");
-    assert!(result.contains("factorial") || result.contains("!"), "unexpected product: {result}");
+    assert!(
+        result.contains("factorial") || result.contains("!"),
+        "unexpected product: {result}"
+    );
 }
 
 // ---------------------------------------------------------------------------
@@ -296,9 +402,14 @@ fn number_theory_functions() {
 fn ifactor_factorization() {
     // ifactor(360) = 2^3 * 3^2 * 5
     let result = symbolic("ifactor(360)");
-    assert!(result.contains("2") && result.contains("3") && result.contains("5"),
-        "unexpected ifactor: {result}");
-    assert!(result.contains("^3") || result.contains("^2"), "ifactor should have powers: {result}");
+    assert!(
+        result.contains("2") && result.contains("3") && result.contains("5"),
+        "unexpected ifactor: {result}"
+    );
+    assert!(
+        result.contains("^3") || result.contains("^2"),
+        "ifactor should have powers: {result}"
+    );
 
     // ifactor(1) = 1, ifactor(0) = 0
     assert_eq!(symbolic("ifactor(1)"), "1");
@@ -306,8 +417,10 @@ fn ifactor_factorization() {
 
     // Negative argument: -12 = -1 * 2^2 * 3
     let result = symbolic("ifactor(-12)");
-    assert!(result.contains("-1") && result.contains("2") && result.contains("3"),
-        "unexpected ifactor(-12): {result}");
+    assert!(
+        result.contains("-1") && result.contains("2") && result.contains("3"),
+        "unexpected ifactor(-12): {result}"
+    );
 }
 
 #[test]
@@ -323,17 +436,28 @@ fn matrix_constructors() {
     // Matrix(Vector(1,2), Vector(3,4)) — 2x2 matrix
     let result = symbolic("Matrix(Vector(1,2), Vector(3,4))");
     assert!(result.contains("Matrix"), "unexpected matrix: {result}");
-    assert!(result.contains("1") && result.contains("2") && result.contains("3") && result.contains("4"),
-        "matrix should contain elements: {result}");
+    assert!(
+        result.contains("1")
+            && result.contains("2")
+            && result.contains("3")
+            && result.contains("4"),
+        "matrix should contain elements: {result}"
+    );
 
     // IdentityMatrix(3)
     let result = symbolic("IdentityMatrix(3)");
     assert!(result.contains("Matrix"), "unexpected identity: {result}");
-    assert!(result.contains("1") && result.contains("0"), "identity should have 1 and 0: {result}");
+    assert!(
+        result.contains("1") && result.contains("0"),
+        "identity should have 1 and 0: {result}"
+    );
 
     // ZeroMatrix(2, 3)
     let result = symbolic("ZeroMatrix(2,3)");
-    assert!(result.contains("Matrix"), "unexpected zero matrix: {result}");
+    assert!(
+        result.contains("Matrix"),
+        "unexpected zero matrix: {result}"
+    );
 }
 
 #[test]
@@ -356,7 +480,10 @@ fn matrix_determinant_inverse() {
     // MatrixInverse(Matrix(Vector(1,2), Vector(3,4)))
     let result = symbolic("MatrixInverse(Matrix(Vector(1,2), Vector(3,4)))");
     assert!(result.contains("Matrix"), "unexpected inverse: {result}");
-    assert!(result.contains("-2") || result.contains("2"), "inverse should contain 2: {result}");
+    assert!(
+        result.contains("-2") || result.contains("2"),
+        "inverse should contain 2: {result}"
+    );
 }
 
 #[test]
@@ -385,14 +512,26 @@ fn matrix_dot_product_norm() {
 fn matrix_multiply() {
     // MatrixMultiply(Matrix(Vector(1,2), Vector(3,4)), Matrix(Vector(5,6), Vector(7,8)))
     // = [[1*5+2*7, 1*6+2*8], [3*5+4*7, 3*6+4*8]] = [[19, 22], [43, 50]]
-    let result = symbolic("MatrixMultiply(Matrix(Vector(1,2), Vector(3,4)), Matrix(Vector(5,6), Vector(7,8)))");
-    assert!(result.contains("19") && result.contains("22") && result.contains("43") && result.contains("50"),
-        "unexpected matrix multiply: {result}");
+    let result = symbolic(
+        "MatrixMultiply(Matrix(Vector(1,2), Vector(3,4)), Matrix(Vector(5,6), Vector(7,8)))",
+    );
+    assert!(
+        result.contains("19")
+            && result.contains("22")
+            && result.contains("43")
+            && result.contains("50"),
+        "unexpected matrix multiply: {result}"
+    );
 
     // A.B infix operator
     let result = symbolic("Matrix(Vector(1,2), Vector(3,4)).Matrix(Vector(5,6), Vector(7,8))");
-    assert!(result.contains("19") && result.contains("22") && result.contains("43") && result.contains("50"),
-        "unexpected infix matrix multiply: {result}");
+    assert!(
+        result.contains("19")
+            && result.contains("22")
+            && result.contains("43")
+            && result.contains("50"),
+        "unexpected infix matrix multiply: {result}"
+    );
 }
 
 #[test]
@@ -400,8 +539,14 @@ fn matrix_linear_solve() {
     // LinearSolve(Matrix(Vector(1,2), Vector(3,4)), Vector(5, 11))
     // x + 2y = 5, 3x + 4y = 11 -> x = 1, y = 2
     let result = symbolic("LinearSolve(Matrix(Vector(1,2), Vector(3,4)), Vector(5,11))");
-    assert!(result.contains("Vector"), "unexpected linear solve: {result}");
-    assert!(result.contains("1") && result.contains("2"), "linear solve should contain 1 and 2: {result}");
+    assert!(
+        result.contains("Vector"),
+        "unexpected linear solve: {result}"
+    );
+    assert!(
+        result.contains("1") && result.contains("2"),
+        "linear solve should contain 1 and 2: {result}"
+    );
 }
 
 #[test]
@@ -413,7 +558,8 @@ fn matrix_characteristic_polynomial() {
 }
 
 #[test]
-fn lazy_forms_and_value() {    // value(Limit(sin(x)/x, x=0)) = 1
+fn lazy_forms_and_value() {
+    // value(Limit(sin(x)/x, x=0)) = 1
     let result = symbolic("value(Limit(sin(x)/x, x=0))");
     assert_eq!(result, "1", "unexpected value(Limit): {result}");
     // value(Diff(x^3, x)) = 3*x^2
@@ -481,14 +627,23 @@ fn rsolve_constant_coefficients() {
     // Binet's formula is kept symbolic with its quadratic surd.
     let result = symbolic("rsolve({f(n)=f(n-1)+f(n-2), f(0)=0, f(1)=1}, f)");
     assert!(result.contains("^n"), "Binet should depend on n: {result}");
-    assert!(result.contains("sqrt(5)"), "Binet should contain sqrt(5): {result}");
+    assert!(
+        result.contains("sqrt(5)"),
+        "Binet should contain sqrt(5): {result}"
+    );
 }
 
 #[test]
 fn eigenvalues_and_nullspace() {
     let values = symbolic("Eigenvalues(Matrix(Vector(1,2), Vector(3,4)))");
-    assert!(values.contains("Vector"), "unexpected eigenvalues: {values}");
-    assert!(values.contains("33"), "2x2 roots should use sqrt(33): {values}");
+    assert!(
+        values.contains("Vector"),
+        "unexpected eigenvalues: {values}"
+    );
+    assert!(
+        values.contains("33"),
+        "2x2 roots should use sqrt(33): {values}"
+    );
 
     let triangular = symbolic("Eigenvalues(Matrix(Vector(1,2,3), Vector(0,4,5), Vector(0,0,6)))");
     assert_eq!(triangular, "Vector(1, 4, 6)");
@@ -498,6 +653,12 @@ fn eigenvalues_and_nullspace() {
 
     let pair = symbolic("Eigenvectors(Matrix(Vector(2,0), Vector(0,3)))");
     assert!(pair.starts_with('['), "unexpected eigenvectors: {pair}");
-    assert!(pair.contains("2") && pair.contains("3"), "missing eigenvalues: {pair}");
-    assert!(pair.contains("Matrix"), "missing eigenvector matrix: {pair}");
+    assert!(
+        pair.contains("2") && pair.contains("3"),
+        "missing eigenvalues: {pair}"
+    );
+    assert!(
+        pair.contains("Matrix"),
+        "missing eigenvector matrix: {pair}"
+    );
 }

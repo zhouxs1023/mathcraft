@@ -43,6 +43,7 @@ pub mod simplify;
 pub mod source;
 pub mod special_fn;
 pub mod statistics;
+pub mod trig;
 pub mod value;
 
 pub use expand::{expand, expanded};
@@ -59,15 +60,22 @@ pub use statistics::{
     Binomial, Exponential, Normal, Poisson, RandomVariable, UniformDist, cdf, histogram, mean,
     median, mode, pdf, quantile, random_variable, sample, standard_deviation, variance,
 };
-pub mod plot;
-pub mod sequence;
 pub mod control_flow;
 pub mod packages;
-pub use packages::{Matrix, Vector, Gradient, ODE, PDE, Group, Combinatorics, NumberTheory, Graph, Polynomial, StringTools, ListTools, AdvancedPlot, Financial, Unit, Image, Array, CurveFit, Slode, PartialOrder, PolyhedralSet, PhysicsObject, LinearOpt, NonlinearOpt};
-pub use control_flow::{IfBranch, ForLoop, WhileLoop, Procedure, Return, Break, Next, type_check, whattype, eval_expr, evalf_expr, evalc_expr, print_expr, lprint_expr, error_raise};
-pub use sequence::{nops, op, seq, map, select, remove, add, zip, sort, member, subs};
+pub mod plot;
+pub mod sequence;
+pub use control_flow::{
+    Break, ForLoop, IfBranch, Next, Procedure, Return, WhileLoop, error_raise, eval_expr,
+    evalc_expr, evalf_expr, lprint_expr, print_expr, type_check, whattype,
+};
+pub use packages::{
+    AdvancedPlot, Array, Combinatorics, CurveFit, Financial, Gradient, Graph, Group, Image,
+    LinearOpt, ListTools, Matrix, NonlinearOpt, NumberTheory, ODE, PDE, PartialOrder,
+    PhysicsObject, PolyhedralSet, Polynomial, Slode, StringTools, Unit, Vector,
+};
 pub use plot::{
     Animate, ImplicitPlot, ListPlot, Plot2D, Plot3D, PointPlot, SpaceCurve, animate, implicitplot,
     listplot, plot, plot3d, pointplot, spacecurve,
 };
+pub use sequence::{add, map, member, nops, op, remove, select, seq, sort, subs, zip};
 pub use value::{Rat, Value};

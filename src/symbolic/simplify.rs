@@ -54,6 +54,11 @@ impl Product {
         self.coeff
     }
 
+    /// The sorted factors of the product, without its numeric coefficient.
+    pub fn factors(&self) -> &[Term] {
+        &self.factors
+    }
+
     /// Decomposes a term; anything that is not plain multiplication stays whole.
     pub fn of(term: &Term) -> Self {
         match term {

@@ -200,13 +200,33 @@ fn eval(children: &[Term]) -> Option<Term> {
 
 /// `simplify(f)` — folds whatever became constant and hands the structure
 /// back; the printer already collects like terms and extracts common factors
-/// for the rest (the identities Maple's `simplify` knows, like `sin^2+cos^2`,
-/// are not part of this).
+/// for the rest.
+///
+/// `simplify(f, trig)` takes the trigonometric path instead: multiple angles
+/// are pulled back to a common angle, the Pythagorean relations reduce the
+/// expression, and common factors are cancelled. The one-argument form keeps
+/// its historical identity set (including double-angle results).
 fn simplify(children: &[Term]) -> Option<Term> {
-    if children.len() != 1 {
-        return None;
+    match children {
+        [expression] => Some(keep(crate::symbolic::identity::simplify(expression))),
+        [expression, option] if is_trig_option(option) => {
+            Some(keep(crate::symbolic::trig::simplify(expression)))
+        }
+        _ => None,
     }
-    Some(keep(crate::symbolic::identity::simplify(&children[0])))
+}
+
+/// Whether an option argument asks for trigonometric simplification.
+fn is_trig_option(term: &Term) -> bool {
+    match term {
+        Term::Var(name) => name == "trig",
+        // A parser that folded `trig` into a set/list would still be asking
+        // for the same option; accept both containers.
+        Term::Call(name, items) if name == "set" || name == "list" => {
+            items.iter().any(is_trig_option)
+        }
+        _ => false,
+    }
 }
 
 // ---------------------------------------------------------------------------
