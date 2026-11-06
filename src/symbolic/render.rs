@@ -13,7 +13,7 @@ use crate::dag::symbol::OpKind;
 
 use crate::symbolic::collect;
 use crate::symbolic::expand;
-use crate::symbolic::pipeline::Term;
+use crate::symbolic::pipeline::{Term, collapse};
 use crate::symbolic::simplify::{simplify, simplify_expanded};
 use crate::symbolic::value::{Algebraic, Rat, Value};
 
@@ -44,6 +44,9 @@ pub fn precedence_of(term: &Term) -> u8 {
         Term::Op(OpKind::Add | OpKind::Sub, _) => PREC_ADD,
         Term::Op(OpKind::Mul | OpKind::Div | OpKind::Mod, _) => PREC_MUL,
         Term::Op(OpKind::Neg, _) => PREC_NEG,
+        // A negative integer power prints as a reciprocal (`1/x`), which binds
+        // like a product rather than like `^`.
+        Term::Op(OpKind::Pow, _) if reciprocal_power(term).is_some() => PREC_MUL,
         Term::Op(OpKind::Pow, _) => PREC_POW,
         // `mod` reaches us as a function call but prints as an infix word
         // operator.
@@ -52,6 +55,41 @@ pub fn precedence_of(term: &Term) -> u8 {
         Term::Call(name, args) if name == "eq" && args.len() == 2 => PREC_EQ,
         _ => PREC_ATOM,
     }
+}
+
+/// A power with an exact negative integer exponent, as its base and the
+/// positive exponent Maple puts in the denominator: `x^(-2)` gives `(x, 2)`.
+///
+/// Symbolic exponents such as `a^(-b)` and fractional ones such as `x^(-1/2)`
+/// keep their original shape.
+pub fn reciprocal_power(term: &Term) -> Option<(&Term, i128)> {
+    let Term::Op(OpKind::Pow, args) = term else {
+        return None;
+    };
+    let (Some(base), Some(exponent)) = (args.first(), args.get(1)) else {
+        return None;
+    };
+    // The parser keeps `-1` as `Neg(1)`, so collapse the exponent before
+    // reading it.
+    let Ok(Some(Value::Exact(r))) = collapse(exponent) else {
+        return None;
+    };
+    if r.den != 1 || r.num >= 0 {
+        return None;
+    }
+    Some((base, -r.num))
+}
+
+/// `base^exponent` as the denominator of a reciprocal, with `exponent`
+/// positive.
+///
+/// Anything looser than an atom is bracketed, so `1/(a+b)` and `1/(x*y)` keep
+/// their whole denominator together.
+pub fn positive_power_text(base: &Term, exponent: i128, digits: usize) -> String {
+    if exponent == 1 {
+        return raw_at(base, PREC_POW, digits);
+    }
+    format!("{}^{}", raw_at(base, PREC_POW + 1, digits), exponent)
 }
 
 /// Prints a symbolic expression, simplifying it first: like terms collected,
@@ -212,6 +250,11 @@ pub fn raw_render(term: &Term, digits: usize) -> String {
                     right(PREC_MUL + 1, digits)
                 ),
                 OpKind::Pow => {
+                    // Maple writes a negative integer power as a reciprocal:
+                    // `x^(-2)` is `1/x^2`.
+                    if let Some((base, exponent)) = reciprocal_power(term) {
+                        return format!("1/{}", positive_power_text(base, exponent, digits));
+                    }
                     // A fractional exponent needs its own brackets: `a^1/2`
                     // would otherwise read as `(a^1)/2`.
                     let exponent = match second {

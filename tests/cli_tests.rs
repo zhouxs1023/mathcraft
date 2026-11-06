@@ -1091,7 +1091,7 @@ fn expand_distributes_products_over_sums() {
 
     // Non-positive, fractional and out-of-range powers stay as written.
     assert_eq!(eval("expand((a+b)^0)"), "1");
-    assert_eq!(eval("expand((a+b)^(-1))"), "(a+b)^-1");
+    assert_eq!(eval("expand((a+b)^(-1))"), "1/(a+b)");
     assert_eq!(eval("expand((a+b)^(1/2))"), "(a+b)^(1/2)");
     // A fractional exponent is not an integer power: repeated factors keep
     // their root instead of collapsing to `x^2`.

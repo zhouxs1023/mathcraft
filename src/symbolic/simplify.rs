@@ -27,7 +27,10 @@ use crate::dag::symbol::OpKind;
 
 use crate::symbolic::expand;
 use crate::symbolic::pipeline::{Term, collapse};
-use crate::symbolic::render::{PREC_ATOM, factor_text, format_value, raw_render, render_at};
+use crate::symbolic::render::{
+    PREC_ATOM, factor_text, format_value, positive_power_text, raw_render, reciprocal_power,
+    render_at,
+};
 use crate::symbolic::value::Value;
 
 /// A multiplicative term: a numeric coefficient times a sorted list of factors.
@@ -204,33 +207,88 @@ impl Product {
 
     /// Renders the product, placing a fractional coefficient where it reads
     /// best: `a/3` rather than `1/3*a`.
+    ///
+    /// Negative integer powers move into the denominator, the way Maple writes
+    /// them: `2*x^(-1)` is `2/x` and `x^(-1)*y^(-2)` is `1/(x*y^2)`.
     pub fn display(&self, digits: usize) -> String {
-        let body = self
-            .factors
-            .iter()
-            .map(|factor| factor_text(factor, digits))
-            .collect::<Vec<String>>()
-            .join("*");
-
-        if let Value::Exact(r) = &self.coeff
-            && r.den != 1
-            && r.num.abs() == 1
-            && !self.factors.is_empty()
-        {
-            let sign = if r.num < 0 { "-" } else { "" };
-            return format!("{sign}{body}/{}", r.den);
+        let mut numerator = Vec::new();
+        let mut denominator = Vec::new();
+        for factor in &self.factors {
+            if let Some((base, exponent)) = reciprocal_power(factor) {
+                denominator.push(positive_power_text(base, exponent, digits));
+            } else {
+                numerator.push(factor_text(factor, digits));
+            }
         }
 
         let number = format_value(&self.coeff, digits);
         if self.factors.is_empty() || number == "0" {
-            number
-        } else if number == "1" {
-            body
-        } else if number == "-1" {
-            format!("-{body}")
-        } else {
-            format!("{number}*{body}")
+            return number;
         }
+
+        let body = numerator.join("*");
+        if denominator.is_empty() {
+            if let Value::Exact(r) = &self.coeff
+                && r.den != 1
+                && r.num.abs() == 1
+            {
+                let sign = if r.num < 0 { "-" } else { "" };
+                return format!("{sign}{body}/{}", r.den);
+            }
+            return if number == "1" {
+                body
+            } else if number == "-1" {
+                format!("-{body}")
+            } else {
+                format!("{number}*{body}")
+            };
+        }
+
+        // Keep the coefficient in the numerator and any fractional part in the
+        // denominator: `2/(3*x)` rather than `(2/3)/x` or `2*1/(3*x)`.
+        let (head, coeff_den) = match &self.coeff {
+            Value::Exact(r) => {
+                let sign = if r.num < 0 { "-" } else { "" };
+                let magnitude = r.num.unsigned_abs();
+                let head = if magnitude == 1 {
+                    sign.to_owned()
+                } else {
+                    format!("{sign}{magnitude}")
+                };
+                let den = if r.den == 1 {
+                    String::new()
+                } else {
+                    r.den.to_string()
+                };
+                (head, den)
+            }
+            _ => (number, String::new()),
+        };
+
+        let mut top = head;
+        if !body.is_empty() {
+            if !top.is_empty() && top != "-" {
+                top.push('*');
+            }
+            top.push_str(&body);
+        }
+        if top.is_empty() {
+            top.push('1');
+        } else if top == "-" {
+            top.push('1');
+        }
+
+        let mut parts = Vec::with_capacity(denominator.len() + 1);
+        if !coeff_den.is_empty() {
+            parts.push(coeff_den);
+        }
+        parts.extend(denominator);
+        let bottom = if parts.len() == 1 {
+            parts.remove(0)
+        } else {
+            format!("({})", parts.join("*"))
+        };
+        format!("{top}/{bottom}")
     }
 }
 
@@ -482,13 +540,7 @@ pub fn simplify_sum(products: Vec<Product>, digits: usize) -> String {
                 if factored.factors.is_empty() {
                     return rest;
                 }
-                let head: String = factored
-                    .factors
-                    .iter()
-                    .map(|factor| factor_text(factor, digits))
-                    .collect::<Vec<String>>()
-                    .join("*");
-                return format!("{head}*{rest}");
+                return format!("{}*{rest}", factored.display(digits));
             }
         }
     }

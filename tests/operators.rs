@@ -32,7 +32,10 @@ fn run(input: &str) -> Vec<String> {
         .write_all(input.as_bytes())
         .expect("write stdin");
     let output = child.wait_with_output().expect("wait");
-    assert!(output.status.success(), "mathcraft-calc exited with a failure");
+    assert!(
+        output.status.success(),
+        "mathcraft-calc exited with a failure"
+    );
 
     String::from_utf8_lossy(&output.stdout)
         .lines()
@@ -40,7 +43,12 @@ fn run(input: &str) -> Vec<String> {
         .map(|line| {
             // Strip the REPL prompts (`>>> ` and the `... ` continuation).
             let after_primary = line.rsplit(">>> ").next().unwrap_or(line);
-            after_primary.rsplit("... ").next().unwrap_or(after_primary).trim().to_owned()
+            after_primary
+                .rsplit("... ")
+                .next()
+                .unwrap_or(after_primary)
+                .trim()
+                .to_owned()
         })
         .filter(|answer| !answer.is_empty())
         .collect()
@@ -146,7 +154,15 @@ fn exponentiation_over_integers_fractions_decimals_and_symbols() {
     check("1.5^0.5", "1.224744871");
     check("a^2", "a^2");
     check("a^b", "a^b");
-    check("a^-1", "a^(-1)");
+    // Negative integer powers print as reciprocals, the way Maple does.
+    check("a^-1", "1/a");
+    check("a^-2", "1/a^2");
+    check("2*a^-1", "2/a");
+    check("a^-1*b^-2", "1/(a*b^2)");
+    check("(a+b)^-2", "1/(a+b)^2");
+    check("x^-1/2", "1/(2*x)");
+    // A symbolic exponent is not a reciprocal, so it keeps its shape.
+    check("a^-b", "a^(-b)");
     check("a^2+2*a^2", "3*a^2");
 }
 
