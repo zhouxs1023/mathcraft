@@ -1942,37 +1942,117 @@ fn diff_command(children: &[Term]) -> Option<Term> {
 // ---------------------------------------------------------------------------
 
 /// `int(f, x)` — indefinite integral.  `int(f, x=a..b)` — definite integral.
-fn int_command(children: &[Term]) -> Option<Term> {
-    // Definite integral: int(f, x=a..b)
-    if children.len() == 2 {
-        let binding = &children[1];
-        let Term::Call(name, args) = binding else {
-            return int::int(children);
-        };
-        if name == "eq" && args.len() == 2 {
-            let Term::Var(variable) = &args[0] else {
+/// `int` / `Int` — definite and indefinite integration.
+///
+/// Calling sequences (matching Maple):
+///   int(expression, x)                    indefinite
+///   Int(expression, x)                    inert indefinite
+///   int(expression, x=a..b)               definite
+///   Int(expression, x=a..b)               inert definite
+///   int(expression, [x, y])               multiple
+///   int(expression, x=a..b, opt)          definite with options
+///   int(expression, [x=a..b, y=c..d], opt) multiple definite with options
+///   Int(expression, x=a..b, opt)          inert definite with options
+pub fn int_command(children: &[Term]) -> Option<Term> {
+    match children.len() {
+        2 => {
+            let binding = &children[1];
+            let Term::Call(name, args) = binding else {
                 return int::int(children);
             };
-            let (lo_val, hi_val) = match &args[1] {
-                Term::Call(op, range_args) if op == ".." && range_args.len() == 2 => {
-                    let lo_val = value_of(&range_args[0])?;
-                    let hi_val = value_of(&range_args[1])?;
-                    (lo_val, hi_val)
-                }
-                _ => return int::int(children),
-            };
-            let expr = &children[0];
-            // Compute the antiderivative F(x), then F(b) - F(a).
-            let antideriv = int::int(&[expr.clone(), Term::Var(variable.to_owned())])?;
-            let f_hi = substitute(&antideriv, variable, &Term::Num(hi_val));
-            let f_lo = substitute(&antideriv, variable, &Term::Num(lo_val));
-            let v_hi = value_of(&f_hi)?;
-            let v_lo = value_of(&f_lo)?;
-            return Some(Term::Num(v_hi.sub(v_lo)));
+            if name == "eq" && args.len() == 2 {
+                let Term::Var(variable) = &args[0] else {
+                    return int::int(children);
+                };
+                let (lo_val, hi_val) = match &args[1] {
+                    Term::Call(op, range_args) if op == ".." && range_args.len() == 2 => {
+                        let lo_val = value_of(&range_args[0])?;
+                        let hi_val = value_of(&range_args[1])?;
+                        (lo_val, hi_val)
+                    }
+                    _ => return int::int(children),
+                };
+                let expr = &children[0];
+                // Compute the antiderivative F(x), then F(b) - F(a).
+                let antideriv = int::int(&[expr.clone(), Term::Var(variable.to_owned())])?;
+                let f_hi = substitute(&antideriv, variable, &Term::Num(hi_val));
+                let f_lo = substitute(&antideriv, variable, &Term::Num(lo_val));
+                let v_hi = value_of(&f_hi)?;
+                let v_lo = value_of(&f_lo)?;
+                return Some(Term::Num(v_hi.sub(v_lo)));
+            }
+            return int::int(children);
         }
-        return int::int(children);
+        // int(expression, x=a..b, opt) — definite with options (options ignored)
+        3 => {
+            let binding = &children[1];
+            let Term::Call(name, args) = binding else {
+                return None;
+            };
+            if name == "eq" && args.len() == 2 {
+                let Term::Var(variable) = &args[0] else {
+                    return None;
+                };
+                let (lo_val, hi_val) = match &args[1] {
+                    Term::Call(op, range_args) if op == ".." && range_args.len() == 2 => {
+                        let lo_val = value_of(&range_args[0])?;
+                        let hi_val = value_of(&range_args[1])?;
+                        (lo_val, hi_val)
+                    }
+                    _ => return None,
+                };
+                let expr = &children[0];
+                let antideriv = int::int(&[expr.clone(), Term::Var(variable.to_owned())])?;
+                let f_hi = substitute(&antideriv, variable, &Term::Num(hi_val));
+                let f_lo = substitute(&antideriv, variable, &Term::Num(lo_val));
+                let v_hi = value_of(&f_hi)?;
+                let v_lo = value_of(&f_lo)?;
+                return Some(Term::Num(v_hi.sub(v_lo)));
+            }
+            None
+        }
+        // int(expression, [x, y]) — multiple integration
+        // int(expression, [x=a..b, y=c..d, ...], opt) — multiple definite
+        _ => {
+            let expr = &children[0];
+            let bindings = &children[1..];
+            let mut result = expr.clone();
+            for binding in bindings {
+                match binding {
+                    Term::Call(name, args) if name == "eq" && args.len() == 2 => {
+                        let Term::Var(variable) = &args[0] else {
+                            return None;
+                        };
+                        let (lo_val, hi_val) = match &args[1] {
+                            Term::Call(op, range_args) if op == ".." && range_args.len() == 2 => {
+                                let lo_val = value_of(&range_args[0])?;
+                                let hi_val = value_of(&range_args[1])?;
+                                (lo_val, hi_val)
+                            }
+                            _ => return None,
+                        };
+                        let antideriv = int::int(&[result.clone(), Term::Var(variable.to_owned())])?;
+                        let f_hi = substitute(&antideriv, variable, &Term::Num(hi_val));
+                        let f_lo = substitute(&antideriv, variable, &Term::Num(lo_val));
+                        let v_hi = value_of(&f_hi)?;
+                        let v_lo = value_of(&f_lo)?;
+                        result = Term::Num(v_hi.sub(v_lo));
+                    }
+                    Term::Call(name, vars) if name == "list" => {
+                        // Multiple indefinite: integrate over each variable
+                        for var_term in vars {
+                            let Term::Var(variable) = var_term else {
+                                return None;
+                            };
+                            result = int::int(&[result.clone(), Term::Var(variable.to_owned())])?;
+                        }
+                    }
+                    _ => return None,
+                }
+            }
+            Some(result)
+        }
     }
-    None
 }
 
 // ---------------------------------------------------------------------------
