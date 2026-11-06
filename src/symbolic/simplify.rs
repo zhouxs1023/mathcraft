@@ -174,22 +174,27 @@ impl Product {
         self.factors.sort_by_key(|a| (rank_of(a), term_key(a)));
         let mut merged: Vec<Term> = Vec::with_capacity(self.factors.len());
         for factor in std::mem::take(&mut self.factors) {
+            let (factor_base, factor_exponent) = integer_power_parts(&factor);
             let existing = merged
                 .iter_mut()
-                .find(|last| base_key(last) == base_key(&factor));
+                .find(|last| integer_power_parts(last).0 == factor_base);
             match existing {
                 Some(slot) => {
-                    let (base, exponent) = power_parts(slot);
-                    let (_, added) = power_parts(&factor);
-                    *slot = Term::Op(
+                    let (base, exponent) = integer_power_parts(slot);
+                    let sum = Term::Op(
                         OpKind::Pow,
-                        vec![base, Term::Num(Value::from_int(exponent + added))],
+                        vec![base, Term::Num(Value::from_int(exponent + factor_exponent))],
                     );
+                    *slot = reduce_power(&sum);
                 }
                 None => merged.push(factor),
             }
         }
-        self.factors = merged;
+        // A pair like `x*x^(-1)` merges to `x^0`, which is not a factor at all.
+        self.factors = merged
+            .into_iter()
+            .filter(|factor| !is_one(factor))
+            .collect();
     }
 
     /// Removes the factor at `position` from this product.
@@ -779,6 +784,27 @@ fn reduce_power(term: &Term) -> Term {
         1 => base.clone(),
         _ => term.clone(),
     }
+}
+
+/// Whether a term is the exact number `1`.
+fn is_one(term: &Term) -> bool {
+    matches!(term, Term::Num(Value::Exact(r)) if r.num == 1 && r.den == 1)
+}
+
+/// The base and exact integer exponent of a power, including negative
+/// exponents: `x^(-2)` is `(x, -2)`.
+///
+/// Fractional and symbolic exponents leave the term whole, so `x^(1/2)` is not
+/// mistaken for a plain power of `x`.
+fn integer_power_parts(term: &Term) -> (Term, i128) {
+    if let Term::Op(OpKind::Pow, args) = term
+        && let (Some(base), Some(exponent)) = (args.first(), args.get(1))
+        && let Ok(Some(Value::Exact(r))) = collapse(exponent)
+        && r.den == 1
+    {
+        return (base.clone(), r.num);
+    }
+    (term.clone(), 1)
 }
 
 /// The base and exponent of a power term, or the term itself with exponent 1.

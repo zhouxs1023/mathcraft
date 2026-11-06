@@ -584,6 +584,16 @@ fn simplify_folds_fractional_powers() {
 }
 
 #[test]
+fn simplify_combines_negative_integer_powers() {
+    assert_eq!(eval("simplify(x^(-2)*x^3)"), "x");
+    assert_eq!(eval("simplify(x^(-1)*x)"), "1");
+    assert_eq!(eval("simplify(x^(-1)*x^(-1))"), "1/x^2");
+    assert_eq!(eval("simplify(x^2*x^(-2))"), "1");
+    assert_eq!(eval("simplify(2*x^(-2)*x^3)"), "2*x");
+    assert_eq!(eval("simplify(x^(-1)*y^(-2))"), "1/(x*y^2)");
+}
+
+#[test]
 fn simplify_cancels_and_combines_rational_expressions() {
     // Common polynomial factors cancel.
     assert_eq!(eval("simplify((x^2-1)/(x-1))"), "x+1");
