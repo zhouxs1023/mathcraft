@@ -717,6 +717,41 @@ fn simplify_with_power_option_combines_and_flattens_powers() {
 }
 
 #[test]
+fn simplify_with_ln_option_factors_and_uses_assumptions() {
+    // An integer argument factors into a sum of logarithms.
+    assert_eq!(
+        eval("simplify(ln(345366), ln)"),
+        "ln(2)+2*ln(3)+ln(7)+ln(2741)"
+    );
+    assert_eq!(eval("simplify(ln(12), ln)"), "2*ln(2)+ln(3)");
+    // The integer content of a sum moves outside the logarithm.
+    assert_eq!(eval("simplify(ln(-40*a+15*b), ln)"), "ln(5)+ln(-8*a+3*b)");
+    // Without an assumption a product or power stays whole.
+    assert_eq!(eval("simplify(ln(x*y), ln)"), "ln(x*y)");
+    assert_eq!(eval("simplify(ln(x^3), ln)"), "ln(x^3)");
+    assert_eq!(eval("simplify(ln(exp(x)), ln)"), "ln(exp(x))");
+    // A positive assumption lets products, quotients and powers split.
+    assert_eq!(
+        eval("simplify(ln(x*y), ln, assume=positive)"),
+        "ln(x)+ln(y)"
+    );
+    assert_eq!(
+        eval("simplify(ln(x/y), ln, assume=positive)"),
+        "ln(x)-ln(y)"
+    );
+    assert_eq!(eval("simplify(ln(x^3), ln, assume=positive)"), "3*ln(x)");
+    // A negative factor contributes `I*pi`.
+    assert_eq!(eval("simplify(ln(-x), ln, assume=positive)"), "I*pi+ln(x)");
+    // A real assumption unwraps `ln(exp(x))`.
+    assert_eq!(eval("simplify(ln(exp(x)), ln, assume=real)"), "x");
+    assert_eq!(eval("simplify(ln(exp(x)), assume=real)"), "x");
+    // `symbolic` also allows the formal split.
+    assert_eq!(eval("simplify(ln(x*y), ln, symbolic)"), "ln(x)+ln(y)");
+    // Plain `simplify` still leaves the logarithm alone.
+    assert_eq!(eval("simplify(ln(x*y))"), "ln(x*y)");
+}
+
+#[test]
 fn simplify_with_assumptions_settles_the_sign() {
     assert_eq!(eval("simplify(sqrt(x^2), assume=real)"), "x");
     assert_eq!(eval("simplify(sqrt(x^2), assume=positive)"), "x");

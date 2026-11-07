@@ -877,10 +877,29 @@ fn sum_terms(terms: Vec<Term>) -> Term {
     if exact != Rat::from_int(0) {
         out.push(Term::Num(Value::Exact(exact)));
     }
-    if out.len() == 1 {
-        return out.remove(0);
+    add_sum(out)
+}
+
+/// Builds a left-associated binary sum, the shape the parser produces and the
+/// structural printer understands.
+fn add_sum(terms: Vec<Term>) -> Term {
+    let mut accumulator: Option<Term> = None;
+    for term in terms {
+        accumulator = Some(match accumulator {
+            None => term,
+            Some(previous) => match term {
+                Term::Op(OpKind::Neg, args) if args.len() == 1 => {
+                    let inner = args
+                        .into_iter()
+                        .next()
+                        .unwrap_or(Term::Num(Value::from_int(0)));
+                    Term::Op(OpKind::Sub, vec![previous, inner])
+                }
+                _ => Term::Op(OpKind::Add, vec![previous, term]),
+            },
+        });
     }
-    Term::Op(OpKind::Add, out)
+    accumulator.unwrap_or(Term::Num(Value::from_int(0)))
 }
 
 /// `exp(argument)`: a summand `c*ln(u)` turns into the factor `u^c`.
@@ -918,13 +937,33 @@ fn power_exp(argument: &Term) -> Term {
 
 /// The addends of a sum, or the expression itself when it is not a sum.
 fn addends(term: &Term) -> Vec<Term> {
+    let mut out = Vec::new();
+    collect_addends(term, false, &mut out);
+    out
+}
+
+fn collect_addends(term: &Term, negated: bool, out: &mut Vec<Term>) {
     match term {
-        Term::Op(OpKind::Add, args) => args.clone(),
-        Term::Op(OpKind::Sub, args) if args.len() == 2 => vec![
-            args[0].clone(),
-            Term::Op(OpKind::Neg, vec![args[1].clone()]),
-        ],
-        _ => vec![term.clone()],
+        Term::Op(OpKind::Add, args) => {
+            for arg in args {
+                collect_addends(arg, negated, out);
+            }
+        }
+        Term::Op(OpKind::Sub, args) => {
+            for (index, arg) in args.iter().enumerate() {
+                collect_addends(arg, negated != (index > 0), out);
+            }
+        }
+        Term::Op(OpKind::Neg, args) if args.len() == 1 => {
+            if let Some(inner) = args.first() {
+                collect_addends(inner, !negated, out);
+            }
+        }
+        _ => out.push(if negated {
+            negate(term.clone())
+        } else {
+            term.clone()
+        }),
     }
 }
 
@@ -936,12 +975,14 @@ fn log_term(term: &Term) -> Option<(&Term, Term)> {
     {
         return Some((&args[0], Term::Num(Value::from_int(1))));
     }
-    let Term::Op(OpKind::Mul, args) = term else {
+    let Term::Op(OpKind::Mul, _) = term else {
         return None;
     };
+    let mut factors = Vec::new();
+    product_factors(term, &mut factors);
     let mut logarithm = None;
     let mut coefficients: Vec<Term> = Vec::new();
-    for arg in args {
+    for arg in factors {
         if let Term::Call(name, inner) = arg
             && name == "ln"
             && inner.len() == 1
@@ -955,12 +996,25 @@ fn log_term(term: &Term) -> Option<(&Term, Term)> {
     logarithm.map(|base| (base, product(coefficients)))
 }
 
+/// Collects the factors of a product, seeing through nested binary `Mul` nodes.
+fn product_factors<'a>(term: &'a Term, out: &mut Vec<&'a Term>) {
+    if let Term::Op(OpKind::Mul, args) = term {
+        for arg in args {
+            product_factors(arg, out);
+        }
+    } else {
+        out.push(term);
+    }
+}
+
 /// `ln(argument)` under `power, symbolic`: split products and powers.
 fn power_ln(argument: &Term) -> Term {
     match argument {
-        Term::Op(OpKind::Mul, args) => {
-            let terms = args.iter().map(power_ln).collect();
-            Term::Op(OpKind::Add, terms)
+        Term::Op(OpKind::Mul, _) => {
+            let mut factors = Vec::new();
+            product_factors(argument, &mut factors);
+            let terms = factors.into_iter().map(power_ln).collect();
+            add_sum(terms)
         }
         Term::Op(OpKind::Div, args) if args.len() == 2 => {
             Term::Op(OpKind::Sub, vec![power_ln(&args[0]), power_ln(&args[1])])
@@ -1001,11 +1055,236 @@ fn is_zero(term: &Term) -> bool {
 }
 
 // ---------------------------------------------------------------------------
-// ln (implemented below)
+// ln
 // ---------------------------------------------------------------------------
 
-fn ln_option(term: &Term, _options: &Options) -> Term {
-    term.clone()
+/// `simplify(f, ln)`: factor an integer argument into a sum of logarithms,
+/// pull the integer content out of a sum, and use the assumptions to expand
+/// products, powers and `ln(exp(x))`.
+fn ln_option(term: &Term, options: &Options) -> Term {
+    match term {
+        Term::Op(op, args) => {
+            let args: Vec<Term> = args.iter().map(|arg| ln_option(arg, options)).collect();
+            Term::Op(*op, args)
+        }
+        Term::Call(name, args) => {
+            let args: Vec<Term> = args.iter().map(|arg| ln_option(arg, options)).collect();
+            if name == "ln" && args.len() == 1 {
+                ln_rewrite(&args[0], options)
+            } else {
+                Term::Call(name.clone(), args)
+            }
+        }
+        _ => term.clone(),
+    }
+}
+
+fn ln_rewrite(argument: &Term, options: &Options) -> Term {
+    // `ln(e) = 1`.
+    if matches!(argument, Term::Const("e")) {
+        return Term::Num(Value::from_int(1));
+    }
+    // `ln(exp(x)) = x` once x is known to be real.
+    if let Term::Call(name, inner) = argument
+        && name == "exp"
+        && inner.len() == 1
+        && real_assumption(options)
+    {
+        return inner[0].clone();
+    }
+    // An integer is factored: `ln(12) = ln(2)+ln(3)+ln(2)`.
+    if let Term::Num(Value::Exact(value)) = argument
+        && value.den == 1
+        && value.num > 1
+        && let Ok(n) = u128::try_from(value.num)
+    {
+        return ln_integer(n);
+    }
+    // The integer content of a sum moves outside: `ln(-40*a+15*b)` keeps the
+    // `ln(5)` apart from `ln(-8*a+3*b)`.
+    if matches!(argument, Term::Op(OpKind::Add | OpKind::Sub, _)) {
+        let content = integer_content(argument);
+        if content > 1
+            && let Ok(divisor) = i128::try_from(content)
+        {
+            let rest = divide_content(argument, divisor);
+            return add_sum(vec![ln_integer(content), ln_call(&rest)]);
+        }
+    }
+    if positive_like(options) {
+        return ln_split(argument);
+    }
+    ln_call(argument)
+}
+
+/// The assumptions that let a logarithm split without branch corrections.
+fn positive_like(options: &Options) -> bool {
+    options.symbolic
+        || matches!(
+            options.assumption,
+            Some(Assumption::Positive | Assumption::Nonnegative)
+        )
+}
+
+/// The assumptions that say the expression is real, so `ln(exp(x)) = x`.
+fn real_assumption(options: &Options) -> bool {
+    options.symbolic
+        || matches!(
+            options.assumption,
+            Some(
+                Assumption::Real
+                    | Assumption::Positive
+                    | Assumption::Negative
+                    | Assumption::Nonnegative
+                    | Assumption::Nonpositive
+                    | Assumption::Integer
+                    | Assumption::Rational
+            )
+        )
+}
+
+/// Splits `ln(u)` over products, quotients and powers.
+fn ln_split(argument: &Term) -> Term {
+    match argument {
+        Term::Op(OpKind::Mul, _) => {
+            let mut factors = Vec::new();
+            product_factors(argument, &mut factors);
+            let terms = factors.into_iter().map(ln_split).collect();
+            add_sum(terms)
+        }
+        Term::Op(OpKind::Div, args) if args.len() == 2 => {
+            Term::Op(OpKind::Sub, vec![ln_split(&args[0]), ln_split(&args[1])])
+        }
+        Term::Op(OpKind::Pow, args) if args.len() == 2 => {
+            product(vec![args[1].clone(), ln_split(&args[0])])
+        }
+        Term::Op(OpKind::Neg, args) if args.len() == 1 => {
+            // `ln(-u) = ln(u) + I*pi` for positive `u`.
+            add_sum(vec![
+                ln_split(&args[0]),
+                product(vec![Term::Num(Value::I), Term::Const("pi")]),
+            ])
+        }
+        Term::Num(Value::Exact(value)) if value.num < 0 => {
+            let magnitude = value.neg().unwrap_or(*value);
+            add_sum(vec![
+                ln_call(&Term::Num(Value::Exact(magnitude))),
+                product(vec![Term::Num(Value::I), Term::Const("pi")]),
+            ])
+        }
+        _ => ln_call(argument),
+    }
+}
+
+/// A sum of `ln(prime)` terms, one per prime factor with multiplicity.
+fn ln_integer(n: u128) -> Term {
+    // Trial division is fine for the sizes a simplification would factor, but
+    // do not stall on an enormous integer.
+    if n > 1_000_000_000_000_000 {
+        return ln_call(&Term::Num(Value::from_int(i128::try_from(n).unwrap_or(0))));
+    }
+    let mut terms = Vec::new();
+    for (prime, exponent) in prime_factors(n) {
+        let logarithm = ln_call(&Term::Num(Value::from_int(
+            i128::try_from(prime).unwrap_or(0),
+        )));
+        if exponent == 1 {
+            terms.push(logarithm);
+        } else {
+            terms.push(mul(vec![
+                Term::Num(Value::from_int(i128::from(exponent))),
+                logarithm,
+            ]));
+        }
+    }
+    add_sum(terms)
+}
+
+fn ln_call(argument: &Term) -> Term {
+    Term::Call("ln".to_owned(), vec![argument.clone()])
+}
+
+/// The gcd of the integer coefficients of a polynomial expression.
+fn integer_content(term: &Term) -> u128 {
+    match term {
+        Term::Num(Value::Exact(value)) if value.den == 1 => value.num.unsigned_abs(),
+        Term::Num(_) => 1,
+        Term::Op(OpKind::Neg, args) => args.first().map_or(1, integer_content),
+        Term::Op(OpKind::Mul, args) => args
+            .iter()
+            .map(integer_content)
+            .fold(1, u128::saturating_mul),
+        Term::Op(OpKind::Add | OpKind::Sub, args) => {
+            args.iter().map(integer_content).fold(0, gcd_content)
+        }
+        _ => 1,
+    }
+}
+
+const fn gcd_content(a: u128, b: u128) -> u128 {
+    if b == 0 {
+        return a;
+    }
+    gcd_content(b, a % b)
+}
+
+/// The magnitude and sign of an integer factor, seeing through `-10` written
+/// as `Neg(Num(10))`.
+fn integer_factor(term: &Term) -> Option<(i128, bool)> {
+    match term {
+        Term::Num(Value::Exact(value)) if value.den == 1 => {
+            Some((value.num.unsigned_abs() as i128, value.num < 0))
+        }
+        Term::Op(OpKind::Neg, args) if args.len() == 1 => {
+            let (magnitude, negative) = integer_factor(args.first()?)?;
+            Some((magnitude, !negative))
+        }
+        _ => None,
+    }
+}
+
+/// Divides every integer coefficient by `divisor`.
+fn divide_content(term: &Term, divisor: i128) -> Term {
+    match term {
+        Term::Num(Value::Exact(value)) if value.den == 1 && value.num % divisor == 0 => {
+            Term::Num(Value::Exact(Rat {
+                num: value.num / divisor,
+                den: 1,
+            }))
+        }
+        Term::Op(OpKind::Neg, args) if args.len() == 1 => negate(divide_content(&args[0], divisor)),
+        Term::Op(OpKind::Mul, args) => {
+            let mut divided = false;
+            let mut factors = Vec::with_capacity(args.len());
+            for arg in args {
+                if !divided
+                    && let Some((magnitude, negative)) = integer_factor(arg)
+                    && magnitude % divisor == 0
+                {
+                    divided = true;
+                    let quotient = magnitude / divisor;
+                    factors.push(Term::Num(Value::Exact(Rat {
+                        num: if negative { -quotient } else { quotient },
+                        den: 1,
+                    })));
+                } else {
+                    factors.push(arg.clone());
+                }
+            }
+            mul(factors)
+        }
+        Term::Op(op @ (OpKind::Add | OpKind::Sub), args) => {
+            let terms = args
+                .iter()
+                .map(|arg| divide_content(arg, divisor))
+                .collect();
+            Term::Op(*op, terms)
+        }
+        _ => Term::Op(
+            OpKind::Div,
+            vec![term.clone(), Term::Num(Value::from_int(divisor))],
+        ),
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -1039,15 +1318,13 @@ fn power(base: &Term, exponent: i128) -> Term {
 }
 
 fn mul(factors: Vec<Term>) -> Term {
-    let mut kept: Vec<Term> = factors
-        .into_iter()
-        .filter(|factor| !is_one(factor))
-        .collect();
-    match kept.len() {
-        0 => Term::Num(Value::from_int(1)),
-        1 => kept.remove(0),
-        _ => Term::Op(OpKind::Mul, kept),
-    }
+    let mut kept = factors.into_iter().filter(|factor| !is_one(factor));
+    let Some(first) = kept.next() else {
+        return Term::Num(Value::from_int(1));
+    };
+    kept.fold(first, |accumulator, factor| {
+        Term::Op(OpKind::Mul, vec![accumulator, factor])
+    })
 }
 
 fn product(factors: Vec<Term>) -> Term {
