@@ -1001,6 +1001,100 @@ fn simplify_with_assumptions_settles_the_sign() {
 }
 
 #[test]
+fn simplify_with_factorial_and_gamma_options_cancels_shifts() {
+    // Consecutive factorial factors cancel.
+    assert_eq!(eval("simplify(n!/(n-1)!, factorial)"), "n");
+    assert_eq!(eval("simplify((n+1)!/n!, factorial)"), "n+1");
+    assert_eq!(eval("simplify((n+2)!/n!, factorial)"), "(n+1)*(n+2)");
+    assert_eq!(eval("simplify(n!/(n-2)!, factorial)"), "(n-1)*n");
+    // The recurrence runs forward inside a product.
+    assert_eq!(eval("simplify(n!*(n+1), factorial)"), "(n+1)!");
+    // Factors beside the factorial travel with the answer.
+    assert_eq!(eval("simplify(n!*2*(n+1), factorial)"), "2*(n+1)!");
+    assert_eq!(eval("simplify(2*n!/(n-1)!, factorial)"), "2*n");
+    assert_eq!(eval("simplify((n+1)!/(2*n!), factorial)"), "(n+1)/2");
+    // The option is required: the plain form keeps the quotient.
+    assert_eq!(eval("simplify(n!/(n-1)!)"), "n!/(n-1)!");
+    // GAMMA(n+1) = n*GAMMA(n), so the ratio leaves `n`.
+    assert_eq!(eval("simplify(GAMMA(n+1)/GAMMA(n), GAMMA)"), "n");
+    assert_eq!(eval("simplify(GAMMA(n)*n, GAMMA)"), "GAMMA(n+1)");
+    assert_eq!(eval("simplify(2*GAMMA(n)*n, GAMMA)"), "2*GAMMA(n+1)");
+    assert_eq!(eval("simplify(GAMMA(2*n)*2*n, GAMMA)"), "GAMMA(2*n+1)");
+    assert_eq!(eval("simplify(GAMMA(n+2)/GAMMA(n), GAMMA)"), "(n+1)*n");
+    assert_eq!(eval("simplify(GAMMA(n)/GAMMA(n+2), GAMMA)"), "1/(n*(n+1))");
+    // `GAMMA` does not rewrite factorials, and `factorial` does not rewrite
+    // GAMMA.
+    assert_eq!(eval("simplify(n!/(n-1)!, GAMMA)"), "n!/(n-1)!");
+    assert_eq!(
+        eval("simplify(GAMMA(n+1)/GAMMA(n), factorial)"),
+        "GAMMA(n+1)/GAMMA(n)"
+    );
+}
+
+#[test]
+fn simplify_with_binomial_option_uses_boundary_values() {
+    assert_eq!(eval("simplify(binomial(n,0), binomial)"), "1");
+    assert_eq!(eval("simplify(binomial(n,1), binomial)"), "n");
+    assert_eq!(eval("simplify(binomial(n,n), binomial)"), "1");
+    assert_eq!(eval("simplify(binomial(n,n-1), binomial)"), "n");
+    // The option is required.
+    assert_eq!(eval("simplify(binomial(n,0), factorial)"), "binomial(n, 0)");
+}
+
+#[test]
+fn simplify_accepts_exp_log_and_size_spellings() {
+    // `exp` is the exponential half of the power rules, `log` the logarithmic
+    // half of `ln`.
+    assert_eq!(eval("simplify(exp(x)*exp(y), exp)"), "exp(x+y)");
+    assert_eq!(eval("simplify(exp(x)*exp(y), power)"), "exp(x+y)");
+    assert_eq!(eval("simplify(ln(x)+ln(y), log)"), "ln(x*y)");
+    assert_eq!(eval("simplify(ln(x)+ln(y), ln)"), "ln(x*y)");
+    // The conservative `size` pass returns the collected input without
+    // applying the identity rules.
+    assert_eq!(
+        eval("simplify(sin(x)^2+cos(x)^2, size)"),
+        "cos(x)^2+sin(x)^2"
+    );
+    assert_eq!(eval("simplify(sin(x)^2+cos(x)^2)"), "1");
+}
+
+#[test]
+fn simplify_with_assumptions_handles_abs_signum_and_multiples_of_pi() {
+    // `abs`
+    assert_eq!(eval("simplify(abs(x), assume=positive)"), "x");
+    assert_eq!(eval("simplify(abs(x), assume=negative)"), "-x");
+    assert_eq!(eval("simplify(abs(x), assume=real)"), "abs(x)");
+    assert_eq!(eval("simplify(abs(x), assume=zero)"), "0");
+    assert_eq!(eval("simplify(abs(x), assume=nonzero)"), "abs(x)");
+    assert_eq!(eval("simplify(abs(x), assume=posint)"), "x");
+    assert_eq!(eval("simplify(abs(x), assume=negint)"), "-x");
+    assert_eq!(eval("simplify(abs(-x), assume=positive)"), "x");
+    // `conjugate`
+    assert_eq!(eval("simplify(conjugate(x), assume=real)"), "x");
+    assert_eq!(
+        eval("simplify(conjugate(x), assume=complex)"),
+        "conjugate(x)"
+    );
+    // `signum` and `csgn`
+    assert_eq!(eval("simplify(signum(x), assume=positive)"), "1");
+    assert_eq!(eval("simplify(signum(x), assume=negative)"), "-1");
+    assert_eq!(eval("simplify(signum(x), assume=zero)"), "0");
+    assert_eq!(eval("simplify(csgn(x), assume=positive)"), "1");
+    assert_eq!(eval("simplify(csgn(x), assume=negative)"), "-1");
+    // Integer multiples of `pi`
+    assert_eq!(eval("simplify(sin(n*pi), assume=integer)"), "0");
+    assert_eq!(eval("simplify(sin(n*pi), assume=even)"), "0");
+    assert_eq!(eval("simplify(tan(n*pi), assume=integer)"), "0");
+    assert_eq!(eval("simplify(cos(n*pi), assume=even)"), "1");
+    assert_eq!(eval("simplify(cos(n*pi), assume=odd)"), "-1");
+    assert_eq!(eval("simplify(cos(n*pi), assume=integer)"), "-1^n");
+    assert_eq!(eval("simplify(exp(I*n*pi), assume=integer)"), "-1^n");
+    assert_eq!(eval("simplify(exp(I*n*pi), assume=even)"), "1");
+    assert_eq!(eval("simplify(exp(I*2*pi), assume=integer)"), "1");
+    assert_eq!(eval("simplify(exp(I*pi), assume=integer)"), "-1");
+}
+
+#[test]
 fn an_equation_stays_an_equation_and_a_lone_name_assigns() {
     // An equation is a statement, so both sides may well be numbers.
     assert_eq!(eval("5=2"), "5=2");

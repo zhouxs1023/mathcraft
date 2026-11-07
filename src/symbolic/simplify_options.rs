@@ -1,5 +1,6 @@
 //! The options Maple's `simplify` accepts beside the expression itself:
-//! `power`, `radical`, `ln`, `sqrt`, `trig`, `symbolic` and `assume=...`.
+//! `power`, `radical`, `ln`, `sqrt`, `trig`, `symbolic`, `factorial`, `GAMMA`,
+//! `binomial`, `size`, the `exp`/`log` spellings and `assume=...`.
 //!
 //! Each option turns on a family of rewrites that the plain `simplify(f)` does
 //! not apply, either because they need an assumption (`sqrt(x^2)` is only `x`
@@ -67,12 +68,30 @@ pub enum Assumption {
     Nonnegative,
     /// Zero or less.
     Nonpositive,
+    /// Not zero.
+    Nonzero,
+    /// Exactly zero.
+    Zero,
     /// An integer.
     Integer,
     /// A rational number.
     Rational,
     /// An arbitrary complex number.
     Complex,
+    /// An even integer.
+    Even,
+    /// An odd integer.
+    Odd,
+    /// A positive prime integer.
+    Prime,
+    /// A positive integer.
+    PosInt,
+    /// A negative integer.
+    NegInt,
+    /// A nonnegative integer.
+    NonNegInt,
+    /// A nonpositive integer.
+    NonPosInt,
 }
 
 impl Assumption {
@@ -86,9 +105,18 @@ impl Assumption {
             "negative" => Some(Self::Negative),
             "nonnegative" => Some(Self::Nonnegative),
             "nonpositive" => Some(Self::Nonpositive),
+            "nonzero" => Some(Self::Nonzero),
+            "zero" => Some(Self::Zero),
             "integer" => Some(Self::Integer),
             "rational" => Some(Self::Rational),
             "complex" => Some(Self::Complex),
+            "even" => Some(Self::Even),
+            "odd" => Some(Self::Odd),
+            "prime" => Some(Self::Prime),
+            "posint" | "positive_integer" => Some(Self::PosInt),
+            "negint" | "negative_integer" => Some(Self::NegInt),
+            "nonnegint" | "nonnegative_integer" => Some(Self::NonNegInt),
+            "nonposint" | "nonpositive_integer" => Some(Self::NonPosInt),
             _ => None,
         }
     }
@@ -98,10 +126,87 @@ impl Assumption {
     /// which simplifies `sqrt(x^2)` to `x` under `assume=real`.
     const fn sign(self) -> Sign {
         match self {
-            Self::Real | Self::Positive | Self::Nonnegative => Sign::Positive,
-            Self::Negative | Self::Nonpositive => Sign::Negative,
-            Self::Integer | Self::Rational | Self::Complex => Sign::Unknown,
+            Self::Real
+            | Self::Positive
+            | Self::Nonnegative
+            | Self::Zero
+            | Self::PosInt
+            | Self::NonNegInt
+            | Self::Prime => Sign::Positive,
+            Self::Negative | Self::Nonpositive | Self::NegInt | Self::NonPosInt => Sign::Negative,
+            Self::Integer
+            | Self::Rational
+            | Self::Complex
+            | Self::Nonzero
+            | Self::Even
+            | Self::Odd => Sign::Unknown,
         }
+    }
+
+    /// Whether the assumption rules out a non-real value.
+    const fn is_real(self) -> bool {
+        !matches!(self, Self::Complex)
+    }
+
+    /// Whether the assumption forces an integer value.
+    const fn is_integer(self) -> bool {
+        matches!(
+            self,
+            Self::Integer
+                | Self::Even
+                | Self::Odd
+                | Self::Prime
+                | Self::Zero
+                | Self::PosInt
+                | Self::NegInt
+                | Self::NonNegInt
+                | Self::NonPosInt
+        )
+    }
+
+    /// The parity an integer assumption carries: `Some(true)` is even,
+    /// `Some(false)` is odd.
+    const fn parity(self) -> Option<bool> {
+        match self {
+            Self::Even => Some(true),
+            Self::Odd => Some(false),
+            _ => None,
+        }
+    }
+
+    /// Whether the assumption guarantees a nonnegative value.
+    const fn is_nonnegative(self) -> bool {
+        matches!(
+            self,
+            Self::Positive
+                | Self::Nonnegative
+                | Self::Zero
+                | Self::PosInt
+                | Self::NonNegInt
+                | Self::Prime
+        )
+    }
+
+    /// Whether the assumption guarantees a nonpositive value.
+    const fn is_nonpositive(self) -> bool {
+        matches!(
+            self,
+            Self::Negative | Self::Nonpositive | Self::NegInt | Self::NonPosInt
+        )
+    }
+
+    /// Whether the assumption guarantees the value is not zero.
+    const fn is_nonzero(self) -> bool {
+        matches!(
+            self,
+            Self::Positive
+                | Self::Negative
+                | Self::Nonzero
+                | Self::PosInt
+                | Self::NegInt
+                | Self::Prime
+                | Self::Odd
+        )
     }
 }
 
@@ -128,6 +233,20 @@ pub struct Options {
     pub trig: bool,
     /// Ignore branch assumptions and apply the formal identities.
     pub symbolic: bool,
+    /// Simplify factorial expressions (`n!/(n-1)! = n`).
+    pub factorial: bool,
+    /// Simplify `GAMMA` expressions (`GAMMA(n+1)/GAMMA(n) = n`).
+    pub gamma: bool,
+    /// Simplify binomial coefficients.
+    pub binomial: bool,
+    /// Only perform the size-oriented collection pass.
+    pub size: bool,
+    /// The exponential part of the power rules (Maple accepts `exp` as a
+    /// convenience spelling alongside `power`).
+    pub exp: bool,
+    /// The logarithmic part of the power rules (Maple calls this option `ln`;
+    /// `log` is accepted as a convenience spelling).
+    pub log: bool,
     /// The hypothesis supplied through `assume=...`.
     pub assumption: Option<Assumption>,
 }
@@ -155,6 +274,12 @@ impl Options {
                     "sqrt" => self.sqrt = true,
                     "trig" => self.trig = true,
                     "symbolic" => self.symbolic = true,
+                    "factorial" => self.factorial = true,
+                    "GAMMA" | "gamma" => self.gamma = true,
+                    "binomial" => self.binomial = true,
+                    "size" => self.size = true,
+                    "exp" => self.exp = true,
+                    "log" => self.log = true,
                     _ => return None,
                 }
                 Some(())
@@ -190,6 +315,30 @@ impl Options {
             && !self.ln
             && !self.sqrt
             && !self.symbolic
+            && !self.factorial
+            && !self.gamma
+            && !self.binomial
+            && !self.size
+            && !self.exp
+            && !self.log
+            && self.assumption.is_none()
+    }
+
+    /// `simplify(f, size)` only collects subexpressions; it must not apply the
+    /// identity rules (`simplify(sin(x)^2+cos(x)^2, size)` stays as written).
+    const fn size_only(&self) -> bool {
+        self.size
+            && !self.power
+            && !self.radical
+            && !self.ln
+            && !self.sqrt
+            && !self.trig
+            && !self.symbolic
+            && !self.factorial
+            && !self.gamma
+            && !self.binomial
+            && !self.exp
+            && !self.log
             && self.assumption.is_none()
     }
 }
@@ -199,12 +348,18 @@ pub fn simplify(expression: &Term, options: &Options) -> Term {
     if options.trig_only() {
         return keep(crate::symbolic::trig::simplify(expression));
     }
+    if options.size_only() {
+        // The engine has no separate size ordering yet; returning the input is
+        // the conservative size-only result (Maple's size pass never applies
+        // the identity rules).
+        return keep_exact(expression.clone());
+    }
 
     let mut term = baseline(expression);
     if options.trig {
         term = trig::simplify(&term);
     }
-    if options.power {
+    if options.power || options.exp {
         term = power_option(&term, options);
     }
     if options.radical {
@@ -213,8 +368,14 @@ pub fn simplify(expression: &Term, options: &Options) -> Term {
     if options.sqrt || options.symbolic || options.assumption.is_some() {
         term = sqrt_option(&term, options);
     }
-    if options.ln || ln_assumption(options) {
+    if options.ln || options.log || ln_assumption(options) {
         term = ln_option(&term, options);
+    }
+    if options.factorial || options.gamma || options.binomial {
+        term = special_functions_option(&term, options);
+    }
+    if options.assumption.is_some() {
+        term = assumption_option(&term, options);
     }
     keep_exact(term)
 }
@@ -258,6 +419,571 @@ fn keep(term: Term) -> Term {
     match collapse(&term) {
         Ok(Some(value)) => Term::Num(value),
         _ => term,
+    }
+}
+
+// ---------------------------------------------------------------------------
+// factorial / GAMMA / binomial
+// ---------------------------------------------------------------------------
+
+/// `simplify(f, factorial)`, `simplify(f, GAMMA)` and
+/// `simplify(f, binomial)`: the special-function procedures Maple exposes
+/// under those names.
+fn special_functions_option(term: &Term, options: &Options) -> Term {
+    match term {
+        Term::Op(op, args) => {
+            let args: Vec<Term> = args
+                .iter()
+                .map(|argument| special_functions_option(argument, options))
+                .collect();
+            rewrite_special(Term::Op(*op, args), options)
+        }
+        Term::Call(name, args) => {
+            let args: Vec<Term> = args
+                .iter()
+                .map(|argument| special_functions_option(argument, options))
+                .collect();
+            rewrite_special(Term::Call(name.clone(), args), options)
+        }
+        _ => term.clone(),
+    }
+}
+
+fn rewrite_special(term: Term, options: &Options) -> Term {
+    match &term {
+        Term::Op(OpKind::Div, args) if args.len() == 2 => {
+            if let Some(cancelled) = factorial_ratio(&args[0], &args[1], options)
+                .or_else(|| gamma_ratio(&args[0], &args[1], options))
+            {
+                return cancelled;
+            }
+            term
+        }
+        Term::Op(OpKind::Mul, _) => {
+            // The parser and the printer nest binary products, so flatten
+            // before looking for a factorial or `GAMMA` sibling.
+            let mut borrowed = Vec::new();
+            product_factors(&term, &mut borrowed);
+            let factors: Vec<Term> = borrowed.into_iter().cloned().collect();
+            combine_special_product(&factors, options).unwrap_or(term)
+        }
+        Term::Call(name, args) if options.binomial && args.len() == 2 && name == "binomial" => {
+            simplify_binomial(&args[0], &args[1])
+        }
+        _ => term,
+    }
+}
+
+/// The argument of `fact(u)` / `factorial(u)`, if the term is one of them.
+fn factorial_argument(term: &Term) -> Option<&Term> {
+    match term {
+        Term::Call(name, args) if (name == "fact" || name == "factorial") && args.len() == 1 => {
+            args.first()
+        }
+        _ => None,
+    }
+}
+
+/// The argument of `GAMMA(u)`, if the term is one.
+fn gamma_argument(term: &Term) -> Option<&Term> {
+    match term {
+        Term::Call(name, args) if name == "GAMMA" && args.len() == 1 => args.first(),
+        _ => None,
+    }
+}
+
+/// The exact integer `left - right`, when the difference reduces to one.
+///
+/// `n-(n-1)` and `(n+1)-n` have to cancel symbolically before the shift is
+/// known, so the subtraction goes through the polynomial normal form rather
+/// than only the identity pass.
+fn integer_difference(left: &Term, right: &Term) -> Option<i128> {
+    let difference = normal::normal(&Term::Op(OpKind::Sub, vec![left.clone(), right.clone()]));
+    let value = exact_rational(&difference)?;
+    (value.den == 1).then_some(value.num)
+}
+
+/// Splits a (possibly nested) product into its one factorial factor and the
+/// remaining factors. More than one factorial makes the ratio ambiguous, so
+/// that case is refused.
+fn split_factorial(term: &Term) -> Option<(Vec<Term>, &Term)> {
+    let mut flat = Vec::new();
+    product_factors(term, &mut flat);
+    let mut argument = None;
+    let mut extras = Vec::new();
+    for factor in flat {
+        match factorial_argument(factor) {
+            Some(inner) => {
+                if argument.is_some() {
+                    return None;
+                }
+                argument = Some(inner);
+            }
+            None => extras.push(factor.clone()),
+        }
+    }
+    Some((extras, argument?))
+}
+
+/// The `GAMMA` counterpart of [`split_factorial`].
+fn split_gamma(term: &Term) -> Option<(Vec<Term>, &Term)> {
+    let mut flat = Vec::new();
+    product_factors(term, &mut flat);
+    let mut argument = None;
+    let mut extras = Vec::new();
+    for factor in flat {
+        match gamma_argument(factor) {
+            Some(inner) => {
+                if argument.is_some() {
+                    return None;
+                }
+                argument = Some(inner);
+            }
+            None => extras.push(factor.clone()),
+        }
+    }
+    Some((extras, argument?))
+}
+
+/// `fact(u) / fact(v)` when `u - v` is a small integer: consecutive factors
+/// cancel the way Maple's `simplify/factorial` reports them. Numeric or
+/// symbolic factors beside the factorials are carried through.
+fn factorial_ratio(numerator: &Term, denominator: &Term, options: &Options) -> Option<Term> {
+    if !options.factorial {
+        return None;
+    }
+    let (mut numerator_extra, u) = split_factorial(numerator)?;
+    let (denominator_extra, v) = split_factorial(denominator)?;
+    let shift = integer_difference(u, v)?;
+    let (numerator_shift, denominator_shift) = shift_factors(u, v, shift, 1)?;
+    numerator_extra.extend(numerator_shift);
+    let mut denominator_factors = denominator_extra;
+    denominator_factors.extend(denominator_shift);
+    Some(quotient(
+        product(numerator_extra),
+        product(denominator_factors),
+    ))
+}
+
+/// `GAMMA(u) / GAMMA(v)` with an integer shift. The recurrence is
+/// `GAMMA(x+1) = x*GAMMA(x)`, so the surviving factors start at `v`.
+fn gamma_ratio(numerator: &Term, denominator: &Term, options: &Options) -> Option<Term> {
+    if !options.gamma {
+        return None;
+    }
+    let (mut numerator_extra, u) = split_gamma(numerator)?;
+    let (denominator_extra, v) = split_gamma(denominator)?;
+    let shift = integer_difference(u, v)?;
+    let (numerator_shift, denominator_shift) = shift_factors(u, v, shift, 0)?;
+    numerator_extra.extend(numerator_shift);
+    let mut denominator_factors = denominator_extra;
+    denominator_factors.extend(denominator_shift);
+    Some(quotient(
+        product(numerator_extra),
+        product(denominator_factors),
+    ))
+}
+
+/// The factors left after the factorial or `GAMMA` cancellation. `start` is
+/// `1` for factorial (`u! / v! = (v+1)…u`) and `0` for `GAMMA`
+/// (`GAMMA(u)/GAMMA(v) = v…(u-1)`).
+fn shift_factors(u: &Term, v: &Term, shift: i128, start: i128) -> Option<(Vec<Term>, Vec<Term>)> {
+    const LIMIT: i128 = 64;
+    if shift == 0 {
+        return Some((Vec::new(), Vec::new()));
+    }
+    if shift.unsigned_abs() > LIMIT as u128 {
+        return None;
+    }
+    if shift > 0 {
+        let factors = (start..start + shift)
+            .map(|offset| shifted(v, offset))
+            .collect();
+        Some((factors, Vec::new()))
+    } else {
+        let factors = (start..start - shift)
+            .map(|offset| shifted(u, offset))
+            .collect();
+        Some((Vec::new(), factors))
+    }
+}
+
+/// `numerator / denominator`, leaving a denominator of one off the result.
+fn quotient(numerator: Term, denominator: Term) -> Term {
+    if is_one(&denominator) {
+        numerator
+    } else {
+        Term::Op(OpKind::Div, vec![numerator, denominator])
+    }
+}
+
+/// The product of every factor except the one at `index`.
+fn product_of_others(factors: &[Term], index: usize) -> Term {
+    product(
+        factors
+            .iter()
+            .enumerate()
+            .filter(|(position, _)| *position != index)
+            .map(|(_, term)| term.clone())
+            .collect(),
+    )
+}
+
+/// `term + offset`, normalised so a surviving factor prints plainly (`n`
+/// rather than `(n+0)`).
+fn shifted(term: &Term, offset: i128) -> Term {
+    normal::normal(&add_sum(vec![
+        term.clone(),
+        Term::Num(Value::from_int(offset)),
+    ]))
+}
+
+/// Lowers one step of the recurrence inside a product:
+/// `n! * (n+1) = (n+1)!` and `GAMMA(n) * n = GAMMA(n+1)`.
+fn combine_special_product(factors: &[Term], options: &Options) -> Option<Term> {
+    if !options.factorial && !options.gamma {
+        return None;
+    }
+    for (index, factor) in factors.iter().enumerate() {
+        if options.factorial
+            && let Some(argument) = factorial_argument(factor)
+        {
+            // A sibling that is exactly one past the argument extends the
+            // factorial: `n!*(n+1) = (n+1)!`.
+            if let Some((offset, successor)) =
+                factors.iter().enumerate().find(|(other, candidate)| {
+                    *other != index && integer_difference(candidate, argument) == Some(1)
+                })
+            {
+                let mut remaining: Vec<Term> = factors
+                    .iter()
+                    .enumerate()
+                    .filter(|(position, _)| *position != index && *position != offset)
+                    .map(|(_, term)| term.clone())
+                    .collect();
+                remaining.push(Term::Call("factorial".to_owned(), vec![successor.clone()]));
+                return Some(product(remaining));
+            }
+            // As a fallback, all the surviving factors together may form the
+            // successor.
+            if factors.len() > 1 {
+                let others = product_of_others(factors, index);
+                if integer_difference(&others, argument) == Some(1) {
+                    return Some(Term::Call("factorial".to_owned(), vec![others]));
+                }
+            }
+        }
+        if options.gamma
+            && let Some(argument) = gamma_argument(factor)
+        {
+            // `GAMMA(u)*u = GAMMA(u+1)`: the recurrence is
+            // `GAMMA(u+1) = u*GAMMA(u)`, so the sibling equal to the argument
+            // is the one that disappears.
+            let next = shifted(argument, 1);
+            if let Some(offset) = factors
+                .iter()
+                .enumerate()
+                .find(|(other, candidate)| {
+                    *other != index && integer_difference(candidate, argument) == Some(0)
+                })
+                .map(|(other, _)| other)
+            {
+                let mut remaining: Vec<Term> = factors
+                    .iter()
+                    .enumerate()
+                    .filter(|(position, _)| *position != index && *position != offset)
+                    .map(|(_, term)| term.clone())
+                    .collect();
+                remaining.push(Term::Call("GAMMA".to_owned(), vec![next]));
+                return Some(product(remaining));
+            }
+            if factors.len() > 1 {
+                let others = product_of_others(factors, index);
+                if integer_difference(&others, argument) == Some(0) {
+                    return Some(Term::Call("GAMMA".to_owned(), vec![next]));
+                }
+            }
+        }
+    }
+    None
+}
+
+/// Boundary values of the binomial coefficient that hold for every `n`.
+fn simplify_binomial(n: &Term, k: &Term) -> Term {
+    let call = || Term::Call("binomial".to_owned(), vec![n.clone(), k.clone()]);
+    if let Some(value) = exact_rational(k) {
+        if value.num == 0 {
+            return Term::Num(Value::from_int(1));
+        }
+        if value.num == 1 && value.den == 1 {
+            return n.clone();
+        }
+    }
+    if k == n {
+        return Term::Num(Value::from_int(1));
+    }
+    if integer_difference(n, k) == Some(1) {
+        return n.clone();
+    }
+    call()
+}
+
+// ---------------------------------------------------------------------------
+// assumption-driven rewrites
+// ---------------------------------------------------------------------------
+
+/// Applies the consequences of `assume=...` to the standard real-valued
+/// functions. The square-root and logarithm rules live in their own routines;
+/// this pass handles `abs`, `conjugate`, `signum` and `csgn`.
+fn assumption_option(term: &Term, options: &Options) -> Term {
+    match term {
+        Term::Op(op, args) => {
+            let args: Vec<Term> = args
+                .iter()
+                .map(|argument| assumption_option(argument, options))
+                .collect();
+            Term::Op(*op, args)
+        }
+        Term::Call(name, args) => {
+            let args: Vec<Term> = args
+                .iter()
+                .map(|argument| assumption_option(argument, options))
+                .collect();
+            match name.as_str() {
+                "abs" if args.len() == 1 => abs_under_assumption(&args[0], options),
+                "conjugate" if args.len() == 1 => {
+                    if options.assumption.is_some_and(Assumption::is_real) {
+                        args[0].clone()
+                    } else {
+                        Term::Call(name.clone(), args)
+                    }
+                }
+                "signum" if args.len() == 1 => signum_under_assumption(&args[0], options),
+                "csgn" if args.len() == 1 => csgn_under_assumption(&args[0], options),
+                "sin" if args.len() == 1 => sin_under_assumption(&args[0], options),
+                "cos" if args.len() == 1 => cos_under_assumption(&args[0], options),
+                "tan" if args.len() == 1 => tan_under_assumption(&args[0], options),
+                "exp" if args.len() == 1 => exp_under_assumption(&args[0], options),
+                _ => Term::Call(name.clone(), args),
+            }
+        }
+        _ => term.clone(),
+    }
+}
+
+fn abs_under_assumption(arg: &Term, options: &Options) -> Term {
+    // `abs(-u)` is `abs(u)` without any assumption.
+    if let Term::Op(OpKind::Neg, args) = arg
+        && let Some(inner) = args.first()
+    {
+        return abs_under_assumption(inner, options);
+    }
+    // `abs(u^(2k)) = u^(2k)` once `u` is real.
+    if let Term::Op(OpKind::Pow, args) = arg
+        && args.len() == 2
+        && exact_rational(&args[1])
+            .is_some_and(|exponent| exponent.den == 1 && exponent.num % 2 == 0)
+        && options.assumption.is_some_and(Assumption::is_real)
+    {
+        return arg.clone();
+    }
+    let Some(assumption) = options.assumption else {
+        return Term::Call("abs".to_owned(), vec![arg.clone()]);
+    };
+    if assumption == Assumption::Zero {
+        Term::Num(Value::from_int(0))
+    } else if assumption.is_nonnegative() {
+        arg.clone()
+    } else if assumption.is_nonpositive() {
+        negate(arg.clone())
+    } else {
+        Term::Call("abs".to_owned(), vec![arg.clone()])
+    }
+}
+
+fn signum_under_assumption(arg: &Term, options: &Options) -> Term {
+    let Some(assumption) = options.assumption else {
+        return Term::Call("signum".to_owned(), vec![arg.clone()]);
+    };
+    if assumption == Assumption::Zero {
+        return Term::Num(Value::from_int(0));
+    }
+    if assumption.is_nonzero() {
+        return match assumption.sign() {
+            Sign::Positive => Term::Num(Value::from_int(1)),
+            Sign::Negative => Term::Num(Value::from_int(-1)),
+            Sign::Unknown => Term::Call("signum".to_owned(), vec![arg.clone()]),
+        };
+    }
+    Term::Call("signum".to_owned(), vec![arg.clone()])
+}
+
+fn csgn_under_assumption(arg: &Term, options: &Options) -> Term {
+    let Some(assumption) = options.assumption else {
+        return Term::Call("csgn".to_owned(), vec![arg.clone()]);
+    };
+    if assumption.is_nonnegative() {
+        return Term::Num(Value::from_int(1));
+    }
+    if assumption.is_nonpositive() {
+        return Term::Num(Value::from_int(-1));
+    }
+    Term::Call("csgn".to_owned(), vec![arg.clone()])
+}
+
+/// `sin(n*pi) = 0` for an integer `n`.
+fn sin_under_assumption(arg: &Term, options: &Options) -> Term {
+    if pi_coefficient(arg).is_some_and(|coefficient| is_integer_term(&coefficient, options)) {
+        return Term::Num(Value::from_int(0));
+    }
+    Term::Call("sin".to_owned(), vec![arg.clone()])
+}
+
+/// `cos(n*pi) = (-1)^n` for an integer `n`; a known parity settles the sign.
+fn cos_under_assumption(arg: &Term, options: &Options) -> Term {
+    if let Some(coefficient) = pi_coefficient(arg)
+        && is_integer_term(&coefficient, options)
+    {
+        if let Some(even) = parity_of(&coefficient, options) {
+            return Term::Num(Value::from_int(if even { 1 } else { -1 }));
+        }
+        return Term::Op(
+            OpKind::Pow,
+            vec![Term::Num(Value::from_int(-1)), coefficient],
+        );
+    }
+    Term::Call("cos".to_owned(), vec![arg.clone()])
+}
+
+/// `tan(n*pi) = 0` for an integer `n`.
+fn tan_under_assumption(arg: &Term, options: &Options) -> Term {
+    if pi_coefficient(arg).is_some_and(|coefficient| is_integer_term(&coefficient, options)) {
+        return Term::Num(Value::from_int(0));
+    }
+    Term::Call("tan".to_owned(), vec![arg.clone()])
+}
+
+/// `exp(n*I*pi) = (-1)^n` for an integer `n`.
+fn exp_under_assumption(arg: &Term, options: &Options) -> Term {
+    if let Some(coefficient) = imaginary_pi_coefficient(arg)
+        && is_integer_term(&coefficient, options)
+    {
+        if let Some(even) = parity_of(&coefficient, options) {
+            return Term::Num(Value::from_int(if even { 1 } else { -1 }));
+        }
+        return Term::Op(
+            OpKind::Pow,
+            vec![Term::Num(Value::from_int(-1)), coefficient],
+        );
+    }
+    Term::Call("exp".to_owned(), vec![arg.clone()])
+}
+
+/// The coefficient when `term` is a rational multiple of `pi`.
+fn pi_coefficient(term: &Term) -> Option<Term> {
+    match term {
+        Term::Const("pi") => Some(Term::Num(Value::from_int(1))),
+        Term::Op(OpKind::Neg, args) => Some(negate(pi_coefficient(args.first()?)?)),
+        Term::Op(OpKind::Div, args) if args.len() == 2 => {
+            let coefficient = pi_coefficient(&args[0])?;
+            Some(Term::Op(OpKind::Div, vec![coefficient, args[1].clone()]))
+        }
+        Term::Op(OpKind::Mul, _) => {
+            // `n*pi` is a left-associated nest of binary products, so the
+            // factors have to be flattened before `pi` can be found.
+            let mut flat = Vec::new();
+            product_factors(term, &mut flat);
+            let pi_count = flat
+                .iter()
+                .filter(|factor| matches!(factor, Term::Const("pi")))
+                .count();
+            if pi_count != 1 {
+                return None;
+            }
+            let rest: Vec<Term> = flat
+                .into_iter()
+                .filter(|factor| !matches!(factor, Term::Const("pi")))
+                .cloned()
+                .collect();
+            Some(product(rest))
+        }
+        _ => None,
+    }
+}
+
+/// The coefficient when `term` is `I*pi*r` (with the factors in any order).
+fn imaginary_pi_coefficient(term: &Term) -> Option<Term> {
+    match term {
+        Term::Op(OpKind::Neg, args) => Some(negate(imaginary_pi_coefficient(args.first()?)?)),
+        Term::Op(OpKind::Div, args) if args.len() == 2 => {
+            let coefficient = imaginary_pi_coefficient(&args[0])?;
+            Some(Term::Op(OpKind::Div, vec![coefficient, args[1].clone()]))
+        }
+        Term::Op(OpKind::Mul, _) => {
+            let mut flat = Vec::new();
+            product_factors(term, &mut flat);
+            let imaginary_count = flat
+                .iter()
+                .filter(|factor| matches!(factor, Term::Const("I")))
+                .count();
+            let pi_count = flat
+                .iter()
+                .filter(|factor| matches!(factor, Term::Const("pi")))
+                .count();
+            if imaginary_count != 1 || pi_count != 1 {
+                return None;
+            }
+            let rest: Vec<Term> = flat
+                .into_iter()
+                .filter(|factor| !matches!(factor, Term::Const("I") | Term::Const("pi")))
+                .cloned()
+                .collect();
+            Some(product(rest))
+        }
+        _ => None,
+    }
+}
+
+/// Whether `term` is an integer under the ambient assumption.
+fn is_integer_term(term: &Term, options: &Options) -> bool {
+    match term {
+        Term::Num(Value::Exact(value)) => value.den == 1,
+        Term::Var(_) => options.assumption.is_some_and(Assumption::is_integer),
+        Term::Op(OpKind::Add | OpKind::Sub | OpKind::Mul | OpKind::Neg, args) => args
+            .iter()
+            .all(|argument| is_integer_term(argument, options)),
+        _ => false,
+    }
+}
+
+/// The parity of an integer-valued term: `Some(true)` is even, `Some(false)`
+/// is odd.
+fn parity_of(term: &Term, options: &Options) -> Option<bool> {
+    match term {
+        Term::Num(Value::Exact(value)) if value.den == 1 => Some(value.num % 2 == 0),
+        Term::Var(_) => options.assumption.and_then(Assumption::parity),
+        Term::Op(OpKind::Neg, args) => parity_of(args.first()?, options),
+        Term::Op(OpKind::Add | OpKind::Sub, args) => {
+            let mut odd = false;
+            for argument in args {
+                if parity_of(argument, options)? {
+                    continue;
+                }
+                odd = !odd;
+            }
+            Some(!odd)
+        }
+        Term::Op(OpKind::Mul, args) => {
+            let mut all_odd = true;
+            for argument in args {
+                if parity_of(argument, options)? {
+                    return Some(true);
+                }
+                all_odd = false;
+            }
+            all_odd.then_some(false)
+        }
+        _ => None,
     }
 }
 
