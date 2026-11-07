@@ -693,6 +693,30 @@ fn simplify_with_radical_option_extracts_perfect_powers() {
 }
 
 #[test]
+fn simplify_with_power_option_combines_and_flattens_powers() {
+    // Same base, symbolic exponents.
+    assert_eq!(eval("simplify(x^a*x^b, power)"), "x^(a+b)");
+    assert_eq!(eval("simplify(x^a*x^b*x^c, power)"), "x^(a+b+c)");
+    assert_eq!(eval("simplify(x^a*x, power)"), "x^(a+1)");
+    assert_eq!(eval("simplify(x^2*x^3, power)"), "x^5");
+    // A power of a power is flattened when the outer exponent is an integer,
+    // and for any exponent only under `symbolic`.
+    assert_eq!(eval("simplify((x^2)^3, power)"), "x^6");
+    assert_eq!(eval("simplify((a^b)^c, power)"), "(a^b)^c");
+    assert_eq!(eval("simplify((a^b)^c, power, symbolic)"), "a^(b*c)");
+    assert_eq!(eval("simplify((x^a)^2, power)"), "x^(2*a)");
+    // `exp(c*ln(u))` comes down to a power.
+    assert_eq!(eval("simplify(exp(5*ln(x)), power)"), "x^5");
+    assert_eq!(eval("simplify(exp(5*ln(x)+1), power)"), "e*x^5");
+    assert_eq!(eval("simplify(exp(a+ln(b)), power)"), "b*exp(a)");
+    // Logarithms are only split when `symbolic` says branches do not matter.
+    assert_eq!(eval("simplify(ln(x*y), power)"), "ln(x*y)");
+    assert_eq!(eval("simplify(ln(x*y), power, symbolic)"), "ln(x)+ln(y)");
+    assert_eq!(eval("simplify(ln(x^3), power, symbolic)"), "3*ln(x)");
+    assert_eq!(eval("simplify(ln(x^3), power)"), "ln(x^3)");
+}
+
+#[test]
 fn simplify_with_assumptions_settles_the_sign() {
     assert_eq!(eval("simplify(sqrt(x^2), assume=real)"), "x");
     assert_eq!(eval("simplify(sqrt(x^2), assume=positive)"), "x");

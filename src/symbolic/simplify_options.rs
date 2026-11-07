@@ -738,11 +738,266 @@ fn power_rat(base: &Term, exponent: Rat) -> Term {
 }
 
 // ---------------------------------------------------------------------------
-// power (implemented below)
+// power
 // ---------------------------------------------------------------------------
 
-fn power_option(term: &Term, _options: &Options) -> Term {
-    term.clone()
+/// `simplify(f, power)`: combine powers with the same base, flatten a power of
+/// a power under `symbolic`, pull `exp(c*ln(u))` down to `u^c`, and (with
+/// `symbolic`) split logarithms of products and powers.
+fn power_option(term: &Term, options: &Options) -> Term {
+    match term {
+        Term::Op(op, args) => {
+            let args: Vec<Term> = args.iter().map(|arg| power_option(arg, options)).collect();
+            power_node(Term::Op(*op, args), options)
+        }
+        Term::Call(name, args) => {
+            let args: Vec<Term> = args.iter().map(|arg| power_option(arg, options)).collect();
+            match (name.as_str(), args.as_slice()) {
+                ("exp", [argument]) => power_exp(argument),
+                ("ln", [argument]) if options.symbolic => power_ln(argument),
+                _ => Term::Call(name.clone(), args),
+            }
+        }
+        _ => term.clone(),
+    }
+}
+
+/// Rewrites a power or product node.
+fn power_node(term: Term, options: &Options) -> Term {
+    if let Term::Op(OpKind::Pow, args) = &term
+        && args.len() == 2
+    {
+        // `(a^b)^c = a^(b*c)` needs the symbolic option unless the outer
+        // exponent is an integer, where the identity holds on every branch.
+        if (options.symbolic || integer_exponent(&args[1]).is_some())
+            && let Term::Op(OpKind::Pow, inner) = &args[0]
+            && inner.len() == 2
+        {
+            let exponent = multiply_exponents(&inner[1], &args[1]);
+            return power_term_raw(inner[0].clone(), exponent);
+        }
+        return term;
+    }
+    if let Term::Op(OpKind::Mul, args) = &term {
+        return combine_powers(args);
+    }
+    term
+}
+
+/// Collects factors that share a base, so `x^a*x^b*x` becomes `x^(a+b+1)`.
+fn combine_powers(args: &[Term]) -> Term {
+    let mut factors: Vec<Term> = Vec::new();
+    for arg in args {
+        flatten_mul(arg, &mut factors);
+    }
+
+    let mut result: Vec<Term> = Vec::new();
+    let mut consumed = vec![false; factors.len()];
+    let mut changed = false;
+    for index in 0..factors.len() {
+        if consumed[index] {
+            continue;
+        }
+        // `exp(...)` factors are already merged by the identity pass, and
+        // folding them again as a plain base would hide that.
+        if matches!(&factors[index], Term::Call(name, _) if name == "exp") {
+            result.push(factors[index].clone());
+            continue;
+        }
+        let (base, first) = split_power(&factors[index]);
+        let mut exponents = vec![first];
+        let mut count = 1;
+        for other in index + 1..factors.len() {
+            if consumed[other] {
+                continue;
+            }
+            if matches!(&factors[other], Term::Call(name, _) if name == "exp") {
+                continue;
+            }
+            let (other_base, exponent) = split_power(&factors[other]);
+            if term_key(other_base) == term_key(base) {
+                exponents.push(exponent);
+                consumed[other] = true;
+                count += 1;
+            }
+        }
+        if count == 1 {
+            result.push(factors[index].clone());
+            continue;
+        }
+        changed = true;
+        result.push(power_term_raw(base.clone(), sum_terms(exponents)));
+    }
+
+    if !changed {
+        return Term::Op(OpKind::Mul, args.to_vec());
+    }
+    mul(result)
+}
+
+fn flatten_mul(term: &Term, factors: &mut Vec<Term>) {
+    if let Term::Op(OpKind::Mul, args) = term {
+        for arg in args {
+            flatten_mul(arg, factors);
+        }
+    } else {
+        factors.push(term.clone());
+    }
+}
+
+/// The base and exponent of a factor: `u^e` splits, a bare `u` is `u^1`.
+fn split_power(term: &Term) -> (&Term, Term) {
+    if let Term::Op(OpKind::Pow, args) = term
+        && args.len() == 2
+    {
+        return (&args[0], args[1].clone());
+    }
+    (term, Term::Num(Value::from_int(1)))
+}
+
+/// Sums exponents, folding two exact rationals and letting the identity pass
+/// arrange the remaining sum however it likes.
+fn sum_terms(terms: Vec<Term>) -> Term {
+    let mut exact = Rat::from_int(0);
+    let mut symbolic: Vec<Term> = Vec::new();
+    for term in terms {
+        match exact_rational(&term) {
+            Some(value) => match exact.add(value) {
+                Some(sum) => exact = sum,
+                None => symbolic.push(term),
+            },
+            None => symbolic.push(term),
+        }
+    }
+    if symbolic.is_empty() {
+        return Term::Num(Value::Exact(exact));
+    }
+    let mut out: Vec<Term> = Vec::new();
+    out.extend(symbolic);
+    if exact != Rat::from_int(0) {
+        out.push(Term::Num(Value::Exact(exact)));
+    }
+    if out.len() == 1 {
+        return out.remove(0);
+    }
+    Term::Op(OpKind::Add, out)
+}
+
+/// `exp(argument)`: a summand `c*ln(u)` turns into the factor `u^c`.
+fn power_exp(argument: &Term) -> Term {
+    let summands = addends(argument);
+    if summands.len() < 2 {
+        // A lone `c*ln(u)` still comes down: `exp(5*ln(x)) = x^5`.
+        if let Some((base, coefficient)) = log_term(argument) {
+            return power_term_raw(base.clone(), coefficient);
+        }
+        return Term::Call("exp".to_owned(), vec![argument.clone()]);
+    }
+
+    let mut factors: Vec<Term> = Vec::new();
+    let mut rest: Vec<Term> = Vec::new();
+    for summand in summands {
+        if let Some((base, coefficient)) = log_term(&summand) {
+            factors.push(power_term_raw(base.clone(), coefficient));
+        } else {
+            rest.push(summand);
+        }
+    }
+    if factors.is_empty() {
+        return Term::Call("exp".to_owned(), vec![argument.clone()]);
+    }
+    if !rest.is_empty() {
+        if rest.len() == 1 && is_one(&rest[0]) {
+            factors.push(Term::Const("e"));
+        } else {
+            factors.push(Term::Call("exp".to_owned(), vec![sum_terms(rest)]));
+        }
+    }
+    mul(factors)
+}
+
+/// The addends of a sum, or the expression itself when it is not a sum.
+fn addends(term: &Term) -> Vec<Term> {
+    match term {
+        Term::Op(OpKind::Add, args) => args.clone(),
+        Term::Op(OpKind::Sub, args) if args.len() == 2 => vec![
+            args[0].clone(),
+            Term::Op(OpKind::Neg, vec![args[1].clone()]),
+        ],
+        _ => vec![term.clone()],
+    }
+}
+
+/// `c*ln(u)` read as `(u, c)`, where `c` defaults to one.
+fn log_term(term: &Term) -> Option<(&Term, Term)> {
+    if let Term::Call(name, args) = term
+        && name == "ln"
+        && args.len() == 1
+    {
+        return Some((&args[0], Term::Num(Value::from_int(1))));
+    }
+    let Term::Op(OpKind::Mul, args) = term else {
+        return None;
+    };
+    let mut logarithm = None;
+    let mut coefficients: Vec<Term> = Vec::new();
+    for arg in args {
+        if let Term::Call(name, inner) = arg
+            && name == "ln"
+            && inner.len() == 1
+            && logarithm.is_none()
+        {
+            logarithm = Some(&inner[0]);
+        } else {
+            coefficients.push(arg.clone());
+        }
+    }
+    logarithm.map(|base| (base, product(coefficients)))
+}
+
+/// `ln(argument)` under `power, symbolic`: split products and powers.
+fn power_ln(argument: &Term) -> Term {
+    match argument {
+        Term::Op(OpKind::Mul, args) => {
+            let terms = args.iter().map(power_ln).collect();
+            Term::Op(OpKind::Add, terms)
+        }
+        Term::Op(OpKind::Div, args) if args.len() == 2 => {
+            Term::Op(OpKind::Sub, vec![power_ln(&args[0]), power_ln(&args[1])])
+        }
+        Term::Op(OpKind::Pow, args) if args.len() == 2 => {
+            product(vec![args[1].clone(), power_ln(&args[0])])
+        }
+        _ => Term::Call("ln".to_owned(), vec![argument.clone()]),
+    }
+}
+
+/// Multiplies two exponents, folding an exact product and printing a constant
+/// coefficient in front (`(x^a)^2` is `x^(2*a)`).
+fn multiply_exponents(left: &Term, right: &Term) -> Term {
+    if let (Some(first), Some(second)) = (exact_rational(left), exact_rational(right))
+        && let Some(product) = first.mul(second)
+    {
+        return Term::Num(Value::Exact(product));
+    }
+    if exact_rational(right).is_some() && exact_rational(left).is_none() {
+        return identity::simplify(&product(vec![right.clone(), left.clone()]));
+    }
+    identity::simplify(&product(vec![left.clone(), right.clone()]))
+}
+
+fn power_term_raw(base: Term, exponent: Term) -> Term {
+    if is_zero(&exponent) {
+        return Term::Num(Value::from_int(1));
+    }
+    if is_one(&exponent) {
+        return base;
+    }
+    Term::Op(OpKind::Pow, vec![base, exponent])
+}
+
+fn is_zero(term: &Term) -> bool {
+    matches!(term, Term::Num(value) if value.is_zero())
 }
 
 // ---------------------------------------------------------------------------
