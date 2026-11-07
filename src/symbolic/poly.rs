@@ -271,13 +271,14 @@ fn adjunct_mul(left: &Coeff, right: &Coeff) -> Option<Coeff> {
     Some(Coeff::Adjunct {
         modulus: left_modulus.clone(),
         variable: variable.clone(),
-        poly: reduce_by_modulus(&product, left_modulus),
+        poly: reduce_by_modulus(&product, left_modulus)?,
     })
 }
 
 /// Reduces a polynomial in α to degree `< deg(modulus)` using
-/// `t^d = -(m_{d-1} t^{d-1} + … + m_0)`, valid over the rationals.
-fn reduce_by_modulus(poly: &[Rat], modulus: &[Rat]) -> Vec<Rat> {
+/// `t^d = -(m_{d-1} t^{d-1} + … + m_0)`, valid over the rationals. `None`
+/// when a coefficient overflows.
+fn reduce_by_modulus(poly: &[Rat], modulus: &[Rat]) -> Option<Vec<Rat>> {
     let degree = modulus.len().saturating_sub(1);
     let mut out = trim(poly.to_vec());
     loop {
@@ -293,19 +294,12 @@ fn reduce_by_modulus(poly: &[Rat], modulus: &[Rat]) -> Vec<Rat> {
             while out.len() <= position {
                 out.push(Rat::from_int(0));
             }
-            let negated_coefficient =
-                match coefficient.mul(modulus[index].neg().unwrap_or(Rat::from_int(0))) {
-                    Some(value) => value,
-                    None => return out,
-                };
-            out[position] = match out[position].add(negated_coefficient) {
-                Some(value) => value,
-                None => return out,
-            };
+            let negated_coefficient = coefficient.mul(modulus[index].neg()?)?;
+            out[position] = out[position].add(negated_coefficient)?;
         }
         out = trim(out);
     }
-    out
+    Some(out)
 }
 
 /// The mod-`p` monic version of `poly` (lowest degree first), with decimals
@@ -574,16 +568,17 @@ impl SparsePoly {
         }
     }
 
-    fn insert(&mut self, monomial: Monomial, coefficient: Coeff) {
+    fn insert(&mut self, monomial: Monomial, coefficient: Coeff) -> Option<()> {
         use std::collections::btree_map::Entry;
         if coefficient.is_zero() {
-            return;
+            return Some(());
         }
         match self.terms.entry(monomial) {
             Entry::Occupied(mut slot) => {
-                let Some(sum) = slot.get().add(&coefficient) else {
-                    return; // different moduli: the insertion is refused
-                };
+                // Different moduli (or an overflow) cannot be combined: the
+                // whole polynomial is refused rather than silently dropping
+                // one term.
+                let sum = slot.get().add(&coefficient)?;
                 if sum.is_zero() {
                     slot.remove();
                 } else {
@@ -594,58 +589,54 @@ impl SparsePoly {
                 slot.insert(coefficient);
             }
         }
+        Some(())
     }
 
-    /// Adds two polynomials.
-    pub fn add(&self, other: &Self) -> Self {
+    /// Adds two polynomials, or `None` when a coefficient cannot be combined
+    /// (different `RootOf` moduli, or an overflow).
+    pub fn add(&self, other: &Self) -> Option<Self> {
         let mut out = self.clone();
         for (monomial, coefficient) in &other.terms {
-            out.insert(monomial.clone(), coefficient.clone());
+            out.insert(monomial.clone(), coefficient.clone())?;
         }
-        out
+        Some(out)
     }
 
-    /// Negates a polynomial.
-    pub fn neg(&self) -> Self {
-        Self {
-            terms: self
-                .terms
-                .iter()
-                .filter_map(|(monomial, coefficient)| {
-                    coefficient.neg().map(|value| (monomial.clone(), value))
-                })
-                .collect(),
+    /// Negates a polynomial, or `None` on an overflow.
+    pub fn neg(&self) -> Option<Self> {
+        let mut terms = BTreeMap::new();
+        for (monomial, coefficient) in &self.terms {
+            terms.insert(monomial.clone(), coefficient.neg()?);
         }
+        Some(Self { terms })
     }
 
     /// Subtracts `other`.
-    pub fn sub(&self, other: &Self) -> Self {
-        self.add(&other.neg())
+    pub fn sub(&self, other: &Self) -> Option<Self> {
+        self.add(&other.neg()?)
     }
 
-    /// Multiplies two polynomials.
-    pub fn mul(&self, other: &Self) -> Self {
+    /// Multiplies two polynomials, or `None` when a product cannot be formed.
+    pub fn mul(&self, other: &Self) -> Option<Self> {
         let mut out = Self::zero();
         for (left_monomial, left_coefficient) in &self.terms {
             for (right_monomial, right_coefficient) in &other.terms {
-                let coefficient = match left_coefficient.mul(right_coefficient) {
-                    Some(value) => value,
-                    None => continue,
-                };
+                let coefficient = left_coefficient.mul(right_coefficient)?;
                 let mut monomial = left_monomial.clone();
                 for (variable, exponent) in right_monomial {
                     *monomial.entry(variable.clone()).or_insert(0) += exponent;
                 }
-                out.insert(monomial, coefficient);
+                out.insert(monomial, coefficient)?;
             }
         }
-        out
+        Some(out)
     }
 
-    /// Raises a polynomial to an exact nonnegative integer power.
-    pub fn pow(&self, exponent: u32) -> Self {
+    /// Raises a polynomial to an exact nonnegative integer power, or `None`
+    /// when the exponent exceeds the safety cap or a coefficient overflows.
+    pub fn pow(&self, exponent: u32) -> Option<Self> {
         if exponent > MAX_POW {
-            return Self::zero();
+            return None;
         }
         let mut accumulator = Self {
             terms: BTreeMap::from([(Monomial::new(), Coeff::one())]),
@@ -654,14 +645,14 @@ impl SparsePoly {
         let mut base = self.clone();
         while remaining > 0 {
             if remaining & 1 == 1 {
-                accumulator = accumulator.mul(&base);
+                accumulator = accumulator.mul(&base)?;
             }
             remaining >>= 1;
             if remaining > 0 {
-                base = base.mul(&base);
+                base = base.mul(&base)?;
             }
         }
-        accumulator
+        Some(accumulator)
     }
 
     /// Lifts a term into a polynomial, or `None` when it is not one. A
@@ -684,20 +675,20 @@ impl SparsePoly {
                 for (index, arg) in args.iter().enumerate() {
                     let poly = Self::from_term(arg)?;
                     if matches!(term, Term::Op(OpKind::Sub, _)) && index > 0 {
-                        accumulator = accumulator.sub(&poly);
+                        accumulator = accumulator.sub(&poly)?;
                     } else {
-                        accumulator = accumulator.add(&poly);
+                        accumulator = accumulator.add(&poly)?;
                     }
                 }
                 Some(accumulator)
             }
-            Term::Op(OpKind::Neg, args) => Self::from_term(args.first()?).map(|poly| poly.neg()),
+            Term::Op(OpKind::Neg, args) => Self::from_term(args.first()?)?.neg(),
             Term::Op(OpKind::Mul, args) => {
                 let mut accumulator = Self {
                     terms: BTreeMap::from([(Monomial::new(), Coeff::one())]),
                 };
                 for arg in args {
-                    accumulator = accumulator.mul(&Self::from_term(arg)?);
+                    accumulator = accumulator.mul(&Self::from_term(arg)?)?;
                 }
                 Some(accumulator)
             }
@@ -712,9 +703,9 @@ impl SparsePoly {
                     return None;
                 };
                 let reciprocal = Rat::new(constant.den, constant.num)?;
-                Some(poly.mul(&Self {
+                poly.mul(&Self {
                     terms: BTreeMap::from([(Monomial::new(), Coeff::Rational(reciprocal))]),
-                }))
+                })
             }
             Term::Op(OpKind::Pow, args) if args.len() == 2 => {
                 let base = Self::from_term(&args[0])?;
@@ -725,7 +716,7 @@ impl SparsePoly {
                     return None;
                 }
                 let exponent = u32::try_from(exponent.num).ok()?;
-                Some(base.pow(exponent))
+                base.pow(exponent)
             }
             // An inert `Power(a, n)` is the same as the operator `a^n`.
             Term::Call(name, args) if (name == "Power" || name == "&^") && args.len() == 2 => {
@@ -737,7 +728,7 @@ impl SparsePoly {
                     return None;
                 }
                 let exponent = u32::try_from(exponent.num).ok()?;
-                Some(base.pow(exponent))
+                base.pow(exponent)
             }
             // `RootOf(f, t)` is an algebraic number: exact before `mod`, a
             // finite-field element once `reduce_mod` is asked.
@@ -846,11 +837,11 @@ impl SparsePoly {
         let mut square = base.reduce_mod(modulus)?;
         while remaining > 0 {
             if remaining & 1 == 1 {
-                accumulator = accumulator.mul(&square).reduce_mod(modulus)?;
+                accumulator = accumulator.mul(&square)?.reduce_mod(modulus)?;
             }
             remaining >>= 1;
             if remaining > 0 {
-                square = square.mul(&square).reduce_mod(modulus)?;
+                square = square.mul(&square)?.reduce_mod(modulus)?;
             }
         }
         Some(accumulator)
@@ -988,7 +979,9 @@ mod tests {
     fn rational_arithmetic_and_reduction_hold() {
         let cubed = SparsePoly::variable("x")
             .add(&SparsePoly::constant(Rat::from_int(1)))
-            .pow(3);
+            .expect("combine")
+            .pow(3)
+            .expect("power");
         // (x+1)^3 = x^3 + 3x^2 + 3x + 1
         for (monomial, coefficient) in &cubed.terms {
             let exponent = monomial.get("x").copied().unwrap_or(0);
@@ -1017,7 +1010,9 @@ mod tests {
     #[test]
     fn pow_mod_matches_textbook() {
         let x = SparsePoly::variable("x");
-        let base = x.add(&SparsePoly::constant(Rat::from_int(1)));
+        let base = x
+            .add(&SparsePoly::constant(Rat::from_int(1)))
+            .expect("combine");
         let power = SparsePoly::pow_mod(&base, 3, 2).expect("mod 2");
         assert_eq!(power.terms.len(), 4);
         let fourth = SparsePoly::pow_mod(&base, 4, 2).expect("mod 2");
@@ -1028,7 +1023,11 @@ mod tests {
     fn adjunct_alpha_squared_is_minus_one() {
         let alpha =
             SparsePoly::from_term(&root_of_z_squared_plus_one()).expect("z^2+1 is a polynomial");
-        let squared = alpha.pow(2).reduce_mod(3).expect("GF(9) exists");
+        let squared = alpha
+            .pow(2)
+            .expect("power")
+            .reduce_mod(3)
+            .expect("GF(9) exists");
         // α² = -1 ≡ 2 mod 3
         assert_eq!(squared.as_constant(), Some(Rat::from_int(2)));
     }
@@ -1036,8 +1035,12 @@ mod tests {
     #[test]
     fn inert_power_is_exact_in_gf9() {
         let root = SparsePoly::from_term(&root_of_z_squared_plus_one()).expect("root");
-        let base = SparsePoly::variable("x").add(&root);
-        let squared = base.pow(2).reduce_mod(3).expect("GF(9) exists");
+        let base = SparsePoly::variable("x").add(&root).expect("combine");
+        let squared = base
+            .pow(2)
+            .expect("power")
+            .reduce_mod(3)
+            .expect("GF(9) exists");
         let printed = crate::symbolic::render::render(&squared.to_term(), 10);
         assert_eq!(printed, "x^2+2*x*RootOf(z^2+1, z)+2");
     }
@@ -1045,8 +1048,34 @@ mod tests {
     #[test]
     fn reducible_modulus_is_rejected() {
         let root = SparsePoly::from_term(&root_of_z_squared_plus_one()).expect("root");
-        let base = SparsePoly::variable("x").add(&root);
-        assert!(base.pow(2).reduce_mod(5).is_none());
+        let base = SparsePoly::variable("x").add(&root).expect("combine");
+        assert!(base.pow(2).expect("power").reduce_mod(5).is_none());
+    }
+
+    #[test]
+    fn different_root_of_moduli_cannot_be_combined() {
+        // RootOf(z^2+1, z) + RootOf(z^2+2, z) lives in no single field; the
+        // polynomial refuses it rather than dropping one term.
+        let first = SparsePoly::from_term(&root_of_z_squared_plus_one()).expect("root 1");
+        let second = SparsePoly::from_term(&Term::Call(
+            "RootOf".to_owned(),
+            vec![
+                Term::Op(
+                    OpKind::Add,
+                    vec![
+                        Term::Op(
+                            OpKind::Pow,
+                            vec![Term::Var("z".to_owned()), Term::Num(Value::from_int(2))],
+                        ),
+                        Term::Num(Value::from_int(2)),
+                    ],
+                ),
+                Term::Var("z".to_owned()),
+            ],
+        ))
+        .expect("root 2");
+        assert!(first.add(&second).is_none());
+        assert!(first.mul(&second).is_none());
     }
 
     #[test]
