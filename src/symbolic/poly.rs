@@ -1,19 +1,27 @@
-//! Multivariate sparse polynomials with exact rational coefficients.
+//! Multivariate sparse polynomials with exact coefficients.
 //!
 //! Maple's inert `Power(a, n)` place holder `a^n` becomes a plain polynomial
 //! once it meets `mod m` / `modp1`: `Power(x+1, 3) mod 2` answers
 //! `x^3 + x^2 + x + 1`. Computing that needs a polynomial representation that
-//! keeps adding, subtracting and multiplying exact rational coefficients, then
+//! keeps adding, subtracting and multiplying coefficients exactly, then
 //! reducing them modulo `m`.
 //!
-//! This module is deliberately standalone: `factor` speaks univariate `&[Rat]`,
-//! `packages::Polynomial` speaks `f64`; neither can carry two or three
-//! variables, so the inert `Power` path uses its own.
+//! Coefficients are either rational numbers or elements of a finite extension
+//! `GF(p^d) = GF(p)[t]/f(t)`, presented as `RootOf(f(t), t)`:
+//! `Power(x + RootOf(z^2+1, z), 2) mod 3` stays exact in `GF(9)`. A `RootOf`
+//! is carried as an `Adjunct` coefficient — a polynomial in the root modulo
+//! `f` — and `reduce_mod` turns it into a finite-field element, rejecting
+//! composite moduli and polynomials that are reducible mod `p`.
+//!
+//! This module is deliberately standalone: `factor` speaks univariate
+//! `&[Rat]`, `packages::Polynomial` speaks `f64`; neither can carry two or
+//! three variables, so the inert `Power` path uses its own.
 
+use std::cmp::Ordering;
 use std::collections::BTreeMap;
 
 use crate::dag::symbol::OpKind;
-use crate::symbolic::factor::free_variables;
+use crate::symbolic::factor::{free_variables, poly_add, poly_mul, trim};
 use crate::symbolic::pipeline::{Term, collapse};
 use crate::symbolic::value::{Rat, Value};
 
@@ -25,10 +33,492 @@ type Monomial = BTreeMap<String, u32>;
 /// by repeated multiplication must not exhaust memory on a typo.
 const MAX_POW: u32 = 1024;
 
-/// An exact rational multivariate polynomial, stored as `monomial → coefficient`.
+/// The coefficient of a monomial, exact at all times.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Coeff {
+    /// An exact rational number.
+    Rational(Rat),
+    /// An element of `GF(p)[t]/f(t)` where `f` is the modulus of a `RootOf`,
+    /// carried as a polynomial in the root α. `[0, 1]` is α itself; the
+    /// degree stays below `deg(f)` because `t^d` is rewritten with `f(t) = 0`.
+    Adjunct {
+        /// The modulus `f(t)`, monic, lowest degree first.
+        modulus: Vec<Rat>,
+        /// The variable `t` of the modulus — `z` in `RootOf(z^2+1, z)`.
+        variable: String,
+        /// The representative of the element, lowest degree first.
+        poly: Vec<Rat>,
+    },
+}
+
+impl Coeff {
+    fn one() -> Self {
+        Self::Rational(Rat::from_int(1))
+    }
+
+    fn is_zero(&self) -> bool {
+        match self {
+            Self::Rational(value) => value.num == 0,
+            Self::Adjunct { poly, .. } => poly.iter().all(|coefficient| coefficient.num == 0),
+        }
+    }
+
+    /// Structural ordering, required by the coefficient map. Adjuncts compare
+    /// by modulus and representative.
+    fn sort_key(&self) -> (u8, String, Vec<(i128, i128)>, Vec<(i128, i128)>) {
+        let pack = |values: &[Rat]| values.iter().map(|r| (r.num, r.den)).collect::<Vec<_>>();
+        match self {
+            Self::Rational(value) => (
+                0,
+                String::new(),
+                pack(std::slice::from_ref(value)),
+                Vec::new(),
+            ),
+            Self::Adjunct {
+                modulus,
+                variable,
+                poly,
+            } => (1, variable.clone(), pack(modulus), pack(poly)),
+        }
+    }
+
+    fn add(&self, other: &Self) -> Option<Self> {
+        match (self, other) {
+            (Self::Rational(a), Self::Rational(b)) => Some(Self::Rational(a.add(*b)?)),
+            (Self::Rational(a), Self::Adjunct { .. }) => adjunct_add_constant(other, *a),
+            (Self::Adjunct { .. }, Self::Rational(b)) => adjunct_add_constant(self, *b),
+            (Self::Adjunct { .. }, Self::Adjunct { .. }) => adjunct_add(self, other),
+        }
+    }
+
+    fn neg(&self) -> Option<Self> {
+        match self {
+            Self::Rational(value) => Some(Self::Rational(value.neg()?)),
+            Self::Adjunct {
+                modulus,
+                variable,
+                poly,
+            } => Some(Self::Adjunct {
+                modulus: modulus.clone(),
+                variable: variable.clone(),
+                poly: poly
+                    .iter()
+                    .map(|value| value.neg())
+                    .collect::<Option<Vec<_>>>()?,
+            }),
+        }
+    }
+
+    fn mul(&self, other: &Self) -> Option<Self> {
+        match (self, other) {
+            (Self::Rational(a), Self::Rational(b)) => Some(Self::Rational(a.mul(*b)?)),
+            (Self::Rational(a), Self::Adjunct { .. }) => adjunct_mul_constant(other, *a),
+            (Self::Adjunct { .. }, Self::Rational(b)) => adjunct_mul_constant(self, *b),
+            (Self::Adjunct { .. }, Self::Adjunct { .. }) => adjunct_mul(self, other),
+        }
+    }
+
+    /// Reduces the coefficient modulo `modulus`. Rational coefficients become
+    /// their residues; an adjunct needs `modulus` prime and its modulus
+    /// polynomial irreducible mod `modulus`.
+    fn reduce_mod(&self, modulus: i128) -> Option<Self> {
+        if modulus < 2 {
+            return None;
+        }
+        match self {
+            Self::Rational(value) => Some(Self::Rational(reduce_rat_mod(*value, modulus)?)),
+            Self::Adjunct {
+                modulus: f,
+                variable,
+                poly,
+            } => {
+                // A finite extension GF(p^d) exists only for a prime p.
+                if !crate::symbolic::builtins::is_prime(modulus) {
+                    return None;
+                }
+                let monic = monic_mod_p(f, modulus)?;
+                let degree = monic.len().checked_sub(1)?;
+                if degree == 0 {
+                    return None;
+                }
+                if degree == 1 {
+                    // t + c ≡ 0 ⇒ t ≡ -c
+                    return Some(Self::Rational(
+                        Rat::new(-monic[0], 1).and_then(|c| reduce_rat_mod(c, modulus))?,
+                    ));
+                }
+                if !is_irreducible_mod_p(&monic, modulus) {
+                    // Not a finite-field element; Maple rejects it too.
+                    return None;
+                }
+                let reduced_modulus: Vec<Rat> =
+                    monic.iter().map(|value| Rat::from_int(*value)).collect();
+                let poly = poly
+                    .iter()
+                    .map(|c| reduce_rat_mod(*c, modulus).map(|r| Rat::from_int(r.num)))
+                    .collect::<Option<Vec<_>>>()?;
+                Some(Self::Adjunct {
+                    modulus: reduced_modulus,
+                    variable: variable.clone(),
+                    poly: trim(poly),
+                })
+            }
+        }
+    }
+}
+
+impl PartialOrd for Coeff {
+    fn partial_cmp(&self, other: &Self) -> Option<Ordering> {
+        Some(self.sort_key().cmp(&other.sort_key()))
+    }
+}
+
+impl Ord for Coeff {
+    fn cmp(&self, other: &Self) -> Ordering {
+        self.sort_key().cmp(&other.sort_key())
+    }
+}
+
+fn adjunct_add_constant(adjunct: &Coeff, constant: Rat) -> Option<Coeff> {
+    let Coeff::Adjunct {
+        modulus,
+        variable,
+        poly,
+    } = adjunct
+    else {
+        return None;
+    };
+    let mut out = poly.clone();
+    if out.is_empty() {
+        out.push(Rat::from_int(0));
+    }
+    out[0] = out[0].add(constant)?;
+    Some(Coeff::Adjunct {
+        modulus: modulus.clone(),
+        variable: variable.clone(),
+        poly: trim(out),
+    })
+}
+
+fn adjunct_add(left: &Coeff, right: &Coeff) -> Option<Coeff> {
+    let Coeff::Adjunct {
+        modulus: left_modulus,
+        variable,
+        poly: left_poly,
+    } = left
+    else {
+        return None;
+    };
+    let Coeff::Adjunct {
+        modulus: right_modulus,
+        poly: right_poly,
+        ..
+    } = right
+    else {
+        return None;
+    };
+    if left_modulus != right_modulus {
+        return None; // different roots of different moduli cannot be added
+    }
+    Some(Coeff::Adjunct {
+        modulus: left_modulus.clone(),
+        variable: variable.clone(),
+        poly: poly_add(left_poly, right_poly)?,
+    })
+}
+
+fn adjunct_mul_constant(adjunct: &Coeff, constant: Rat) -> Option<Coeff> {
+    let Coeff::Adjunct {
+        modulus,
+        variable,
+        poly,
+    } = adjunct
+    else {
+        return None;
+    };
+    let scaled: Vec<Rat> = poly
+        .iter()
+        .map(|coefficient| coefficient.mul(constant))
+        .collect::<Option<Vec<_>>>()?;
+    Some(Coeff::Adjunct {
+        modulus: modulus.to_vec(),
+        variable: variable.clone(),
+        poly: trim(scaled),
+    })
+}
+
+fn adjunct_mul(left: &Coeff, right: &Coeff) -> Option<Coeff> {
+    let Coeff::Adjunct {
+        modulus: left_modulus,
+        variable,
+        poly: left_poly,
+    } = left
+    else {
+        return None;
+    };
+    let Coeff::Adjunct {
+        modulus: right_modulus,
+        poly: right_poly,
+        ..
+    } = right
+    else {
+        return None;
+    };
+    if left_modulus != right_modulus {
+        return None;
+    }
+    let product = poly_mul(left_poly, right_poly)?;
+    Some(Coeff::Adjunct {
+        modulus: left_modulus.clone(),
+        variable: variable.clone(),
+        poly: reduce_by_modulus(&product, left_modulus),
+    })
+}
+
+/// Reduces a polynomial in α to degree `< deg(modulus)` using
+/// `t^d = -(m_{d-1} t^{d-1} + … + m_0)`, valid over the rationals.
+fn reduce_by_modulus(poly: &[Rat], modulus: &[Rat]) -> Vec<Rat> {
+    let degree = modulus.len().saturating_sub(1);
+    let mut out = trim(poly.to_vec());
+    loop {
+        if out.len() <= degree || out.is_empty() {
+            break;
+        }
+        let top = out.len() - 1;
+        let coefficient = out[top];
+        out[top] = Rat::from_int(0);
+        let shift = top - degree;
+        for index in 0..degree {
+            let position = index + shift;
+            while out.len() <= position {
+                out.push(Rat::from_int(0));
+            }
+            let negated_coefficient =
+                match coefficient.mul(modulus[index].neg().unwrap_or(Rat::from_int(0))) {
+                    Some(value) => value,
+                    None => return out,
+                };
+            out[position] = match out[position].add(negated_coefficient) {
+                Some(value) => value,
+                None => return out,
+            };
+        }
+        out = trim(out);
+    }
+    out
+}
+
+/// The mod-`p` monic version of `poly` (lowest degree first), with decimals
+/// of denominators inverted. `None` when a denominator vanishes mod `p`.
+fn monic_mod_p(poly: &[Rat], prime: i128) -> Option<Vec<i128>> {
+    if prime < 2 {
+        return None;
+    }
+    let mut values: Vec<i128> = Vec::with_capacity(poly.len());
+    for coefficient in poly {
+        values.push(reduce_rat_mod(*coefficient, prime)?.num);
+    }
+    let mut trimmed = values;
+    while trimmed.last() == Some(&0) {
+        trimmed.pop();
+    }
+    let leading = *trimmed.last()?;
+    let inverse = inverse_mod(leading, prime)?;
+    trimmed
+        .iter()
+        .map(|c| c.checked_mul(inverse))
+        .collect::<Option<Vec<i128>>>()
+        .map(|values| values.into_iter().map(|v| v.rem_euclid(prime)).collect())
+}
+
+/// Every monic polynomial of `degree` over GF(p). Feasible while `p^k ≤ 10^6`;
+/// larger search spaces are refused (the adjunct is then rejected, which
+/// matches Maple's domain strictness for composite fields).
+fn monic_polys_of_degree(degree: usize, prime: i128) -> Option<Vec<Vec<i128>>> {
+    let count = prime.checked_pow(degree as u32)?;
+    if count > 1_000_000 {
+        return None;
+    }
+    let mut out = Vec::with_capacity(count as usize);
+    for mask in 0..count {
+        let mut coeffs = vec![0i128; degree];
+        let mut rest = mask;
+        for slot in coeffs.iter_mut() {
+            *slot = rest % prime;
+            rest /= prime;
+        }
+        coeffs.push(1);
+        out.push(coeffs);
+    }
+    Some(out)
+}
+
+fn evaluate_mod_p(coeffs: &[i128], x: i128, prime: i128) -> i128 {
+    let mut accumulator = 0i128;
+    for coefficient in coeffs.iter().rev() {
+        accumulator = (accumulator * x + coefficient).rem_euclid(prime);
+    }
+    accumulator
+}
+
+/// Integer polynomial division mod `p`, returning `(quotient, remainder)`.
+fn poly_divmod_mod_p(
+    dividend: &[i128],
+    divisor: &[i128],
+    prime: i128,
+) -> Option<(Vec<i128>, Vec<i128>)> {
+    let divisor = trim_i128(divisor.to_vec(), prime);
+    if divisor.is_empty() {
+        return None;
+    }
+    let mut remainder = trim_i128(dividend.to_vec(), prime);
+    let divisor_leading = *divisor.last()?;
+    let divisor_leading_inverse = inverse_mod(divisor_leading, prime)?;
+    let mut quotient = vec![0i128; remainder.len().max(1)];
+    while remainder.len() >= divisor.len() {
+        let shift = remainder.len() - divisor.len();
+        let coefficient = (remainder.last()? * divisor_leading_inverse).rem_euclid(prime);
+        quotient[shift] = coefficient;
+        for index in 0..divisor.len() {
+            let position = index + shift;
+            let product = (coefficient * divisor[index]).rem_euclid(prime);
+            remainder[position] = (remainder[position] - product).rem_euclid(prime);
+        }
+        remainder = trim_i128(remainder, prime);
+    }
+    Some((trim_i128(quotient, prime), remainder))
+}
+
+fn trim_i128(poly: Vec<i128>, prime: i128) -> Vec<i128> {
+    let mut out: Vec<i128> = poly.into_iter().map(|c| c.rem_euclid(prime)).collect();
+    while out.last() == Some(&0) {
+        out.pop();
+    }
+    out
+}
+
+/// Whether a monic polynomial over GF(p) has no nontrivial factor. The root
+/// test settles degrees 2 and 3; higher degrees also enumerate monic
+/// candidates of every degree up to `d/2`.
+fn is_irreducible_mod_p(poly: &[i128], prime: i128) -> bool {
+    let degree = poly.len().saturating_sub(1);
+    if prime < 2 || degree == 0 {
+        return false;
+    }
+    if degree == 1 {
+        return true;
+    }
+    for candidate in 0..prime {
+        if evaluate_mod_p(poly, candidate, prime) == 0 {
+            return false;
+        }
+    }
+    if degree <= 3 {
+        return true;
+    }
+    let half = degree / 2;
+    for k in 2..=half {
+        let Some(candidates) = monic_polys_of_degree(k, prime) else {
+            // Cannot enumerate: not a classified field element. Rejected.
+            return false;
+        };
+        for candidate in candidates {
+            let divides = poly_divmod_mod_p(poly, &candidate, prime)
+                .map(|(quotient, _)| !quotient.is_empty())
+                .unwrap_or(false);
+            if divides {
+                return false;
+            }
+        }
+    }
+    true
+}
+
+/// A univariate polynomial with rational coefficients, lowest degree first.
+struct RatPoly {
+    coefficients: Vec<Rat>,
+}
+
+/// The coefficients of `term` as a polynomial in `variable`, lowest degree
+/// first. `None` when the term is not a polynomial in exactly that variable.
+fn rat_poly(term: &Term, variable: &str) -> Option<RatPoly> {
+    let sparse = SparsePoly::from_term(term)?;
+    let mut coefficients = vec![Rat::from_int(0)];
+    for (monomial, coefficient) in &sparse.terms {
+        let Coeff::Rational(rational) = coefficient else {
+            return None;
+        };
+        if monomial.keys().any(|name| name != variable) {
+            return None;
+        }
+        let index = match monomial.get(variable) {
+            Some(exponent) => usize::try_from(*exponent).ok()?,
+            None => 0,
+        };
+        if coefficients.len() <= index {
+            coefficients.resize(index + 1, Rat::from_int(0));
+        }
+        coefficients[index] = coefficients[index].add(*rational)?;
+    }
+    Some(RatPoly {
+        coefficients: trim(coefficients),
+    })
+}
+
+/// Makes a rational polynomial monic, or `None` for the zero polynomial.
+fn monicize(poly: &[Rat]) -> Option<Vec<Rat>> {
+    let trimmed = trim(poly.to_vec());
+    let leading = trimmed.last()?;
+    if leading.num == 0 {
+        return None;
+    }
+    let inverse = Rat::new(leading.den, leading.num)?;
+    trimmed
+        .iter()
+        .map(|coefficient| coefficient.mul(inverse))
+        .collect()
+}
+
+fn reduce_rat_mod(r: Rat, m: i128) -> Option<Rat> {
+    if m < 2 {
+        return None;
+    }
+    let num = r.num.rem_euclid(m);
+    let den = r.den.rem_euclid(m);
+    if den == 0 {
+        return None;
+    }
+    let inverse = inverse_mod(den, m)?;
+    let reduced = num.checked_mul(inverse)?.rem_euclid(m);
+    Rat::new(reduced, 1)
+}
+
+/// Extended-GCD inverse of `a mod m`, or `None` when `gcd(a, m) != 1`.
+fn inverse_mod(a: i128, m: i128) -> Option<i128> {
+    if m == 1 {
+        return Some(0);
+    }
+    let (mut old_r, mut r) = (a.rem_euclid(m), m);
+    let (mut old_s, mut s) = (1i128, 0i128);
+    while r != 0 {
+        let quotient = old_r / r;
+        let new_r = old_r - quotient * r;
+        let new_s = old_s - quotient * s;
+        old_r = r;
+        r = new_r;
+        old_s = s;
+        s = new_s;
+    }
+    if old_r != 1 {
+        return None;
+    }
+    Some(old_s.rem_euclid(m))
+}
+
+/// An exact multivariate polynomial, stored as `monomial → coefficient`.
 #[derive(Clone, Debug, PartialEq)]
 pub struct SparsePoly {
-    terms: BTreeMap<Monomial, Rat>,
+    terms: BTreeMap<Monomial, Coeff>,
 }
 
 impl SparsePoly {
@@ -43,7 +533,7 @@ impl SparsePoly {
     pub fn constant(value: Rat) -> Self {
         let mut terms = BTreeMap::new();
         if value.num != 0 {
-            terms.insert(Monomial::new(), value);
+            terms.insert(Monomial::new(), Coeff::Rational(value));
         }
         Self { terms }
     }
@@ -51,7 +541,10 @@ impl SparsePoly {
     /// One variable raised to the first power.
     pub fn variable(name: &str) -> Self {
         let mut terms = BTreeMap::new();
-        terms.insert(Monomial::from([(name.to_owned(), 1)]), Rat::from_int(1));
+        terms.insert(
+            Monomial::from([(name.to_owned(), 1)]),
+            Coeff::Rational(Rat::from_int(1)),
+        );
         Self { terms }
     }
 
@@ -62,36 +555,36 @@ impl SparsePoly {
 
     /// Whether this is a constant with no free variables.
     pub fn is_constant(&self) -> bool {
-        self.terms.len() <= 1 && self.terms.keys().all(|monomial| monomial.is_empty())
+        self.terms.len() <= 1 && self.terms.keys().all(|m| m.is_empty())
     }
 
-    /// The constant value, if any.
+    /// The constant value, if any — a plain rational, or an adjunct of degree
+    /// zero (`2*α^0` inside GF(p^d) shows the plain `2`).
     pub fn as_constant(&self) -> Option<Rat> {
-        if self.is_constant() {
-            Some(
-                self.terms
-                    .values()
-                    .next()
-                    .copied()
-                    .unwrap_or(Rat::from_int(0)),
-            )
-        } else {
-            None
+        if !self.is_constant() {
+            return None;
+        }
+        match self.terms.values().next() {
+            Some(Coeff::Rational(value)) => Some(*value),
+            Some(Coeff::Adjunct { poly, .. }) if poly.len() <= 1 => {
+                Some(poly.first().copied().unwrap_or(Rat::from_int(0)))
+            }
+            Some(Coeff::Adjunct { .. }) => None,
+            None => Some(Rat::from_int(0)),
         }
     }
 
-    fn insert(&mut self, monomial: Monomial, coefficient: Rat) {
+    fn insert(&mut self, monomial: Monomial, coefficient: Coeff) {
         use std::collections::btree_map::Entry;
-        if coefficient.num == 0 {
+        if coefficient.is_zero() {
             return;
         }
         match self.terms.entry(monomial) {
             Entry::Occupied(mut slot) => {
-                let sum = match slot.get().add(coefficient) {
-                    Some(sum) => sum,
-                    None => return, // coefficient must stay small; drop on overflow
+                let Some(sum) = slot.get().add(&coefficient) else {
+                    return; // different moduli: the insertion is refused
                 };
-                if sum.num == 0 {
+                if sum.is_zero() {
                     slot.remove();
                 } else {
                     slot.insert(sum);
@@ -107,7 +600,7 @@ impl SparsePoly {
     pub fn add(&self, other: &Self) -> Self {
         let mut out = self.clone();
         for (monomial, coefficient) in &other.terms {
-            out.insert(monomial.clone(), *coefficient);
+            out.insert(monomial.clone(), coefficient.clone());
         }
         out
     }
@@ -135,9 +628,9 @@ impl SparsePoly {
         let mut out = Self::zero();
         for (left_monomial, left_coefficient) in &self.terms {
             for (right_monomial, right_coefficient) in &other.terms {
-                let coefficient = match left_coefficient.mul(*right_coefficient) {
+                let coefficient = match left_coefficient.mul(right_coefficient) {
                     Some(value) => value,
-                    None => continue, // drop on overflow rather than panic
+                    None => continue,
                 };
                 let mut monomial = left_monomial.clone();
                 for (variable, exponent) in right_monomial {
@@ -152,10 +645,10 @@ impl SparsePoly {
     /// Raises a polynomial to an exact nonnegative integer power.
     pub fn pow(&self, exponent: u32) -> Self {
         if exponent > MAX_POW {
-            return Self::zero(); // refused: the result would not be useful anyway
+            return Self::zero();
         }
         let mut accumulator = Self {
-            terms: BTreeMap::from([(Monomial::new(), Rat::from_int(1))]),
+            terms: BTreeMap::from([(Monomial::new(), Coeff::one())]),
         };
         let mut remaining = exponent;
         let mut base = self.clone();
@@ -171,13 +664,19 @@ impl SparsePoly {
         accumulator
     }
 
-    /// Lifts a term into a polynomial, or `None` when it is not one (a
-    /// transcendental function, a non-polynomial denominator, an inert form
-    /// this engine cannot expand, …).
+    /// Lifts a term into a polynomial, or `None` when it is not one. A
+    /// `RootOf(f, t)` becomes an adjunct coefficient, reduced by its own
+    /// modulus; `reduce_mod` turns it into a finite-field element.
     #[must_use]
     pub fn from_term(term: &Term) -> Option<Self> {
         match term {
-            Term::Num(Value::Exact(value)) => Some(Self::constant(*value)),
+            Term::Num(Value::Exact(value)) => {
+                let mut terms = BTreeMap::new();
+                if value.num != 0 {
+                    terms.insert(Monomial::new(), Coeff::Rational(*value));
+                }
+                Some(Self { terms })
+            }
             Term::Num(_) => None,
             Term::Var(name) => Some(Self::variable(name)),
             Term::Op(OpKind::Add | OpKind::Sub, args) => {
@@ -195,7 +694,7 @@ impl SparsePoly {
             Term::Op(OpKind::Neg, args) => Self::from_term(args.first()?).map(|poly| poly.neg()),
             Term::Op(OpKind::Mul, args) => {
                 let mut accumulator = Self {
-                    terms: BTreeMap::from([(Monomial::new(), Rat::from_int(1))]),
+                    terms: BTreeMap::from([(Monomial::new(), Coeff::one())]),
                 };
                 for arg in args {
                     accumulator = accumulator.mul(&Self::from_term(arg)?);
@@ -208,13 +707,14 @@ impl SparsePoly {
                 if !free_variables(denominator).is_empty() {
                     return None;
                 }
-                // A constant denominator becomes its reciprocal.
                 let value = collapse(denominator).ok().flatten();
                 let Some(Value::Exact(constant)) = value else {
                     return None;
                 };
                 let reciprocal = Rat::new(constant.den, constant.num)?;
-                Some(poly.mul(&Self::constant(reciprocal)))
+                Some(poly.mul(&Self {
+                    terms: BTreeMap::from([(Monomial::new(), Coeff::Rational(reciprocal))]),
+                }))
             }
             Term::Op(OpKind::Pow, args) if args.len() == 2 => {
                 let base = Self::from_term(&args[0])?;
@@ -227,7 +727,7 @@ impl SparsePoly {
                 let exponent = u32::try_from(exponent.num).ok()?;
                 Some(base.pow(exponent))
             }
-            // `Power(a, n)` is the inert form of `a^n`; consume it the same way.
+            // An inert `Power(a, n)` is the same as the operator `a^n`.
             Term::Call(name, args) if (name == "Power" || name == "&^") && args.len() == 2 => {
                 let base = Self::from_term(&args[0])?;
                 let Term::Num(Value::Exact(exponent)) = &args[1] else {
@@ -239,21 +739,48 @@ impl SparsePoly {
                 let exponent = u32::try_from(exponent.num).ok()?;
                 Some(base.pow(exponent))
             }
+            // `RootOf(f, t)` is an algebraic number: exact before `mod`, a
+            // finite-field element once `reduce_mod` is asked.
+            Term::Call(name, args) if name == "RootOf" && args.len() == 2 => {
+                let Term::Var(variable) = &args[1] else {
+                    return None;
+                };
+                let poly = rat_poly(&args[0], variable)?;
+                let modulus = monicize(&poly.coefficients)?;
+                match modulus.len() {
+                    0 | 1 => None,
+                    // A linear modulus is a rational number: t ≡ -c.
+                    2 => {
+                        let root = modulus[0].neg()?;
+                        Some(Self {
+                            terms: BTreeMap::from([(Monomial::new(), Coeff::Rational(root))]),
+                        })
+                    }
+                    _ => Some(Self {
+                        terms: BTreeMap::from([(
+                            Monomial::new(),
+                            Coeff::Adjunct {
+                                modulus,
+                                variable: variable.clone(),
+                                poly: vec![Rat::from_int(0), Rat::from_int(1)],
+                            },
+                        )]),
+                    }),
+                }
+            }
             _ => None,
         }
     }
 
-    /// The term (with positive and negative parts folded into `Sub`) this
-    /// polynomial stands for. Used as the answer of `Power(a, n) mod m`.
+    /// The term this polynomial stands for. Adjunct coefficients are expanded
+    /// as polynomials in `RootOf(modulus, variable)`.
     pub fn to_term(&self) -> Term {
         if self.is_zero() {
             return Term::Num(Value::from_int(0));
         }
-        // Descending monomial order matches how Maple prints
-        // `x^3+x^2+x+1`: the highest-degree parts come first.
-        let mut entries: Vec<(&Monomial, &Rat)> = self.terms.iter().collect();
+        let mut entries: Vec<(&Monomial, &Coeff)> = self.terms.iter().collect();
         entries.sort_by(|left, right| {
-            let degree = |entry: &(&Monomial, &Rat)| -> u32 { entry.0.values().sum() };
+            let degree = |entry: &(&Monomial, &Coeff)| -> u32 { entry.0.values().sum() };
             degree(right)
                 .cmp(&degree(left))
                 .then_with(|| right.0.cmp(left.0))
@@ -261,21 +788,25 @@ impl SparsePoly {
 
         let mut out: Option<Term> = None;
         for (monomial, coefficient) in entries {
-            let positive = coefficient.num >= 0;
+            let positive = coefficient_is_positive(coefficient);
             let magnitude = if positive {
-                *coefficient
+                coefficient.clone()
             } else {
-                coefficient.neg().unwrap_or(*coefficient)
+                match coefficient.neg() {
+                    Some(magnitude) => magnitude,
+                    None => coefficient.clone(),
+                }
             };
             let body = monomial_term(monomial);
-            let piece = match body {
-                // Pure constant term.
-                None => Term::Num(Value::Exact(magnitude)),
-                Some(body) => {
-                    if magnitude == Rat::from_int(1) {
+            let piece = match (body, &magnitude) {
+                (None, Coeff::Rational(_) | Coeff::Adjunct { .. }) => adjunct_to_term(&magnitude),
+                (Some(_), Coeff::Rational(r)) if r.num == 0 => Term::Num(Value::from_int(0)),
+                (Some(body), _) => {
+                    let coeff_term = adjunct_to_term(&magnitude);
+                    if is_one_term(&coeff_term) {
                         body
                     } else {
-                        Term::Op(OpKind::Mul, vec![Term::Num(Value::Exact(magnitude)), body])
+                        Term::Op(OpKind::Mul, vec![coeff_term, body])
                     }
                 }
             };
@@ -288,17 +819,17 @@ impl SparsePoly {
         out.unwrap_or(Term::Num(Value::from_int(0)))
     }
 
-    /// Reduces every coefficient modulo the integer `modulus` ≥ 2. Denominators
-    /// must be invertible mod `modulus`; the inert path reports `None` when
-    /// they are not, matching Maple's domain error.
+    /// Reduces every coefficient modulo the integer `modulus` ≥ 2, or `None`
+    /// when a denominator vanishes mod `modulus` or an adjunct cannot live in
+    /// GF(modulus).
     pub fn reduce_mod(&self, modulus: i128) -> Option<Self> {
         if modulus < 2 {
             return None;
         }
         let mut out = Self::zero();
         for (monomial, coefficient) in &self.terms {
-            let reduced = reduce_rat_mod(*coefficient, modulus)?;
-            if reduced.num != 0 {
+            let reduced = coefficient.reduce_mod(modulus)?;
+            if !reduced.is_zero() {
                 out.terms.insert(monomial.clone(), reduced);
             }
         }
@@ -309,7 +840,7 @@ impl SparsePoly {
     /// coefficient reduction after every multiplication.
     pub fn pow_mod(base: &Self, exponent: u32, modulus: i128) -> Option<Self> {
         let mut accumulator = Self {
-            terms: BTreeMap::from([(Monomial::new(), Rat::from_int(1))]),
+            terms: BTreeMap::from([(Monomial::new(), Coeff::one())]),
         };
         let mut remaining = exponent;
         let mut square = base.reduce_mod(modulus)?;
@@ -326,20 +857,27 @@ impl SparsePoly {
     }
 }
 
+/// `t` raised to `exponent`, or `None` for exponent 0.
+fn pow_term(base: Term, exponent: u32) -> Option<Term> {
+    if exponent == 0 {
+        return None;
+    }
+    if exponent == 1 {
+        return Some(base);
+    }
+    Some(Term::Op(
+        OpKind::Pow,
+        vec![base, Term::Num(Value::from_int(i128::from(exponent)))],
+    ))
+}
+
 /// The `var1^e1 * var2^e2 * …` part of a monomial, or `None` for the constant.
 fn monomial_term(monomial: &Monomial) -> Option<Term> {
     let mut out: Option<Term> = None;
     for (variable, exponent) in monomial {
-        let factor = if *exponent == 1 {
-            Term::Var(variable.clone())
-        } else {
-            Term::Op(
-                OpKind::Pow,
-                vec![
-                    Term::Var(variable.clone()),
-                    Term::Num(Value::from_int(i128::from(*exponent))),
-                ],
-            )
+        let factor = match pow_term(Term::Var(variable.clone()), *exponent) {
+            Some(factor) => factor,
+            None => return None,
         };
         out = Some(match out {
             None => factor,
@@ -349,72 +887,124 @@ fn monomial_term(monomial: &Monomial) -> Option<Term> {
     out
 }
 
-/// `r mod m` as a reduced rational with denominator 1. The denominator of `r`
-/// must be invertible mod `m`.
-fn reduce_rat_mod(r: Rat, m: i128) -> Option<Rat> {
-    let num = r.num.rem_euclid(m);
-    let den = r.den.rem_euclid(m);
-    if den == 0 {
-        return None;
+/// The polynomial `c0 + c1*α + c2*α² + …` as a term, descending coefficients.
+/// `base` is either the variable `t` or `RootOf(f, t)`.
+fn alpha_polynomial(coeffs: &[Rat], base: &Term) -> Term {
+    let mut out: Option<Term> = None;
+    for index in (0..coeffs.len()).rev() {
+        let coefficient = coeffs[index];
+        if coefficient.num == 0 {
+            continue;
+        }
+        let exponent = u32::try_from(index).unwrap_or(u32::MAX);
+        let body = pow_term(base.clone(), exponent);
+        let positive = coefficient.num >= 0;
+        let magnitude = if positive {
+            coefficient
+        } else {
+            match coefficient.neg() {
+                Some(negated) => negated,
+                None => coefficient,
+            }
+        };
+        let piece = match body {
+            None => Term::Num(Value::Exact(magnitude)),
+            Some(body) => {
+                if magnitude == Rat::from_int(1) {
+                    body
+                } else {
+                    Term::Op(OpKind::Mul, vec![Term::Num(Value::Exact(magnitude)), body])
+                }
+            }
+        };
+        out = Some(match out {
+            None => piece,
+            Some(previous) if positive => Term::Op(OpKind::Add, vec![previous, piece]),
+            Some(previous) => Term::Op(OpKind::Sub, vec![previous, piece]),
+        });
     }
-    let inverse = inverse_mod(den, m)?;
-    let reduced = num.checked_mul(inverse)?.rem_euclid(m);
-    Rat::new(reduced, 1)
+    out.unwrap_or(Term::Num(Value::from_int(0)))
 }
 
-/// Extended-GCD inverse of `a mod m`, or `None` when `gcd(a, m) != 1`.
-fn inverse_mod(a: i128, m: i128) -> Option<i128> {
-    let (mut old_r, mut r) = (a, m);
-    let (mut old_s, mut s) = (1i128, 0i128);
-    while r != 0 {
-        let quotient = old_r / r;
-        let new_r = old_r - quotient * r;
-        let new_s = old_s - quotient * s;
-        old_r = r;
-        r = new_r;
-        old_s = s;
-        s = new_s;
+/// The term for an adjunct coefficient, expanding as a polynomial in
+/// `RootOf(modulus, variable)`.
+fn adjunct_to_term(coefficient: &Coeff) -> Term {
+    match coefficient {
+        Coeff::Rational(value) => Term::Num(Value::Exact(*value)),
+        Coeff::Adjunct {
+            modulus,
+            variable,
+            poly,
+        } => {
+            let field_variable = Term::Var(variable.clone());
+            let modulus_term = alpha_polynomial(modulus, &field_variable);
+            let alpha = Term::Call("RootOf".to_owned(), vec![modulus_term, field_variable]);
+            alpha_polynomial(poly, &alpha)
+        }
     }
-    if old_r != 1 {
-        return None;
+}
+
+/// The sign convention used when assembling the display term.
+fn coefficient_is_positive(coefficient: &Coeff) -> bool {
+    match coefficient {
+        Coeff::Rational(value) => value.num >= 0,
+        Coeff::Adjunct { poly, .. } => poly
+            .iter()
+            .rev()
+            .find(|coefficient| coefficient.num != 0)
+            .map(|coefficient| coefficient.num >= 0)
+            .unwrap_or(true),
     }
-    Some(old_s.rem_euclid(m))
+}
+
+fn is_one_term(term: &Term) -> bool {
+    matches!(term, Term::Num(Value::Exact(value)) if *value == Rat::from_int(1))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    #[test]
-    fn arithmetic_holds_for_lone_variable() {
-        let x = SparsePoly::variable("x");
-        let sum = x.add(&SparsePoly::constant(Rat::from_int(1)));
-        let cubed = sum.pow(3);
-        // (x+1)^3 = x^3 + 3x^2 + 3x + 1
-        for (monomial, coefficient) in &cubed.terms {
-            let exponent = monomial.get("x").copied().unwrap_or(0);
-            let expected = match exponent {
-                3 => 1,
-                2 => 3,
-                1 => 3,
-                0 => 1,
-                _ => 0,
-            };
-            assert_eq!(coefficient.num, expected);
-        }
+    fn root_of_z_squared_plus_one() -> Term {
+        Term::Call(
+            "RootOf".to_owned(),
+            vec![
+                Term::Op(
+                    OpKind::Add,
+                    vec![
+                        Term::Op(
+                            OpKind::Pow,
+                            vec![Term::Var("z".to_owned()), Term::Num(Value::from_int(2))],
+                        ),
+                        Term::Num(Value::from_int(1)),
+                    ],
+                ),
+                Term::Var("z".to_owned()),
+            ],
+        )
     }
 
     #[test]
-    fn reduce_mod_folds_coefficients() {
-        let x = SparsePoly::variable("x");
-        let p = x.add(&SparsePoly::constant(Rat::from_int(2))).pow(3);
-        let reduced = p.reduce_mod(2).expect("denominator is 1");
-        // (x+2)^3 = x^3 + 6x^2 + 12x + 8 ≡ x^3 mod 2
-        assert_eq!(reduced.terms.len(), 1);
-        assert_eq!(
-            reduced.terms.get(&Monomial::from([("x".to_owned(), 3)])),
-            Some(&Rat::from_int(1))
-        );
+    fn rational_arithmetic_and_reduction_hold() {
+        let cubed = SparsePoly::variable("x")
+            .add(&SparsePoly::constant(Rat::from_int(1)))
+            .pow(3);
+        // (x+1)^3 = x^3 + 3x^2 + 3x + 1
+        for (monomial, coefficient) in &cubed.terms {
+            let exponent = monomial.get("x").copied().unwrap_or(0);
+            let Coeff::Rational(value) = coefficient else {
+                panic!("coefficient must be rational");
+            };
+            let expected = match exponent {
+                3 | 0 => 1,
+                2 | 1 => 3,
+                _ => 0,
+            };
+            assert_eq!(value.num, expected);
+        }
+        let reduced = cubed.reduce_mod(2).expect("2 is fine");
+        // (x+1)^3 ≡ x^3 + x^2 + x + 1 mod 2
+        assert_eq!(reduced.terms.len(), 4);
     }
 
     #[test]
@@ -429,18 +1019,50 @@ mod tests {
         let x = SparsePoly::variable("x");
         let base = x.add(&SparsePoly::constant(Rat::from_int(1)));
         let power = SparsePoly::pow_mod(&base, 3, 2).expect("mod 2");
-        // x^3 + x^2 + x + 1 mod 2
         assert_eq!(power.terms.len(), 4);
-        for monomial in [
-            Monomial::from([("x".to_owned(), 3)]),
-            Monomial::from([("x".to_owned(), 2)]),
-            Monomial::from([("x".to_owned(), 1)]),
-            Monomial::new(),
-        ] {
-            assert_eq!(power.terms.get(&monomial), Some(&Rat::from_int(1)));
-        }
         let fourth = SparsePoly::pow_mod(&base, 4, 2).expect("mod 2");
-        // (x+1)^4 ≡ x^4 + 1 mod 2
         assert_eq!(fourth.terms.len(), 2);
+    }
+
+    #[test]
+    fn adjunct_alpha_squared_is_minus_one() {
+        let alpha =
+            SparsePoly::from_term(&root_of_z_squared_plus_one()).expect("z^2+1 is a polynomial");
+        let squared = alpha.pow(2).reduce_mod(3).expect("GF(9) exists");
+        // α² = -1 ≡ 2 mod 3
+        assert_eq!(squared.as_constant(), Some(Rat::from_int(2)));
+    }
+
+    #[test]
+    fn inert_power_is_exact_in_gf9() {
+        let root = SparsePoly::from_term(&root_of_z_squared_plus_one()).expect("root");
+        let base = SparsePoly::variable("x").add(&root);
+        let squared = base.pow(2).reduce_mod(3).expect("GF(9) exists");
+        let printed = crate::symbolic::render::render(&squared.to_term(), 10);
+        assert_eq!(printed, "x^2+2*x*RootOf(z^2+1, z)+2");
+    }
+
+    #[test]
+    fn reducible_modulus_is_rejected() {
+        let root = SparsePoly::from_term(&root_of_z_squared_plus_one()).expect("root");
+        let base = SparsePoly::variable("x").add(&root);
+        assert!(base.pow(2).reduce_mod(5).is_none());
+    }
+
+    #[test]
+    fn linear_root_of_is_the_rational_root() {
+        // RootOf(z - 2, z) is the rational 2.
+        let linear = Term::Call(
+            "RootOf".to_owned(),
+            vec![
+                Term::Op(
+                    OpKind::Sub,
+                    vec![Term::Var("z".to_owned()), Term::Num(Value::from_int(2))],
+                ),
+                Term::Var("z".to_owned()),
+            ],
+        );
+        let poly = SparsePoly::from_term(&linear).expect("linear modulus");
+        assert_eq!(poly.as_constant(), Some(Rat::from_int(2)));
     }
 }

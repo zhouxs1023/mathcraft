@@ -768,6 +768,21 @@ fn inert_power_computes_under_mod_and_modp1() {
     assert_eq!(eval("Power(2, 10)"), "1024");
     assert_eq!(eval("Power(2, 10) mod 3"), "1");
     assert_eq!(eval("modp1(Power(3, 3), 5)"), "2");
+    // `RootOf(f, t)` is a finite-field element in GF(p^d).
+    assert_eq!(
+        eval("modp1(Power(x + RootOf(z^2+1, z), 2), 3)"),
+        "x^2+2*x*RootOf(z^2+1, z)+2"
+    );
+    // A reducible modulus rejects the RootOf instead of inventing a root.
+    assert_eq!(
+        eval("modp1(Power(x + RootOf(z^2+1, z), 2), 5)"),
+        "modp1(Power(x+RootOf(z^2+1, z), 2), 5)"
+    );
+    // A composite modulus cannot host an adjunct either.
+    assert_eq!(
+        eval("Power(x + RootOf(z^2+1, z), 2) mod 9"),
+        "Power(x+RootOf(z^2+1, z), 2) mod 9"
+    );
 }
 
 #[test]
