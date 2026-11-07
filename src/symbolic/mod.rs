@@ -40,6 +40,7 @@ pub mod normal;
 pub mod pipeline;
 pub mod render;
 pub mod simplify;
+pub mod simplify_options;
 pub mod source;
 pub mod special_fn;
 pub mod statistics;

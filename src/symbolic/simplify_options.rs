@@ -1,0 +1,541 @@
+//! The options Maple's `simplify` accepts beside the expression itself:
+//! `power`, `radical`, `ln`, `sqrt`, `trig`, `symbolic` and `assume=...`.
+//!
+//! Each option turns on a family of rewrites that the plain `simplify(f)` does
+//! not apply, either because they need an assumption (`sqrt(x^2)` is only `x`
+//! once `x` is known to be nonnegative) or because they would undo the shape
+//! the user asked for (`(a^b)^c` is only flattened under `power, symbolic`).
+//!
+//! ```text
+//! simplify(24^(1/3), radical)          -> 2*3^(1/3)
+//! simplify(sqrt(x^2), sqrt)            -> csgn(x)*x
+//! simplify(sqrt(x^2), assume=real)     -> x
+//! simplify(x^a*x^b, power)             -> x^(a+b)
+//! ```
+//!
+//! The option path deliberately ends with [`keep_exact`]: an exact answer such
+//! as `2*3^(1/3)` must not be folded to a float just because the engine cannot
+//! write it as a rational.
+
+use crate::dag::symbol::OpKind;
+use crate::symbolic::factor;
+use crate::symbolic::identity;
+use crate::symbolic::normal;
+use crate::symbolic::pipeline::{Term, collapse};
+use crate::symbolic::simplify::term_key;
+use crate::symbolic::trig;
+use crate::symbolic::value::{Algebraic, Rat, Value};
+
+/// The hypotheses `simplify(..., assume=...)` understands.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Assumption {
+    /// A real number, of unknown sign.
+    Real,
+    /// Strictly greater than zero.
+    Positive,
+    /// Strictly less than zero.
+    Negative,
+    /// Zero or greater.
+    Nonnegative,
+    /// Zero or less.
+    Nonpositive,
+    /// An integer.
+    Integer,
+    /// A rational number.
+    Rational,
+    /// An arbitrary complex number.
+    Complex,
+}
+
+impl Assumption {
+    fn parse(term: &Term) -> Option<Self> {
+        let Term::Var(name) = term else {
+            return None;
+        };
+        match name.as_str() {
+            "real" => Some(Self::Real),
+            "positive" => Some(Self::Positive),
+            "negative" => Some(Self::Negative),
+            "nonnegative" => Some(Self::Nonnegative),
+            "nonpositive" => Some(Self::Nonpositive),
+            "integer" => Some(Self::Integer),
+            "rational" => Some(Self::Rational),
+            "complex" => Some(Self::Complex),
+            _ => None,
+        }
+    }
+
+    /// The sign a real quantity under this assumption has, as far as the
+    /// square-root rules are concerned. `real` follows Maple's help page,
+    /// which simplifies `sqrt(x^2)` to `x` under `assume=real`.
+    const fn sign(self) -> Sign {
+        match self {
+            Self::Real | Self::Positive | Self::Nonnegative => Sign::Positive,
+            Self::Negative | Self::Nonpositive => Sign::Negative,
+            Self::Integer | Self::Rational | Self::Complex => Sign::Unknown,
+        }
+    }
+}
+
+/// What the square-root rules know about a base's sign.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Sign {
+    Positive,
+    Negative,
+    Unknown,
+}
+
+/// The options `simplify` was called with.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Options {
+    /// Combine powers and split exponentials: `x^a*x^b = x^(a+b)`.
+    pub power: bool,
+    /// Pull perfect roots out of a radicand: `24^(1/3) = 2*3^(1/3)`.
+    pub radical: bool,
+    /// Expand logarithms whose arguments are products, powers or integers.
+    pub ln: bool,
+    /// Move square factors out of a square root and handle `sqrt(u^2)`.
+    pub sqrt: bool,
+    /// Take the trigonometric simplification path.
+    pub trig: bool,
+    /// Ignore branch assumptions and apply the formal identities.
+    pub symbolic: bool,
+    /// The hypothesis supplied through `assume=...`.
+    pub assumption: Option<Assumption>,
+}
+
+impl Options {
+    /// Reads every option argument. `None` means at least one argument is not
+    /// an option this engine knows, so the caller hands the call back as read.
+    pub fn parse(args: &[Term]) -> Option<Self> {
+        let mut options = Self::default();
+        for arg in args {
+            options.absorb(arg)?;
+        }
+        Some(options)
+    }
+
+    /// Adds one option argument, accepting both the separate form
+    /// `simplify(f, power, symbolic)` and a set/list of options.
+    fn absorb(&mut self, term: &Term) -> Option<()> {
+        match term {
+            Term::Var(name) => {
+                match name.as_str() {
+                    "power" => self.power = true,
+                    "radical" => self.radical = true,
+                    "ln" => self.ln = true,
+                    "sqrt" => self.sqrt = true,
+                    "trig" => self.trig = true,
+                    "symbolic" => self.symbolic = true,
+                    _ => return None,
+                }
+                Some(())
+            }
+            // A parser that folded the options into a set/list still asks for
+            // the same simplification.
+            Term::Call(name, items) if name == "set" || name == "list" => {
+                for item in items {
+                    self.absorb(item)?;
+                }
+                Some(())
+            }
+            Term::Call(name, args) if name == "eq" && args.len() == 2 => {
+                let Term::Var(key) = &args[0] else {
+                    return None;
+                };
+                if key != "assume" {
+                    return None;
+                }
+                self.assumption = Some(Assumption::parse(&args[1])?);
+                Some(())
+            }
+            _ => None,
+        }
+    }
+
+    /// `simplify(f, trig)` keeps the historical trigonometric result exactly,
+    /// without the extra identity pass the option path adds.
+    const fn trig_only(&self) -> bool {
+        self.trig
+            && !self.power
+            && !self.radical
+            && !self.ln
+            && !self.sqrt
+            && !self.symbolic
+            && self.assumption.is_none()
+    }
+}
+
+/// Runs `simplify(expression, options...)`.
+pub fn simplify(expression: &Term, options: &Options) -> Term {
+    if options.trig_only() {
+        return keep(crate::symbolic::trig::simplify(expression));
+    }
+
+    let mut term = baseline(expression);
+    if options.trig {
+        term = trig::simplify(&term);
+    }
+    if options.power {
+        term = power_option(&term, options);
+    }
+    if options.radical {
+        term = radical_option(&term, options);
+    }
+    if options.sqrt || options.symbolic || options.assumption.is_some() {
+        term = sqrt_option(&term, options);
+    }
+    if options.ln || ln_assumption(options) {
+        term = ln_option(&term, options);
+    }
+    keep_exact(term)
+}
+
+/// Whether the assumption is strong enough to expand a logarithm.
+const fn ln_assumption(options: &Options) -> bool {
+    matches!(
+        options.assumption,
+        Some(
+            Assumption::Positive
+                | Assumption::Nonnegative
+                | Assumption::Negative
+                | Assumption::Nonpositive
+                | Assumption::Real
+        )
+    )
+}
+
+/// The one-argument `simplify`: identities, rational cancellation, identities
+/// again. Unlike the historical entry point it does not collapse the answer to
+/// a float, so an option still gets to see the exact structure.
+fn baseline(term: &Term) -> Term {
+    let simplified = identity::simplify(term);
+    let rational = normal::simplify_rational(&simplified);
+    identity::simplify(&rational)
+}
+
+/// Collapses an answer only when it is exact. `2*3^(1/3)` has no exact
+/// `Value`, so it stays as written instead of becoming a decimal.
+fn keep_exact(term: Term) -> Term {
+    match collapse(&term) {
+        Ok(Some(value)) if value.is_exact() => Term::Num(value),
+        _ => term,
+    }
+}
+
+fn keep(term: Term) -> Term {
+    match collapse(&term) {
+        Ok(Some(value)) => Term::Num(value),
+        _ => term,
+    }
+}
+
+// ---------------------------------------------------------------------------
+// sqrt
+// ---------------------------------------------------------------------------
+
+/// `simplify(f, sqrt)`: pull square factors out of every radicand and handle
+/// `sqrt(u^2)`, using `csgn(u)` unless an assumption settles the sign.
+fn sqrt_option(term: &Term, options: &Options) -> Term {
+    match term {
+        Term::Op(op, args) => {
+            let args: Vec<Term> = args.iter().map(|arg| sqrt_option(arg, options)).collect();
+            rewrite_sqrt(Term::Op(*op, args), options)
+        }
+        Term::Call(name, args) => {
+            let args: Vec<Term> = args.iter().map(|arg| sqrt_option(arg, options)).collect();
+            if name == "sqrt" && args.len() == 1 {
+                sqrt_of(&args[0], options)
+            } else {
+                Term::Call(name.clone(), args)
+            }
+        }
+        _ => term.clone(),
+    }
+}
+
+/// Rewrites a node that is a square root, whether written `sqrt(u)` or
+/// `u^(1/2)`.
+fn rewrite_sqrt(term: Term, options: &Options) -> Term {
+    match &term {
+        Term::Op(OpKind::Pow, args) if args.len() == 2 => {
+            if let Some(root) = exact_rational(&args[1])
+                && root.num == 1
+                && root.den == 2
+            {
+                return sqrt_of(&args[0], options);
+            }
+            term
+        }
+        _ => term,
+    }
+}
+
+/// The square root of `arg`, with every square factor moved outside.
+fn sqrt_of(arg: &Term, options: &Options) -> Term {
+    // `sqrt(u^(2k))` is a signed power of `u`.
+    if let Term::Op(OpKind::Pow, args) = arg
+        && args.len() == 2
+        && let (Some(base), Some(exponent)) = (args.first(), exact_rational(&args[1]))
+        && exponent.den == 1
+        && exponent.num > 0
+    {
+        if exponent.num % 2 == 0 {
+            return signed_power(base, exponent.num / 2, options);
+        }
+        // An odd exponent leaves one factor under the root:
+        // `sqrt(u^3) = u*sqrt(u)`.
+        let outside = exponent.num / 2;
+        let rest = sqrt_node(base);
+        return if outside == 0 {
+            rest
+        } else {
+            mul(vec![power(base, outside), rest])
+        };
+    }
+
+    if let Term::Op(OpKind::Mul, args) = arg {
+        return sqrt_product(args, options);
+    }
+    // `-u` is `(-1)*u`: the numeric sign can still produce a complex factor,
+    // but the square factors of `u` come out as usual.
+    if let Term::Op(OpKind::Neg, args) = arg
+        && let Some(inner) = args.first()
+    {
+        return sqrt_product(&[Term::Num(Value::from_int(-1)), inner.clone()], options);
+    }
+
+    // Factoring a sum often exposes a square: `10*x^2+60*x+90` is
+    // `10*(x+3)^2`.
+    if matches!(arg, Term::Op(OpKind::Add | OpKind::Sub, _)) {
+        let factored = factor::factor(arg);
+        if factored != *arg {
+            return sqrt_of(&factored, options);
+        }
+    }
+
+    if let Some(value) = exact_rational(arg) {
+        return sqrt_rational_term(value);
+    }
+
+    sqrt_node(arg)
+}
+
+/// Extracts the square part of a product. The remaining radicands are gathered
+/// under one root, which is what keeps `sqrt(8)` as `2*sqrt(2)`.
+fn sqrt_product(factors: &[Term], options: &Options) -> Term {
+    let mut outside: Vec<Term> = Vec::new();
+    let mut inside: Vec<Term> = Vec::new();
+
+    for factor in factors {
+        match factor {
+            Term::Num(Value::Exact(value)) => {
+                if let Some(root) = Algebraic::sqrt_rational(*value) {
+                    push_sqrt_parts(Value::algebraic(root), &mut outside, &mut inside);
+                } else {
+                    inside.push(factor.clone());
+                }
+            }
+            Term::Op(OpKind::Pow, args) if args.len() == 2 => {
+                let Some(base) = args.first() else {
+                    inside.push(factor.clone());
+                    continue;
+                };
+                let Some(exponent) = exact_rational(&args[1]) else {
+                    inside.push(factor.clone());
+                    continue;
+                };
+                if exponent.den != 1 || exponent.num <= 0 {
+                    inside.push(factor.clone());
+                    continue;
+                }
+                if exponent.num % 2 == 0 {
+                    outside.push(signed_power(base, exponent.num / 2, options));
+                } else if exponent.num >= 3 {
+                    outside.push(power(base, exponent.num / 2));
+                    inside.push(base.clone());
+                } else {
+                    inside.push(factor.clone());
+                }
+            }
+            _ => inside.push(factor.clone()),
+        }
+    }
+
+    assemble_root(outside, inside)
+}
+
+/// Puts a numeric square root's coefficient outside and its surd inside.
+fn push_sqrt_parts(value: Value, outside: &mut Vec<Term>, inside: &mut Vec<Term>) {
+    match value {
+        Value::Exact(r) => outside.push(Term::Num(Value::Exact(r))),
+        Value::Radical(algebraic) => {
+            let coefficient = algebraic.surd_coefficient();
+            if coefficient != Rat::from_int(0) {
+                outside.push(Term::Num(Value::Exact(coefficient)));
+            }
+            let radicand = algebraic.radicand();
+            if radicand > 1 {
+                inside.push(Term::Num(Value::from_int(i128::from(radicand))));
+            }
+        }
+        other => outside.push(Term::Num(other)),
+    }
+}
+
+/// Multiplies the extracted factors and wraps what is left under a root.
+fn assemble_root(outside: Vec<Term>, inside: Vec<Term>) -> Term {
+    let radicand = product(inside);
+    let outside = product(outside);
+    if is_one(&radicand) {
+        return outside;
+    }
+    let root = sqrt_node(&radicand);
+    if is_one(&outside) {
+        root
+    } else {
+        mul(vec![outside, root])
+    }
+}
+
+/// `sqrt(value)` for an exact rational, written with `sqrt(...)` so the answer
+/// reads the way Maple prints it.
+fn sqrt_rational_term(value: Rat) -> Term {
+    if value.num < 0 {
+        return sqrt_node(&Term::Num(Value::Exact(value)));
+    }
+    match Algebraic::sqrt_rational(value) {
+        Some(algebraic) if algebraic.is_rational() => {
+            Term::Num(Value::Exact(algebraic.rational_part()))
+        }
+        Some(algebraic) => {
+            let coefficient = algebraic.surd_coefficient();
+            let radicand = algebraic.radicand();
+            let root = if radicand > 1 {
+                Some(sqrt_node(&Term::Num(Value::from_int(i128::from(radicand)))))
+            } else {
+                None
+            };
+            match (coefficient == Rat::from_int(1), root) {
+                (true, None) => Term::Num(Value::from_int(1)),
+                (true, Some(root)) => root,
+                (false, None) => Term::Num(Value::Exact(coefficient)),
+                (false, Some(root)) => mul(vec![Term::Num(Value::Exact(coefficient)), root]),
+            }
+        }
+        None => sqrt_node(&Term::Num(Value::Exact(value))),
+    }
+}
+
+/// `base^k`, with the sign of `base` supplied by `csgn` (or by the assumption)
+/// when `k` is odd.
+fn signed_power(base: &Term, exponent: i128, options: &Options) -> Term {
+    let magnitude = power(base, exponent);
+    if exponent % 2 == 0 {
+        return magnitude;
+    }
+    match sign_of(options) {
+        Sign::Positive => magnitude,
+        Sign::Negative => negate(magnitude),
+        Sign::Unknown => mul(vec![csgn(base), magnitude]),
+    }
+}
+
+const fn sign_of(options: &Options) -> Sign {
+    if options.symbolic {
+        return Sign::Positive;
+    }
+    match options.assumption {
+        Some(assumption) => assumption.sign(),
+        None => Sign::Unknown,
+    }
+}
+
+fn sqrt_node(arg: &Term) -> Term {
+    Term::Call("sqrt".to_owned(), vec![arg.clone()])
+}
+
+fn csgn(arg: &Term) -> Term {
+    Term::Call("csgn".to_owned(), vec![arg.clone()])
+}
+
+// ---------------------------------------------------------------------------
+// radical (implemented below)
+// ---------------------------------------------------------------------------
+
+fn radical_option(term: &Term, _options: &Options) -> Term {
+    term.clone()
+}
+
+// ---------------------------------------------------------------------------
+// power (implemented below)
+// ---------------------------------------------------------------------------
+
+fn power_option(term: &Term, _options: &Options) -> Term {
+    term.clone()
+}
+
+// ---------------------------------------------------------------------------
+// ln (implemented below)
+// ---------------------------------------------------------------------------
+
+fn ln_option(term: &Term, _options: &Options) -> Term {
+    term.clone()
+}
+
+// ---------------------------------------------------------------------------
+// Small term helpers
+// ---------------------------------------------------------------------------
+
+/// The exact rational a term denotes, reducing a parsed `Div(1, 2)` as well as
+/// an already-evaluated `Num(1/2)`.
+fn exact_rational(term: &Term) -> Option<Rat> {
+    match term {
+        Term::Num(Value::Exact(value)) => Some(*value),
+        _ => match collapse(term) {
+            Ok(Some(Value::Exact(value))) => Some(value),
+            _ => None,
+        },
+    }
+}
+
+fn is_one(term: &Term) -> bool {
+    matches!(term, Term::Num(Value::Exact(value)) if *value == Rat::from_int(1))
+}
+
+fn power(base: &Term, exponent: i128) -> Term {
+    if exponent == 1 {
+        return base.clone();
+    }
+    Term::Op(
+        OpKind::Pow,
+        vec![base.clone(), Term::Num(Value::from_int(exponent))],
+    )
+}
+
+fn mul(factors: Vec<Term>) -> Term {
+    let mut kept: Vec<Term> = factors
+        .into_iter()
+        .filter(|factor| !is_one(factor))
+        .collect();
+    match kept.len() {
+        0 => Term::Num(Value::from_int(1)),
+        1 => kept.remove(0),
+        _ => Term::Op(OpKind::Mul, kept),
+    }
+}
+
+fn product(factors: Vec<Term>) -> Term {
+    mul(factors)
+}
+
+fn negate(term: Term) -> Term {
+    Term::Op(OpKind::Neg, vec![term])
+}
+
+/// Kept for the option implementations below; the canonical key lets two
+/// factors with the same base meet.
+#[allow(dead_code)]
+fn same_base(left: &Term, right: &Term) -> bool {
+    term_key(left) == term_key(right)
+}

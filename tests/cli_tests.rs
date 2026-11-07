@@ -645,6 +645,44 @@ fn simplify_with_trig_uses_the_trigonometric_rules() {
 }
 
 #[test]
+fn simplify_with_sqrt_option_matches_maple_help_page() {
+    // Square factors come out of a numeric radicand.
+    assert_eq!(eval("simplify(sqrt(90/121), sqrt)"), "3*sqrt(10)/11");
+    assert_eq!(eval("simplify(sqrt(50), sqrt)"), "5*sqrt(2)");
+    // `sqrt(x^2)` keeps the sign in `csgn` unless an assumption settles it.
+    assert_eq!(eval("simplify(sqrt(x^2), sqrt)"), "csgn(x)*x");
+    assert_eq!(eval("simplify(sqrt(x^4), sqrt)"), "x^2");
+    assert_eq!(eval("simplify((x^2)^(1/2), sqrt)"), "csgn(x)*x");
+    // A polynomial is factored first, exposing its square.
+    assert_eq!(
+        eval("simplify(sqrt(10*x^2+60*x+90), sqrt)"),
+        "sqrt(10)*csgn(x+3)*(x+3)"
+    );
+    // Square factors are taken from a product.
+    assert_eq!(eval("simplify(sqrt(18*x^2), sqrt)"), "3*sqrt(2)*csgn(x)*x");
+    // Two radicals that meet still cancel.
+    assert_eq!(eval("simplify(sqrt(6)-sqrt(2)*sqrt(3), sqrt)"), "0");
+    // The identity pass keeps working alongside the option.
+    assert_eq!(
+        eval("simplify(sqrt(x^2)+sin(x)^2+cos(x)^2, sqrt)"),
+        "csgn(x)*x+1"
+    );
+}
+
+#[test]
+fn simplify_with_assumptions_settles_the_sign() {
+    assert_eq!(eval("simplify(sqrt(x^2), assume=real)"), "x");
+    assert_eq!(eval("simplify(sqrt(x^2), assume=positive)"), "x");
+    assert_eq!(eval("simplify(sqrt(x^2), assume=nonnegative)"), "x");
+    assert_eq!(eval("simplify(sqrt(x^2), assume=negative)"), "-x");
+    assert_eq!(eval("simplify(sqrt(x^2), assume=nonpositive)"), "-x");
+    assert_eq!(eval("simplify(sqrt(x^2), sqrt, symbolic)"), "x");
+    // Without an option or an assumption, the branch-dependent rewrite stays
+    // out of the plain form.
+    assert_eq!(eval("simplify(sqrt(x^2))"), "sqrt(x^2)");
+}
+
+#[test]
 fn an_equation_stays_an_equation_and_a_lone_name_assigns() {
     // An equation is a statement, so both sides may well be numbers.
     assert_eq!(eval("5=2"), "5=2");

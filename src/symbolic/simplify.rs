@@ -171,7 +171,8 @@ impl Product {
     /// Canonical factor order, then repeated factors become powers
     /// (`a*a*a` is `a^3`).
     pub fn finish(&mut self) {
-        self.factors.sort_by_key(|a| (rank_of(a), term_key(a)));
+        self.factors
+            .sort_by_key(|a| (factor_order(a), term_key(a)));
         let mut merged: Vec<Term> = Vec::with_capacity(self.factors.len());
         for factor in std::mem::take(&mut self.factors) {
             let (factor_base, factor_exponent) = integer_power_parts(&factor);
@@ -861,6 +862,16 @@ pub const fn symbol_of(op: OpKind) -> char {
         OpKind::Mod => '%',
         OpKind::Neg => '~',
     }
+}
+
+/// Print order for a product factor. `csgn` reads best in front of the factor
+/// it qualifies (`csgn(x)*x`, the way Maple writes `sqrt(x^2)`), so it ties
+/// with a plain symbol and its name breaks the tie.
+fn factor_order(term: &Term) -> u8 {
+    if matches!(term, Term::Call(name, _) if name == "csgn") {
+        return 0;
+    }
+    rank_of(term)
 }
 
 /// Print order: symbols first, then constants, powers, calls, and the rest.

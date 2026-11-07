@@ -217,23 +217,15 @@ fn simplify(children: &[Term]) -> Option<Term> {
             let rational = crate::symbolic::normal::simplify_rational(&simplified);
             Some(keep(crate::symbolic::identity::simplify(&rational)))
         }
-        [expression, option] if is_trig_option(option) => {
-            Some(keep(crate::symbolic::trig::simplify(expression)))
+        [expression, options @ ..] if !options.is_empty() => {
+            // `simplify(f, trig, ...)` and the other Maple options share one
+            // parser; an unknown option still hands the call back as read.
+            let options = crate::symbolic::simplify_options::Options::parse(options)?;
+            Some(crate::symbolic::simplify_options::simplify(
+                expression, &options,
+            ))
         }
         _ => None,
-    }
-}
-
-/// Whether an option argument asks for trigonometric simplification.
-fn is_trig_option(term: &Term) -> bool {
-    match term {
-        Term::Var(name) => name == "trig",
-        // A parser that folded `trig` into a set/list would still be asking
-        // for the same option; accept both containers.
-        Term::Call(name, items) if name == "set" || name == "list" => {
-            items.iter().any(is_trig_option)
-        }
-        _ => false,
     }
 }
 
