@@ -40,7 +40,7 @@ Anything exported only from `src/symbolic/mod.rs` and not referenced by those th
 | Maple command | Status | What actually works | Main limitation |
 |---|---|---|---|
 | `eval` | ✅ | Multiple substitutions: `eval(f, x=a, y=b)` | No assumptions, no `eval` of inert forms beyond substitution |
-| `simplify` | ⚠️ | Like terms, common factors, rational cancellation and common denominators, combined fractional and negative integer powers, repeated square roots and reciprocal powers, standard trig/log/exp identities; negative powers print as Maple reciprocals (`1/x^2`); `simplify(f, trig)` uses a common angle and the Pythagorean relations | Fixed identity list; no assumption-aware simplification, and only the `trig` option is recognised |
+| `simplify` | ⚠️ | Like terms, common factors, rational cancellation and common denominators, combined fractional and negative integer powers, repeated square roots and reciprocal powers, standard trig/log/exp identities; negative powers print as Maple reciprocals (`1/x^2`); `simplify(f, trig)` uses a common angle and the Pythagorean relations; `sqrt`, `radical`, `power` and `ln` options plus `symbolic` and `assume=real/positive/negative/nonnegative/nonpositive/integer/rational/complex` | Fixed identity list; no full assumption system, no Maple's minimal-total-degree rational algorithm; `ln` branch table and `radnormal`/`rationalize`/`evalc` are not implemented |
 | `expand` | ⚠️ | Distributes products, integer powers, `a^(b+c)` | No full Maple `expand` options (`trig`, `ln`, `power`, `mod`, etc.) |
 | `factor` | ⚠️ | Common factors, rational roots, `x^2-y^2`, `x^3-1`-style identities | No extension fields, no multivariate factorization beyond simple cases |
 | `normal` | ⚠️ | Common denominator, simple cancellation, numeric content in lowest terms | Rational-function normalization only; no algebraic extensions |
@@ -276,7 +276,8 @@ These are the most important compatibility issues to fix or document.
 
 - [x] **`simplify`, `trig` option**: common-angle reduction, Pythagorean relations for `sin`/`cos` and `sinh`/`cosh`, factoring, and `tan`/`cot` cancellation.
 - [x] **`simplify`, general form**: rational cancellation and common denominators, combined fractional and negative integer powers, repeated square roots, reciprocal powers, and the standard identities.
-- [ ] **Simplification**: `radnormal`, `rationalize`, `evalc`, `simplify` with `power`/`radical`/`ln` options.
+- [x] **`simplify`, `sqrt`/`radical`/`power`/`ln` options**: sign-aware square roots, perfect-power extraction, same-base power combining and `exp`/`ln` rewriting, integer logarithm factoring and assumption-driven log splits. A limited `assume=...` enumeration stands in for Maple's assumption system.
+- [ ] **Simplification**: `radnormal`, `rationalize`, `evalc`.
 - [ ] **`convert`**: `sincos`, `expln`, `phase`, `polar`, `fullparfrac`, `Laplace`, `Fourier`, `list`, `set`, `base`, `binary`, `decimal`, `bytes`, `Matrix`, `Vector`.
 - [ ] **Linear algebra**: canonical `Rank`, `RowSpace`, `ColumnSpace`, `Adjoint`, `HermitianTranspose`, `JordanForm`, `LUDecomposition`, `QRDecomposition`, `SingularValues`, `LeastSquares`, `MatrixExponential`, symbolic matrices.
 - [ ] **`LinearAlgebra` package**: `with(LinearAlgebra)`, package-qualified calls, matrix indexing/slicing.
