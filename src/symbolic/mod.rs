@@ -36,6 +36,7 @@ pub mod factor;
 pub mod identity;
 pub mod int;
 pub mod linear_algebra;
+pub mod modp1;
 pub mod normal;
 pub mod pipeline;
 pub mod poly;

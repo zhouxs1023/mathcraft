@@ -304,7 +304,7 @@ fn reduce_by_modulus(poly: &[Rat], modulus: &[Rat]) -> Option<Vec<Rat>> {
 
 /// The mod-`p` monic version of `poly` (lowest degree first), with decimals
 /// of denominators inverted. `None` when a denominator vanishes mod `p`.
-fn monic_mod_p(poly: &[Rat], prime: i128) -> Option<Vec<i128>> {
+pub(crate) fn monic_mod_p(poly: &[Rat], prime: i128) -> Option<Vec<i128>> {
     if prime < 2 {
         return None;
     }
@@ -328,7 +328,7 @@ fn monic_mod_p(poly: &[Rat], prime: i128) -> Option<Vec<i128>> {
 /// Every monic polynomial of `degree` over GF(p). Feasible while `p^k ≤ 10^6`;
 /// larger search spaces are refused (the adjunct is then rejected, which
 /// matches Maple's domain strictness for composite fields).
-fn monic_polys_of_degree(degree: usize, prime: i128) -> Option<Vec<Vec<i128>>> {
+pub(crate) fn monic_polys_of_degree(degree: usize, prime: i128) -> Option<Vec<Vec<i128>>> {
     let count = prime.checked_pow(degree as u32)?;
     if count > 1_000_000 {
         return None;
@@ -347,7 +347,7 @@ fn monic_polys_of_degree(degree: usize, prime: i128) -> Option<Vec<Vec<i128>>> {
     Some(out)
 }
 
-fn evaluate_mod_p(coeffs: &[i128], x: i128, prime: i128) -> i128 {
+pub(crate) fn evaluate_mod_p(coeffs: &[i128], x: i128, prime: i128) -> i128 {
     let mut accumulator = 0i128;
     for coefficient in coeffs.iter().rev() {
         accumulator = (accumulator * x + coefficient).rem_euclid(prime);
@@ -356,7 +356,7 @@ fn evaluate_mod_p(coeffs: &[i128], x: i128, prime: i128) -> i128 {
 }
 
 /// Integer polynomial division mod `p`, returning `(quotient, remainder)`.
-fn poly_divmod_mod_p(
+pub(crate) fn poly_divmod_mod_p(
     dividend: &[i128],
     divisor: &[i128],
     prime: i128,
@@ -383,7 +383,7 @@ fn poly_divmod_mod_p(
     Some((trim_i128(quotient, prime), remainder))
 }
 
-fn trim_i128(poly: Vec<i128>, prime: i128) -> Vec<i128> {
+pub(crate) fn trim_i128(poly: Vec<i128>, prime: i128) -> Vec<i128> {
     let mut out: Vec<i128> = poly.into_iter().map(|c| c.rem_euclid(prime)).collect();
     while out.last() == Some(&0) {
         out.pop();
@@ -394,7 +394,7 @@ fn trim_i128(poly: Vec<i128>, prime: i128) -> Vec<i128> {
 /// Whether a monic polynomial over GF(p) has no nontrivial factor. The root
 /// test settles degrees 2 and 3; higher degrees also enumerate monic
 /// candidates of every degree up to `d/2`.
-fn is_irreducible_mod_p(poly: &[i128], prime: i128) -> bool {
+pub(crate) fn is_irreducible_mod_p(poly: &[i128], prime: i128) -> bool {
     let degree = poly.len().saturating_sub(1);
     if prime < 2 || degree == 0 {
         return false;
@@ -473,7 +473,7 @@ fn monicize(poly: &[Rat]) -> Option<Vec<Rat>> {
         .collect()
 }
 
-fn reduce_rat_mod(r: Rat, m: i128) -> Option<Rat> {
+pub(crate) fn reduce_rat_mod(r: Rat, m: i128) -> Option<Rat> {
     if m < 2 {
         return None;
     }
@@ -488,7 +488,7 @@ fn reduce_rat_mod(r: Rat, m: i128) -> Option<Rat> {
 }
 
 /// Extended-GCD inverse of `a mod m`, or `None` when `gcd(a, m) != 1`.
-fn inverse_mod(a: i128, m: i128) -> Option<i128> {
+pub(crate) fn inverse_mod(a: i128, m: i128) -> Option<i128> {
     if m == 1 {
         return Some(0);
     }
@@ -566,6 +566,30 @@ impl SparsePoly {
             Some(Coeff::Adjunct { .. }) => None,
             None => Some(Rat::from_int(0)),
         }
+    }
+
+    /// The coefficients of a univariate polynomial in `variable`, lowest
+    /// degree first. `None` when a term mentions another variable or has a
+    /// non-rational coefficient (an adjunct).
+    pub fn univariate_coefficients(&self, variable: &str) -> Option<Vec<Rat>> {
+        let mut coefficients = Vec::new();
+        for (monomial, coefficient) in &self.terms {
+            if monomial.keys().any(|name| name != variable) {
+                return None;
+            }
+            let Coeff::Rational(rational) = coefficient else {
+                return None;
+            };
+            let index = match monomial.get(variable) {
+                Some(exponent) => usize::try_from(*exponent).ok()?,
+                None => 0,
+            };
+            if coefficients.len() <= index {
+                coefficients.resize(index + 1, Rat::from_int(0));
+            }
+            coefficients[index] = coefficients[index].add(*rational)?;
+        }
+        Some(trim(coefficients))
     }
 
     fn insert(&mut self, monomial: Monomial, coefficient: Coeff) -> Option<()> {

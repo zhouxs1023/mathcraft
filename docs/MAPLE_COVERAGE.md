@@ -113,7 +113,7 @@ Anything exported only from `src/symbolic/mod.rs` and not referenced by those th
 | Combinatorial | ✅ | `fact`/`factorial`, `binomial` | `fact` is non-Maple; integer/exact scope |
 | Numeric aggregation | ✅ | `min`, `max`, `hypot` | Numeric argument lists, not general Maple sequences/lists |
 | Integer arithmetic | ⚠️ | `mod`, `rem`, `iquo`, `irem` | `rem` is polynomial remainder in one variable; the 2-argument numeric form keeps the float-remainder fallback |
-| Inert `Power` / `modp1` | ✅ | `Power(a, n)` placeholder, infix `&^`, `Power(a, n) mod m`, `modp1(Power(a, n), m)` | Exact multivariate rational coefficients; `RootOf(f, t)` acts as a finite-field coefficient when `m` is prime and `f` is irreducible mod `m` |
+| Inert `Power` / `modp1` | ✅ | `Power(a, n)` placeholder, infix `&^`, `Power(a, n) mod m`, `modp1(Power(a, n), m)`, plus the `modp1` data-structure API (§1.7) | Exact multivariate rational coefficients; `RootOf(f, t)` acts as a finite-field coefficient when `m` is prime and `f` is irreducible mod `m` |
 | Complex parts | ⚠️ | `re`/`Re`, `im`/`Im`, `arg`/`argument`, `conjugate` | Numeric/complex values; symbolic simplification limited. Lowercase `re`/`im`/`arg` are non-Maple |
 | Evaluation | ⚠️ | `evalf` | `call_builtin` uses `f64`; the separate `bigfloat` path supports higher precision |
 | Angle conversion | ✅ | `radians`, `degrees` | Numeric |
@@ -143,6 +143,44 @@ Anything exported only from `src/symbolic/mod.rs` and not referenced by those th
 | `MatrixMultiply` | ⚠️ | Matrix product | **Not a standard Maple top-level name**; Maple uses `.` or `MatrixMatrixMultiply` |
 
 Missing linear-algebra surface includes `Rank` (canonical name), `RowSpace`, `ColumnSpace`, `Adjoint`, `HermitianTranspose`, `JordanForm`, `LUDecomposition`, `QRDecomposition`, `SingularValues`, `LeastSquares`, `MatrixExponential`, `MatrixPower`, symbolic matrices, and indexing/slicing.
+
+### 1.7 `modp1` data structure
+
+A `modp1` object is a dense univariate polynomial over `Z_n`. The calculator
+carries it through the expression tree as an internal marker, so it can be
+assigned to a name and handed to later `modp1` calls. It prints as its reduced
+polynomial (the existing output format, without an appended ` mod n`).
+
+| Group | Implemented commands | Notes |
+|---|---|---|
+| Conversion | `ConvertIn`, `ConvertOut`, `Prime` | `ConvertIn` accepts a polynomial or a coefficient sequence (`ConvertIn(list(...), x)`, `ConvertIn(1,2,3,x)`); `ConvertOut` without an indeterminate answers the coefficients lowest degree first |
+| Construction | `Zero`, `One`, `Constant`, `Monomial`, `Randpoly` | `Randpoly` uses a deterministic generator so output is reproducible |
+| Queries | `Degree`, `Ldegree`, `Coeff`, `Lcoeff`, `Tcoeff`, `Indeterminate`, `Modulus`, `IsZero`, `IsOne`, `IsConstant` | `Degree(0) = 0`, `Ldegree(0) = 1` |
+| Arithmetic | `Add`, `Subtract`, `Multiply`, `Power`, `Diff`, `Eval`, `Shift`, `Translate`, `UNormal` | `UNormal` fails when the leading coefficient is not a unit |
+| Division and GCD | `Quo`, `Rem`, `Divide`, `Prem`, `Gcd`, `Gcdex`, `Lcm`, `Powmod`, `Resultant` | Requires a prime modulus; `Gcdex(...,s,t)` answers the sequence `g, s, t` (no assignment) |
+| Roots and factorization | `Roots`, `Factors`, `Sqrfree`, `Irreduc` | Trial enumeration / division; requires a prime modulus |
+| Interpolation | `Interp` | Point lists are written with `list(...)` because `[...]` literals do not parse |
+
+Still unevaluated: `Chrem`, `Det`, `Embed`, `Smith`. There is no matrix or list
+literal entry point and the Chinese-remainder calling convention was not
+confirmed, so these calls are returned unchanged rather than guessed at.
+
+Limitations:
+
+- The object is univariate. A multivariate argument falls back to the older
+  coefficient-wise `mod` reduction and answers a plain expression, not a
+  `modp1` object.
+- `RootOf` coefficients cannot live in a `ModPoly`; those expressions keep the
+  sparse-polynomial path and answer a plain reduced expression.
+- Multi-value answers (`ConvertOut`, `Roots`, `Factors`, `Sqrfree`, `Gcdex` with
+  `s, t`) are rendered as a comma-separated expression sequence, because `{}`
+  and `[]` are not parsed.
+- A composite modulus leaves the field-dependent commands (`Quo`, `Rem`,
+  `Divide`, `Prem`, `Gcd`, `Gcdex`, `Lcm`, `Powmod`, `Resultant`, `Roots`,
+  `Factors`, `Sqrfree`, `Irreduc`) unevaluated.
+- Root and factor searches give up above one million enumeration candidates.
+- A `modp1` object answers a polynomial, not Maple's printed `... mod n` form;
+  this matches the existing calculator tests.
 
 ---
 
@@ -279,6 +317,7 @@ These are the most important compatibility issues to fix or document.
 - [x] **`simplify`, general form**: rational cancellation and common denominators, combined fractional and negative integer powers, repeated square roots, reciprocal powers, and the standard identities.
 - [x] **`simplify`, `sqrt`/`radical`/`power`/`ln` options**: sign-aware square roots, perfect-power extraction, same-base power combining and `exp`/`ln` rewriting, integer logarithm factoring and assumption-driven log splits. A limited `assume=...` enumeration stands in for Maple's assumption system.
 - [x] **Inert `Power` and modular polynomials**: `Power(a, n)` / `&^` placeholders, `mod`/`modp1` evaluation over exact multivariate rational polynomials, and `RootOf` coefficients in `GF(p^d)`.
+- [x] **`modp1` data-structure API**: conversion, construction, queries, arithmetic, division/GCD, roots and factorization over `Z_n[x]`, with field-dependent commands refusing composite moduli (§1.7).
 - [ ] **Simplification**: `radnormal`, `rationalize`, `evalc`.
 - [ ] **`convert`**: `sincos`, `expln`, `phase`, `polar`, `fullparfrac`, `Laplace`, `Fourier`, `list`, `set`, `base`, `binary`, `decimal`, `bytes`, `Matrix`, `Vector`.
 - [ ] **Linear algebra**: canonical `Rank`, `RowSpace`, `ColumnSpace`, `Adjoint`, `HermitianTranspose`, `JordanForm`, `LUDecomposition`, `QRDecomposition`, `SingularValues`, `LeastSquares`, `MatrixExponential`, symbolic matrices.
@@ -318,6 +357,7 @@ These are the most important compatibility issues to fix or document.
 15. **`packages` contains many placeholders.** See the table in §2.5.
 16. **Help text has at least one inconsistency.** It says `sqrt(2)` stays exact in one section and shows `1.414213562` in the Examples section.
 17. **Inert `Power` needs a non-negative integer exponent and `m ≥ 2`.** A symbol exponent or a non-integer modulus leaves the inert form unevaluated; a `RootOf` coefficient requires a prime modulus and an irreducible modulus polynomial, and is otherwise left unevaluated.
+18. **`modp1` is a univariate `Z_n[x]` structure.** Multivariate and `RootOf`-coefficient arguments fall back to plain reduced expressions; `Chrem`/`Det`/`Embed`/`Smith` stay unevaluated; multi-value answers print as comma-separated sequences because list/set literals do not parse (§1.7).
 
 ---
 

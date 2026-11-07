@@ -311,6 +311,8 @@ pub fn collapse(term: &Term) -> Result<Option<Value>, String> {
                         | "DotProduct"
                         | "Norm"
                         | "MatrixMultiply"
+                        | "__modp1"
+                        | "exprseq"
                 )
             {
                 return Ok(None);

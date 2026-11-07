@@ -55,6 +55,11 @@ pub fn precedence_of(term: &Term) -> u8 {
         // `mod` reaches us as a function call but prints as an infix word
         // operator.
         Term::Call(name, args) if name == "mod" && args.len() == 2 => PREC_MUL,
+        // A `modp1` object prints as its polynomial in an atom position; the
+        // infix it might print as is already handled inside the marker.
+        Term::Call(name, args) if name == "__modp1" && args.len() == 3 => PREC_ATOM,
+        // An expression sequence is a list of operands, not a factor.
+        Term::Call(name, _) if name == "exprseq" => PREC_ATOM,
         // `=` is an infix function node, and it binds looser than anything.
         Term::Call(name, args) if name == "eq" && args.len() == 2 => PREC_EQ,
         _ => PREC_ATOM,
@@ -149,6 +154,18 @@ pub fn raw_render(term: &Term, digits: usize) -> String {
         Term::Const(name) => (*name).to_owned(),
         Term::Var(name) => name.clone(),
         Term::Call(name, args) => {
+            // A `modp1` object prints as its reduced polynomial.
+            if name == "__modp1" && args.len() == 3 {
+                return render(&args[0], digits);
+            }
+            // Maple's expression sequence prints comma-separated.
+            if name == "exprseq" {
+                return args
+                    .iter()
+                    .map(|argument| raw_at(argument, 0, digits))
+                    .collect::<Vec<_>>()
+                    .join(", ");
+            }
             // `=` is a function node but reads as an infix operator.
             if name == "eq" && args.len() == 2 {
                 format!(

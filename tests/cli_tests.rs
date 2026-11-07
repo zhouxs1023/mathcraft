@@ -803,6 +803,191 @@ fn inert_power_computes_under_mod_and_modp1() {
 }
 
 #[test]
+fn modp1_converts_and_queries() {
+    let lines = run(
+        r#"a := modp1(x^4-x^2+2, 11)
+a
+modp1(ConvertOut(a), 11)
+modp1(ConvertOut(a, x), 11)
+modp1(Coeff(a,2),11)
+modp1(Degree(a),11)
+modp1(Ldegree(a),11)
+modp1(Lcoeff(a),11)
+modp1(Tcoeff(a),11)
+modp1(Indeterminate(a),11)
+modp1(Modulus(a),11)
+modp1(IsZero(a),11)
+modp1(IsOne(a),11)
+modp1(IsConstant(a),11)
+modp1(Zero(x),11)
+modp1(One(x),11)
+modp1(Constant(5,x),11)
+modp1(Monomial(3,2,x),11)
+modp1(Diff(a),11)
+modp1(Eval(a,2),11)
+modp1(Shift(a,2),11)
+:quit
+"#,
+    );
+    assert_eq!(
+        lines,
+        vec![
+            // The assignment displays the reduced polynomial.
+            "10*x^2+x^4+2",
+            "10*x^2+x^4+2",
+            // ConvertOut without an indeterminate is the coefficient sequence,
+            // constant term first.
+            "2, 0, 10, 0, 1",
+            "10*x^2+x^4+2",
+            "10",
+            "4",
+            "0",
+            "1",
+            "2",
+            "x",
+            "11",
+            "false",
+            "false",
+            "false",
+            "0",
+            "1",
+            "5",
+            "3*x^2",
+            "4*x^3+9*x",
+            "3",
+            "2*x^2+10*x^4+x^6",
+        ]
+    );
+}
+
+#[test]
+fn modp1_arithmetic_and_division() {
+    let lines = run(
+        r#"a := modp1(x^4-x^2+2, 11)
+b := modp1(x^2+3*x+1, 11)
+modp1(Add(a,b),11)
+modp1(Subtract(a,b),11)
+modp1(Multiply(a,b),11)
+modp1(Power(b,3),11)
+modp1(Quo(a,b),11)
+modp1(Rem(a,b),11)
+modp1(Divide(a,b),11)
+modp1(Prem(a,b),11)
+modp1(Gcd(a,b),11)
+modp1(Gcdex(a,b),11)
+modp1(Lcm(a,b),11)
+modp1(Powmod(b,5,a),11)
+modp1(Resultant(a,b),11)
+modp1(Translate(b,2),11)
+modp1(UNormal(b),11)
+:quit
+"#,
+    );
+    assert_eq!(
+        lines,
+        vec![
+            "10*x^2+x^4+2",
+            "x^2+3*x+1",
+            "x^4+3*x+3",
+            "9*x^2+x^4+8*x+1",
+            "x^2+8*x^3+3*x^5+x^6+6*x+2",
+            "8*x^2+x^3+8*x^4+9*x^5+x^6+9*x+1",
+            "x^2+8*x+7",
+            "4*x+6",
+            "false",
+            "4*x+6",
+            "1",
+            "1",
+            "x^2+8*x^3+3*x^5+x^6+6*x+2",
+            "7*x^2+3*x^3+4*x+9",
+            "2",
+            "x^2+7*x",
+            "x^2+3*x+1",
+        ]
+    );
+}
+
+#[test]
+fn modp1_roots_factors_and_sequences() {
+    let lines = run(
+        r#"b := modp1(x^2+3*x+1, 11)
+a := modp1(x^4-x^2+2, 11)
+modp1(Roots(b),11)
+modp1(Factors(a),11)
+modp1(Sqrfree(a),11)
+modp1(Sqrfree(x^3+x^2),11)
+modp1(Irreduc(x^2+1),11)
+modp1(Irreduc(b),11)
+modp1(Randpoly(3,x),11)
+modp1(Prime(1))
+modp1(Interp(list(0,1,2), list(1,2,5), x), 11)
+modp1(ConvertIn(list(1,2,3), x), 11)
+modp1(ConvertIn(1,2,3,x), 11)
+:quit
+"#,
+    );
+    assert_eq!(
+        lines,
+        vec![
+            "x^2+3*x+1",
+            "10*x^2+x^4+2",
+            // Roots and their multiplicities.
+            "2, 1, 6, 1",
+            // Unit, then each factor with its multiplicity.
+            "1, x+4, 1, x+7, 1, x^2+4, 1",
+            "1, 10*x^2+x^4+2, 1",
+            "1, x+1, 1, x, 2",
+            "true",
+            "false",
+            "6*x^2+x^3+2*x+1",
+            "3037000453",
+            "x^2+1",
+            "3*x^2+2*x+1",
+            "3*x^2+2*x+1",
+        ]
+    );
+}
+
+#[test]
+fn modp1_field_commands_refuse_a_composite_modulus() {
+    // Quotients, gcds, roots, resultants and irreducibility need a field, so a
+    // composite modulus leaves the whole call unevaluated.
+    assert_eq!(
+        eval("modp1(Quo(x^2-1, x-1), 4)"),
+        "modp1(Quo(x^2-1, x-1), 4)"
+    );
+    assert_eq!(
+        eval("modp1(Divide(x^2-1, x-1), 4)"),
+        "modp1(Divide(x^2-1, x-1), 4)"
+    );
+    assert_eq!(
+        eval("modp1(Gcd(x^2-1, x-1), 4)"),
+        "modp1(Gcd(x^2-1, x-1), 4)"
+    );
+    assert_eq!(
+        eval("modp1(Roots(x^2-1), 4)"),
+        "modp1(Roots(x^2-1), 4)"
+    );
+    assert_eq!(
+        eval("modp1(Resultant(x^2-1, x-1), 4)"),
+        "modp1(Resultant(x^2-1, x-1), 4)"
+    );
+    assert_eq!(
+        eval("modp1(Irreduc(x^2+1), 4)"),
+        "modp1(Irreduc(x^2+1), 4)"
+    );
+    assert_eq!(
+        eval("modp1(Factors(x^2-1), 4)"),
+        "modp1(Factors(x^2-1), 4)"
+    );
+    // A coefficient that is not invertible modulo the modulus blocks `UNormal`.
+    assert_eq!(
+        eval("modp1(UNormal(2*x+1), 4)"),
+        "modp1(UNormal(2*x+1), 4)"
+    );
+}
+
+#[test]
 fn simplify_with_assumptions_settles_the_sign() {
     assert_eq!(eval("simplify(sqrt(x^2), assume=real)"), "x");
     assert_eq!(eval("simplify(sqrt(x^2), assume=positive)"), "x");
