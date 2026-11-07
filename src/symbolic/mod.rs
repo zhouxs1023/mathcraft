@@ -38,6 +38,7 @@ pub mod int;
 pub mod linear_algebra;
 pub mod normal;
 pub mod pipeline;
+pub mod poly;
 pub mod render;
 pub mod simplify;
 pub mod simplify_options;
