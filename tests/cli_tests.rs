@@ -752,6 +752,25 @@ fn simplify_with_ln_option_factors_and_uses_assumptions() {
 }
 
 #[test]
+fn inert_power_computes_under_mod_and_modp1() {
+    // Maple's inert `Power(a, n)` placeholder: display-only on its own.
+    assert_eq!(eval("Power(x+1, 3)"), "Power(x+1, 3)");
+    // `mod` and `modp1` consume the inert form and reduce the exact answer.
+    assert_eq!(eval("Power(x+1, 3) mod 2"), "x^2+x^3+x+1");
+    assert_eq!(eval("Power(x+1, 4) mod 2"), "x^4+1");
+    assert_eq!(eval("modp1(Power(x+1, 3), 2)"), "x^2+x^3+x+1");
+    assert_eq!(eval("modp1(Power(x+1, 4), 2)"), "x^4+1");
+    // The infix `&^` is the same operation as `Power`.
+    assert_eq!(eval("x &^ 3"), "Power(x, 3)");
+    // Multivariate bases reduce too.
+    assert_eq!(eval("Power(x*y+1, 2) mod 2"), "x^2*y^2+1");
+    // A numeric inert Power still folds to a number.
+    assert_eq!(eval("Power(2, 10)"), "1024");
+    assert_eq!(eval("Power(2, 10) mod 3"), "1");
+    assert_eq!(eval("modp1(Power(3, 3), 5)"), "2");
+}
+
+#[test]
 fn simplify_with_assumptions_settles_the_sign() {
     assert_eq!(eval("simplify(sqrt(x^2), assume=real)"), "x");
     assert_eq!(eval("simplify(sqrt(x^2), assume=positive)"), "x");

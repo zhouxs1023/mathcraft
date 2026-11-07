@@ -75,6 +75,8 @@ pub fn precedence_table() -> PrecedenceTable {
     // `.` is Maple's matrix multiplication operator: `A.B` builds
     // `eq?` no — `MatrixMultiply(A, B)`.
     table.register_op(".", 3, false);
+    // `&^` is Maple's inert power operator: `x &^ 3` is `Power(x, 3)`.
+    table.register_op("&^", 3, true);
     table
 }
 

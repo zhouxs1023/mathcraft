@@ -103,6 +103,8 @@ pub fn command(name: &str, children: &[Term]) -> Option<Term> {
         "DotProduct" => linear_algebra::linear_algebra_command("DotProduct", children),
         "Norm" => linear_algebra::linear_algebra_command("Norm", children),
         "MatrixMultiply" => linear_algebra::linear_algebra_command("MatrixMultiply", children),
+        "&^" => power_inert(children),
+        "mod" | "modp1" => mod_command(children),
         "D" => D_command(children),
         "Limit" => lazy_command("Limit", children),
         "Diff" => lazy_command("Diff", children),
@@ -2023,7 +2025,8 @@ pub fn int_command(children: &[Term]) -> Option<Term> {
                             }
                             _ => return None,
                         };
-                        let antideriv = int::int(&[result.clone(), Term::Var(variable.to_owned())])?;
+                        let antideriv =
+                            int::int(&[result.clone(), Term::Var(variable.to_owned())])?;
                         let f_hi = substitute(&antideriv, variable, &Term::Num(hi_val));
                         let f_lo = substitute(&antideriv, variable, &Term::Num(lo_val));
                         let v_hi = value_of(&f_hi)?;
@@ -2405,6 +2408,55 @@ fn product_command(children: &[Term]) -> Option<Term> {
     }
 
     None
+}
+
+/// `Power` — inert form of a power (display only, does not compute).
+fn power_inert(children: &[Term]) -> Option<Term> {
+    if children.len() != 2 {
+        return None;
+    }
+    Some(Term::Call("Power".to_owned(), children.to_vec()))
+}
+
+/// `Power(a, n) mod m` (and `modp1`): the inert power meets an integer
+/// modulus. The base is read as a multivariate polynomial with rational
+/// coefficients, raised to the exact power, and reduced mod `m`.
+///
+/// Plain `mod(x, 3)` without an inert Power inside is left alone so the
+/// display layer can print it unchanged, the way Maple prints it.
+fn mod_command(children: &[Term]) -> Option<Term> {
+    if children.len() != 2 {
+        return None;
+    }
+    let [argument, modulus] = children else {
+        return None;
+    };
+    let value = collapse(modulus).ok().flatten()?;
+    let Value::Exact(rational) = value else {
+        return None;
+    };
+    if rational.den != 1 {
+        return None;
+    }
+    let modulus = rational.num;
+    if modulus < 2 {
+        return None;
+    }
+
+    fn contains_inert_power(term: &Term) -> bool {
+        match term {
+            Term::Call(name, args) if (name == "Power" || name == "&^") && args.len() == 2 => true,
+            Term::Op(_, args) | Term::Call(_, args) => args.iter().any(contains_inert_power),
+            _ => false,
+        }
+    }
+
+    if !contains_inert_power(argument) {
+        return None;
+    }
+    let poly = crate::symbolic::poly::SparsePoly::from_term(argument)?;
+    let reduced = poly.reduce_mod(modulus)?;
+    Some(reduced.to_term())
 }
 
 /// `Sum` — inert form of sum (display only, does not compute).

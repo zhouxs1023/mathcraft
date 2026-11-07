@@ -286,6 +286,16 @@ pub fn call_builtin(name: &str, args: &[Value]) -> Result<Value, String> {
             arity(2)?;
             power_checked(a, b)?
         }
+        // Maple's inert `Power(a, n)` with both arguments numeric collapses
+        // like the ordinary power operator.
+        "Power" => {
+            arity(2)?;
+            power_checked(a, b)?
+        }
+        "modp1" => {
+            arity(2)?;
+            floor_mod(a, b)
+        }
         "nroot" | "surd" => {
             arity(2)?;
             power_checked(a, Value::from_int(1).div(b))?
