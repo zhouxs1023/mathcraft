@@ -113,6 +113,7 @@ Anything exported only from `src/symbolic/mod.rs` and not referenced by those th
 | Combinatorial | ✅ | `fact`/`factorial`, `binomial` | `fact` is non-Maple; integer/exact scope |
 | Numeric aggregation | ✅ | `min`, `max`, `hypot` | Numeric argument lists, not general Maple sequences/lists |
 | Integer arithmetic | ⚠️ | `mod`, `rem`, `iquo`, `irem` | `rem` is polynomial remainder in one variable; the 2-argument numeric form keeps the float-remainder fallback |
+| Inert `Power` / `modp1` | ✅ | `Power(a, n)` placeholder, infix `&^`, `Power(a, n) mod m`, `modp1(Power(a, n), m)` | Exact multivariate rational coefficients; `RootOf(f, t)` acts as a finite-field coefficient when `m` is prime and `f` is irreducible mod `m` |
 | Complex parts | ⚠️ | `re`/`Re`, `im`/`Im`, `arg`/`argument`, `conjugate` | Numeric/complex values; symbolic simplification limited. Lowercase `re`/`im`/`arg` are non-Maple |
 | Evaluation | ⚠️ | `evalf` | `call_builtin` uses `f64`; the separate `bigfloat` path supports higher precision |
 | Angle conversion | ✅ | `radians`, `degrees` | Numeric |
@@ -277,6 +278,7 @@ These are the most important compatibility issues to fix or document.
 - [x] **`simplify`, `trig` option**: common-angle reduction, Pythagorean relations for `sin`/`cos` and `sinh`/`cosh`, factoring, and `tan`/`cot` cancellation.
 - [x] **`simplify`, general form**: rational cancellation and common denominators, combined fractional and negative integer powers, repeated square roots, reciprocal powers, and the standard identities.
 - [x] **`simplify`, `sqrt`/`radical`/`power`/`ln` options**: sign-aware square roots, perfect-power extraction, same-base power combining and `exp`/`ln` rewriting, integer logarithm factoring and assumption-driven log splits. A limited `assume=...` enumeration stands in for Maple's assumption system.
+- [x] **Inert `Power` and modular polynomials**: `Power(a, n)` / `&^` placeholders, `mod`/`modp1` evaluation over exact multivariate rational polynomials, and `RootOf` coefficients in `GF(p^d)`.
 - [ ] **Simplification**: `radnormal`, `rationalize`, `evalc`.
 - [ ] **`convert`**: `sincos`, `expln`, `phase`, `polar`, `fullparfrac`, `Laplace`, `Fourier`, `list`, `set`, `base`, `binary`, `decimal`, `bytes`, `Matrix`, `Vector`.
 - [ ] **Linear algebra**: canonical `Rank`, `RowSpace`, `ColumnSpace`, `Adjoint`, `HermitianTranspose`, `JordanForm`, `LUDecomposition`, `QRDecomposition`, `SingularValues`, `LeastSquares`, `MatrixExponential`, symbolic matrices.
@@ -315,6 +317,7 @@ These are the most important compatibility issues to fix or document.
 14. **`special_fn` relies on numerical approximations.** Quadrature, series truncation, and Runge–Kutta integration are accurate in their stated domains but do not provide Maple's analytic continuation, branch tracking, or symbolic identities.
 15. **`packages` contains many placeholders.** See the table in §2.5.
 16. **Help text has at least one inconsistency.** It says `sqrt(2)` stays exact in one section and shows `1.414213562` in the Examples section.
+17. **Inert `Power` needs a non-negative integer exponent and `m ≥ 2`.** A symbol exponent or a non-integer modulus leaves the inert form unevaluated; a `RootOf` coefficient requires a prime modulus and an irreducible modulus polynomial, and is otherwise left unevaluated.
 
 ---
 

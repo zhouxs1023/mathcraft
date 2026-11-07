@@ -752,6 +752,23 @@ fn simplify_with_ln_option_factors_and_uses_assumptions() {
 }
 
 #[test]
+fn mod_reduces_polynomial_coefficients() {
+    // `mod` reduces every coefficient of an exact polynomial, like Maple.
+    assert_eq!(eval("(3*x^2+1) mod 2"), "x^2+1");
+    assert_eq!(eval("(x+1)^2 mod 3"), "x^2+2*x+1");
+    assert_eq!(eval("(x-5) mod 3"), "x+1");
+    assert_eq!(eval("(x*y+3) mod 2"), "x*y+1");
+    // A denominator is inverted mod the modulus.
+    assert_eq!(eval("(1/2*x+5) mod 3"), "2*x+2");
+    // `modp1` is the dense modular-polynomial spelling.
+    assert_eq!(eval("modp1(x^2+3, 2)"), "x^2+1");
+    // The inert `Mod` form stays put; only the operator computes.
+    assert_eq!(eval("Mod(x^2+1, 2)"), "Mod(x^2+1, 2)");
+    // Non-polynomial arguments keep the symbolic remainder.
+    assert_eq!(eval("sin(x) mod 2"), "sin(x) mod 2");
+}
+
+#[test]
 fn inert_power_computes_under_mod_and_modp1() {
     // Maple's inert `Power(a, n)` placeholder: display-only on its own.
     assert_eq!(eval("Power(x+1, 3)"), "Power(x+1, 3)");

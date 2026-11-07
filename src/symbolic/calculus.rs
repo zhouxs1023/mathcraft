@@ -2422,8 +2422,9 @@ fn power_inert(children: &[Term]) -> Option<Term> {
 /// modulus. The base is read as a multivariate polynomial with rational
 /// coefficients, raised to the exact power, and reduced mod `m`.
 ///
-/// Plain `mod(x, 3)` without an inert Power inside is left alone so the
-/// display layer can print it unchanged, the way Maple prints it.
+/// A plain polynomial reduces coefficient-wise too — Maple's `3*x^2+1 mod 2`
+/// answers `x^2+1`. Anything that is not an exact polynomial stays untouched
+/// for the display layer or the numeric `floor_mod` fallback.
 fn mod_command(children: &[Term]) -> Option<Term> {
     if children.len() != 2 {
         return None;
@@ -2443,17 +2444,6 @@ fn mod_command(children: &[Term]) -> Option<Term> {
         return None;
     }
 
-    fn contains_inert_power(term: &Term) -> bool {
-        match term {
-            Term::Call(name, args) if (name == "Power" || name == "&^") && args.len() == 2 => true,
-            Term::Op(_, args) | Term::Call(_, args) => args.iter().any(contains_inert_power),
-            _ => false,
-        }
-    }
-
-    if !contains_inert_power(argument) {
-        return None;
-    }
     let poly = crate::symbolic::poly::SparsePoly::from_term(argument)?;
     let reduced = poly.reduce_mod(modulus)?;
     Some(reduced.to_term())
