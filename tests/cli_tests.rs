@@ -670,6 +670,29 @@ fn simplify_with_sqrt_option_matches_maple_help_page() {
 }
 
 #[test]
+fn simplify_with_radical_option_extracts_perfect_powers() {
+    // A cube root keeps the part that is not a perfect cube.
+    assert_eq!(eval("simplify(24^(1/3), radical)"), "2*3^(1/3)");
+    // A negative exponent is rationalised rather than left in the denominator.
+    assert_eq!(eval("simplify(24^(-1/3), radical)"), "1/6*3^(2/3)");
+    // Each radicand is reduced on its own.
+    assert_eq!(
+        eval("simplify(6^(1/3)+25^(1/3), radical)"),
+        "6^(1/3)+5^(2/3)"
+    );
+    assert_eq!(eval("simplify(50^(1/2), radical)"), "5*sqrt(2)");
+    // Perfect powers move completely outside the root.
+    assert_eq!(eval("simplify(16^(1/4), radical)"), "2");
+    assert_eq!(eval("simplify(81^(1/4), radical)"), "3");
+    assert_eq!(eval("simplify(32^(2/5), radical)"), "4");
+    // A product's perfect parts come out factor by factor.
+    assert_eq!(eval("simplify((8*x^3)^(1/3), radical)"), "2*x");
+    assert_eq!(eval("simplify((24*x^3)^(1/3), radical)"), "2*x*3^(1/3)");
+    // An odd root of a negative number stays real.
+    assert_eq!(eval("simplify((-8)^(1/3), radical)"), "-2");
+}
+
+#[test]
 fn simplify_with_assumptions_settles_the_sign() {
     assert_eq!(eval("simplify(sqrt(x^2), assume=real)"), "x");
     assert_eq!(eval("simplify(sqrt(x^2), assume=positive)"), "x");

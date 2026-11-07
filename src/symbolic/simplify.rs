@@ -171,8 +171,7 @@ impl Product {
     /// Canonical factor order, then repeated factors become powers
     /// (`a*a*a` is `a^3`).
     pub fn finish(&mut self) {
-        self.factors
-            .sort_by_key(|a| (factor_order(a), term_key(a)));
+        self.factors.sort_by_key(|a| (factor_order(a), term_key(a)));
         let mut merged: Vec<Term> = Vec::with_capacity(self.factors.len());
         for factor in std::mem::take(&mut self.factors) {
             let (factor_base, factor_exponent) = integer_power_parts(&factor);
@@ -734,6 +733,10 @@ pub fn simplify(term: &Term, digits: usize) -> String {
     }
     // A collected sum prints structurally, so its coefficients stay factored.
     if let Some(content) = crate::symbolic::collect::collected(term) {
+        return raw_render(content, digits);
+    }
+    // A held exact answer prints as the expression it protects.
+    if let Some(content) = crate::symbolic::simplify_options::held(term) {
         return raw_render(content, digits);
     }
     if let Term::Op(OpKind::Add | OpKind::Sub, _) = term {

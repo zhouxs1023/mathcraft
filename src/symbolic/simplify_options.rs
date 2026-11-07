@@ -26,6 +26,34 @@ use crate::symbolic::simplify::term_key;
 use crate::symbolic::trig;
 use crate::symbolic::value::{Algebraic, Rat, Value};
 
+/// The marker that keeps an exact answer from being folded to a float by the
+/// numeric display layer. `simplify(24^(1/3), radical)` must print
+/// `2*3^(1/3)`, not `2.884499141`.
+pub const HOLD: &str = "__hold";
+
+/// The content of a [`HOLD`] marker.
+pub fn held(term: &Term) -> Option<&Term> {
+    match term {
+        Term::Call(name, args) if name == HOLD && args.len() == 1 => args.first(),
+        _ => None,
+    }
+}
+
+fn hold(term: Term) -> Term {
+    Term::Call(HOLD.to_owned(), vec![term])
+}
+
+/// Whether every number in the tree is exact, so a non-exact `collapse` is
+/// the engine's floating-point fallback rather than something the user asked
+/// for with a decimal literal.
+fn is_exact_expression(term: &Term) -> bool {
+    match term {
+        Term::Num(value) => value.is_exact(),
+        Term::Op(_, args) | Term::Call(_, args) => args.iter().all(is_exact_expression),
+        Term::Const(_) | Term::Var(_) => true,
+    }
+}
+
 /// The hypotheses `simplify(..., assume=...)` understands.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Assumption {
@@ -219,6 +247,9 @@ fn baseline(term: &Term) -> Term {
 fn keep_exact(term: Term) -> Term {
     match collapse(&term) {
         Ok(Some(value)) if value.is_exact() => Term::Num(value),
+        // An exact expression the engine can only approximate (`3^(1/3)`)
+        // keeps its written form.
+        Ok(Some(_)) if is_exact_expression(&term) => hold(term),
         _ => term,
     }
 }
@@ -460,11 +491,250 @@ fn csgn(arg: &Term) -> Term {
 }
 
 // ---------------------------------------------------------------------------
-// radical (implemented below)
+// radical
 // ---------------------------------------------------------------------------
 
-fn radical_option(term: &Term, _options: &Options) -> Term {
-    term.clone()
+/// `simplify(f, radical)`: pull perfect `q`-th powers out of every
+/// `base^(p/q)`, combine the remaining radicands into the smallest form, and
+/// rationalise a negative exponent so `24^(-1/3)` reads `3^(2/3)/6`.
+fn radical_option(term: &Term, options: &Options) -> Term {
+    match term {
+        Term::Op(op, args) => {
+            let args: Vec<Term> = args
+                .iter()
+                .map(|arg| radical_option(arg, options))
+                .collect();
+            let node = Term::Op(*op, args);
+            if let Term::Op(OpKind::Pow, pow) = &node
+                && pow.len() == 2
+                && let Some(exponent) = exact_rational(&pow[1])
+                && exponent.den > 1
+            {
+                return radical_factor(&pow[0], exponent);
+            }
+            node
+        }
+        Term::Call(name, args) => {
+            let args: Vec<Term> = args
+                .iter()
+                .map(|arg| radical_option(arg, options))
+                .collect();
+            Term::Call(name.clone(), args)
+        }
+        _ => term.clone(),
+    }
+}
+
+/// Rewrites `factor^exponent` with `exponent = p/q`.
+fn radical_factor(factor: &Term, exponent: Rat) -> Term {
+    match factor {
+        Term::Num(Value::Exact(value)) => {
+            radical_numeric(*value, exponent).unwrap_or_else(|| power_rat(factor, exponent))
+        }
+        // `(u^k)^(p/q) = u^(k*p/q)`.
+        Term::Op(OpKind::Pow, args) if args.len() == 2 => {
+            if let Some(inner) = integer_exponent(&args[1])
+                && let Some(scaled) = exponent.mul(Rat::from_int(inner))
+            {
+                return radical_factor(&args[0], scaled);
+            }
+            power_rat(factor, exponent)
+        }
+        Term::Op(OpKind::Mul, args) => {
+            let terms = args
+                .iter()
+                .map(|arg| radical_factor(arg, exponent))
+                .collect();
+            mul(terms)
+        }
+        // A sum is factored first so a perfect power becomes a product.
+        Term::Op(OpKind::Add | OpKind::Sub, _) => {
+            let factored = factor::factor(factor);
+            if factored != *factor {
+                return radical_factor(&factored, exponent);
+            }
+            power_rat(factor, exponent)
+        }
+        // `(-u)^(1/q)` is real for odd `q`.
+        Term::Op(OpKind::Neg, args) if args.len() == 1 && exponent.den % 2 == 1 => {
+            match args.first() {
+                Some(inner) => negate(radical_factor(inner, exponent)),
+                None => power_rat(factor, exponent),
+            }
+        }
+        _ => power_rat(factor, exponent),
+    }
+}
+
+/// The exact `q`-th-root extraction for a rational base.
+fn radical_numeric(value: Rat, exponent: Rat) -> Option<Term> {
+    let power = i64::try_from(exponent.num).ok()?;
+    if power.unsigned_abs() > 4096 {
+        return None;
+    }
+    let q = u32::try_from(exponent.den).ok()?;
+    let powered = value.pow_int(power)?;
+    let negative = powered.num < 0;
+    if negative && q % 2 == 0 {
+        return None;
+    }
+    let magnitude = if negative { powered.neg()? } else { powered };
+
+    let (numerator, question_numerator) = root_parts(magnitude.num.unsigned_abs(), q)?;
+    let (denominator, question_denominator) = root_parts(magnitude.den.unsigned_abs(), q)?;
+
+    // Rationalise the denominator: `1/(c*R^(1/q))` is `R^((q-1)/q)/(c*R)`.
+    let mut coefficient = Rat::new(
+        i128::try_from(numerator).ok()?,
+        i128::try_from(denominator).ok()?,
+    )?;
+    if question_denominator > 1 {
+        coefficient = coefficient.div(Rat::from_int(i128::try_from(question_denominator).ok()?))?;
+    }
+    let coefficient = if negative {
+        coefficient.neg()?
+    } else {
+        coefficient
+    };
+    if coefficient.num == 0 {
+        return Some(Term::Num(Value::from_int(0)));
+    }
+
+    let mut terms = Vec::new();
+    if coefficient != Rat::from_int(1) || (question_numerator == 1 && question_denominator == 1) {
+        terms.push(Term::Num(Value::Exact(coefficient)));
+    }
+    if question_numerator > 1 {
+        terms.push(radicand_term(question_numerator, 1, q)?);
+    }
+    if question_denominator > 1 {
+        terms.push(radicand_term(question_denominator, q - 1, q)?);
+    }
+    Some(mul(terms))
+}
+
+/// Splits `n` into `(outside^q, inside)`, where every prime factor that occurs
+/// at least `q` times is moved outside.
+fn root_parts(n: u128, q: u32) -> Option<(u128, u128)> {
+    let mut outside = 1u128;
+    let mut inside = 1u128;
+    for (prime, exponent) in prime_factors(n) {
+        let whole = exponent / q;
+        let rest = exponent % q;
+        outside = outside.checked_mul(pow_u128(prime, whole)?)?;
+        inside = inside.checked_mul(pow_u128(prime, rest)?)?;
+    }
+    Some((outside, inside))
+}
+
+fn prime_factors(mut n: u128) -> Vec<(u128, u32)> {
+    let mut factors = Vec::new();
+    if n < 2 {
+        return factors;
+    }
+    let mut twos = 0;
+    while n.is_multiple_of(2) {
+        n /= 2;
+        twos += 1;
+    }
+    if twos > 0 {
+        factors.push((2, twos));
+    }
+    let mut prime = 3u128;
+    while prime <= n / prime {
+        let mut exponent = 0;
+        while n.is_multiple_of(prime) {
+            n /= prime;
+            exponent += 1;
+        }
+        if exponent > 0 {
+            factors.push((prime, exponent));
+        }
+        prime += 2;
+    }
+    if n > 1 {
+        factors.push((n, 1));
+    }
+    factors
+}
+
+fn pow_u128(base: u128, exponent: u32) -> Option<u128> {
+    let mut result = 1u128;
+    for _ in 0..exponent {
+        result = result.checked_mul(base)?;
+    }
+    Some(result)
+}
+
+/// `radicand^(numerator/q)`, preferring `sqrt(...)` for a square root and a
+/// smaller base when the radicand is a perfect power (`25^(1/3)` is `5^(2/3)`).
+fn radicand_term(radicand: u128, numerator: u32, q: u32) -> Option<Term> {
+    if radicand <= 1 || numerator == 0 {
+        return Some(Term::Num(Value::from_int(1)));
+    }
+    if let Some((base, power)) = perfect_power(radicand) {
+        let exponent = Rat::new(i128::from(power) * i128::from(numerator), i128::from(q))?;
+        return Some(power_rat(
+            &Term::Num(Value::from_int(base as i128)),
+            exponent,
+        ));
+    }
+    let exponent = Rat::new(i128::from(numerator), i128::from(q))?;
+    let base = Term::Num(Value::from_int(i128::try_from(radicand).ok()?));
+    if exponent.den == 2 {
+        return Some(sqrt_node(&base));
+    }
+    Some(power_rat(&base, exponent))
+}
+
+/// `n = base^power` when `n` is a perfect power, with the largest `power`.
+fn perfect_power(n: u128) -> Option<(u128, u32)> {
+    if n < 2 {
+        return None;
+    }
+    let factors = prime_factors(n);
+    let mut power = 0u32;
+    for (_, exponent) in &factors {
+        power = gcd_u32(power, *exponent);
+    }
+    if power < 2 {
+        return None;
+    }
+    let mut base = 1u128;
+    for (prime, exponent) in factors {
+        base = base.checked_mul(pow_u128(prime, exponent / power)?)?;
+    }
+    Some((base, power))
+}
+
+fn gcd_u32(mut a: u32, mut b: u32) -> u32 {
+    while b != 0 {
+        let rest = a % b;
+        a = b;
+        b = rest;
+    }
+    a
+}
+
+fn integer_exponent(term: &Term) -> Option<i128> {
+    let value = exact_rational(term)?;
+    (value.den == 1).then_some(value.num)
+}
+
+fn power_rat(base: &Term, exponent: Rat) -> Term {
+    if exponent.num == 0 {
+        return Term::Num(Value::from_int(1));
+    }
+    if exponent == Rat::from_int(1) {
+        return base.clone();
+    }
+    if exponent.den == 1 {
+        return power(base, exponent.num);
+    }
+    Term::Op(
+        OpKind::Pow,
+        vec![base.clone(), Term::Num(Value::Exact(exponent))],
+    )
 }
 
 // ---------------------------------------------------------------------------

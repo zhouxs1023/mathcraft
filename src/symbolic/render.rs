@@ -40,6 +40,10 @@ pub fn precedence_of(term: &Term) -> u8 {
     if let Some(content) = collect::collected(term) {
         return precedence_of(content);
     }
+    // A held exact answer binds like the expression it protects.
+    if let Some(content) = crate::symbolic::simplify_options::held(term) {
+        return precedence_of(content);
+    }
     match term {
         Term::Op(OpKind::Add | OpKind::Sub, _) => PREC_ADD,
         Term::Op(OpKind::Mul | OpKind::Div | OpKind::Mod, _) => PREC_MUL,
@@ -134,6 +138,10 @@ pub fn raw_render(term: &Term, digits: usize) -> String {
     }
     // A collected marker prints structurally, so `(a+1)*x` stays factored.
     if let Some(content) = collect::collected(term) {
+        return raw_render(content, digits);
+    }
+    // A held exact answer prints as the expression it protects.
+    if let Some(content) = crate::symbolic::simplify_options::held(term) {
         return raw_render(content, digits);
     }
     match term {

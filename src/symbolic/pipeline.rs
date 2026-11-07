@@ -270,6 +270,7 @@ pub fn collapse(term: &Term) -> Result<Option<Value>, String> {
                         | "limit"
                         | "solve"
                         | "simplify"
+                        | "__hold"
                         | "numer"
                         | "denom"
                         | "coeff"
