@@ -95,11 +95,17 @@ pub enum Assumption {
 }
 
 impl Assumption {
-    fn parse(term: &Term) -> Option<Self> {
+    /// Reads a property term (`positive`, `integer`, …).
+    pub fn parse(term: &Term) -> Option<Self> {
         let Term::Var(name) = term else {
             return None;
         };
-        match name.as_str() {
+        Self::from_name(name)
+    }
+
+    /// The property a Maple type name stands for (`positive`, `posint`, …).
+    pub fn from_name(name: &str) -> Option<Self> {
+        match name {
             "real" => Some(Self::Real),
             "positive" => Some(Self::Positive),
             "negative" => Some(Self::Negative),
@@ -124,7 +130,7 @@ impl Assumption {
     /// The sign a real quantity under this assumption has, as far as the
     /// square-root rules are concerned. `real` follows Maple's help page,
     /// which simplifies `sqrt(x^2)` to `x` under `assume=real`.
-    const fn sign(self) -> Sign {
+    pub(crate) const fn sign(self) -> Sign {
         match self {
             Self::Real
             | Self::Positive
@@ -144,12 +150,12 @@ impl Assumption {
     }
 
     /// Whether the assumption rules out a non-real value.
-    const fn is_real(self) -> bool {
+    pub const fn is_real(self) -> bool {
         !matches!(self, Self::Complex)
     }
 
     /// Whether the assumption forces an integer value.
-    const fn is_integer(self) -> bool {
+    pub const fn is_integer(self) -> bool {
         matches!(
             self,
             Self::Integer
@@ -166,7 +172,7 @@ impl Assumption {
 
     /// The parity an integer assumption carries: `Some(true)` is even,
     /// `Some(false)` is odd.
-    const fn parity(self) -> Option<bool> {
+    pub const fn parity(self) -> Option<bool> {
         match self {
             Self::Even => Some(true),
             Self::Odd => Some(false),
@@ -175,7 +181,7 @@ impl Assumption {
     }
 
     /// Whether the assumption guarantees a nonnegative value.
-    const fn is_nonnegative(self) -> bool {
+    pub const fn is_nonnegative(self) -> bool {
         matches!(
             self,
             Self::Positive
@@ -188,7 +194,7 @@ impl Assumption {
     }
 
     /// Whether the assumption guarantees a nonpositive value.
-    const fn is_nonpositive(self) -> bool {
+    pub const fn is_nonpositive(self) -> bool {
         matches!(
             self,
             Self::Negative | Self::Nonpositive | Self::NegInt | Self::NonPosInt
@@ -196,7 +202,7 @@ impl Assumption {
     }
 
     /// Whether the assumption guarantees the value is not zero.
-    const fn is_nonzero(self) -> bool {
+    pub const fn is_nonzero(self) -> bool {
         matches!(
             self,
             Self::Positive
@@ -212,14 +218,14 @@ impl Assumption {
 
 /// What the square-root rules know about a base's sign.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Sign {
+pub(crate) enum Sign {
     Positive,
     Negative,
     Unknown,
 }
 
 /// The options `simplify` was called with.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Options {
     /// Combine powers and split exponentials: `x^a*x^b = x^(a+b)`.
     pub power: bool,
@@ -249,6 +255,9 @@ pub struct Options {
     pub log: bool,
     /// The hypothesis supplied through `assume=...`.
     pub assumption: Option<Assumption>,
+    /// The session assumptions collected by `assume(x > 0)`, keyed by
+    /// variable. A global `assume=...` takes precedence over an entry here.
+    pub variables: Vec<(String, Assumption)>,
 }
 
 impl Options {
@@ -306,9 +315,46 @@ impl Options {
         }
     }
 
+    /// Whether any assumption — the global `assume=...` or a session entry —
+    /// is in force.
+    pub fn any_assumption(&self) -> bool {
+        self.assumption.is_some() || !self.variables.is_empty()
+    }
+
+    /// The assumption attached to `name`. An explicit `assume=...` wins over
+    /// a session entry, so `simplify(f, assume=integer)` is not overridden by
+    /// an earlier `assume(x > 0)`.
+    pub fn assumption_for_name(&self, name: &str) -> Option<Assumption> {
+        if self.assumption.is_some() {
+            return self.assumption;
+        }
+        self.variables
+            .iter()
+            .find(|(variable, _)| variable == name)
+            .map(|(_, assumption)| *assumption)
+    }
+
+    /// The assumption that applies to `term` as a whole: a bare symbol uses
+    /// its own entry, every other shape falls back to the global option.
+    pub fn assumption_of(&self, term: &Term) -> Option<Assumption> {
+        match term {
+            Term::Var(name) => self.assumption_for_name(name),
+            _ => self.assumption,
+        }
+    }
+
+    /// Adds session assumptions, keeping the first entry for each variable.
+    pub fn absorb_variables(&mut self, variables: &[(String, Assumption)]) {
+        for (name, assumption) in variables {
+            if !self.variables.iter().any(|(known, _)| known == name) {
+                self.variables.push((name.clone(), *assumption));
+            }
+        }
+    }
+
     /// `simplify(f, trig)` keeps the historical trigonometric result exactly,
     /// without the extra identity pass the option path adds.
-    const fn trig_only(&self) -> bool {
+    fn trig_only(&self) -> bool {
         self.trig
             && !self.power
             && !self.radical
@@ -321,12 +367,12 @@ impl Options {
             && !self.size
             && !self.exp
             && !self.log
-            && self.assumption.is_none()
+            && !self.any_assumption()
     }
 
     /// `simplify(f, size)` only collects subexpressions; it must not apply the
     /// identity rules (`simplify(sin(x)^2+cos(x)^2, size)` stays as written).
-    const fn size_only(&self) -> bool {
+    fn size_only(&self) -> bool {
         self.size
             && !self.power
             && !self.radical
@@ -339,7 +385,7 @@ impl Options {
             && !self.binomial
             && !self.exp
             && !self.log
-            && self.assumption.is_none()
+            && !self.any_assumption()
     }
 }
 
@@ -365,7 +411,7 @@ pub fn simplify(expression: &Term, options: &Options) -> Term {
     if options.radical {
         term = radical_option(&term, options);
     }
-    if options.sqrt || options.symbolic || options.assumption.is_some() {
+    if options.sqrt || options.symbolic || options.any_assumption() {
         term = sqrt_option(&term, options);
     }
     if options.ln || options.log || ln_assumption(options) {
@@ -374,24 +420,29 @@ pub fn simplify(expression: &Term, options: &Options) -> Term {
     if options.factorial || options.gamma || options.binomial {
         term = special_functions_option(&term, options);
     }
-    if options.assumption.is_some() {
+    if options.any_assumption() {
         term = assumption_option(&term, options);
     }
     keep_exact(term)
 }
 
 /// Whether the assumption is strong enough to expand a logarithm.
-const fn ln_assumption(options: &Options) -> bool {
-    matches!(
-        options.assumption,
-        Some(
+fn ln_assumption(options: &Options) -> bool {
+    const fn sign_known(assumption: Assumption) -> bool {
+        matches!(
+            assumption,
             Assumption::Positive
                 | Assumption::Nonnegative
                 | Assumption::Negative
                 | Assumption::Nonpositive
                 | Assumption::Real
         )
-    )
+    }
+    options.assumption.is_some_and(sign_known)
+        || options
+            .variables
+            .iter()
+            .any(|(_, assumption)| sign_known(*assumption))
 }
 
 /// The one-argument `simplify`: identities, rational cancellation, identities
@@ -752,7 +803,7 @@ fn assumption_option(term: &Term, options: &Options) -> Term {
             match name.as_str() {
                 "abs" if args.len() == 1 => abs_under_assumption(&args[0], options),
                 "conjugate" if args.len() == 1 => {
-                    if options.assumption.is_some_and(Assumption::is_real) {
+                    if options.assumption_of(&args[0]).is_some_and(Assumption::is_real) {
                         args[0].clone()
                     } else {
                         Term::Call(name.clone(), args)
@@ -783,11 +834,11 @@ fn abs_under_assumption(arg: &Term, options: &Options) -> Term {
         && args.len() == 2
         && exact_rational(&args[1])
             .is_some_and(|exponent| exponent.den == 1 && exponent.num % 2 == 0)
-        && options.assumption.is_some_and(Assumption::is_real)
+        && options.assumption_of(&args[0]).is_some_and(Assumption::is_real)
     {
         return arg.clone();
     }
-    let Some(assumption) = options.assumption else {
+    let Some(assumption) = options.assumption_of(arg) else {
         return Term::Call("abs".to_owned(), vec![arg.clone()]);
     };
     if assumption == Assumption::Zero {
@@ -802,7 +853,7 @@ fn abs_under_assumption(arg: &Term, options: &Options) -> Term {
 }
 
 fn signum_under_assumption(arg: &Term, options: &Options) -> Term {
-    let Some(assumption) = options.assumption else {
+    let Some(assumption) = options.assumption_of(arg) else {
         return Term::Call("signum".to_owned(), vec![arg.clone()]);
     };
     if assumption == Assumption::Zero {
@@ -819,7 +870,7 @@ fn signum_under_assumption(arg: &Term, options: &Options) -> Term {
 }
 
 fn csgn_under_assumption(arg: &Term, options: &Options) -> Term {
-    let Some(assumption) = options.assumption else {
+    let Some(assumption) = options.assumption_of(arg) else {
         return Term::Call("csgn".to_owned(), vec![arg.clone()]);
     };
     if assumption.is_nonnegative() {
@@ -831,28 +882,89 @@ fn csgn_under_assumption(arg: &Term, options: &Options) -> Term {
     Term::Call("csgn".to_owned(), vec![arg.clone()])
 }
 
-/// `sin(n*pi) = 0` for an integer `n`.
+/// `sin(n*pi) = 0` for an integer `n`; a half-integer angle uses the parity.
 fn sin_under_assumption(arg: &Term, options: &Options) -> Term {
-    if pi_coefficient(arg).is_some_and(|coefficient| is_integer_term(&coefficient, options)) {
-        return Term::Num(Value::from_int(0));
+    if let Some(coefficient) = pi_coefficient(arg) {
+        if is_integer_term(&coefficient, options) {
+            return Term::Num(Value::from_int(0));
+        }
+        // `sin(k*pi/2)`: an even `k` is `0`, an odd `k` is `(-1)^((k-1)/2)`.
+        if let Some(numerator) = half_angle_numerator(&coefficient)
+            && is_integer_term(numerator, options)
+            && let Some(even) = parity_of(numerator, options)
+        {
+            if even {
+                return Term::Num(Value::from_int(0));
+            }
+            return Term::Op(
+                OpKind::Pow,
+                vec![Term::Num(Value::from_int(-1)), half_shift(numerator)],
+            );
+        }
     }
     Term::Call("sin".to_owned(), vec![arg.clone()])
 }
 
 /// `cos(n*pi) = (-1)^n` for an integer `n`; a known parity settles the sign.
+/// At a half-integer angle an odd `n` is `0` and an even `n` is `(-1)^(n/2)`.
 fn cos_under_assumption(arg: &Term, options: &Options) -> Term {
-    if let Some(coefficient) = pi_coefficient(arg)
-        && is_integer_term(&coefficient, options)
-    {
-        if let Some(even) = parity_of(&coefficient, options) {
-            return Term::Num(Value::from_int(if even { 1 } else { -1 }));
+    if let Some(coefficient) = pi_coefficient(arg) {
+        if is_integer_term(&coefficient, options) {
+            if let Some(even) = parity_of(&coefficient, options) {
+                return Term::Num(Value::from_int(if even { 1 } else { -1 }));
+            }
+            return Term::Op(
+                OpKind::Pow,
+                vec![Term::Num(Value::from_int(-1)), coefficient],
+            );
         }
-        return Term::Op(
-            OpKind::Pow,
-            vec![Term::Num(Value::from_int(-1)), coefficient],
-        );
+        if let Some(numerator) = half_angle_numerator(&coefficient)
+            && is_integer_term(numerator, options)
+            && let Some(even) = parity_of(numerator, options)
+        {
+            if !even {
+                return Term::Num(Value::from_int(0));
+            }
+            return Term::Op(
+                OpKind::Pow,
+                vec![Term::Num(Value::from_int(-1)), half_term(numerator)],
+            );
+        }
     }
     Term::Call("cos".to_owned(), vec![arg.clone()])
+}
+
+/// The numerator when a `pi` coefficient is `n/2`.
+fn half_angle_numerator(coefficient: &Term) -> Option<&Term> {
+    if let Term::Op(OpKind::Div, args) = coefficient
+        && args.len() == 2
+        && exact_rational(&args[1]).is_some_and(|den| den == Rat { num: 2, den: 1 })
+    {
+        return args.first();
+    }
+    None
+}
+
+/// `n/2`, kept symbolic.
+fn half_term(numerator: &Term) -> Term {
+    Term::Op(
+        OpKind::Div,
+        vec![numerator.clone(), Term::Num(Value::from_int(2))],
+    )
+}
+
+/// `(n-1)/2`, the angle shift of `sin(k*pi/2)` for odd `k`.
+fn half_shift(numerator: &Term) -> Term {
+    Term::Op(
+        OpKind::Div,
+        vec![
+            Term::Op(
+                OpKind::Sub,
+                vec![numerator.clone(), Term::Num(Value::from_int(1))],
+            ),
+            Term::Num(Value::from_int(2)),
+        ],
+    )
 }
 
 /// `tan(n*pi) = 0` for an integer `n`.
@@ -879,8 +991,15 @@ fn exp_under_assumption(arg: &Term, options: &Options) -> Term {
     Term::Call("exp".to_owned(), vec![arg.clone()])
 }
 
+/// Removes the `expand` marker the rational pass leaves on a numerator, so the
+/// angle rules see `n*pi/2` rather than `expand(n*pi)/2`.
+fn sans_expand(term: &Term) -> &Term {
+    crate::symbolic::expand::expanded(term).unwrap_or(term)
+}
+
 /// The coefficient when `term` is a rational multiple of `pi`.
 fn pi_coefficient(term: &Term) -> Option<Term> {
+    let term = sans_expand(term);
     match term {
         Term::Const("pi") => Some(Term::Num(Value::from_int(1))),
         Term::Op(OpKind::Neg, args) => Some(negate(pi_coefficient(args.first()?)?)),
@@ -913,6 +1032,7 @@ fn pi_coefficient(term: &Term) -> Option<Term> {
 
 /// The coefficient when `term` is `I*pi*r` (with the factors in any order).
 fn imaginary_pi_coefficient(term: &Term) -> Option<Term> {
+    let term = sans_expand(term);
     match term {
         Term::Op(OpKind::Neg, args) => Some(negate(imaginary_pi_coefficient(args.first()?)?)),
         Term::Op(OpKind::Div, args) if args.len() == 2 => {
@@ -946,9 +1066,12 @@ fn imaginary_pi_coefficient(term: &Term) -> Option<Term> {
 
 /// Whether `term` is an integer under the ambient assumption.
 fn is_integer_term(term: &Term, options: &Options) -> bool {
+    let term = sans_expand(term);
     match term {
         Term::Num(Value::Exact(value)) => value.den == 1,
-        Term::Var(_) => options.assumption.is_some_and(Assumption::is_integer),
+        Term::Var(name) => options
+            .assumption_for_name(name)
+            .is_some_and(Assumption::is_integer),
         Term::Op(OpKind::Add | OpKind::Sub | OpKind::Mul | OpKind::Neg, args) => args
             .iter()
             .all(|argument| is_integer_term(argument, options)),
@@ -959,9 +1082,10 @@ fn is_integer_term(term: &Term, options: &Options) -> bool {
 /// The parity of an integer-valued term: `Some(true)` is even, `Some(false)`
 /// is odd.
 fn parity_of(term: &Term, options: &Options) -> Option<bool> {
+    let term = sans_expand(term);
     match term {
         Term::Num(Value::Exact(value)) if value.den == 1 => Some(value.num % 2 == 0),
-        Term::Var(_) => options.assumption.and_then(Assumption::parity),
+        Term::Var(name) => options.assumption_for_name(name).and_then(Assumption::parity),
         Term::Op(OpKind::Neg, args) => parity_of(args.first()?, options),
         Term::Op(OpKind::Add | OpKind::Sub, args) => {
             let mut odd = false;
@@ -1191,18 +1315,18 @@ fn signed_power(base: &Term, exponent: i128, options: &Options) -> Term {
     if exponent % 2 == 0 {
         return magnitude;
     }
-    match sign_of(options) {
+    match sign_of(base, options) {
         Sign::Positive => magnitude,
         Sign::Negative => negate(magnitude),
         Sign::Unknown => mul(vec![csgn(base), magnitude]),
     }
 }
 
-const fn sign_of(options: &Options) -> Sign {
+fn sign_of(base: &Term, options: &Options) -> Sign {
     if options.symbolic {
         return Sign::Positive;
     }
-    match options.assumption {
+    match options.assumption_of(base) {
         Some(assumption) => assumption.sign(),
         None => Sign::Unknown,
     }
@@ -1814,7 +1938,7 @@ fn ln_rewrite(argument: &Term, options: &Options) -> Term {
     if let Term::Call(name, inner) = argument
         && name == "exp"
         && inner.len() == 1
-        && real_assumption(options)
+        && real_assumption(&inner[0], options)
     {
         return inner[0].clone();
     }
@@ -1837,26 +1961,26 @@ fn ln_rewrite(argument: &Term, options: &Options) -> Term {
             return add_sum(vec![ln_integer(content), ln_call(&rest)]);
         }
     }
-    if positive_like(options) {
+    if positive_like(argument, options) {
         return ln_split(argument);
     }
     ln_call(argument)
 }
 
 /// The assumptions that let a logarithm split without branch corrections.
-fn positive_like(options: &Options) -> bool {
+fn positive_like(argument: &Term, options: &Options) -> bool {
     options.symbolic
         || matches!(
-            options.assumption,
+            options.assumption_of(argument),
             Some(Assumption::Positive | Assumption::Nonnegative)
         )
 }
 
 /// The assumptions that say the expression is real, so `ln(exp(x)) = x`.
-fn real_assumption(options: &Options) -> bool {
+fn real_assumption(argument: &Term, options: &Options) -> bool {
     options.symbolic
         || matches!(
-            options.assumption,
+            options.assumption_of(argument),
             Some(
                 Assumption::Real
                     | Assumption::Positive
@@ -2020,6 +2144,7 @@ fn divide_content(term: &Term, divisor: i128) -> Term {
 /// The exact rational a term denotes, reducing a parsed `Div(1, 2)` as well as
 /// an already-evaluated `Num(1/2)`.
 fn exact_rational(term: &Term) -> Option<Rat> {
+    let term = sans_expand(term);
     match term {
         Term::Num(Value::Exact(value)) => Some(*value),
         _ => match collapse(term) {

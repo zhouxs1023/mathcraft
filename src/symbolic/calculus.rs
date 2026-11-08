@@ -34,6 +34,11 @@ pub fn command(name: &str, children: &[Term]) -> Option<Term> {
     match name {
         "eval" => eval(children),
         "simplify" => simplify(children),
+        "assume" => assume_command(children),
+        "assuming" => assuming_command(children),
+        "forget" => forget_command(children),
+        "is" => is_command(children),
+        "coulditbe" => coulditbe_command(children),
         "limit" => limit(children),
         "solve" => solve(children),
         "fsolve" => fsolve(children),
@@ -212,24 +217,101 @@ fn eval(children: &[Term]) -> Option<Term> {
 fn simplify(children: &[Term]) -> Option<Term> {
     match children {
         [expression] => {
-            // The identities come first, then the rational part is cancelled
-            // and gathered over one denominator, and any newer structure is
-            // given another identity pass.  This keeps `sqrt(x)*sqrt(x) = x`
-            // and `(x^2-1)/(x-1) = x+1` in the same simplification.
-            let simplified = crate::symbolic::identity::simplify(expression);
-            let rational = crate::symbolic::normal::simplify_rational(&simplified);
-            Some(keep(crate::symbolic::identity::simplify(&rational)))
+            // A session `assume(x > 0)` turns on the assumption path; with no
+            // session entry the historical identity set is unchanged.
+            let variables = crate::symbolic::assumptions::session_assumptions();
+            if variables.is_empty() {
+                // The identities come first, then the rational part is
+                // cancelled and gathered over one denominator, and any newer
+                // structure is given another identity pass.  This keeps
+                // `sqrt(x)*sqrt(x) = x` and `(x^2-1)/(x-1) = x+1` in the same
+                // simplification.
+                let simplified = crate::symbolic::identity::simplify(expression);
+                let rational = crate::symbolic::normal::simplify_rational(&simplified);
+                Some(keep(crate::symbolic::identity::simplify(&rational)))
+            } else {
+                let mut options = crate::symbolic::simplify_options::Options::default();
+                options.absorb_variables(&variables);
+                Some(crate::symbolic::simplify_options::simplify(
+                    expression, &options,
+                ))
+            }
         }
         [expression, options @ ..] if !options.is_empty() => {
             // `simplify(f, trig, ...)` and the other Maple options share one
             // parser; an unknown option still hands the call back as read.
-            let options = crate::symbolic::simplify_options::Options::parse(options)?;
+            let mut options = crate::symbolic::simplify_options::Options::parse(options)?;
+            options.absorb_variables(&crate::symbolic::assumptions::session_assumptions());
             Some(crate::symbolic::simplify_options::simplify(
                 expression, &options,
             ))
         }
         _ => None,
     }
+}
+
+// ---------------------------------------------------------------------------
+// assumptions
+// ---------------------------------------------------------------------------
+
+/// `simplify` with the session assumptions but no explicit options.
+fn simplify_with_session(expression: &Term) -> Term {
+    let mut options = crate::symbolic::simplify_options::Options::default();
+    options.absorb_variables(&crate::symbolic::assumptions::session_assumptions());
+    crate::symbolic::simplify_options::simplify(expression, &options)
+}
+
+/// `assume(cond, ...)` records the properties and echoes the call, the way
+/// the calculator shows a command it has carried out.
+fn assume_command(children: &[Term]) -> Option<Term> {
+    crate::symbolic::assumptions::assume(children);
+    Some(Term::Call("assume".to_owned(), children.to_vec()))
+}
+
+/// `expr assuming cond` — the pipeline installs the condition while `expr` is
+/// lowered, so this is only a fallback for a call that already has children.
+fn assuming_command(children: &[Term]) -> Option<Term> {
+    let [expression, condition] = children else {
+        return None;
+    };
+    Some(crate::symbolic::assumptions::with_assumptions(
+        std::slice::from_ref(condition),
+        || simplify_with_session(expression),
+    ))
+}
+
+/// `forget(x)` drops a session assumption.
+fn forget_command(children: &[Term]) -> Option<Term> {
+    for child in children {
+        if let Term::Var(name) = child {
+            crate::symbolic::assumptions::forget(name);
+        }
+    }
+    Some(Term::Call("forget".to_owned(), children.to_vec()))
+}
+
+fn is_command(children: &[Term]) -> Option<Term> {
+    let table = crate::symbolic::assumptions::session_assumptions();
+    let truth = match children {
+        [query] => crate::symbolic::assumptions::evaluate_query(query, &table),
+        [expression, property] => {
+            crate::symbolic::assumptions::is_property(expression, property, &table)
+        }
+        _ => return None,
+    };
+    Some(truth.as_term())
+}
+
+fn coulditbe_command(children: &[Term]) -> Option<Term> {
+    let table = crate::symbolic::assumptions::session_assumptions();
+    let truth = match children {
+        [query] => crate::symbolic::assumptions::coulditbe_query(query, &table),
+        [expression, property] => {
+            crate::symbolic::assumptions::coulditbe(expression, property, &table)
+        }
+        _ => return None,
+    };
+    Some(truth.as_term())
 }
 
 // ---------------------------------------------------------------------------
