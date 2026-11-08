@@ -212,6 +212,17 @@ pub fn evaluate_query(query: &Term, table: &[(String, Assumption)]) -> Truth {
             }
             return answer;
         }
+        if name == "or" {
+            let mut answer = Truth::False;
+            for arg in args {
+                match evaluate_query(arg, table) {
+                    Truth::True => return Truth::True,
+                    Truth::Unknown => answer = Truth::Unknown,
+                    Truth::False => {}
+                }
+            }
+            return answer;
+        }
         if matches!(name.as_str(), "lt" | "le" | "gt" | "ge" | "ne" | "eq") && args.len() == 2 {
             return relation_truth(name, &args[0], &args[1], table);
         }

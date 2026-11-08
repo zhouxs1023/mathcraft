@@ -269,7 +269,10 @@ pub fn is_inexact_literal(text: &str) -> bool {
 /// Identifiers that act as infix operators and therefore never take an
 /// implicit `*` on either side.
 pub const fn is_word_operator(text: &str) -> bool {
-    text.eq_ignore_ascii_case("mod") || text.eq_ignore_ascii_case("assuming")
+    text.eq_ignore_ascii_case("mod")
+        || text.eq_ignore_ascii_case("assuming")
+        || text.eq_ignore_ascii_case("and")
+        || text.eq_ignore_ascii_case("or")
 }
 
 /// Locates postfix factorials and plans how to wrap them in `fact(...)`.

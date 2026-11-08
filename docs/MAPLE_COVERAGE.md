@@ -192,7 +192,10 @@ were typed: `{1,2,3}` is a `set` node printing `{1, 2, 3}`, `[1,2,3]` is a
 nest. Relational punctuation is normalised in the parser to the conventional
 function names (`<`→`lt`, `>`→`gt`, `<=`→`le`, `>=`→`ge`, `<>`→`ne`) and
 prints back infix; `::` and `assuming` keep their names. Arithmetic binds
-tighter than a relation, so `a < b+c` is a comparison of two sums.
+tighter than a relation, so `a < b+c` is a comparison of two sums. The word
+connectives `and` and `or` also parse infix and print back unchanged; `and`
+binds tighter than `or`, and both bind looser than equations, so
+`(x=1) and (y=2)` keeps its two sides separate.
 
 **Commands.**
 
@@ -200,7 +203,7 @@ tighter than a relation, so `a < b+c` is a comparison of two sums.
 |---|---|---|---|
 | `assume` | ⚠️ | Records one property per variable and echoes the call. Accepts `x>0`, `x<0`, `x>=0`, `x<=0`, `x=0`, `x<>0`, `x::integer`, a bare `assume(x)` (real), and multiple/`and`-joined conditions. The property feeds `simplify`, `is` and `coulditbe` for the rest of the session | One property per variable; a later `assume` on the same name replaces the earlier one; no intervals (`0<x<1`), no compound properties, no `about` report |
 | `forget` | ✅ | Drops the recorded property and echoes the call | Only named variables; no wildcard/`forget(all)` |
-| `is` | ⚠️ | `is(x, property)` and `is(predicate)` (`x>0`, `x::integer`, `and(...)`) return `true`, `false` or `FAIL` | Only local reasoning: exact numeric values, the recorded property, and simple arithmetic/`abs`/power propagation; no general property lattice, solve-based inference, or interval arithmetic |
+| `is` | ⚠️ | `is(x, property)` and `is(predicate)` (`x>0`, `x::integer`, `and(...)`, `or(...)`) return `true`, `false` or `FAIL` | Only local reasoning: exact numeric values, the recorded property, and simple arithmetic/`abs`/power propagation; no general property lattice, solve-based inference, or interval arithmetic |
 | `coulditbe` | ⚠️ | The one- and two-argument forms; answers `false` only when `is` proves the predicate false, otherwise `true` | Same reasoning as `is`; `true` means "not refuted", not "a witness exists" |
 | `assuming` | ⚠️ | `expr assuming cond` installs `cond` only while `expr` is lowered, so `simplify`/`is` inside it see the local property; it never leaks into the session | One condition argument; the same one-property-per-variable model as `assume` |
 
@@ -449,7 +452,7 @@ If the goal is a credible Maple-compatible calculator rather than a broad librar
 | Check | Result |
 |---|---|
 | `cargo test --no-default-features --test maple_functions` | 41 passed |
-| `cargo test --no-default-features --test cli_tests` | 86 passed |
+| `cargo test --no-default-features --test cli_tests` | 87 passed |
 | `cargo test --no-default-features --lib symbolic::special_fn` | 21 passed |
 | `cargo test --no-default-features --test symbolic_api --test operators --test parser_tests --test ast_tests --test dag_tests` | all passed |
 

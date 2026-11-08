@@ -17,18 +17,26 @@ use crate::symbolic::pipeline::{Term, collapse};
 use crate::symbolic::simplify::{simplify, simplify_expanded};
 use crate::symbolic::value::{Algebraic, Rat, Value};
 
+/// Binding power of `expr assuming cond`.
+pub const PREC_ASSUMING: u8 = 0;
+/// Binding power of `or`.
+pub const PREC_OR: u8 = 1;
+/// Binding power of `and`.
+pub const PREC_AND: u8 = 2;
 /// Binding power of the equation operator `=`.
-pub const PREC_EQ: u8 = 0;
+pub const PREC_EQ: u8 = 3;
+/// Binding power of the relational operators and `::`.
+pub const PREC_REL: u8 = 4;
 /// Binding power of `+` and `-`.
-pub const PREC_ADD: u8 = 1;
+pub const PREC_ADD: u8 = 5;
 /// Binding power of `*`, `/` and `mod`.
-pub const PREC_MUL: u8 = 2;
+pub const PREC_MUL: u8 = 6;
 /// Binding power of unary `-`.
-pub const PREC_NEG: u8 = 3;
+pub const PREC_NEG: u8 = 7;
 /// Binding power of `^`.
-pub const PREC_POW: u8 = 4;
+pub const PREC_POW: u8 = 8;
 /// Binding power of anything needing no parentheses as a factor.
-pub const PREC_ATOM: u8 = 5;
+pub const PREC_ATOM: u8 = 9;
 
 /// How tightly `term` binds, which decides whether it needs parentheses.
 pub fn precedence_of(term: &Term) -> u8 {
@@ -67,10 +75,13 @@ pub fn precedence_of(term: &Term) -> u8 {
             if args.len() == 2
                 && matches!(name.as_str(), "lt" | "gt" | "le" | "ge" | "ne" | "::") =>
         {
-            PREC_EQ
+            PREC_REL
         }
+        // The word connectives print infix, loosest first.
+        Term::Call(name, args) if name == "and" && args.len() == 2 => PREC_AND,
+        Term::Call(name, args) if name == "or" && args.len() == 2 => PREC_OR,
         // `expr assuming cond` is a low-precedence suffix operator.
-        Term::Call(name, args) if name == "assuming" && args.len() == 2 => PREC_EQ,
+        Term::Call(name, args) if name == "assuming" && args.len() == 2 => PREC_ASSUMING,
         _ => PREC_ATOM,
     }
 }
@@ -207,8 +218,21 @@ pub fn raw_render(term: &Term, digits: usize) -> String {
             } else if name == "assuming" && args.len() == 2 {
                 format!(
                     "{} assuming {}",
-                    raw_at(&args[0], PREC_EQ + 1, digits),
-                    raw_at(&args[1], PREC_EQ + 1, digits)
+                    raw_at(&args[0], PREC_ASSUMING + 1, digits),
+                    raw_at(&args[1], PREC_ASSUMING + 1, digits)
+                )
+            } else if matches!(name.as_str(), "and" | "or") && args.len() == 2 {
+                // Both are left-associative, so a nested right operand needs
+                // parentheses to keep the same grouping.
+                let (prec, word) = if name == "and" {
+                    (PREC_AND, "and")
+                } else {
+                    (PREC_OR, "or")
+                };
+                format!(
+                    "{} {word} {}",
+                    raw_at(&args[0], prec, digits),
+                    raw_at(&args[1], prec + 1, digits)
                 )
             } else if (name == "assume" || name == "forget") && !args.is_empty() {
                 // The conditions are whole relations, so they need the loosest

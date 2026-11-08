@@ -65,40 +65,45 @@ pub fn precedence_table() -> PrecedenceTable {
     // relational operators can sit between `+`/`-` and `=`. With the default
     // levels a relation shared the level of `+`, and `a < b+c` parsed as
     // `(a<b)+c`.
-    table.register_op("+", 2, false);
-    table.register_op("-", 2, false);
-    table.register_op("*", 3, false);
-    table.register_op("/", 3, false);
-    table.register_op("%", 3, false);
-    table.register_op("^", 4, true);
-    table.register_op("mod", 3, false);
+    table.register_op("+", 5, false);
+    table.register_op("-", 5, false);
+    table.register_op("*", 6, false);
+    table.register_op("/", 6, false);
+    table.register_op("%", 6, false);
+    table.register_op("^", 7, true);
+    table.register_op("mod", 6, false);
     // `=` is Maple's equation operator: `x=2` builds `eq(x, 2)`, the node the
-    // calculus commands (`solve`, `limit`, `eval`) consume.
-    table.register_op("=", 0, false);
+    // calculus commands (`solve`, `limit`, `eval`) consume. It binds tighter
+    // than `and`/`or` so `x=1 and y=2` reads as `(x=1) and (y=2)`.
+    table.register_op("=", 3, false);
     // `..` is Maple's range operator: `x=0..1` builds `eq(x, ..(0, 1))`, used
     // by `fsolve(eq, x, a..b)` to bound the search interval. It binds tighter
     // than `=` so `x=0..1` reads as `x=(0..1)`.
-    table.register_op("..", 2, false);
+    table.register_op("..", 5, false);
     // `$` is Maple's repetition operator: `x$2` builds `$(x, 2)`, used by
     // `diff(f, x$2)` for higher-order derivatives.
-    table.register_op("$", 5, false);
+    table.register_op("$", 8, false);
     // `.` is Maple's matrix multiplication operator: `A.B` builds
     // `eq?` no — `MatrixMultiply(A, B)`.
-    table.register_op(".", 4, false);
+    table.register_op(".", 7, false);
     // `&^` is Maple's inert power operator: `x &^ 3` is `Power(x, 3)`.
-    table.register_op("&^", 4, true);
+    table.register_op("&^", 7, true);
     // Maple's relational operators. They bind looser than arithmetic but
-    // tighter than `=`, so `x^2+1 > 0` reads as a comparison of two sums.
-    table.register_op("<", 1, false);
-    table.register_op(">", 1, false);
-    table.register_op("<=", 1, false);
-    table.register_op(">=", 1, false);
-    table.register_op("<>", 1, false);
+    // tighter than the logical connectives, so `x^2+1 > 0` compares two sums.
+    table.register_op("<", 4, false);
+    table.register_op(">", 4, false);
+    table.register_op("<=", 4, false);
+    table.register_op(">=", 4, false);
+    table.register_op("<>", 4, false);
     // `x::integer` is Maple's type assertion. It binds like a relation, so
     // `x+1::positive` asserts the sum, not just the constant.
-    table.register_op("::", 1, false);
+    table.register_op("::", 4, false);
+    // Maple's word connectives: `and` binds tighter than `or`, and both bind
+    // looser than equations, so `x=1 and y=2` groups the two equations first.
+    table.register_op("and", 2, false);
+    table.register_op("or", 1, false);
     // `expr assuming cond` carries a local assumption; it binds looser than
-    // everything else, including `=`.
+    // everything else, including `or`.
     table.register_op("assuming", 0, false);
     table
 }
@@ -363,6 +368,8 @@ pub fn collapse(term: &Term) -> Result<Option<Value>, String> {
                         | "ge"
                         | "ne"
                         | "::"
+                        | "and"
+                        | "or"
                         | "assume"
                         | "assuming"
                         | "forget"

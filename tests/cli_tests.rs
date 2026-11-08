@@ -1873,6 +1873,23 @@ fn relational_syntax_parses_as_an_infix_predicate() {
 }
 
 #[test]
+fn logical_connectives_parse_and_evaluate() {
+    // `and` binds tighter than `or`; both print infix and re-parse.
+    assert_eq!(eval("a or b and c"), "a or b and c");
+    assert_eq!(eval("(a or b) and c"), "(a or b) and c");
+    assert_eq!(eval("a and (b or c)"), "a and (b or c)");
+    // Equations bind tighter than the connectives, so the two sides stay
+    // separate statements: `(x=1) and (y=2)`.
+    assert_eq!(eval("(x=1) and (y=2)"), "x=1 and y=2");
+    // A conjunction/disjunction of predicates is decided from the session.
+    let lines = run("assume(x>0)\nis(x>0 or x<0)\nis(x>0 and x>0)\nis(x<0 and x>1)\n:quit\n");
+    assert_eq!(
+        lines,
+        vec!["assume(x>0)", "true", "true", "false"]
+    );
+}
+
+#[test]
 fn assume_records_a_property_for_the_session() {
     let lines = run("assume(x>0)\nis(x,positive)\nis(x,negative)\nis(x>0)\nis(x<0)\n:quit\n");
     assert_eq!(

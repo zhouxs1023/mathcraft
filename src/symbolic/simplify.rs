@@ -764,7 +764,7 @@ pub fn simplify(term: &Term, digits: usize) -> String {
         && args.len() == 2
         && matches!(
             name.as_str(),
-            "lt" | "gt" | "le" | "ge" | "ne" | "::" | "assuming"
+            "lt" | "gt" | "le" | "ge" | "ne" | "::" | "and" | "or" | "assuming"
         )
     {
         return raw_render(term, digits);
