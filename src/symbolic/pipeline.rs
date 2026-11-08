@@ -61,22 +61,45 @@ where
 /// word operator `mod` (`10 mod 3`), which the table lowers to a function call.
 pub fn precedence_table() -> PrecedenceTable {
     let mut table = PrecedenceTable::default_table();
-    table.register_op("mod", 2, false);
+    // Arithmetic is moved up one level from the default table so that the
+    // relational operators can sit between `+`/`-` and `=`. With the default
+    // levels a relation shared the level of `+`, and `a < b+c` parsed as
+    // `(a<b)+c`.
+    table.register_op("+", 2, false);
+    table.register_op("-", 2, false);
+    table.register_op("*", 3, false);
+    table.register_op("/", 3, false);
+    table.register_op("%", 3, false);
+    table.register_op("^", 4, true);
+    table.register_op("mod", 3, false);
     // `=` is Maple's equation operator: `x=2` builds `eq(x, 2)`, the node the
     // calculus commands (`solve`, `limit`, `eval`) consume.
     table.register_op("=", 0, false);
     // `..` is Maple's range operator: `x=0..1` builds `eq(x, ..(0, 1))`, used
     // by `fsolve(eq, x, a..b)` to bound the search interval. It binds tighter
     // than `=` so `x=0..1` reads as `x=(0..1)`.
-    table.register_op("..", 1, false);
+    table.register_op("..", 2, false);
     // `$` is Maple's repetition operator: `x$2` builds `$(x, 2)`, used by
     // `diff(f, x$2)` for higher-order derivatives.
-    table.register_op("$", 4, false);
+    table.register_op("$", 5, false);
     // `.` is Maple's matrix multiplication operator: `A.B` builds
     // `eq?` no — `MatrixMultiply(A, B)`.
-    table.register_op(".", 3, false);
+    table.register_op(".", 4, false);
     // `&^` is Maple's inert power operator: `x &^ 3` is `Power(x, 3)`.
-    table.register_op("&^", 3, true);
+    table.register_op("&^", 4, true);
+    // Maple's relational operators. They bind looser than arithmetic but
+    // tighter than `=`, so `x^2+1 > 0` reads as a comparison of two sums.
+    table.register_op("<", 1, false);
+    table.register_op(">", 1, false);
+    table.register_op("<=", 1, false);
+    table.register_op(">=", 1, false);
+    table.register_op("<>", 1, false);
+    // `x::integer` is Maple's type assertion. It binds like a relation, so
+    // `x+1::positive` asserts the sum, not just the constant.
+    table.register_op("::", 1, false);
+    // `expr assuming cond` carries a local assumption; it binds looser than
+    // everything else, including `=`.
+    table.register_op("assuming", 0, false);
     table
 }
 
@@ -138,6 +161,27 @@ where
         SymbolKind::Operator(op) => keep_expanded(Term::Op(op, children), expanded),
         SymbolKind::Function(fid) => {
             let name = builder.function_name(fid).unwrap_or("<anonymous>");
+            // `expr assuming cond` installs `cond` only while `expr` is
+            // lowered, so `is` and `simplify` inside it see the local
+            // assumption without touching the session registry afterwards.
+            if name == "assuming"
+                && children.len() == 2
+                && let Some(&first) = node.children.as_slice().first()
+            {
+                let condition = &children[1];
+                let (term, variables) = crate::symbolic::assumptions::with_assumptions(
+                    std::slice::from_ref(condition),
+                    || {
+                        (
+                            lower(builder, first, resolve),
+                            crate::symbolic::assumptions::session_assumptions(),
+                        )
+                    },
+                );
+                let mut options = crate::symbolic::simplify_options::Options::default();
+                options.absorb_variables(&variables);
+                return crate::symbolic::simplify_options::simplify(&term, &options);
+            }
             // The decimal-literal marker only pins the value's exactness; it is
             // never shown, so it goes away the moment the DAG is lowered. The
             // DAG stores `f64`, so `Value::literal` alone would turn `1.` back
@@ -313,6 +357,18 @@ pub fn collapse(term: &Term) -> Result<Option<Value>, String> {
                         | "MatrixMultiply"
                         | "__modp1"
                         | "exprseq"
+                        | "lt"
+                        | "gt"
+                        | "le"
+                        | "ge"
+                        | "ne"
+                        | "::"
+                        | "assume"
+                        | "assuming"
+                        | "forget"
+                        | "is"
+                        | "coulditbe"
+                        | "about"
                 )
             {
                 return Ok(None);
