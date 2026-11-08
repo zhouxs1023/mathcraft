@@ -23,8 +23,10 @@ Anything exported only from `src/symbolic/mod.rs` and not referenced by those th
 
 ## Executive summary
 
-- **56 top-level command names are wired**: 38 general commands plus 18 linear-algebra commands.
+- **61 top-level command names are wired**: 43 general commands plus 18 linear-algebra commands.
 - **Roughly 100 built-in spellings are wired**, including aliases such as `sine`, `lg`, `pow`, `J`, and `Y`.
+- **A conservative assumption system is wired**: `assume`, `forget`, `is`, `coulditbe` and the `assuming` operator, with the properties feeding `simplify` (§1.8).
+- **Set/list literals and relational syntax parse**: `{a,b}`, `[a,b]`, `<`, `<=`, `>`, `>=`, `<>`, `::` and `assuming` (§1.8).
 - **Five substantial modules are library-only**: `special_fn`, `statistics`, `plot`, `control_flow`, and `packages`.
 - The wired core is strongest for: exact rational arithmetic, elementary functions, basic differentiation, basic polynomial rewriting, univariate polynomial `rem`/`gcd`/`lcm`, integer number theory, small exact matrices, and first/second-order constant-coefficient recurrences.
 - The largest gaps are: assumptions, general equation solving, general recurrence solving, integration techniques, ODE/PDE solving, asymptotic/series/transforms, arbitrary-precision/complex `evalf`, plotting, and Maple package breadth.
@@ -40,7 +42,7 @@ Anything exported only from `src/symbolic/mod.rs` and not referenced by those th
 | Maple command | Status | What actually works | Main limitation |
 |---|---|---|---|
 | `eval` | ✅ | Multiple substitutions: `eval(f, x=a, y=b)` | No assumptions, no `eval` of inert forms beyond substitution |
-| `simplify` | ⚠️ | Like terms, common factors, rational cancellation and common denominators, combined fractional and negative integer powers, repeated square roots and reciprocal powers, standard trig/log/exp identities; negative powers print as Maple reciprocals (`1/x^2`); `simplify(f, trig)` uses a common angle and the Pythagorean relations; `sqrt`, `radical`, `power`, `ln`, `factorial`, `GAMMA`, `binomial`, `exp` and `log` options plus `symbolic` and `assume=real/positive/negative/nonnegative/nonpositive/nonzero/zero/integer/rational/complex/even/odd/prime/posint/negint/nonnegint/nonposint`; the assumption pass rewrites `abs`, `conjugate`, `signum`, `csgn`, `sin`/`cos`/`tan` at integer multiples of `pi`, and `exp(n*I*pi)`. `simplify(f, size)` is accepted but currently returns the collected input unchanged | Fixed identity list; no full assumption system, no Maple's minimal-total-degree rational algorithm; `size` has no separate ordering strategy; `ln` branch table and `radnormal`/`rationalize`/`evalc` are not implemented |
+| `simplify` | ⚠️ | Like terms, common factors, rational cancellation and common denominators, combined fractional and negative integer powers, repeated square roots and reciprocal powers, standard trig/log/exp identities; negative powers print as Maple reciprocals (`1/x^2`); `simplify(f, trig)` uses a common angle and the Pythagorean relations; `sqrt`, `radical`, `power`, `ln`, `factorial`, `GAMMA`, `binomial`, `exp` and `log` options plus `symbolic` and `assume=real/positive/negative/nonnegative/nonpositive/nonzero/zero/integer/rational/complex/even/odd/prime/posint/negint/nonnegint/nonposint`; the assumption pass rewrites `abs`, `conjugate`, `signum`, `csgn`, `sin`/`cos`/`tan` at integer multiples of `pi`, and `exp(n*I*pi)`. `simplify(f, size)` is accepted but currently returns the collected input unchanged; session assumptions from `assume` merge into every `simplify` call | Fixed identity list; no Maple's minimal-total-degree rational algorithm; `size` has no separate ordering strategy; `ln` branch table and `radnormal`/`rationalize`/`evalc` are not implemented; the assumption model is one property per variable, not Maple's interval/property lattice |
 | `expand` | ⚠️ | Distributes products, integer powers, `a^(b+c)` | No full Maple `expand` options (`trig`, `ln`, `power`, `mod`, etc.) |
 | `factor` | ⚠️ | Common factors, rational roots, `x^2-y^2`, `x^3-1`-style identities | No extension fields, no multivariate factorization beyond simple cases |
 | `normal` | ⚠️ | Common denominator, simple cancellation, numeric content in lowest terms | Rational-function normalization only; no algebraic extensions |
@@ -159,9 +161,9 @@ polynomial (the existing output format, without an appended ` mod n`).
 | Arithmetic | `Add`, `Subtract`, `Multiply`, `Power`, `Diff`, `Eval`, `Shift`, `Translate`, `UNormal` | `UNormal` fails when the leading coefficient is not a unit |
 | Division and GCD | `Quo`, `Rem`, `Divide`, `Prem`, `Gcd`, `Gcdex`, `Lcm`, `Powmod`, `Resultant` | Requires a prime modulus; `Gcdex(...,s,t)` answers the sequence `g, s, t` (no assignment) |
 | Roots and factorization | `Roots`, `Factors`, `Sqrfree`, `Irreduc` | Trial enumeration / division; requires a prime modulus |
-| Interpolation | `Interp` | Point lists are written with `list(...)` because `[...]` literals do not parse |
+| Interpolation | `Interp` | Point lists can be written as `list(...)` or as a `[...]` literal; both build the same node |
 
-Still unevaluated: `Chrem`, `Det`, `Embed`, `Smith`. There is no matrix or list
+Still unevaluated: `Chrem`, `Det`, `Embed`, `Smith`. There is no matrix
 literal entry point and the Chinese-remainder calling convention was not
 confirmed, so these calls are returned unchanged rather than guessed at.
 
@@ -173,14 +175,46 @@ Limitations:
 - `RootOf` coefficients cannot live in a `ModPoly`; those expressions keep the
   sparse-polynomial path and answer a plain reduced expression.
 - Multi-value answers (`ConvertOut`, `Roots`, `Factors`, `Sqrfree`, `Gcdex` with
-  `s, t`) are rendered as a comma-separated expression sequence, because `{}`
-  and `[]` are not parsed.
+  `s, t`) are rendered as a comma-separated expression sequence. Set and list
+  literals now parse, but these commands keep the historical sequence output.
 - A composite modulus leaves the field-dependent commands (`Quo`, `Rem`,
   `Divide`, `Prem`, `Gcd`, `Gcdex`, `Lcm`, `Powmod`, `Resultant`, `Roots`,
   `Factors`, `Sqrfree`, `Irreduc`) unevaluated.
 - Root and factor searches give up above one million enumeration candidates.
 - A `modp1` object answers a polynomial, not Maple's printed `... mod n` form;
   this matches the existing calculator tests.
+
+### 1.8 Containers, relations and the assumption system
+
+**Syntax.** Set and list literals parse in atom position and print the way they
+were typed: `{1,2,3}` is a `set` node printing `{1, 2, 3}`, `[1,2,3]` is a
+`list` node printing `[1, 2, 3]`; both accept the empty form `{}` / `[]` and
+nest. Relational punctuation is normalised in the parser to the conventional
+function names (`<`→`lt`, `>`→`gt`, `<=`→`le`, `>=`→`ge`, `<>`→`ne`) and
+prints back infix; `::` and `assuming` keep their names. Arithmetic binds
+tighter than a relation, so `a < b+c` is a comparison of two sums.
+
+**Commands.**
+
+| Maple command | Status | What actually works | Main limitation |
+|---|---|---|---|
+| `assume` | ⚠️ | Records one property per variable and echoes the call. Accepts `x>0`, `x<0`, `x>=0`, `x<=0`, `x=0`, `x<>0`, `x::integer`, a bare `assume(x)` (real), and multiple/`and`-joined conditions. The property feeds `simplify`, `is` and `coulditbe` for the rest of the session | One property per variable; a later `assume` on the same name replaces the earlier one; no intervals (`0<x<1`), no compound properties, no `about` report |
+| `forget` | ✅ | Drops the recorded property and echoes the call | Only named variables; no wildcard/`forget(all)` |
+| `is` | ⚠️ | `is(x, property)` and `is(predicate)` (`x>0`, `x::integer`, `and(...)`) return `true`, `false` or `FAIL` | Only local reasoning: exact numeric values, the recorded property, and simple arithmetic/`abs`/power propagation; no general property lattice, solve-based inference, or interval arithmetic |
+| `coulditbe` | ⚠️ | The one- and two-argument forms; answers `false` only when `is` proves the predicate false, otherwise `true` | Same reasoning as `is`; `true` means "not refuted", not "a witness exists" |
+| `assuming` | ⚠️ | `expr assuming cond` installs `cond` only while `expr` is lowered, so `simplify`/`is` inside it see the local property; it never leaks into the session | One condition argument; the same one-property-per-variable model as `assume` |
+
+**Properties.** `real`, `positive`, `negative`, `nonnegative`, `nonpositive`,
+`nonzero`, `zero`, `integer`, `rational`, `complex`, `even`, `odd`, `prime`,
+`posint`, `negint`, `nonnegint`, `nonposint`.
+
+**Trigonometric quadrant rules.** Under a session or option assumption the
+angle rules settle half-integer multiples of `pi`: for `cos(n*pi/2)`/`sin(n*pi/2)`
+an odd `n` gives `0` and `(-1)^((n-1)/2)`, an even `n` gives `(-1)^(n/2)` and
+`0`. Merely knowing `integer` leaves the quadrant open, so the call is kept
+unevaluated. `cos(n*pi)`, `sin(n*pi)`, `tan(n*pi)` and `exp(n*I*pi)` follow the
+same parity split. A negative literal power base prints bracketed (`(-1)^n`),
+not `-1^n`.
 
 ---
 
@@ -299,7 +333,7 @@ These are the most important compatibility issues to fix or document.
 
 ### P0 — correctness or capability gaps that block normal Maple use
 
-- [ ] **Assumptions**: `assume`, `about`, `is`, `coulditbe`, `assuming`, and assumption-aware `simplify`/`solve`/`limit`.
+- [x] **Assumptions (partial)**: `assume`, `forget`, `is`, `coulditbe`, `assuming`, and assumption-aware `simplify` are wired. Still missing: ranges/intervals, `about`, and assumption-aware `solve`/`limit`.
 - [ ] **General `solve`**: degree > 2, symbolic coefficients, inequalities, systems with nonlinear equations, `RootOf`.
 - [ ] **`rsolve`**: general characteristic-root and variable-coefficient recurrences (first/second-order constant coefficients are now supported).
 - [ ] **`fsolve`**: starting points, multiple roots, complex roots, options, non-bracketed solving.
@@ -358,7 +392,9 @@ These are the most important compatibility issues to fix or document.
 15. **`packages` contains many placeholders.** See the table in §2.5.
 16. **Help text has at least one inconsistency.** It says `sqrt(2)` stays exact in one section and shows `1.414213562` in the Examples section.
 17. **Inert `Power` needs a non-negative integer exponent and `m ≥ 2`.** A symbol exponent or a non-integer modulus leaves the inert form unevaluated; a `RootOf` coefficient requires a prime modulus and an irreducible modulus polynomial, and is otherwise left unevaluated.
-18. **`modp1` is a univariate `Z_n[x]` structure.** Multivariate and `RootOf`-coefficient arguments fall back to plain reduced expressions; `Chrem`/`Det`/`Embed`/`Smith` stay unevaluated; multi-value answers print as comma-separated sequences because list/set literals do not parse (§1.7).
+18. **`modp1` is a univariate `Z_n[x]` structure.** Multivariate and `RootOf`-coefficient arguments fall back to plain reduced expressions; `Chrem`/`Det`/`Embed`/`Smith` stay unevaluated; multi-value answers still print as comma-separated sequences even though `{}`/`[]` now parse (§1.7).
+19. **Assumptions are deliberately shallow.** `assume` stores exactly one property per variable, replacing any earlier one; there are no intervals, no compound properties, and no dependency tracking. `is` answers only when the stored property or an exact value proves the predicate, and `coulditbe` treats "not refuted" as `true`.
+20. **`assuming` and `assume` only reach the commands that consult assumptions.** `simplify` and `is`/`coulditbe` see them; `solve`, `limit`, `int` and the rest do not. A relation or `::` node therefore prints as written instead of folding to `true`/`false`.
 
 ---
 
@@ -381,7 +417,7 @@ Choose the track(s) to work on next.
 - [x] Add regression tests for every corrected function.
 
 ### Track C — Expand core Maple capability (highest long-term value)
-- [ ] Assumptions (`assume`, `is`, `coulditbe`, `assuming`).
+- [x] Assumptions (`assume`, `is`, `coulditbe`, `assuming`) — conservative, one property per variable; ranges and `about` still missing.
 - [ ] General `solve` + `RootOf`.
 - [ ] Integration techniques + symbolic definite integrals.
 - [ ] `dsolve` numeric and broader ODE coverage; `pdsolve`.
@@ -413,7 +449,7 @@ If the goal is a credible Maple-compatible calculator rather than a broad librar
 | Check | Result |
 |---|---|
 | `cargo test --no-default-features --test maple_functions` | 41 passed |
-| `cargo test --no-default-features --test cli_tests` | 61 passed |
+| `cargo test --no-default-features --test cli_tests` | 86 passed |
 | `cargo test --no-default-features --lib symbolic::special_fn` | 21 passed |
 | `cargo test --no-default-features --test symbolic_api --test operators --test parser_tests --test ast_tests --test dag_tests` | all passed |
 

@@ -1087,8 +1087,8 @@ fn simplify_with_assumptions_handles_abs_signum_and_multiples_of_pi() {
     assert_eq!(eval("simplify(tan(n*pi), assume=integer)"), "0");
     assert_eq!(eval("simplify(cos(n*pi), assume=even)"), "1");
     assert_eq!(eval("simplify(cos(n*pi), assume=odd)"), "-1");
-    assert_eq!(eval("simplify(cos(n*pi), assume=integer)"), "-1^n");
-    assert_eq!(eval("simplify(exp(I*n*pi), assume=integer)"), "-1^n");
+    assert_eq!(eval("simplify(cos(n*pi), assume=integer)"), "(-1)^n");
+    assert_eq!(eval("simplify(exp(I*n*pi), assume=integer)"), "(-1)^n");
     assert_eq!(eval("simplify(exp(I*n*pi), assume=even)"), "1");
     assert_eq!(eval("simplify(exp(I*2*pi), assume=integer)"), "1");
     assert_eq!(eval("simplify(exp(I*pi), assume=integer)"), "-1");
@@ -1839,3 +1839,91 @@ fn convert_rewrites_expressions_the_way_maple_does() {
     assert_eq!(eval("convert(x^2+1,parfrac,x)"), "x^2+1");
     assert_eq!(eval("convert(x,frobnicate)"), "x");
 }
+
+// ---------------------------------------------------------------------------
+// Containers, relations and the assumption system
+// ---------------------------------------------------------------------------
+
+#[test]
+fn set_and_list_literals_print_the_way_they_were_typed() {
+    assert_eq!(eval("{1,2,3}"), "{1, 2, 3}");
+    assert_eq!(eval("{}"), "{}");
+    assert_eq!(eval("[1,2,3]"), "[1, 2, 3]");
+    assert_eq!(eval("[]"), "[]");
+    // Containers nest and hold expressions, not just numbers.
+    assert_eq!(eval("{x, x+1}"), "{x, x+1}");
+    assert_eq!(eval("[[1,2],[3,4]]"), "[[1, 2], [3, 4]]");
+}
+
+#[test]
+fn relational_syntax_parses_as_an_infix_predicate() {
+    // A relation is a statement, so it survives as an infix node instead of
+    // being folded to a truth value.
+    assert_eq!(eval("1<2"), "1<2");
+    assert_eq!(eval("2<=2"), "2<=2");
+    assert_eq!(eval("3>2"), "3>2");
+    assert_eq!(eval("3>=4"), "3>=4");
+    assert_eq!(eval("1<>2"), "1<>2");
+    // Arithmetic binds tighter than a relation: `a < b+c`, not `(a<b)+c`.
+    assert_eq!(eval("a<b+c"), "a<b+c");
+    assert_eq!(eval("a+b<c"), "a+b<c");
+    assert_eq!(eval("a*b<c+d"), "a*b<c+d");
+    assert_eq!(eval("x::integer"), "x::integer");
+    assert_eq!(eval("x+1::positive"), "x+1::positive");
+}
+
+#[test]
+fn assume_records_a_property_for_the_session() {
+    let lines = run("assume(x>0)\nis(x,positive)\nis(x,negative)\nis(x>0)\nis(x<0)\n:quit\n");
+    assert_eq!(
+        lines,
+        vec!["assume(x>0)", "true", "false", "true", "false"]
+    );
+    // `coulditbe` only answers `false` when the property is refuted.
+    let lines = run("assume(x>0)\ncoulditbe(x,integer)\ncoulditbe(x,negative)\n:quit\n");
+    assert_eq!(lines, vec!["assume(x>0)", "true", "false"]);
+    // `::` records the same kind of property.
+    let lines = run("assume(n::odd)\nis(n,integer)\nis(n,odd)\nis(n,even)\n:quit\n");
+    assert_eq!(lines, vec!["assume(n::odd)", "true", "true", "false"]);
+    // A session assumption drives `simplify` as well.
+    let lines = run("assume(x>0)\nsimplify(sqrt(x^2))\n:quit\n");
+    assert_eq!(lines, vec!["assume(x>0)", "x"]);
+    // `forget` drops it again, and an unknown property stays `FAIL`.
+    let lines = run("assume(x>0)\nforget(x)\nis(x,positive)\n:quit\n");
+    assert_eq!(lines, vec!["assume(x>0)", "forget(x)", "FAIL"]);
+}
+
+#[test]
+fn assuming_is_a_local_hypothesis() {
+    assert_eq!(eval("sqrt(y^2) assuming y<0"), "-y");
+    assert_eq!(eval("sqrt(y^2) assuming y>0"), "y");
+    assert_eq!(eval("is(y>0) assuming y<0"), "false");
+    assert_eq!(eval("is(y>0) assuming y>0"), "true");
+    // The hypothesis does not leak into the next input.
+    let lines = run("is(y>0) assuming y<0\nis(y>0)\n:quit\n");
+    assert_eq!(lines, vec!["false", "FAIL"]);
+}
+
+#[test]
+fn quadrant_angles_follow_the_parity_of_the_multiple() {
+    // An odd multiple of pi/2: cos is zero, sin is a signed unit.
+    assert_eq!(eval("simplify(cos(n*pi/2), assume=odd)"), "0");
+    assert_eq!(
+        eval("simplify(sin(n*pi/2), assume=odd)"),
+        "(-1)^((n-1)/2)"
+    );
+    // An even multiple: cos is a signed unit, sin is zero.
+    assert_eq!(eval("simplify(cos(n*pi/2), assume=even)"), "(-1)^(n/2)");
+    assert_eq!(eval("simplify(sin(n*pi/2), assume=even)"), "0");
+    // Merely being an integer leaves the quadrant open.
+    assert_eq!(
+        eval("simplify(cos(n*pi/2), assume=integer)"),
+        "cos((n*pi)/2)"
+    );
+    // A session assumption behaves the same way.
+    let lines = run("assume(n::odd)\nsimplify(cos(n*pi/2))\nsimplify(sin(n*pi/2))\n:quit\n");
+    assert_eq!(lines, vec!["assume(n::odd)", "0", "(-1)^((n-1)/2)"]);
+    let lines = run("assume(m::even)\nsimplify(cos(m*pi/2))\nsimplify(sin(m*pi/2))\n:quit\n");
+    assert_eq!(lines, vec!["assume(m::even)", "(-1)^(m/2)", "0"]);
+}
+
