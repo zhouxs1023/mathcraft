@@ -166,6 +166,29 @@ const fn op_right_associative(op: char) -> bool {
     op == '^'
 }
 
+/// The internal function name for a named infix operator. Relational
+/// punctuation becomes the usual identifier (`<` -> `lt`), while words such
+/// as `mod` and `assuming` keep their spelling.
+fn canonical_operator(name: &str) -> &str {
+    match name {
+        "<" => "lt",
+        ">" => "gt",
+        "<=" => "le",
+        ">=" => "ge",
+        "<>" => "ne",
+        other => other,
+    }
+}
+
+/// The precedence at which a prefix unary operator's operand is parsed.
+///
+/// Unary operators bind tighter than the product operators (`-a*b` is
+/// `(-a)*b`) but looser than `^` (`-a^2` is `-(a^2)`). One level above the
+/// table's `*` gives both, whatever scale the caller registered.
+fn unary_minus_precedence(table: &PrecedenceTable) -> u8 {
+    table.precedence('*').unwrap_or(2).saturating_add(1)
+}
+
 /// Internal recursion-capped error sentinel. We return it via an
 /// `ErrorKind::TooLarge` so `nom`'s Err path knows to propagate it.
 #[doc(hidden)]
@@ -372,20 +395,24 @@ fn parse_atom_with_table<'a>(
             return Err(too_deep(input));
         }
         let mut args = Vec::new();
-        loop {
-            let (r, arg) = parse_expr_climbing_with_table(rem, builder, 0, depth + 1, table)?;
-            args.push(arg);
-            rem = r;
-            if let Ok((r2, _)) = ws(parse_char(','))(rem) {
-                rem = r2;
-            } else if let Ok((r2, _)) = ws(parse_char('}'))(rem) {
-                rem = r2;
-                break;
-            } else {
-                return Err(nom::Err::Error(nom::error::Error::new(
-                    rem,
-                    nom::error::ErrorKind::Tag, // "expected ',' or '}'"
-                )));
+        if let Ok((after, _)) = ws(parse_char('}'))(rem) {
+            rem = after;
+        } else {
+            loop {
+                let (r, arg) = parse_expr_climbing_with_table(rem, builder, 0, depth + 1, table)?;
+                args.push(arg);
+                rem = r;
+                if let Ok((r2, _)) = ws(parse_char(','))(rem) {
+                    rem = r2;
+                } else if let Ok((r2, _)) = ws(parse_char('}'))(rem) {
+                    rem = r2;
+                    break;
+                } else {
+                    return Err(nom::Err::Error(nom::error::Error::new(
+                        rem,
+                        nom::error::ErrorKind::Tag, // "expected ',' or '}'"
+                    )));
+                }
             }
         }
         let fn_id = builder.intern_function("set");
@@ -393,9 +420,49 @@ fn parse_atom_with_table<'a>(
         return Ok((rem, node_id));
     }
 
-    // 2. Unary minus.
+    // 1c. List literal `[a, b, c]` — Maple's ordered container. The same
+    //     bracket syntax after an identifier is a subscript (`log[10](x)`);
+    //     only the atom position builds a list.
+    if let Ok((mut rem, _)) = ws(parse_char('['))(input) {
+        if depth >= MAX_PAREN_DEPTH {
+            return Err(too_deep(input));
+        }
+        let mut args = Vec::new();
+        if let Ok((after, _)) = ws(parse_char(']'))(rem) {
+            rem = after;
+        } else {
+            loop {
+                let (r, arg) = parse_expr_climbing_with_table(rem, builder, 0, depth + 1, table)?;
+                args.push(arg);
+                rem = r;
+                if let Ok((r2, _)) = ws(parse_char(','))(rem) {
+                    rem = r2;
+                } else if let Ok((r2, _)) = ws(parse_char(']'))(rem) {
+                    rem = r2;
+                    break;
+                } else {
+                    return Err(nom::Err::Error(nom::error::Error::new(
+                        rem,
+                        nom::error::ErrorKind::Tag, // "expected ',' or ']'"
+                    )));
+                }
+            }
+        }
+        let fn_id = builder.intern_function("list");
+        let node_id = builder.function_call(fn_id, &args);
+        return Ok((rem, node_id));
+    }
+
+    // 2. Unary minus. It binds tighter than `*` but looser than `^`, so its
+    // operand starts one level above the product operators.
     if let Ok((rem, _)) = ws(parse_char('-'))(input) {
-        let (rem, atom) = parse_expr_climbing_with_table(rem, builder, 3, depth, table)?;
+        let (rem, atom) = parse_expr_climbing_with_table(
+            rem,
+            builder,
+            unary_minus_precedence(table),
+            depth,
+            table,
+        )?;
         let neg = builder.neg(atom);
         return Ok((rem, neg));
     }
@@ -420,8 +487,13 @@ fn parse_atom_with_table<'a>(
                         .next()
                         .is_some_and(|c| c.is_alphanumeric() || c == '_');
                 if ok {
-                    let (rem, atom) =
-                        parse_expr_climbing_with_table(after, builder, 3, depth, table)?;
+                    let (rem, atom) = parse_expr_climbing_with_table(
+                        after,
+                        builder,
+                        unary_minus_precedence(table),
+                        depth,
+                        table,
+                    )?;
                     use crate::dag::metadata::NodeFlags;
                     let node_id = builder.operator(*kind, &[atom], NodeFlags::EMPTY);
                     return Ok((rem, node_id));
@@ -556,8 +628,11 @@ fn parse_expr_climbing_with_table<'a>(
             let (rem_after_rhs, rhs) =
                 parse_expr_climbing_with_table(rem, builder, next_min_prec, next_depth, table)?;
             rem = rem_after_rhs;
-            // Named operators beyond the built-ins become FunctionCall nodes with two children.
-            let fn_id = builder.intern_function(op_name);
+            // Named operators beyond the built-ins become FunctionCall nodes
+            // with two children. Relational punctuation is spelled with the
+            // conventional function name so the rest of the engine sees one
+            // shape (`<` and `lt` are the same node).
+            let fn_id = builder.intern_function(canonical_operator(op_name));
             lhs = builder.function_call(fn_id, &[lhs, rhs]);
             continue;
         }
@@ -597,6 +672,14 @@ fn parse_expr_climbing_with_table<'a>(
             '=' => {
                 let eq = builder.intern_function("eq");
                 builder.function_call(eq, &[lhs, rhs])
+            }
+            '<' => {
+                let lt = builder.intern_function("lt");
+                builder.function_call(lt, &[lhs, rhs])
+            }
+            '>' => {
+                let gt = builder.intern_function("gt");
+                builder.function_call(gt, &[lhs, rhs])
             }
             '$' => {
                 let dollar = builder.intern_function("$");

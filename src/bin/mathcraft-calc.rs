@@ -503,6 +503,14 @@ fn split_assignment(src: &str) -> Option<(&str, &str)> {
     let mut index = 0;
     while let Some(offset) = src[index..].find(['=', ':']) {
         let pos = index + offset;
+        // `::` is a type assertion, never an assignment.
+        if src[pos..].starts_with("::") {
+            index = pos + 2;
+            if index >= src.len() {
+                break;
+            }
+            continue;
+        }
         // `:=`, `=` … but never part of `<=`, `>=` or `!=`.
         let operator_len = if src[pos..].starts_with(":=") { 2 } else { 1 };
         let before = src[..pos].chars().next_back();

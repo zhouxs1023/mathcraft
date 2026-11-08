@@ -62,6 +62,15 @@ pub fn precedence_of(term: &Term) -> u8 {
         Term::Call(name, _) if name == "exprseq" => PREC_ATOM,
         // `=` is an infix function node, and it binds looser than anything.
         Term::Call(name, args) if name == "eq" && args.len() == 2 => PREC_EQ,
+        // Relational operators and type assertions print infix as well.
+        Term::Call(name, args)
+            if args.len() == 2
+                && matches!(name.as_str(), "lt" | "gt" | "le" | "ge" | "ne" | "::") =>
+        {
+            PREC_EQ
+        }
+        // `expr assuming cond` is a low-precedence suffix operator.
+        Term::Call(name, args) if name == "assuming" && args.len() == 2 => PREC_EQ,
         _ => PREC_ATOM,
     }
 }
@@ -173,6 +182,39 @@ pub fn raw_render(term: &Term, digits: usize) -> String {
                     raw_at(&args[0], PREC_EQ + 1, digits),
                     raw_at(&args[1], PREC_EQ + 1, digits)
                 )
+            } else if matches!(name.as_str(), "lt" | "gt" | "le" | "ge" | "ne")
+                && args.len() == 2
+            {
+                let symbol = match name.as_str() {
+                    "lt" => "<",
+                    "gt" => ">",
+                    "le" => "<=",
+                    "ge" => ">=",
+                    _ => "<>",
+                };
+                format!(
+                    "{}{}{}",
+                    raw_at(&args[0], PREC_ADD, digits),
+                    symbol,
+                    raw_at(&args[1], PREC_ADD, digits)
+                )
+            } else if name == "::" && args.len() == 2 {
+                format!(
+                    "{}::{}",
+                    raw_at(&args[0], PREC_ADD, digits),
+                    raw_at(&args[1], PREC_ADD, digits)
+                )
+            } else if name == "assuming" && args.len() == 2 {
+                format!(
+                    "{} assuming {}",
+                    raw_at(&args[0], PREC_EQ + 1, digits),
+                    raw_at(&args[1], PREC_EQ + 1, digits)
+                )
+            } else if (name == "assume" || name == "forget") && !args.is_empty() {
+                // The conditions are whole relations, so they need the loosest
+                // binding rather than the usual argument precedence.
+                let parts: Vec<String> = args.iter().map(|arg| raw_at(arg, 0, digits)).collect();
+                format!("{name}({})", parts.join(", "))
             } else if name == "mod" && args.len() == 2 {
                 format!(
                     "{} mod {}",
@@ -214,7 +256,7 @@ pub fn raw_render(term: &Term, digits: usize) -> String {
                         .collect::<Vec<_>>()
                         .join(",")
                 )
-            } else if name == "set" && !args.is_empty() {
+            } else if name == "set" {
                 // `solve` reports two roots as a set, the way Maple does.
                 let parts: Vec<String> = args.iter().map(|arg| raw_at(arg, 0, digits)).collect();
                 format!("{{{}}}", parts.join(", "))
@@ -289,11 +331,28 @@ pub fn raw_render(term: &Term, digits: usize) -> String {
                         Some(term) => raw_at(term, PREC_POW, digits),
                         None => String::new(),
                     };
-                    format!("{}^{}", left(PREC_POW + 1, digits), exponent)
+                    // A negative literal base needs brackets too: `-1^k`
+                    // would read as `-(1^k)`, while Maple means `(-1)^k`.
+                    let base = match first {
+                        Some(term) if is_negative_number(term) => {
+                            format!("({})", raw_render(term, digits))
+                        }
+                        _ => left(PREC_POW + 1, digits),
+                    };
+                    format!("{base}^{exponent}")
                 }
                 OpKind::Neg => format!("-{}", left(PREC_NEG, digits)),
             }
         }
+    }
+}
+
+/// Whether `term` is a negative real literal, which must be bracketed when it
+/// is the base of a power (`(-1)^k`, not `-1^k`).
+fn is_negative_number(term: &Term) -> bool {
+    match term {
+        Term::Num(value) => !value.is_complex() && value.to_f64() < 0.0,
+        _ => false,
     }
 }
 

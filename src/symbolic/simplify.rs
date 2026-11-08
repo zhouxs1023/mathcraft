@@ -758,6 +758,17 @@ pub fn simplify(term: &Term, digits: usize) -> String {
     {
         return raw_render(term, digits);
     }
+    // Relations, type assertions and `assuming` are infix too; without this
+    // they would be taken for factors and wrapped in parentheses.
+    if let Term::Call(name, args) = term
+        && args.len() == 2
+        && matches!(
+            name.as_str(),
+            "lt" | "gt" | "le" | "ge" | "ne" | "::" | "assuming"
+        )
+    {
+        return raw_render(term, digits);
+    }
     Product::of(term).display(digits)
 }
 
