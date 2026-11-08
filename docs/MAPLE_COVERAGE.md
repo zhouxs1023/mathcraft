@@ -192,7 +192,9 @@ were typed: `{1,2,3}` is a `set` node printing `{1, 2, 3}`, `[1,2,3]` is a
 nest. Relational punctuation is normalised in the parser to the conventional
 function names (`<`→`lt`, `>`→`gt`, `<=`→`le`, `>=`→`ge`, `<>`→`ne`) and
 prints back infix; `::` and `assuming` keep their names. Arithmetic binds
-tighter than a relation, so `a < b+c` is a comparison of two sums. The word
+tighter than a relation, so `a < b+c` is a comparison of two sums. A comma at
+the top level builds Maple's expression sequence (`1, 2, 3`), and each operand
+is evaluated before printing. The word
 connectives `and` and `or` also parse infix and print back unchanged; `and`
 binds tighter than `or`, and both bind looser than equations, so
 `(x=1) and (y=2)` keeps its two sides separate.
@@ -395,7 +397,7 @@ These are the most important compatibility issues to fix or document.
 15. **`packages` contains many placeholders.** See the table in §2.5.
 16. **Help text has at least one inconsistency.** It says `sqrt(2)` stays exact in one section and shows `1.414213562` in the Examples section.
 17. **Inert `Power` needs a non-negative integer exponent and `m ≥ 2`.** A symbol exponent or a non-integer modulus leaves the inert form unevaluated; a `RootOf` coefficient requires a prime modulus and an irreducible modulus polynomial, and is otherwise left unevaluated.
-18. **`modp1` is a univariate `Z_n[x]` structure.** Multivariate and `RootOf`-coefficient arguments fall back to plain reduced expressions; `Chrem`/`Det`/`Embed`/`Smith` stay unevaluated; multi-value answers still print as comma-separated sequences even though `{}`/`[]` now parse (§1.7).
+18. **`modp1` is a univariate `Z_n[x]` structure.** Multivariate and `RootOf`-coefficient arguments fall back to plain reduced expressions; `Chrem`/`Det`/`Embed`/`Smith` stay unevaluated; multi-value answers print as comma-separated expression sequences, and a comma at the top level now parses into the same `exprseq` shape (§1.7).
 19. **Assumptions are deliberately shallow.** `assume` stores exactly one property per variable, replacing any earlier one; there are no intervals, no compound properties, and no dependency tracking. `is` answers only when the stored property or an exact value proves the predicate, and `coulditbe` treats "not refuted" as `true`.
 20. **`assuming` and `assume` only reach the commands that consult assumptions.** `simplify` and `is`/`coulditbe` see them; `solve`, `limit`, `int` and the rest do not. A relation or `::` node therefore prints as written instead of folding to `true`/`false`.
 
@@ -452,7 +454,7 @@ If the goal is a credible Maple-compatible calculator rather than a broad librar
 | Check | Result |
 |---|---|
 | `cargo test --no-default-features --test maple_functions` | 41 passed |
-| `cargo test --no-default-features --test cli_tests` | 87 passed |
+| `cargo test --no-default-features --test cli_tests` | 88 passed |
 | `cargo test --no-default-features --lib symbolic::special_fn` | 21 passed |
 | `cargo test --no-default-features --test symbolic_api --test operators --test parser_tests --test ast_tests --test dag_tests` | all passed |
 

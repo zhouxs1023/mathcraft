@@ -713,9 +713,22 @@ pub fn parse_with_table(
     builder: &mut DagBuilder,
     table: &PrecedenceTable,
 ) -> Result<DagNodeId, super::error::ParseError> {
-    match parse_expr_climbing_with_table(input, builder, 0, 0, table) {
-        Ok((remaining, id)) => {
-            let trimmed = remaining.trim_start();
+    // A comma at the top level builds Maple's expression sequence, not a
+    // function argument: `1, 2, 3` is one `exprseq` node. Commas inside a
+    // call or a container are consumed by that construct's own parser.
+    let mut items = Vec::new();
+    let mut cursor = input;
+    loop {
+        let (remaining, id) =
+            match parse_expr_climbing_with_table(cursor, builder, 0, 0, table) {
+                Ok(parsed) => parsed,
+                Err(err) => return Err(table_parse_error(input, err)),
+            };
+        items.push(id);
+        cursor = remaining;
+
+        let trimmed = cursor.trim_start();
+        let Some(after_comma) = trimmed.strip_prefix(',') else {
             if !trimmed.is_empty() {
                 let offset = offset_in(input, trimmed).unwrap_or(input.len());
                 return Err(super::error::ParseError {
@@ -723,43 +736,60 @@ pub fn parse_with_table(
                     span: super::error::Span::from_offset(input, offset, trimmed.len()),
                 });
             }
-            Ok(id)
-        }
-        Err(nom::Err::Error(e) | nom::Err::Failure(e)) => {
+            break;
+        };
+        cursor = after_comma;
+    }
+
+    if items.len() == 1 {
+        Ok(items[0])
+    } else {
+        let fn_id = builder.intern_function("exprseq");
+        Ok(builder.function_call(fn_id, &items))
+    }
+}
+
+/// Maps a `nom` failure from the table-driven parser to a user-facing error.
+fn table_parse_error(
+    input: &str,
+    err: nom::Err<nom::error::Error<&str>>,
+) -> super::error::ParseError {
+    match err {
+        nom::Err::Error(e) | nom::Err::Failure(e) => {
             let offset = offset_in(input, e.input).unwrap_or(input.len());
             let len = e.input.len().min(input.len().saturating_sub(offset));
             let span = super::error::Span::from_offset(input, offset, len);
             match e.code {
-                nom::error::ErrorKind::TooLarge => Err(super::error::ParseError {
+                nom::error::ErrorKind::TooLarge => super::error::ParseError {
                     message: format!("Parenthesis depth exceeded {MAX_PAREN_DEPTH}"),
                     span,
-                }),
+                },
                 nom::error::ErrorKind::Char => {
                     if e.input.trim_start().is_empty() {
-                        Err(cold_parse_error_unexpected_eof(span))
+                        cold_parse_error_unexpected_eof(span)
                     } else {
                         let bad = e.input.trim_start().chars().next().unwrap_or('?');
-                        Err(cold_parse_error_unexpected_token(span, bad))
+                        cold_parse_error_unexpected_token(span, bad)
                     }
                 }
-                nom::error::ErrorKind::Tag => Err(super::error::ParseError {
+                nom::error::ErrorKind::Tag => super::error::ParseError {
                     message: "Expected ',' or ')' to close function argument list".to_owned(),
                     span,
-                }),
-                nom::error::ErrorKind::Eof => Err(super::error::ParseError {
+                },
+                nom::error::ErrorKind::Eof => super::error::ParseError {
                     message: "Unexpected end of input; expression is incomplete".to_owned(),
                     span,
-                }),
-                _ => Err(super::error::ParseError {
+                },
+                _ => super::error::ParseError {
                     message: format!("Syntax error near {:?}", &e.input[..e.input.len().min(8)]),
                     span,
-                }),
+                },
             }
         }
-        Err(nom::Err::Incomplete(_)) => Err(super::error::ParseError {
+        nom::Err::Incomplete(_) => super::error::ParseError {
             message: "Incomplete input".to_owned(),
             span: super::error::Span::from_offset(input, input.len(), 0),
-        }),
+        },
     }
 }
 

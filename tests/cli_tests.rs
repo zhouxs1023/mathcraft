@@ -1856,6 +1856,17 @@ fn set_and_list_literals_print_the_way_they_were_typed() {
 }
 
 #[test]
+fn top_level_commas_build_an_expression_sequence() {
+    assert_eq!(eval("1,2,3"), "1, 2, 3");
+    assert_eq!(eval("a,b"), "a, b");
+    // Each operand is evaluated on its own.
+    assert_eq!(eval("1,2,3+4"), "1, 2, 7");
+    // Function arguments and containers still use commas as separators.
+    assert_eq!(eval("f(1,2),g(3)"), "f(1, 2), g(3)");
+    assert_eq!(eval("{a,b},[1,2]"), "{a, b}, [1, 2]");
+}
+
+#[test]
 fn relational_syntax_parses_as_an_infix_predicate() {
     // A relation is a statement, so it survives as an infix node instead of
     // being folded to a truth value.

@@ -769,6 +769,16 @@ pub fn simplify(term: &Term, digits: usize) -> String {
     {
         return raw_render(term, digits);
     }
+    // An expression sequence displays each operand, simplified on its own.
+    if let Term::Call(name, args) = term
+        && name == "exprseq"
+    {
+        return args
+            .iter()
+            .map(|argument| simplify(argument, digits))
+            .collect::<Vec<_>>()
+            .join(", ");
+    }
     Product::of(term).display(digits)
 }
 
