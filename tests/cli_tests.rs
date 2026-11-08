@@ -1884,6 +1884,29 @@ fn relational_syntax_parses_as_an_infix_predicate() {
 }
 
 #[test]
+fn angle_bracket_literals_build_matrices_and_vectors() {
+    // A single row is a column vector; semicolons separate matrix rows.
+    assert_eq!(eval("<1,2>"), "Vector(1, 2)");
+    assert_eq!(eval("<1,2,3>"), "Vector(1, 2, 3)");
+    assert_eq!(eval("<a,b>"), "Vector(a, b)");
+    assert_eq!(eval("<1,2;3,4>"), "Matrix(Vector(1, 2), Vector(3, 4))");
+    assert_eq!(
+        eval("<1,2;3,4;5,6>"),
+        "Matrix(Vector(1, 2), Vector(3, 4), Vector(5, 6))"
+    );
+    // The literals feed the ordinary linear-algebra commands.
+    assert_eq!(eval("Determinant(<1,2;3,4>)"), "-2");
+    assert_eq!(
+        eval("Transpose(<1,2;3,4>)"),
+        "Matrix(Vector(1, 3), Vector(2, 4))"
+    );
+    assert_eq!(eval("Trace(<1,2;3,4>)"), "5");
+    // Relational `<` still works in infix position.
+    assert_eq!(eval("1<2"), "1<2");
+    assert_eq!(eval("a<b+c"), "a<b+c");
+}
+
+#[test]
 fn logical_connectives_parse_and_evaluate() {
     // `and` binds tighter than `or`; both print infix and re-parse.
     assert_eq!(eval("a or b and c"), "a or b and c");

@@ -163,9 +163,11 @@ polynomial (the existing output format, without an appended ` mod n`).
 | Roots and factorization | `Roots`, `Factors`, `Sqrfree`, `Irreduc` | Trial enumeration / division; requires a prime modulus |
 | Interpolation | `Interp` | Point lists can be written as `list(...)` or as a `[...]` literal; both build the same node |
 
-Still unevaluated: `Chrem`, `Det`, `Embed`, `Smith`. There is no matrix
-literal entry point and the Chinese-remainder calling convention was not
-confirmed, so these calls are returned unchanged rather than guessed at.
+Still unevaluated: `Chrem`, `Det`, `Embed`, `Smith`. The Chinese-remainder
+calling convention was not fully confirmed and these commands have no
+matrix/sequence path, so they are returned unchanged rather than guessed at.
+Angle-bracket matrix/vector literals parse now, but the `modp1` commands still
+do not consume them.
 
 Limitations:
 
@@ -194,7 +196,10 @@ function names (`<`→`lt`, `>`→`gt`, `<=`→`le`, `>=`→`ge`, `<>`→`ne`) a
 prints back infix; `::` and `assuming` keep their names. Arithmetic binds
 tighter than a relation, so `a < b+c` is a comparison of two sums. A comma at
 the top level builds Maple's expression sequence (`1, 2, 3`), and each operand
-is evaluated before printing. The word
+is evaluated before printing. Angle-bracket literals build linear-algebra
+objects: `<a,b>` is a column vector and `<a,b;c,d>` a matrix with
+semicolon-separated rows. They lower to the same `Vector`/`Matrix` nodes as the
+constructor commands, so `Determinant(<1,2;3,4>)` works. The word
 connectives `and` and `or` also parse infix and print back unchanged; `and`
 binds tighter than `or`, and both bind looser than equations, so
 `(x=1) and (y=2)` keeps its two sides separate.
@@ -454,7 +459,7 @@ If the goal is a credible Maple-compatible calculator rather than a broad librar
 | Check | Result |
 |---|---|
 | `cargo test --no-default-features --test maple_functions` | 41 passed |
-| `cargo test --no-default-features --test cli_tests` | 88 passed |
+| `cargo test --no-default-features --test cli_tests` | 89 passed |
 | `cargo test --no-default-features --lib symbolic::special_fn` | 21 passed |
 | `cargo test --no-default-features --test symbolic_api --test operators --test parser_tests --test ast_tests --test dag_tests` | all passed |
 

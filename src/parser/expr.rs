@@ -377,13 +377,14 @@ fn parse_atom_with_table<'a>(
     builder: &mut DagBuilder,
     depth: u16,
     table: &PrecedenceTable,
+    stop_at_gt: bool,
 ) -> IResult<&'a str, DagNodeId, nom::error::Error<&'a str>> {
     // 1. Parenthesized expression — bounded recursion.
     if let Ok((rem, _)) = ws(parse_char('('))(input) {
         if depth >= MAX_PAREN_DEPTH {
             return Err(too_deep(input));
         }
-        let (rem, expr) = parse_expr_climbing_with_table(rem, builder, 0, depth + 1, table)?;
+        let (rem, expr) = parse_expr_climbing_with_table(rem, builder, 0, depth + 1, table, false)?;
         let (rem, _) = ws(parse_char(')'))(rem)?;
         return Ok((rem, expr));
     }
@@ -399,7 +400,7 @@ fn parse_atom_with_table<'a>(
             rem = after;
         } else {
             loop {
-                let (r, arg) = parse_expr_climbing_with_table(rem, builder, 0, depth + 1, table)?;
+                let (r, arg) = parse_expr_climbing_with_table(rem, builder, 0, depth + 1, table, false)?;
                 args.push(arg);
                 rem = r;
                 if let Ok((r2, _)) = ws(parse_char(','))(rem) {
@@ -432,7 +433,7 @@ fn parse_atom_with_table<'a>(
             rem = after;
         } else {
             loop {
-                let (r, arg) = parse_expr_climbing_with_table(rem, builder, 0, depth + 1, table)?;
+                let (r, arg) = parse_expr_climbing_with_table(rem, builder, 0, depth + 1, table, false)?;
                 args.push(arg);
                 rem = r;
                 if let Ok((r2, _)) = ws(parse_char(','))(rem) {
@@ -453,6 +454,62 @@ fn parse_atom_with_table<'a>(
         return Ok((rem, node_id));
     }
 
+    // 1d. Matrix/vector literal `<a,b;c,d>`. A semicolon separates rows;
+    //     without one the literal is a column vector. The `stop_at_gt` flag
+    //     keeps an entry's closing `>` from being read as a relation.
+    if let Ok((mut rem, _)) = ws(parse_char('<'))(input) {
+        if depth >= MAX_PAREN_DEPTH {
+            return Err(too_deep(input));
+        }
+        let mut rows: Vec<Vec<DagNodeId>> = vec![Vec::new()];
+        let mut has_row_separator = false;
+        if let Ok((after, _)) = ws(parse_char('>'))(rem) {
+            rem = after;
+        } else {
+            loop {
+                let (r, elem) =
+                    parse_expr_climbing_with_table(rem, builder, 0, depth + 1, table, true)?;
+                rows.last_mut()
+                    .expect("a matrix literal always has a row")
+                    .push(elem);
+                rem = r;
+                if let Ok((r2, _)) = ws(parse_char(','))(rem) {
+                    rem = r2;
+                } else if let Ok((r2, _)) = ws(parse_char(';'))(rem) {
+                    has_row_separator = true;
+                    rem = r2;
+                    // A trailing `;` right before `>` closes the last row.
+                    if let Ok((r3, _)) = ws(parse_char('>'))(rem) {
+                        rem = r3;
+                        break;
+                    }
+                    rows.push(Vec::new());
+                } else if let Ok((r2, _)) = ws(parse_char('>'))(rem) {
+                    rem = r2;
+                    break;
+                } else {
+                    return Err(nom::Err::Error(nom::error::Error::new(
+                        rem,
+                        nom::error::ErrorKind::Tag, // "expected ',', ';' or '>'"
+                    )));
+                }
+            }
+        }
+        if has_row_separator {
+            let row_terms: Vec<DagNodeId> = rows
+                .iter()
+                .map(|row| {
+                    let vector = builder.intern_function("Vector");
+                    builder.function_call(vector, row)
+                })
+                .collect();
+            let matrix = builder.intern_function("Matrix");
+            return Ok((rem, builder.function_call(matrix, &row_terms)));
+        }
+        let vector = builder.intern_function("Vector");
+        return Ok((rem, builder.function_call(vector, &rows[0])));
+    }
+
     // 2. Unary minus. It binds tighter than `*` but looser than `^`, so its
     // operand starts one level above the product operators.
     if let Ok((rem, _)) = ws(parse_char('-'))(input) {
@@ -462,6 +519,7 @@ fn parse_atom_with_table<'a>(
             unary_minus_precedence(table),
             depth,
             table,
+            stop_at_gt,
         )?;
         let neg = builder.neg(atom);
         return Ok((rem, neg));
@@ -493,6 +551,7 @@ fn parse_atom_with_table<'a>(
                         unary_minus_precedence(table),
                         depth,
                         table,
+                        stop_at_gt,
                     )?;
                     use crate::dag::metadata::NodeFlags;
                     let node_id = builder.operator(*kind, &[atom], NodeFlags::EMPTY);
@@ -530,7 +589,7 @@ fn parse_atom_with_table<'a>(
                 return Err(too_deep(input));
             }
             let (rest, index) =
-                parse_expr_climbing_with_table(rest, builder, 0, depth + 1, table)?;
+                parse_expr_climbing_with_table(rest, builder, 0, depth + 1, table, false)?;
             let (rest, _) = ws(parse_char(']'))(rest)?;
             subscript.push(index);
             cursor = rest;
@@ -546,7 +605,7 @@ fn parse_atom_with_table<'a>(
             } else {
                 loop {
                     let (r, arg) =
-                        parse_expr_climbing_with_table(cur, builder, 0, depth + 1, table)?;
+                        parse_expr_climbing_with_table(cur, builder, 0, depth + 1, table, false)?;
                     args.push(arg);
                     cur = r;
                     if let Ok((r2, _)) = ws(parse_char(','))(cur) {
@@ -582,15 +641,22 @@ fn parse_expr_climbing_with_table<'a>(
     min_prec: u8,
     depth: u16,
     table: &PrecedenceTable,
+    stop_at_gt: bool,
 ) -> IResult<&'a str, DagNodeId, nom::error::Error<&'a str>> {
     if depth >= MAX_PAREN_DEPTH {
         return Err(too_deep(input));
     }
 
-    let (mut rem, mut lhs) = parse_atom_with_table(input, builder, depth, table)?;
+    let (mut rem, mut lhs) = parse_atom_with_table(input, builder, depth, table, stop_at_gt)?;
 
     loop {
         let trimmed = rem.trim_start();
+
+        // Inside a matrix/vector literal a bare `>` closes the literal; `>=`
+        // is still a relation, and parentheses reset the flag.
+        if stop_at_gt && trimmed.starts_with('>') && !trimmed.starts_with(">=") {
+            break;
+        }
 
         // Try named operators (multi-char, matched as identifiers) first.
         // We sort by length descending to prefer longer matches ("and" over "a").
@@ -625,8 +691,14 @@ fn parse_expr_climbing_with_table<'a>(
             rem = rem_after_op;
             let next_min_prec = if ra { op_prec } else { op_prec + 1 };
             let next_depth = if ra { depth.saturating_add(1) } else { depth };
-            let (rem_after_rhs, rhs) =
-                parse_expr_climbing_with_table(rem, builder, next_min_prec, next_depth, table)?;
+            let (rem_after_rhs, rhs) = parse_expr_climbing_with_table(
+                rem,
+                builder,
+                next_min_prec,
+                next_depth,
+                table,
+                stop_at_gt,
+            )?;
             rem = rem_after_rhs;
             // Named operators beyond the built-ins become FunctionCall nodes
             // with two children. Relational punctuation is spelled with the
@@ -658,8 +730,14 @@ fn parse_expr_climbing_with_table<'a>(
         let next_min_prec = if ra { op_prec } else { op_prec + 1 };
         let next_depth = if ra { depth.saturating_add(1) } else { depth };
 
-        let (rem_after_rhs, rhs) =
-            parse_expr_climbing_with_table(rem, builder, next_min_prec, next_depth, table)?;
+        let (rem_after_rhs, rhs) = parse_expr_climbing_with_table(
+            rem,
+            builder,
+            next_min_prec,
+            next_depth,
+            table,
+            stop_at_gt,
+        )?;
         rem = rem_after_rhs;
 
         lhs = match op_char {
@@ -720,7 +798,7 @@ pub fn parse_with_table(
     let mut cursor = input;
     loop {
         let (remaining, id) =
-            match parse_expr_climbing_with_table(cursor, builder, 0, 0, table) {
+            match parse_expr_climbing_with_table(cursor, builder, 0, 0, table, false) {
                 Ok(parsed) => parsed,
                 Err(err) => return Err(table_parse_error(input, err)),
             };
