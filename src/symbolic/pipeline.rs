@@ -376,6 +376,15 @@ pub fn collapse(term: &Term) -> Result<Option<Value>, String> {
                         | "is"
                         | "coulditbe"
                         | "about"
+                        | "ifactors"
+                        | "phi"
+                        | "Totient"
+                        | "tau"
+                        | "sigma"
+                        | "SumOfDivisors"
+                        | "mobius"
+                        | "divisors"
+                        | "Divisors"
                 )
             {
                 return Ok(None);

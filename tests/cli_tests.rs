@@ -1994,6 +1994,44 @@ fn assuming_is_a_local_hypothesis() {
 }
 
 #[test]
+fn number_theory_totient_and_divisor_functions() {
+    assert_eq!(eval("phi(12)"), "4");
+    assert_eq!(eval("phi(1)"), "1");
+    assert_eq!(eval("Totient(36)"), "12");
+    // `tau` counts the divisors; `sigma` sums them.
+    assert_eq!(eval("tau(12)"), "6");
+    assert_eq!(eval("sigma(12)"), "28");
+    assert_eq!(eval("sigma(8)"), "15");
+    // Maple's two-dimensional `sigma[k](n)` arrives as `sigma(k, n)`.
+    assert_eq!(eval("sigma[2](52)"), "3570");
+    assert_eq!(eval("SumOfDivisors(12)"), "28");
+    assert_eq!(eval("SumOfDivisors(52,2)"), "3570");
+    // The Möbius function is zero on non-squarefree integers.
+    assert_eq!(eval("mobius(30)"), "-1");
+    assert_eq!(eval("mobius(12)"), "0");
+    assert_eq!(eval("mobius(1)"), "1");
+    // Divisors come back as a sorted set.
+    assert_eq!(eval("divisors(12)"), "{1, 2, 3, 4, 6, 12}");
+    assert_eq!(eval("Divisors(1)"), "{1}");
+    // `ifactors` is Maple's `[sign, [[prime, exponent], ...]]` list form.
+    assert_eq!(eval("ifactors(360)"), "[1, [[2, 3], [3, 2], [5, 1]]]");
+    assert_eq!(eval("ifactors(-12)"), "[-1, [[2, 2], [3, 1]]]");
+    assert_eq!(eval("ifactors(1)"), "[1, []]");
+    assert_eq!(eval("ifactors(97)"), "[1, [[97, 1]]]");
+}
+
+#[test]
+fn number_theory_leaves_unsupported_arguments_unevaluated() {
+    // Zero and symbolic arguments have no safe answer, so the call is kept.
+    assert_eq!(eval("divisors(0)"), "divisors(0)");
+    assert_eq!(eval("sigma(0)"), "sigma(0)");
+    assert_eq!(eval("tau(0)"), "tau(0)");
+    assert_eq!(eval("mobius(0)"), "mobius(0)");
+    assert_eq!(eval("ifactors(0)"), "ifactors(0)");
+    assert_eq!(eval("phi(x)"), "phi(x)");
+}
+
+#[test]
 fn quadrant_angles_follow_the_parity_of_the_multiple() {
     // An odd multiple of pi/2: cos is zero, sin is a signed unit.
     assert_eq!(eval("simplify(cos(n*pi/2), assume=odd)"), "0");

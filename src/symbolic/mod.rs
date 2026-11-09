@@ -39,6 +39,7 @@ pub mod int;
 pub mod linear_algebra;
 pub mod modp1;
 pub mod normal;
+pub mod number_theory;
 pub mod pipeline;
 pub mod poly;
 pub mod render;

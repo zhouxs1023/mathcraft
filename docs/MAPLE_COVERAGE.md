@@ -95,6 +95,11 @@ Anything exported only from `src/symbolic/mod.rs` and not referenced by those th
 | `iroot` | ✅ | Exact integer root when possible, float otherwise | Limited argument shapes |
 | `igcd` | ✅ | Integer GCD | Integers only |
 | `ilcm` | ✅ | Integer LCM | Integers only |
+| `phi` / `Totient` | ✅ | Euler's totient | Positive integers only; symbolic and non-positive arguments stay unevaluated |
+| `tau`, `sigma`, `SumOfDivisors` | ✅ | Divisor count and divisor-power sums, including `sigma[k](n)` and `SumOfDivisors(n, k)` | Nonnegative `k` only; an overflowing result stays unevaluated |
+| `mobius` | ✅ | Möbius function | Positive integers only |
+| `divisors` / `Divisors` | ✅ | Sorted set of positive divisors | `divisors(0)` stays unevaluated |
+| `ifactors` | ✅ | `[sign, [[p, e], ...]]` factorization | Deterministic Miller–Rabin/Pollard-rho range only |
 | `gcd` | ⚠️ | Univariate polynomial GCD with Maple-style content normalization, plus numeric fallback | One free variable only; multivariate GCDs are not implemented |
 | `lcm` | ⚠️ | Univariate polynomial LCM with Maple-style content normalization, plus numeric fallback | One free variable only; multivariate LCMs are not implemented |
 
@@ -369,7 +374,7 @@ These are the most important compatibility issues to fix or document.
 - [ ] **`convert`**: `sincos`, `expln`, `phase`, `polar`, `fullparfrac`, `Laplace`, `Fourier`, `list`, `set`, `base`, `binary`, `decimal`, `bytes`, `Matrix`, `Vector`.
 - [ ] **Linear algebra**: canonical `Rank`, `RowSpace`, `ColumnSpace`, `Adjoint`, `HermitianTranspose`, `JordanForm`, `LUDecomposition`, `QRDecomposition`, `SingularValues`, `LeastSquares`, `MatrixExponential`, symbolic matrices.
 - [ ] **`LinearAlgebra` package**: `with(LinearAlgebra)`, package-qualified calls, matrix indexing/slicing.
-- [ ] **Number theory package**: `phi`, `tau`, `sigma`, `mobius`, `divisors`, `ifactors`, `primroot`, `order`, `legendre`, `jacobi`, `bernoulli`, `fibonacci`, `catalan`, `partition`.
+- [ ] **Number theory package**: divisor/factorization subset done (`phi`, `tau`, `sigma`, `SumOfDivisors`, `mobius`, `divisors`, `ifactors`); `primroot`, `order`, `legendre`, `jacobi`, `bernoulli`, `fibonacci`, `catalan`, `partition` still missing.
 - [ ] **Combinatorics**: `combinat` breadth (`choose`, `permute`, `partition`, `subsets`, `cartprod`, `bell`, `stirling1/2`).
 - [ ] **List/string tools**: real `ListTools`, `StringTools`, `map`, `select`, `remove`, `zip`, `seq`, `add`, `mul`.
 - [ ] **Statistics package**: wire the existing functions, add symbolic distributions, `with(Statistics)`, `Sample`, `Histogram`, `Fit`.
@@ -407,6 +412,7 @@ These are the most important compatibility issues to fix or document.
 18. **`modp1` is a univariate `Z_n[x]` structure.** Multivariate and `RootOf`-coefficient arguments fall back to plain reduced expressions; `Embed` stays unevaluated; `Det`/`Smith`/`Chrem` accept matrix and list literals over a prime modulus; multi-value answers print as comma-separated expression sequences, and a comma at the top level now parses into the same `exprseq` shape (§1.7).
 19. **Assumptions are deliberately shallow.** `assume` stores exactly one property per variable, replacing any earlier one; there are no intervals, no compound properties, and no dependency tracking. `is` answers only when the stored property or an exact value proves the predicate, and `coulditbe` treats "not refuted" as `true`.
 20. **`assuming` and `assume` only reach the commands that consult assumptions.** `simplify` and `is`/`coulditbe` see them; `solve`, `limit`, `int` and the rest do not. A relation or `::` node therefore prints as written instead of folding to `true`/`false`.
+21. **Number-theory functions are exact but range-limited.** `phi`, `tau`, `sigma`, `mobius`, `divisors` and `ifactors` factor with deterministic Miller–Rabin and Pollard's rho for inputs up to about `3.3e24`; larger or non-positive arguments stay unevaluated rather than approximate. `sigma[2](52)` is the supported two-dimensional spelling for `sigma`; the one-dimensional `sigma(52, 2)` form is read with the subscript first, so use `SumOfDivisors(52, 2)` when the divisor argument comes first.
 
 ---
 
@@ -460,11 +466,12 @@ If the goal is a credible Maple-compatible calculator rather than a broad librar
 
 | Check | Result |
 |---|---|
-| `cargo test --no-default-features --test maple_functions` | 41 passed |
-| `cargo test --no-default-features --test cli_tests` | 90 passed |
+| `cargo test --no-default-features --test maple_functions` | 42 passed |
+| `cargo test --no-default-features --test cli_tests` | 92 passed |
+| `cargo test --no-default-features --lib` | 292 passed |
 | `cargo test --no-default-features --lib symbolic::special_fn` | 21 passed |
 | `cargo test --no-default-features --test symbolic_api --test operators --test parser_tests --test ast_tests --test dag_tests` | all passed |
 
-The full `--lib` run still reports three unrelated pre-existing failures: an AESNI hash test that does not hold on this host, and two `symbolic::control_flow` tests whose condition parser does not handle `>`.
+The full `--lib` run now passes on this host; the earlier AESNI and `control_flow` failures noted during Track B are no longer present.
 
 Files changed for Track B: `src/symbolic/{builtins,calculus,linear_algebra,pipeline,render,special_fn}.rs`, `src/ffi/c_api.rs`, `tests/{cli_tests,maple_functions}.rs`, plus this untracked audit document.

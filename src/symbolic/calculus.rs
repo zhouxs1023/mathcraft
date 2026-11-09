@@ -63,6 +63,10 @@ pub fn command(name: &str, children: &[Term]) -> Option<Term> {
             .map(|t| crate::symbolic::identity::simplify(&t))
             .map(keep),
         "ifactor" => ifactor_command(children),
+        "ifactors" | "phi" | "Totient" | "tau" | "sigma" | "SumOfDivisors" | "mobius"
+        | "divisors" | "Divisors" => {
+            crate::symbolic::number_theory::number_theory_command(name, children)
+        }
         "rem" => polynomial_rem_command(children),
         "gcd" => polynomial_gcd_command(children),
         "lcm" => polynomial_lcm_command(children),
