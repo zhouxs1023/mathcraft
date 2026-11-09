@@ -745,10 +745,13 @@ fn evaluate(term: &Term, modulus: i128) -> Option<Term> {
         }
         "Randpoly" => randpoly_command(args, modulus),
         "Interp" => interpolation_command(args, modulus),
-        // Matrix-based commands and the Chinese remainder constructor have no
-        // matrix/list syntax in this calculator; they stay unevaluated rather
-        // than guessing at an interpretation.
-        "Chrem" | "Det" | "Embed" | "Smith" => None,
+        "Det" if is_prime(modulus) => determinant_command(args, modulus),
+        "Smith" if is_prime(modulus) => smith_command(args, modulus),
+        "Chrem" if is_prime(modulus) => chrem_command(args, modulus),
+        // `Embed` encodes a modulus into a polynomial; its calling convention
+        // is not documented clearly enough to reproduce here, so it stays
+        // unevaluated rather than guessing at an interpretation.
+        "Embed" => None,
         _ => implicit(term, modulus),
     };
     // A sparse polynomial with `RootOf` coefficients cannot live in a
@@ -1310,6 +1313,335 @@ fn interpolation_command(args: &[Term], modulus: i128) -> Option<Term> {
     Some(marker(&interpolate(&xs, &ys, variable, modulus)?))
 }
 
+// ============================================================================
+// Matrix commands: Det, Smith, Chrem
+// ============================================================================
+
+/// Reads a `Matrix(Vector(...), ...)` literal whose entries are polynomials in
+/// one common indeterminate. Returns the matrix together with that variable.
+fn argument_matrix(term: &Term, modulus: i128) -> Option<(Vec<Vec<ModPoly>>, String)> {
+    let Term::Call(name, rows) = term else {
+        return None;
+    };
+    if name != "Matrix" || rows.is_empty() {
+        return None;
+    }
+    let mut entries: Vec<Vec<&Term>> = Vec::with_capacity(rows.len());
+    for row in rows {
+        let Term::Call(row_name, elems) = row else {
+            return None;
+        };
+        if row_name != "Vector" {
+            return None;
+        }
+        entries.push(elems.iter().collect());
+    }
+    let width = entries[0].len();
+    if entries.iter().any(|row| row.len() != width) {
+        return None;
+    }
+    let flattened: Vec<Term> = entries
+        .iter()
+        .flat_map(|row| row.iter().map(|entry| (*entry).clone()))
+        .collect();
+    let variable = uniform_variable(&flattened)?;
+    let mut matrix = Vec::with_capacity(entries.len());
+    for row in entries {
+        let mut parsed = Vec::with_capacity(row.len());
+        for entry in row {
+            parsed.push(matrix_entry(entry, &variable, modulus)?);
+        }
+        matrix.push(parsed);
+    }
+    Some((matrix, variable))
+}
+
+/// Reads one matrix entry, which may be a `modp1` marker or a bare polynomial.
+fn matrix_entry(term: &Term, variable: &str, modulus: i128) -> Option<ModPoly> {
+    if let Some(polynomial) = decode(term) {
+        return (polynomial.modulus == modulus && polynomial.variable == variable)
+            .then_some(polynomial);
+    }
+    if let Term::Call(name, _) = term
+        && is_command_name(name)
+    {
+        let result = evaluate(term, modulus)?;
+        let polynomial = decode(&result)?;
+        return (polynomial.modulus == modulus && polynomial.variable == variable)
+            .then_some(polynomial);
+    }
+    convert_in(term, variable, modulus)
+}
+
+/// The single indeterminate shared by every polynomial in `terms`, or `None`
+/// when the expressions mention more than one variable.
+fn uniform_variable(terms: &[Term]) -> Option<String> {
+    let mut variable: Option<String> = None;
+    for term in terms {
+        if let Some(polynomial) = decode(term) {
+            match &variable {
+                Some(existing) if existing != &polynomial.variable => return None,
+                None => variable = Some(polynomial.variable),
+                _ => {}
+            }
+            continue;
+        }
+        let variables = free_variables(term);
+        if variables.len() > 1 {
+            return None;
+        }
+        if let Some(name) = variables.first() {
+            match &variable {
+                Some(existing) if existing != name => return None,
+                None => variable = Some(name.clone()),
+                _ => {}
+            }
+        }
+    }
+    Some(variable.unwrap_or_else(|| "x".to_owned()))
+}
+
+/// Builds the expression-tree form of a matrix of polynomials.
+fn matrix_term(matrix: &[Vec<ModPoly>]) -> Term {
+    let rows = matrix
+        .iter()
+        .map(|row| {
+            Term::Call(
+                "Vector".to_owned(),
+                row.iter().map(marker).collect::<Vec<_>>(),
+            )
+        })
+        .collect();
+    Term::Call("Matrix".to_owned(), rows)
+}
+
+/// `Det(A)`: the determinant over `F_p[x]`, by fraction-free elimination.
+fn determinant_command(args: &[Term], modulus: i128) -> Option<Term> {
+    let (matrix, variable) = argument_matrix(args.first()?, modulus)?;
+    if matrix.is_empty() || matrix.iter().any(|row| row.len() != matrix.len()) {
+        return None;
+    }
+    Some(marker(&determinant(&matrix, &variable, modulus)?))
+}
+
+/// Bareiss elimination: every intermediate division is exact in `F_p[x]`.
+fn determinant(matrix: &[Vec<ModPoly>], variable: &str, modulus: i128) -> Option<ModPoly> {
+    let size = matrix.len();
+    if size == 0 {
+        return ModPoly::one(modulus, variable);
+    }
+    let mut work = matrix.to_vec();
+    let mut negative = false;
+    let mut divisor: Option<ModPoly> = None;
+    for index in 0..size.saturating_sub(1) {
+        if work[index][index].is_zero() {
+            match (index + 1..size).find(|row| !work[*row][index].is_zero()) {
+                Some(swap) => {
+                    work.swap(index, swap);
+                    negative = !negative;
+                }
+                None => return ModPoly::zero(modulus, variable),
+            }
+        }
+        let pivot = work[index][index].clone();
+        let divide_by = match &divisor {
+            Some(previous) => previous.clone(),
+            None => ModPoly::one(modulus, variable)?,
+        };
+        for row in index + 1..size {
+            for column in index + 1..size {
+                let first = work[row][column].mul(&pivot)?;
+                let second = work[row][index].mul(&work[index][column])?;
+                let numerator = first.sub(&second)?;
+                let (quotient, remainder) = numerator.divrem(&divide_by)?;
+                if !remainder.is_zero() {
+                    return None;
+                }
+                work[row][column] = quotient;
+            }
+        }
+        divisor = Some(pivot);
+    }
+    let mut determinant = work[size - 1][size - 1].clone();
+    if negative {
+        determinant = determinant.neg()?;
+    }
+    Some(determinant)
+}
+
+/// `Smith(A)`: the Smith normal form of a matrix over `F_p[x]`.
+fn smith_command(args: &[Term], modulus: i128) -> Option<Term> {
+    let (matrix, _) = argument_matrix(args.first()?, modulus)?;
+    let normal = smith_normal_form(matrix)?;
+    Some(matrix_term(&normal))
+}
+
+/// Row and column operations reduce `matrix` to a diagonal with each entry
+/// dividing the next. The modulus must be prime so quotient/remainder works.
+fn smith_normal_form(mut matrix: Vec<Vec<ModPoly>>) -> Option<Vec<Vec<ModPoly>>> {
+    let rows = matrix.len();
+    if rows == 0 || matrix[0].is_empty() {
+        return Some(matrix);
+    }
+    let columns = matrix[0].len();
+    let mut pivot_index = 0;
+    while pivot_index < rows.min(columns) {
+        let mut found: Option<(usize, usize)> = None;
+        'search: for row in pivot_index..rows {
+            for column in pivot_index..columns {
+                if !matrix[row][column].is_zero() {
+                    found = Some((row, column));
+                    break 'search;
+                }
+            }
+        }
+        let Some((pivot_row, pivot_column)) = found else {
+            break;
+        };
+        matrix.swap(pivot_index, pivot_row);
+        for row in matrix.iter_mut() {
+            row.swap(pivot_index, pivot_column);
+        }
+        loop {
+            let mut retry = false;
+            for row in pivot_index + 1..rows {
+                if matrix[row][pivot_index].is_zero() {
+                    continue;
+                }
+                let (quotient, remainder) =
+                    matrix[row][pivot_index].divrem(&matrix[pivot_index][pivot_index])?;
+                row_subtract(&mut matrix, row, pivot_index, &quotient)?;
+                if !remainder.is_zero() {
+                    matrix.swap(row, pivot_index);
+                    retry = true;
+                    break;
+                }
+            }
+            if retry {
+                continue;
+            }
+            for column in pivot_index + 1..columns {
+                if matrix[pivot_index][column].is_zero() {
+                    continue;
+                }
+                let (quotient, remainder) =
+                    matrix[pivot_index][column].divrem(&matrix[pivot_index][pivot_index])?;
+                column_subtract(&mut matrix, column, pivot_index, &quotient)?;
+                if !remainder.is_zero() {
+                    for row in matrix.iter_mut() {
+                        row.swap(column, pivot_index);
+                    }
+                    retry = true;
+                    break;
+                }
+            }
+            if retry {
+                continue;
+            }
+            let pivot = matrix[pivot_index][pivot_index].clone();
+            let mut offender: Option<usize> = None;
+            'scan: for row in pivot_index..rows {
+                for column in pivot_index..columns {
+                    if row == pivot_index && column == pivot_index {
+                        continue;
+                    }
+                    let (_, remainder) = matrix[row][column].divrem(&pivot)?;
+                    if !remainder.is_zero() {
+                        offender = Some(row);
+                        break 'scan;
+                    }
+                }
+            }
+            match offender {
+                Some(row) if row != pivot_index => {
+                    for column in 0..columns {
+                        let sum = matrix[pivot_index][column].add(&matrix[row][column])?;
+                        matrix[pivot_index][column] = sum;
+                    }
+                }
+                Some(_) => return None,
+                None => break,
+            }
+        }
+        matrix[pivot_index][pivot_index] = matrix[pivot_index][pivot_index].monic()?;
+        pivot_index += 1;
+    }
+    Some(matrix)
+}
+
+fn row_subtract(
+    matrix: &mut [Vec<ModPoly>],
+    target: usize,
+    source: usize,
+    factor: &ModPoly,
+) -> Option<()> {
+    let columns = matrix[target].len();
+    let source_row = matrix[source].clone();
+    for column in 0..columns {
+        let product = factor.mul(&source_row[column])?;
+        matrix[target][column] = matrix[target][column].sub(&product)?;
+    }
+    Some(())
+}
+
+fn column_subtract(
+    matrix: &mut [Vec<ModPoly>],
+    target: usize,
+    source: usize,
+    factor: &ModPoly,
+) -> Option<()> {
+    let rows = matrix.len();
+    let source_column = matrix
+        .iter()
+        .map(|row| row[source].clone())
+        .collect::<Vec<_>>();
+    for row in 0..rows {
+        let product = factor.mul(&source_column[row])?;
+        matrix[row][target] = matrix[row][target].sub(&product)?;
+    }
+    Some(())
+}
+
+/// `Chrem(u, m)`: Chinese remaindering for lists of polynomials over `F_p[x]`.
+/// The moduli must be pairwise coprime, checked as the iteration proceeds.
+fn chrem_command(args: &[Term], modulus: i128) -> Option<Term> {
+    let [values, moduli] = args else {
+        return None;
+    };
+    let values = as_list(values)?;
+    let moduli = as_list(moduli)?;
+    if values.len() != moduli.len() || values.is_empty() {
+        return None;
+    }
+    let terms: Vec<Term> = values.iter().chain(moduli).cloned().collect();
+    let variable = uniform_variable(&terms)?;
+    let values = values
+        .iter()
+        .map(|value| matrix_entry(value, &variable, modulus))
+        .collect::<Option<Vec<_>>>()?;
+    let moduli = moduli
+        .iter()
+        .map(|divisor| matrix_entry(divisor, &variable, modulus))
+        .collect::<Option<Vec<_>>>()?;
+    let mut result = ModPoly::zero(modulus, &variable)?;
+    let mut product = ModPoly::one(modulus, &variable)?;
+    for (value, divisor) in values.iter().zip(moduli.iter()) {
+        if divisor.is_zero() {
+            return None;
+        }
+        let (gcd, inverse, _) = product.gcdex(divisor)?;
+        if !gcd.is_one() {
+            return None;
+        }
+        let difference = value.sub(&result)?;
+        let adjustment = inverse.mul(&difference)?.rem(divisor)?;
+        result = result.add(&product.mul(&adjustment)?)?;
+        product = product.mul(divisor)?;
+        result = result.rem(&product)?;
+    }
+    Some(marker(&result))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1419,5 +1751,52 @@ mod tests {
         assert_eq!(dense(11, &[1, 0, 1]).is_irreducible(), Some(true));
         assert_eq!(dense(11, &[1, 3, 1]).is_irreducible(), Some(false));
         assert_eq!(dense(4, &[1, 0, 1]).is_irreducible(), None);
+    }
+
+    #[test]
+    fn determinant_matches_hand_computation() {
+        // det([[x, 1], [1, x]]) = x^2-1 = x^2+2 in F3.
+        let matrix = vec![
+            vec![dense(3, &[0, 1]), dense(3, &[1])],
+            vec![dense(3, &[1]), dense(3, &[0, 1])],
+        ];
+        assert_eq!(determinant(&matrix, "x", 3), Some(dense(3, &[2, 0, 1])));
+        // det([[1, 2], [3, 4]]) = -2 = 3 in F5.
+        let numeric = vec![
+            vec![dense(5, &[1]), dense(5, &[2])],
+            vec![dense(5, &[3]), dense(5, &[4])],
+        ];
+        assert_eq!(determinant(&numeric, "x", 5), Some(dense(5, &[3])));
+        // A zero pivot column leaves the determinant zero.
+        let singular = vec![
+            vec![dense(5, &[0, 1]), dense(5, &[0, 1])],
+            vec![dense(5, &[0, 1]), dense(5, &[0, 1])],
+        ];
+        assert_eq!(determinant(&singular, "x", 5), Some(dense(5, &[])));
+    }
+
+    #[test]
+    fn smith_normal_form_is_diagonal_with_divisibility() {
+        // diag(1, x^2) has the required divisibility for [[x, 1], [0, x]].
+        let matrix = vec![
+            vec![dense(3, &[0, 1]), dense(3, &[1])],
+            vec![dense(3, &[]), dense(3, &[0, 1])],
+        ];
+        let normal = smith_normal_form(matrix).expect("prime field");
+        assert_eq!(
+            normal,
+            vec![
+                vec![dense(3, &[1]), dense(3, &[])],
+                vec![dense(3, &[]), dense(3, &[0, 0, 1])],
+            ]
+        );
+    }
+
+    #[test]
+    fn chrem_combines_congruences() {
+        let values = sequence(vec![marker(&dense(5, &[1, 1])), marker(&dense(5, &[2, 1]))]);
+        let moduli = sequence(vec![marker(&dense(5, &[0, 1])), marker(&dense(5, &[1, 1]))]);
+        let result = chrem_command(&[values, moduli], 5).expect("coprime moduli");
+        assert_eq!(decode(&result), Some(dense(5, &[1])));
     }
 }

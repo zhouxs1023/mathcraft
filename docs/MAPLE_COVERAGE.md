@@ -162,12 +162,12 @@ polynomial (the existing output format, without an appended ` mod n`).
 | Division and GCD | `Quo`, `Rem`, `Divide`, `Prem`, `Gcd`, `Gcdex`, `Lcm`, `Powmod`, `Resultant` | Requires a prime modulus; `Gcdex(...,s,t)` answers the sequence `g, s, t` (no assignment) |
 | Roots and factorization | `Roots`, `Factors`, `Sqrfree`, `Irreduc` | Trial enumeration / division; requires a prime modulus |
 | Interpolation | `Interp` | Point lists can be written as `list(...)` or as a `[...]` literal; both build the same node |
+| Matrices and CRT | `Det`, `Smith`, `Chrem` | Accepts angle-bracket matrices (`<a,b;c,d>`); `Det` uses fraction-free elimination, `Smith` answers a diagonal matrix whose entries divide the next, `Chrem` uses extended Euclid on `F_p[x]`. All require a prime modulus |
 
-Still unevaluated: `Chrem`, `Det`, `Embed`, `Smith`. The Chinese-remainder
-calling convention was not fully confirmed and these commands have no
-matrix/sequence path, so they are returned unchanged rather than guessed at.
-Angle-bracket matrix/vector literals parse now, but the `modp1` commands still
-do not consume them.
+Still unevaluated: `Embed`. Its calling convention could not be confirmed from
+the Maple help pages, so it is returned unchanged rather than guessed at.
+`Det`, `Smith` and `Chrem` now consume angle-bracket matrix and `[...]` list
+literals.
 
 Limitations:
 
@@ -181,7 +181,9 @@ Limitations:
   literals now parse, but these commands keep the historical sequence output.
 - A composite modulus leaves the field-dependent commands (`Quo`, `Rem`,
   `Divide`, `Prem`, `Gcd`, `Gcdex`, `Lcm`, `Powmod`, `Resultant`, `Roots`,
-  `Factors`, `Sqrfree`, `Irreduc`) unevaluated.
+  `Factors`, `Sqrfree`, `Irreduc`, `Det`, `Smith`, `Chrem`) unevaluated.
+- `Smith` returns monic diagonal entries; `Chrem` requires pairwise-coprime
+  polynomial moduli and answers the canonical remainder modulo their product.
 - Root and factor searches give up above one million enumeration candidates.
 - A `modp1` object answers a polynomial, not Maple's printed `... mod n` form;
   this matches the existing calculator tests.
@@ -362,7 +364,7 @@ These are the most important compatibility issues to fix or document.
 - [x] **`simplify`, `sqrt`/`radical`/`power`/`ln` options**: sign-aware square roots, perfect-power extraction, same-base power combining and `exp`/`ln` rewriting, integer logarithm factoring and assumption-driven log splits. A limited `assume=...` enumeration stands in for Maple's assumption system.
 - [x] **`simplify`, special functions and assumptions**: `factorial`/`GAMMA` shift cancellation and recurrence products, boundary values for `binomial`, `exp`/`log` option spellings, and assumption-driven `abs`, `conjugate`, `signum`, `csgn`, integer-multiple-of-`pi` trig rules, and `exp(n*I*pi)`. The `size` option is accepted conservatively (input unchanged).
 - [x] **Inert `Power` and modular polynomials**: `Power(a, n)` / `&^` placeholders, `mod`/`modp1` evaluation over exact multivariate rational polynomials, and `RootOf` coefficients in `GF(p^d)`.
-- [x] **`modp1` data-structure API**: conversion, construction, queries, arithmetic, division/GCD, roots and factorization over `Z_n[x]`, with field-dependent commands refusing composite moduli (§1.7).
+- [x] **`modp1` data-structure API**: conversion, construction, queries, arithmetic, division/GCD, roots and factorization over `Z_n[x]`, plus `Det`/`Smith`/`Chrem` over matrix and list literals, with field-dependent commands refusing composite moduli (§1.7).
 - [ ] **Simplification**: `radnormal`, `rationalize`, `evalc`.
 - [ ] **`convert`**: `sincos`, `expln`, `phase`, `polar`, `fullparfrac`, `Laplace`, `Fourier`, `list`, `set`, `base`, `binary`, `decimal`, `bytes`, `Matrix`, `Vector`.
 - [ ] **Linear algebra**: canonical `Rank`, `RowSpace`, `ColumnSpace`, `Adjoint`, `HermitianTranspose`, `JordanForm`, `LUDecomposition`, `QRDecomposition`, `SingularValues`, `LeastSquares`, `MatrixExponential`, symbolic matrices.
@@ -402,7 +404,7 @@ These are the most important compatibility issues to fix or document.
 15. **`packages` contains many placeholders.** See the table in §2.5.
 16. **Help text has at least one inconsistency.** It says `sqrt(2)` stays exact in one section and shows `1.414213562` in the Examples section.
 17. **Inert `Power` needs a non-negative integer exponent and `m ≥ 2`.** A symbol exponent or a non-integer modulus leaves the inert form unevaluated; a `RootOf` coefficient requires a prime modulus and an irreducible modulus polynomial, and is otherwise left unevaluated.
-18. **`modp1` is a univariate `Z_n[x]` structure.** Multivariate and `RootOf`-coefficient arguments fall back to plain reduced expressions; `Chrem`/`Det`/`Embed`/`Smith` stay unevaluated; multi-value answers print as comma-separated expression sequences, and a comma at the top level now parses into the same `exprseq` shape (§1.7).
+18. **`modp1` is a univariate `Z_n[x]` structure.** Multivariate and `RootOf`-coefficient arguments fall back to plain reduced expressions; `Embed` stays unevaluated; `Det`/`Smith`/`Chrem` accept matrix and list literals over a prime modulus; multi-value answers print as comma-separated expression sequences, and a comma at the top level now parses into the same `exprseq` shape (§1.7).
 19. **Assumptions are deliberately shallow.** `assume` stores exactly one property per variable, replacing any earlier one; there are no intervals, no compound properties, and no dependency tracking. `is` answers only when the stored property or an exact value proves the predicate, and `coulditbe` treats "not refuted" as `true`.
 20. **`assuming` and `assume` only reach the commands that consult assumptions.** `simplify` and `is`/`coulditbe` see them; `solve`, `limit`, `int` and the rest do not. A relation or `::` node therefore prints as written instead of folding to `true`/`false`.
 
@@ -459,7 +461,7 @@ If the goal is a credible Maple-compatible calculator rather than a broad librar
 | Check | Result |
 |---|---|
 | `cargo test --no-default-features --test maple_functions` | 41 passed |
-| `cargo test --no-default-features --test cli_tests` | 89 passed |
+| `cargo test --no-default-features --test cli_tests` | 90 passed |
 | `cargo test --no-default-features --lib symbolic::special_fn` | 21 passed |
 | `cargo test --no-default-features --test symbolic_api --test operators --test parser_tests --test ast_tests --test dag_tests` | all passed |
 

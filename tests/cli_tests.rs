@@ -949,6 +949,31 @@ modp1(ConvertIn(1,2,3,x), 11)
 }
 
 #[test]
+fn modp1_matrix_commands_and_chrem() {
+    let lines = run(
+        r#"modp1(Det(<x,1;1,x>),3)
+modp1(Det(<1,2;3,4>),5)
+modp1(Smith(<x,1;0,x>),3)
+modp1(Smith(<x,1;1,x>),3)
+modp1(Chrem([x+1,x+2],[x,x+1]),5)
+modp1(Chrem([0,1],[x,x+1]),5)
+:quit
+"#,
+    );
+    assert_eq!(
+        lines,
+        vec![
+            "x^2+2",
+            "3",
+            "Matrix(Vector(1, 0), Vector(0, x^2))",
+            "Matrix(Vector(1, 0), Vector(0, x^2+2))",
+            "1",
+            "4*x",
+        ]
+    );
+}
+
+#[test]
 fn modp1_field_commands_refuse_a_composite_modulus() {
     // Quotients, gcds, roots, resultants and irreducibility need a field, so a
     // composite modulus leaves the whole call unevaluated.
@@ -984,6 +1009,19 @@ fn modp1_field_commands_refuse_a_composite_modulus() {
     assert_eq!(
         eval("modp1(UNormal(2*x+1), 4)"),
         "modp1(UNormal(2*x+1), 4)"
+    );
+    // Matrix normal forms and Chinese remaindering need polynomial division.
+    assert_eq!(
+        eval("modp1(Det(<x,1;1,x>), 4)"),
+        "modp1(Det(Matrix(Vector(x, 1), Vector(1, x))), 4)"
+    );
+    assert_eq!(
+        eval("modp1(Smith(<x,1;0,x>), 4)"),
+        "modp1(Smith(Matrix(Vector(x, 1), Vector(0, x))), 4)"
+    );
+    assert_eq!(
+        eval("modp1(Chrem([x+1,x+2],[x,x+1]), 4)"),
+        "modp1(Chrem([x+1, x+2], [x, x+1]), 4)"
     );
 }
 
