@@ -61,10 +61,11 @@ pub fn command(name: &str, children: &[Term]) -> Option<Term> {
         "int" => int_command(children)
             .map(|t| crate::symbolic::identity::simplify(&t))
             .map(keep),
+        "LegendreP" | "LegendreQ" => crate::symbolic::legendre::command(name, children),
         "ifactor" | "ifactors" | "isprime" | "ithprime" | "isqrt" | "iroot" | "nextprime"
-        | "prevprime" | "igcd" | "ilcm" | "phi" | "Totient" | "tau" | "sigma"
-        | "SumOfDivisors" | "mobius" | "divisors" | "Divisors" | "legendre" | "jacobi"
-        | "order" | "primroot" | "lambda" => crate::number_theory::command(name, children),
+        | "prevprime" | "igcd" | "ilcm" | "phi" | "Totient" | "tau" | "sigma" | "SumOfDivisors"
+        | "mobius" | "divisors" | "Divisors" | "legendre" | "jacobi" | "order" | "primroot"
+        | "lambda" => crate::number_theory::command(name, children),
         "rem" => polynomial_rem_command(children),
         "gcd" => polynomial_gcd_command(children),
         "lcm" => polynomial_lcm_command(children),

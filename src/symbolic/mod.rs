@@ -36,6 +36,7 @@ pub mod expand;
 pub mod factor;
 pub mod identity;
 pub mod int;
+pub mod legendre;
 pub mod linear_algebra;
 pub mod modp1;
 pub mod normal;

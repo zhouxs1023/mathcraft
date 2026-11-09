@@ -391,6 +391,8 @@ pub fn collapse(term: &Term) -> Result<Option<Value>, String> {
                         | "order"
                         | "primroot"
                         | "lambda"
+                        | "LegendreP"
+                        | "LegendreQ"
                 )
             {
                 return Ok(None);

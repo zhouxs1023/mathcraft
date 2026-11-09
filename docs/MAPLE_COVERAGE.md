@@ -100,13 +100,14 @@ Anything exported only from `src/symbolic/mod.rs` and not referenced by those th
 | `mobius` | ✅ | Möbius function | Positive integers only |
 | `divisors` / `Divisors` | ✅ | Sorted set of positive divisors | `divisors(0)` stays unevaluated |
 | `ifactors` | ✅ | `[sign, [[p, e], ...]]` factorization | Deterministic Miller–Rabin/Pollard-rho range only |
-| `legendre`, `jacobi` | ✅ | Legendre and Jacobi quadratic symbols | `legendre` requires an odd prime modulus; `jacobi` requires an odd modulus |
+| `legendre`, `jacobi` | ✅ | Legendre and Jacobi quadratic symbols | `legendre` accepts `p = 2` via Maple's Kronecker extension (`0` for even `a`, `1` for `a = ±1 (mod 8)`, `-1` otherwise); odd prime moduli otherwise; `jacobi` requires an odd modulus |
+| `LegendreP` / `LegendreQ` | ✅ | Legendre and associated Legendre functions of the first and second kinds, 2- and 3-argument forms | Exact rational coefficients; degree and order must be nonnegative integers (non-integers stay unevaluated, like Maple); higher associated orders of `LegendreQ` stay unevaluated when they cannot be differentiated |
 | `order`, `primroot` | ✅ | Multiplicative order and smallest primitive root | `order` requires a unit; `primroot` only exists for moduli with a cyclic unit group |
 | `lambda` | ✅ | Carmichael exponent | Deterministic factorization range only |
 | `gcd` | ⚠️ | Univariate polynomial GCD with Maple-style content normalization, plus numeric fallback | One free variable only; multivariate GCDs are not implemented |
 | `lcm` | ⚠️ | Univariate polynomial LCM with Maple-style content normalization, plus numeric fallback | One free variable only; multivariate LCMs are not implemented |
 
-The implementation lives in `src/number_theory/`: `divisors.rs` holds the totient/divisor/Möbius commands, `primes.rs` holds the prime and integer-arithmetic commands, `residues.rs` holds the quadratic-symbol/order/primitive-root/Carmichael commands, and `factorization.rs` holds the shared deterministic factorizer.
+The implementation lives in `src/number_theory/`: `divisors.rs` holds the totient/divisor/Möbius commands, `primes.rs` holds the prime and integer-arithmetic commands, `residues.rs` holds the quadratic-symbol/order/primitive-root/Carmichael commands, and `factorization.rs` holds the shared deterministic factorizer. Maple's `LegendreP` and `LegendreQ` live in `src/symbolic/legendre.rs`.
 
 ### 1.5 Elementary and numeric built-ins
 

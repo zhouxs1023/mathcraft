@@ -27,14 +27,28 @@ pub(super) fn command(name: &str, children: &[Term]) -> Option<Term> {
 /// `legendre(a, p)` — the Legendre symbol `(a/p)`: `1` for a quadratic
 /// residue, `-1` for a nonresidue, and `0` when `p` divides `a`.
 ///
-/// `p` must be an odd prime; a composite modulus stays unevaluated instead of
-/// being answered with the Jacobi symbol.
+/// `p` must be prime. For `p = 2` Maple follows the Kronecker extension:
+/// the symbol is `0` for even `a`, `1` for `a = ±1 (mod 8)`, and `-1` for
+/// `a = ±3 (mod 8)`.
 fn legendre_command(children: &[Term]) -> Option<Term> {
     let [a, p] = children else {
         return None;
     };
     let a = integer_argument(a)?;
     let p = positive_integer(p)?;
+
+    if p == 2 {
+        let residue = a.rem_euclid(8);
+        let value = if residue % 2 == 0 {
+            0
+        } else if residue == 1 || residue == 7 {
+            1
+        } else {
+            -1
+        };
+        return Some(integer_term_unchecked(value));
+    }
+
     if p < 3 || p % 2 == 0 || !is_prime_u128(p) {
         return None;
     }

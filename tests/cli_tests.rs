@@ -2082,6 +2082,39 @@ fn number_theory_leaves_unsupported_arguments_unevaluated() {
 }
 
 #[test]
+fn number_theory_legendre_maple_functions() {
+    // Legendre polynomials of the first kind, exact rational coefficients.
+    assert_eq!(eval("LegendreP(0,x)"), "1");
+    assert_eq!(eval("LegendreP(1,x)"), "x");
+    assert_eq!(eval("LegendreP(2,x)"), "3/2*x^2-1/2");
+    assert_eq!(eval("LegendreP(5,x)"), "63/8*x^5-35/4*x^3+15/8*x");
+    // Associated Legendre functions carry the (1-x^2)^(m/2) factor.
+    assert_eq!(eval("LegendreP(2,1,x)"), "-(1-x^2)^(1/2)*3*x");
+    assert_eq!(eval("LegendreP(2,2,x)"), "3*(-x^2+1)");
+    assert_eq!(eval("LegendreP(5,3,x)"), "-(1-x^2)^(3/2)*(945/2*x^2-105/2)");
+    // Non-integer degree stays unevaluated, like Maple.
+    assert_eq!(eval("LegendreP(1/2,x)"), "LegendreP(1/2, x)");
+    // Legendre functions of the second kind involve ln((x+1)/(x-1))/2.
+    assert_eq!(eval("LegendreQ(0,x)"), "ln((x+1)/(x-1))/2");
+    assert_eq!(eval("LegendreQ(1,x)"), "x*ln((x+1)/(x-1))/2-1");
+    assert_eq!(eval("LegendreQ(2,0,x)"), "-3/2*x+(3/2*x^2-1/2)*ln((x+1)/(x-1))/2");
+    // Higher associated orders that the differentiator cannot reduce stay open.
+    assert_eq!(eval("LegendreQ(1,1,x)"), "LegendreQ(1, 1, x)");
+}
+
+#[test]
+fn number_theory_legendre_symbol_kronecker_extension() {
+    // p = 2 follows Maple's Kronecker extension of the Legendre symbol.
+    assert_eq!(eval("legendre(5,2)"), "-1");
+    assert_eq!(eval("legendre(3,2)"), "-1");
+    assert_eq!(eval("legendre(7,2)"), "1");
+    assert_eq!(eval("legendre(2,2)"), "0");
+    // Odd prime moduli still match Maple's numtheory[legendre] examples.
+    assert_eq!(eval("legendre(74,101)"), "-1");
+    assert_eq!(eval("legendre(-2342,1901)"), "1");
+}
+
+#[test]
 fn quadrant_angles_follow_the_parity_of_the_multiple() {
     // An odd multiple of pi/2: cos is zero, sin is a signed unit.
     assert_eq!(eval("simplify(cos(n*pi/2), assume=odd)"), "0");
