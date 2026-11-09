@@ -72,7 +72,7 @@ fn factor_rec(n: u128, out: &mut Vec<u128>) -> bool {
 }
 
 /// Deterministic Miller–Rabin for `n <= MAX_EXACT`.
-fn is_prime_u128(n: u128) -> bool {
+pub(super) fn is_prime_u128(n: u128) -> bool {
     if n < 2 {
         return false;
     }
@@ -137,7 +137,7 @@ fn pollard_rho(n: u128) -> Option<u128> {
     None
 }
 
-fn gcd_u128(mut a: u128, mut b: u128) -> u128 {
+pub(super) fn gcd_u128(mut a: u128, mut b: u128) -> u128 {
     while b != 0 {
         let remainder = a % b;
         a = b;
@@ -160,7 +160,7 @@ fn mul_mod(mut a: u128, mut b: u128, m: u128) -> u128 {
     result
 }
 
-fn pow_mod(mut base: u128, mut exponent: u128, m: u128) -> u128 {
+pub(super) fn pow_mod(mut base: u128, mut exponent: u128, m: u128) -> u128 {
     let mut result = 1u128;
     base %= m;
     while exponent > 0 {

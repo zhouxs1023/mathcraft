@@ -63,9 +63,8 @@ pub fn command(name: &str, children: &[Term]) -> Option<Term> {
             .map(keep),
         "ifactor" | "ifactors" | "isprime" | "ithprime" | "isqrt" | "iroot" | "nextprime"
         | "prevprime" | "igcd" | "ilcm" | "phi" | "Totient" | "tau" | "sigma"
-        | "SumOfDivisors" | "mobius" | "divisors" | "Divisors" => {
-            crate::number_theory::command(name, children)
-        }
+        | "SumOfDivisors" | "mobius" | "divisors" | "Divisors" | "legendre" | "jacobi"
+        | "order" | "primroot" | "lambda" => crate::number_theory::command(name, children),
         "rem" => polynomial_rem_command(children),
         "gcd" => polynomial_gcd_command(children),
         "lcm" => polynomial_lcm_command(children),

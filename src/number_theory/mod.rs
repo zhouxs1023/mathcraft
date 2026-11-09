@@ -8,6 +8,8 @@
 //!   Möbius function, the divisor set, and `ifactors`.
 //! * [`primes`] implements primality, prime enumeration, integer roots,
 //!   GCD/LCM, and the display form of `ifactor`.
+//! * [`residues`] implements the Legendre and Jacobi symbols, multiplicative
+//!   order, primitive roots, and the Carmichael exponent.
 //!
 //! [`command`] is the single entry point used by
 //! [`crate::symbolic::calculus::command`]. Answers stay exact integers; when an
@@ -18,6 +20,7 @@
 mod divisors;
 mod factorization;
 mod primes;
+mod residues;
 
 use crate::symbolic::pipeline::{Term, collapse};
 use crate::symbolic::value::Value;
@@ -33,6 +36,9 @@ pub fn command(name: &str, children: &[Term]) -> Option<Term> {
         | "Divisors" | "ifactors" => divisors::command(name, children),
         "ifactor" | "isprime" | "ithprime" | "isqrt" | "iroot" | "nextprime" | "prevprime"
         | "igcd" | "ilcm" => primes::command(name, children),
+        "legendre" | "jacobi" | "order" | "primroot" | "lambda" => {
+            residues::command(name, children)
+        }
         _ => None,
     }
 }

@@ -2039,6 +2039,32 @@ fn number_theory_prime_and_integer_commands() {
 }
 
 #[test]
+fn number_theory_residue_and_order_commands() {
+    // Legendre requires an odd prime modulus; composite moduli stay unevaluated.
+    assert_eq!(eval("legendre(2,7)"), "1");
+    assert_eq!(eval("legendre(3,7)"), "-1");
+    assert_eq!(eval("legendre(7,7)"), "0");
+    assert_eq!(eval("legendre(5,13)"), "-1");
+    // Jacobi accepts any odd modulus.
+    assert_eq!(eval("jacobi(2,15)"), "1");
+    assert_eq!(eval("jacobi(7,15)"), "-1");
+    assert_eq!(eval("jacobi(5,21)"), "1");
+    // Multiplicative order and the smallest primitive root.
+    assert_eq!(eval("order(2,7)"), "3");
+    assert_eq!(eval("order(3,7)"), "6");
+    assert_eq!(eval("order(2,9)"), "6");
+    assert_eq!(eval("primroot(2)"), "1");
+    assert_eq!(eval("primroot(4)"), "3");
+    assert_eq!(eval("primroot(5)"), "2");
+    assert_eq!(eval("primroot(7)"), "3");
+    // Carmichael's lambda is the exponent of the unit group.
+    assert_eq!(eval("lambda(1)"), "1");
+    assert_eq!(eval("lambda(8)"), "2");
+    assert_eq!(eval("lambda(15)"), "4");
+    assert_eq!(eval("lambda(360)"), "12");
+}
+
+#[test]
 fn number_theory_leaves_unsupported_arguments_unevaluated() {
     // Zero and symbolic arguments have no safe answer, so the call is kept.
     assert_eq!(eval("divisors(0)"), "divisors(0)");
@@ -2047,6 +2073,12 @@ fn number_theory_leaves_unsupported_arguments_unevaluated() {
     assert_eq!(eval("mobius(0)"), "mobius(0)");
     assert_eq!(eval("ifactors(0)"), "ifactors(0)");
     assert_eq!(eval("phi(x)"), "phi(x)");
+    // Composite/even moduli, non-units, and missing primitive roots stay open.
+    assert_eq!(eval("legendre(2,9)"), "legendre(2, 9)");
+    assert_eq!(eval("jacobi(2,8)"), "jacobi(2, 8)");
+    assert_eq!(eval("order(2,8)"), "order(2, 8)");
+    assert_eq!(eval("primroot(8)"), "primroot(8)");
+    assert_eq!(eval("lambda(x)"), "lambda(x)");
 }
 
 #[test]

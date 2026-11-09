@@ -100,10 +100,13 @@ Anything exported only from `src/symbolic/mod.rs` and not referenced by those th
 | `mobius` | ✅ | Möbius function | Positive integers only |
 | `divisors` / `Divisors` | ✅ | Sorted set of positive divisors | `divisors(0)` stays unevaluated |
 | `ifactors` | ✅ | `[sign, [[p, e], ...]]` factorization | Deterministic Miller–Rabin/Pollard-rho range only |
+| `legendre`, `jacobi` | ✅ | Legendre and Jacobi quadratic symbols | `legendre` requires an odd prime modulus; `jacobi` requires an odd modulus |
+| `order`, `primroot` | ✅ | Multiplicative order and smallest primitive root | `order` requires a unit; `primroot` only exists for moduli with a cyclic unit group |
+| `lambda` | ✅ | Carmichael exponent | Deterministic factorization range only |
 | `gcd` | ⚠️ | Univariate polynomial GCD with Maple-style content normalization, plus numeric fallback | One free variable only; multivariate GCDs are not implemented |
 | `lcm` | ⚠️ | Univariate polynomial LCM with Maple-style content normalization, plus numeric fallback | One free variable only; multivariate LCMs are not implemented |
 
-The implementation lives in `src/number_theory/`: `divisors.rs` holds the totient/divisor/Möbius commands, `primes.rs` holds the prime and integer-arithmetic commands, and `factorization.rs` holds the shared deterministic factorizer.
+The implementation lives in `src/number_theory/`: `divisors.rs` holds the totient/divisor/Möbius commands, `primes.rs` holds the prime and integer-arithmetic commands, `residues.rs` holds the quadratic-symbol/order/primitive-root/Carmichael commands, and `factorization.rs` holds the shared deterministic factorizer.
 
 ### 1.5 Elementary and numeric built-ins
 
@@ -469,8 +472,8 @@ If the goal is a credible Maple-compatible calculator rather than a broad librar
 | Check | Result |
 |---|---|
 | `cargo test --no-default-features --test maple_functions` | 42 passed |
-| `cargo test --no-default-features --test cli_tests` | 93 passed |
-| `cargo test --no-default-features --lib` | 292 passed |
+| `cargo test --no-default-features --test cli_tests` | 94 passed |
+| `cargo test --no-default-features --lib` | 295 passed |
 | `cargo test --no-default-features --lib symbolic::special_fn` | 21 passed |
 | `cargo test --no-default-features --test symbolic_api --test operators --test parser_tests --test ast_tests --test dag_tests` | all passed |
 

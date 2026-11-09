@@ -289,8 +289,10 @@ pub mod symbolic;
 /// The package is split into divisor commands (`phi`, `tau`, `sigma`,
 /// `mobius`, `divisors`, `ifactors`), prime and integer-arithmetic commands
 /// (`isprime`, `ithprime`, `isqrt`, `iroot`, `nextprime`, `prevprime`,
-/// `igcd`, `ilcm`, `ifactor`), and a shared deterministic factorizer. The
-/// calculator reaches it through [`symbolic::calculus::command`].
+/// `igcd`, `ilcm`, `ifactor`), residue-theoretic commands (`legendre`,
+/// `jacobi`, `order`, `primroot`, `lambda`), and a shared deterministic
+/// factorizer. The calculator reaches it through
+/// [`symbolic::calculus::command`].
 pub mod number_theory;
 
 /// Rubi: rule-based integration.

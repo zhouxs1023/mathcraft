@@ -386,6 +386,11 @@ pub fn collapse(term: &Term) -> Result<Option<Value>, String> {
                         | "mobius"
                         | "divisors"
                         | "Divisors"
+                        | "legendre"
+                        | "jacobi"
+                        | "order"
+                        | "primroot"
+                        | "lambda"
                 )
             {
                 return Ok(None);
