@@ -284,6 +284,15 @@
 )]
 pub mod symbolic;
 
+/// Elementary number-theory commands.
+///
+/// The package is split into divisor commands (`phi`, `tau`, `sigma`,
+/// `mobius`, `divisors`, `ifactors`), prime and integer-arithmetic commands
+/// (`isprime`, `ithprime`, `isqrt`, `iroot`, `nextprime`, `prevprime`,
+/// `igcd`, `ilcm`, `ifactor`), and a shared deterministic factorizer. The
+/// calculator reaches it through [`symbolic::calculus::command`].
+pub mod number_theory;
+
 /// Rubi: rule-based integration.
 ///
 /// Albert Rich's ordered rule set, run natively as the fallback behind

@@ -86,7 +86,7 @@ Anything exported only from `src/symbolic/mod.rs` and not referenced by those th
 
 | Maple command | Status | What actually works | Main limitation |
 |---|---|---|---|
-| `ifactor` | ✅ | Integer factorization with sign handling | Trial-division-scale inputs only |
+| `ifactor` | ✅ | Integer factorization with sign handling | Deterministic factorization range only |
 | `isprime` | ✅ | Integer primality test | No probabilistic/large-integer options |
 | `ithprime` | ✅ | nth prime | Limited by search cost |
 | `nextprime` | ✅ | Next prime | Limited by search cost |
@@ -102,6 +102,8 @@ Anything exported only from `src/symbolic/mod.rs` and not referenced by those th
 | `ifactors` | ✅ | `[sign, [[p, e], ...]]` factorization | Deterministic Miller–Rabin/Pollard-rho range only |
 | `gcd` | ⚠️ | Univariate polynomial GCD with Maple-style content normalization, plus numeric fallback | One free variable only; multivariate GCDs are not implemented |
 | `lcm` | ⚠️ | Univariate polynomial LCM with Maple-style content normalization, plus numeric fallback | One free variable only; multivariate LCMs are not implemented |
+
+The implementation lives in `src/number_theory/`: `divisors.rs` holds the totient/divisor/Möbius commands, `primes.rs` holds the prime and integer-arithmetic commands, and `factorization.rs` holds the shared deterministic factorizer.
 
 ### 1.5 Elementary and numeric built-ins
 
@@ -467,7 +469,7 @@ If the goal is a credible Maple-compatible calculator rather than a broad librar
 | Check | Result |
 |---|---|
 | `cargo test --no-default-features --test maple_functions` | 42 passed |
-| `cargo test --no-default-features --test cli_tests` | 92 passed |
+| `cargo test --no-default-features --test cli_tests` | 93 passed |
 | `cargo test --no-default-features --lib` | 292 passed |
 | `cargo test --no-default-features --lib symbolic::special_fn` | 21 passed |
 | `cargo test --no-default-features --test symbolic_api --test operators --test parser_tests --test ast_tests --test dag_tests` | all passed |

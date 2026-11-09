@@ -2021,6 +2021,24 @@ fn number_theory_totient_and_divisor_functions() {
 }
 
 #[test]
+fn number_theory_prime_and_integer_commands() {
+    assert_eq!(eval("isprime(97)"), "1");
+    assert_eq!(eval("isprime(100)"), "0");
+    assert_eq!(eval("ithprime(10)"), "29");
+    assert_eq!(eval("isqrt(49)"), "7");
+    assert_eq!(eval("iroot(27,3)"), "3");
+    assert_eq!(eval("nextprime(10)"), "11");
+    assert_eq!(eval("prevprime(10)"), "7");
+    assert_eq!(eval("igcd(12,18)"), "6");
+    assert_eq!(eval("ilcm(4,6)"), "12");
+    assert_eq!(eval("ifactor(360)"), "2^3*3^2*5");
+    assert_eq!(eval("ifactor(-12)"), "-1*2^2*3");
+    assert_eq!(eval("ifactor(97)"), "97");
+    assert_eq!(eval("ifactor(1)"), "1");
+    assert_eq!(eval("ifactor(0)"), "0");
+}
+
+#[test]
 fn number_theory_leaves_unsupported_arguments_unevaluated() {
     // Zero and symbolic arguments have no safe answer, so the call is kept.
     assert_eq!(eval("divisors(0)"), "divisors(0)");

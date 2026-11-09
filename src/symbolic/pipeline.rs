@@ -377,6 +377,7 @@ pub fn collapse(term: &Term) -> Result<Option<Value>, String> {
                         | "coulditbe"
                         | "about"
                         | "ifactors"
+                        | "ifactor"
                         | "phi"
                         | "Totient"
                         | "tau"
