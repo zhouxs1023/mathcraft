@@ -16,6 +16,7 @@
 //! equations (`x=2`) and free symbols they need would be gone.
 
 use crate::dag::symbol::OpKind;
+use crate::packages;
 use crate::symbolic::diff::{self, mentions};
 use crate::symbolic::factor::{
     coefficients, free_variables, poly_divmod, poly_mul, poly_to_term, trim,
@@ -62,96 +63,6 @@ pub fn command(name: &str, children: &[Term]) -> Option<Term> {
             .map(|t| crate::symbolic::identity::simplify(&t))
             .map(keep),
         "LegendreP" | "LegendreQ" => crate::symbolic::legendre::command(name, children),
-        "ifactor" | "ifactors" | "isprime" | "ithprime" | "isqrt" | "iroot" | "nextprime"
-        | "prevprime" | "igcd" | "ilcm" | "phi" | "Totient" | "tau" | "sigma" | "SumOfDivisors"
-        | "mobius" | "divisors" | "Divisors" | "legendre" | "jacobi" | "order" | "primroot"
-        | "lambda" | "msqrt" | "mroot" | "bernoulli" | "fibonacci" | "numbpart" => {
-            crate::number_theory::command(name, children)
-        }
-        "Magma"
-        | "AreIsomorphic"
-        | "CayleyColorTable"
-        | "Center"
-        | "Centre"
-        | "Centralizer"
-        | "Centraliser"
-        | "Commutant"
-        | "CountIdempotents"
-        | "CountSquares"
-        | "Enumerate"
-        | "Format"
-        | "GetIsomorphism"
-        | "HasIdentity"
-        | "HasLeftIdentity"
-        | "HasLeftZero"
-        | "HasRightIdentity"
-        | "HasRightZero"
-        | "HasZero"
-        | "IdempotentElements"
-        | "Identity"
-        | "IsAlternative"
-        | "IsAntiCommutative"
-        | "IsAssociative"
-        | "IsBand"
-        | "IsCommutative"
-        | "IsCrossedSet"
-        | "IsDiassociative"
-        | "IsDistributive"
-        | "IsExtra"
-        | "IsFlexible"
-        | "IsGroup"
-        | "IsIdempotent"
-        | "IsIdentity"
-        | "IsJordan"
-        | "IsKei"
-        | "IsLeftAlternative"
-        | "IsLeftBol"
-        | "IsLeftDistributive"
-        | "IsLeftIdentity"
-        | "IsLeftInvertible"
-        | "IsLeftInvolutary"
-        | "IsLeftSemimedial"
-        | "IsLeftZero"
-        | "IsLoop"
-        | "IsMedial"
-        | "IsMonoid"
-        | "IsParamedial"
-        | "IsPower3Associative"
-        | "IsPowerAssociative"
-        | "IsQuandle"
-        | "IsQuasigroup"
-        | "IsQuasitrivial"
-        | "IsRack"
-        | "IsRightAlternative"
-        | "IsRightBol"
-        | "IsRightDistributive"
-        | "IsRightIdentity"
-        | "IsRightInvertible"
-        | "IsRightInvolutary"
-        | "IsRightSemimedial"
-        | "IsRightZero"
-        | "IsSemigroup"
-        | "IsSimple"
-        | "IsSquag"
-        | "IsSteiner"
-        | "IsSubMagma"
-        | "IsSzasz"
-        | "IsZero"
-        | "IsZeropotent"
-        | "IsomorphicCopy"
-        | "IsomorphismClasses"
-        | "IsomorphismClassRepresentatives"
-        | "LeftIdentity"
-        | "Nucleus"
-        | "RandomMagma"
-        | "Rank"
-        | "RightIdentity"
-        | "Squares"
-        | "SubMagmaCayleyTable"
-        | "SubMagmaClosure"
-        | "TransportStructure"
-        | "Unrank"
-        | "Zero" => crate::magma::command(name, children),
         "rem" => polynomial_rem_command(children),
         "gcd" => polynomial_gcd_command(children),
         "lcm" => polynomial_lcm_command(children),
@@ -197,6 +108,7 @@ pub fn command(name: &str, children: &[Term]) -> Option<Term> {
         "Diff" => lazy_command("Diff", children),
         "Int" => lazy_command("Int", children),
         "value" => value_command(children),
+        _ if packages::handles(name) => packages::command(name, children),
         _ => None,
     }
 }

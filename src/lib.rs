@@ -304,6 +304,16 @@ pub mod number_theory;
 /// `IsAssociative(m)` and `Magma[IsAssociative](m)`.
 pub mod magma;
 
+/// Unified registry of Maple-style packages that have a real evaluator.
+///
+/// `src/packages/` owns the command-name registry and dispatch; the package
+/// implementations themselves live in `crate::magma` and `crate::number_theory`.
+/// The calculator reaches packages through
+/// [`symbolic::calculus::command`] and
+/// [`symbolic::pipeline`] via [`crate::packages::handles`] /
+/// [`crate::packages::command`].
+pub mod packages;
+
 /// Rubi: rule-based integration.
 ///
 /// Albert Rich's ordered rule set, run natively as the fallback behind

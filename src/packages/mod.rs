@@ -1,0 +1,191 @@
+//! Unified package registry.
+//!
+//! Maple-style packages that have a real evaluator register themselves here.
+//! [`crate::symbolic::calculus::command`] and
+//! [`crate::symbolic::pipeline`] consult this table instead of maintaining
+//! their own duplicated command-name lists.
+//!
+//! Packages themselves live elsewhere (`crate::magma`, `crate::number_theory`,
+//! …); this module only owns the registry and the dispatch.
+
+use crate::symbolic::pipeline::Term;
+
+/// A registered package: its name, the unqualified command names it owns, and
+/// its dispatcher.
+///
+/// The dispatcher receives `(name, children)` exactly as
+/// [`crate::symbolic::calculus::command`] does.  It must return `None` for
+/// names it does not own.  When `name` is the package name itself, the call is
+/// the package-qualified form `Package[Command](args)`, lowered by the parser
+/// to `Call("Package", [Var(Command), args...])`.
+pub struct Package {
+    /// Package name as it appears in a `Package[Command](...)` call.
+    pub name: &'static str,
+    /// Unqualified command names owned by this package.
+    pub commands: &'static [&'static str],
+    /// Dispatcher: `(name, children)` → `Option<Term>`, same contract as
+    /// [`crate::symbolic::calculus::command`].
+    pub eval: fn(&str, &[Term]) -> Option<Term>,
+}
+
+/// All registered packages.
+const PACKAGES: &[Package] = &[
+    Package {
+        name: "Magma",
+        commands: &[
+            "AreIsomorphic",
+            "CayleyColorTable",
+            "Center",
+            "Centre",
+            "Centralizer",
+            "Centraliser",
+            "Commutant",
+            "CountIdempotents",
+            "CountSquares",
+            "Enumerate",
+            "Format",
+            "GetIsomorphism",
+            "HasIdentity",
+            "HasLeftIdentity",
+            "HasLeftZero",
+            "HasRightIdentity",
+            "HasRightZero",
+            "HasZero",
+            "IdempotentElements",
+            "Identity",
+            "IsAlternative",
+            "IsAntiCommutative",
+            "IsAssociative",
+            "IsBand",
+            "IsCommutative",
+            "IsCrossedSet",
+            "IsDiassociative",
+            "IsDistributive",
+            "IsExtra",
+            "IsFlexible",
+            "IsGroup",
+            "IsIdempotent",
+            "IsIdentity",
+            "IsJordan",
+            "IsKei",
+            "IsLeftAlternative",
+            "IsLeftBol",
+            "IsLeftDistributive",
+            "IsLeftIdentity",
+            "IsLeftInvertible",
+            "IsLeftInvolutary",
+            "IsLeftSemimedial",
+            "IsLeftZero",
+            "IsLoop",
+            "IsMedial",
+            "IsMonoid",
+            "IsParamedial",
+            "IsPower3Associative",
+            "IsPowerAssociative",
+            "IsQuandle",
+            "IsQuasigroup",
+            "IsQuasitrivial",
+            "IsRack",
+            "IsRightAlternative",
+            "IsRightBol",
+            "IsRightDistributive",
+            "IsRightIdentity",
+            "IsRightInvertible",
+            "IsRightInvolutary",
+            "IsRightSemimedial",
+            "IsRightZero",
+            "IsSemigroup",
+            "IsSimple",
+            "IsSquag",
+            "IsSteiner",
+            "IsSubMagma",
+            "IsSzasz",
+            "IsZero",
+            "IsZeropotent",
+            "IsomorphicCopy",
+            "IsomorphismClasses",
+            "IsomorphismClassRepresentatives",
+            "LeftIdentity",
+            "Nucleus",
+            "RandomMagma",
+            "Rank",
+            "RightIdentity",
+            "Squares",
+            "SubMagmaCayleyTable",
+            "SubMagmaClosure",
+            "TransportStructure",
+            "Unrank",
+            "Zero",
+        ],
+        eval: crate::magma::command,
+    },
+    Package {
+        name: "NumberTheory",
+        commands: &[
+            "ifactor",
+            "ifactors",
+            "isprime",
+            "ithprime",
+            "isqrt",
+            "iroot",
+            "nextprime",
+            "prevprime",
+            "igcd",
+            "ilcm",
+            "phi",
+            "Totient",
+            "tau",
+            "sigma",
+            "SumOfDivisors",
+            "mobius",
+            "divisors",
+            "Divisors",
+            "legendre",
+            "jacobi",
+            "order",
+            "primroot",
+            "lambda",
+            "msqrt",
+            "mroot",
+            "bernoulli",
+            "fibonacci",
+            "numbpart",
+        ],
+        eval: crate::number_theory::command,
+    },
+];
+
+/// True when `name` is a package name or one of its commands.
+///
+/// Used by [`crate::symbolic::pipeline`] to keep package calls unevaluated
+/// during numeric collapse, and by
+/// [`crate::symbolic::calculus`] to know when to dispatch here.
+#[must_use]
+pub fn handles(name: &str) -> bool {
+    PACKAGES
+        .iter()
+        .any(|p| p.name == name || p.commands.contains(&name))
+}
+
+/// Dispatch `name`/`children` to the package that owns it.
+///
+/// Returns `None` when no package owns `name`; the caller then falls back to
+/// ordinary handling.
+#[must_use]
+pub fn command(name: &str, children: &[Term]) -> Option<Term> {
+    // Package-qualified form: `Package[Command](args)` →
+    //   Call("Package", [Var(Command), args...])
+    if let Some(pkg) = PACKAGES.iter().find(|p| p.name == name) {
+        let [Term::Var(cmd), args @ ..] = children else {
+            return None;
+        };
+        return (pkg.eval)(cmd, args);
+    }
+    // Unqualified form: `Command(args)`
+    for pkg in PACKAGES {
+        if pkg.commands.contains(&name) {
+            return (pkg.eval)(name, children);
+        }
+    }
+    None
+}
