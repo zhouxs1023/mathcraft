@@ -14,8 +14,8 @@
 //! composite moduli and polynomials that are reducible mod `p`.
 //!
 //! This module is deliberately standalone: `factor` speaks univariate
-//! `&[Rat]`, `packages::Polynomial` speaks `f64`; neither can carry two or
-//! three variables, so the inert `Power` path uses its own.
+//! `&[Rat]`; coefficients remain exact rationals here so the inert `Power` path
+//! can carry two or three variables when needed.
 
 use std::cmp::Ordering;
 use std::collections::BTreeMap;
