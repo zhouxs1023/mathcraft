@@ -147,7 +147,7 @@ pub(super) fn gcd_u128(mut a: u128, mut b: u128) -> u128 {
 }
 
 /// `a * b mod m`, avoiding the overflow of a plain `u128` multiplication.
-fn mul_mod(mut a: u128, mut b: u128, m: u128) -> u128 {
+pub(super) fn mul_mod(mut a: u128, mut b: u128, m: u128) -> u128 {
     let mut result = 0u128;
     a %= m;
     while b > 0 {

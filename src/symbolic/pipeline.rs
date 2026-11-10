@@ -391,6 +391,11 @@ pub fn collapse(term: &Term) -> Result<Option<Value>, String> {
                         | "order"
                         | "primroot"
                         | "lambda"
+                        | "msqrt"
+                        | "mroot"
+                        | "bernoulli"
+                        | "fibonacci"
+                        | "numbpart"
                         | "LegendreP"
                         | "LegendreQ"
                 )

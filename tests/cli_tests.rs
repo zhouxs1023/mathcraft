@@ -2115,6 +2115,60 @@ fn number_theory_legendre_symbol_kronecker_extension() {
 }
 
 #[test]
+fn number_theory_modular_roots_match_maple() {
+    // Maple returns one square root and FAIL when none exists.
+    assert_eq!(eval("msqrt(0,7)"), "0");
+    assert_eq!(eval("msqrt(4,7)"), "2");
+    assert_eq!(eval("msqrt(9,15)"), "3");
+    assert_eq!(eval("msqrt(2,3)"), "FAIL");
+    assert_eq!(eval("msqrt(7,8)"), "FAIL");
+    // Check the large-prime Tonelli-Shanks answer by squaring it again.
+    assert_eq!(eval("msqrt(3,12347)^2 mod 12347"), "3");
+
+    // Maple's mroot needs a prime root order and answers FAIL when no root
+    // exists.
+    assert_eq!(eval("mroot(2,3,5)"), "3");
+    assert_eq!(eval("mroot(5,2,11)"), "4");
+    assert_eq!(eval("mroot(0,3,7)"), "0");
+    assert_eq!(eval("mroot(2,3,7)"), "FAIL");
+    assert_eq!(eval("mroot(2,2,3)"), "FAIL");
+    // A composite root order stays unevaluated.
+    assert_eq!(eval("mroot(8,4,7)"), "mroot(8, 4, 7)");
+}
+
+#[test]
+fn number_theory_bernoulli_fibonacci_partitions() {
+    // Maple's Bernoulli numbers use B_1 = -1/2.
+    assert_eq!(eval("bernoulli(0)"), "1");
+    assert_eq!(eval("bernoulli(1)"), "-1/2");
+    assert_eq!(eval("bernoulli(2)"), "1/6");
+    assert_eq!(eval("bernoulli(3)"), "0");
+    assert_eq!(eval("bernoulli(4)"), "-1/30");
+    assert_eq!(eval("bernoulli(10)"), "5/66");
+    // Bernoulli polynomials: bernoulli(n, 0) is bernoulli(n).
+    assert_eq!(eval("bernoulli(1,x)"), "x-1/2");
+    assert_eq!(eval("bernoulli(2,x)"), "x^2-x+1/6");
+    assert_eq!(eval("bernoulli(3,x)"), "x^3-3/2*x^2+x/2");
+
+    // combinat[fibonacci]: numbers and polynomials.
+    assert_eq!(eval("fibonacci(0)"), "0");
+    assert_eq!(eval("fibonacci(10)"), "55");
+    assert_eq!(eval("fibonacci(50)"), "12586269025");
+    assert_eq!(eval("fibonacci(3,x)"), "x^2+1");
+    assert_eq!(eval("fibonacci(6,x)"), "x^5+4*x^3+3*x");
+
+    // combinat[numbpart]: unrestricted and maximum-part forms.
+    assert_eq!(eval("numbpart(0)"), "1");
+    assert_eq!(eval("numbpart(10)"), "42");
+    assert_eq!(eval("numbpart(20)"), "627");
+    assert_eq!(eval("numbpart(100)"), "190569292");
+    assert_eq!(eval("numbpart(5,2)"), "3");
+    assert_eq!(eval("numbpart(5,3)"), "5");
+    assert_eq!(eval("numbpart(4,1)"), "1");
+    assert_eq!(eval("numbpart(0,0)"), "1");
+}
+
+#[test]
 fn quadrant_angles_follow_the_parity_of_the_multiple() {
     // An odd multiple of pi/2: cos is zero, sin is a signed unit.
     assert_eq!(eval("simplify(cos(n*pi/2), assume=odd)"), "0");

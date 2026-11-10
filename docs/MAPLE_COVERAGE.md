@@ -104,10 +104,15 @@ Anything exported only from `src/symbolic/mod.rs` and not referenced by those th
 | `LegendreP` / `LegendreQ` | ✅ | Legendre and associated Legendre functions of the first and second kinds, 2- and 3-argument forms | Exact rational coefficients; degree and order must be nonnegative integers (non-integers stay unevaluated, like Maple); higher associated orders of `LegendreQ` stay unevaluated when they cannot be differentiated |
 | `order`, `primroot` | ✅ | Multiplicative order and smallest primitive root | `order` requires a unit; `primroot` only exists for moduli with a cyclic unit group |
 | `lambda` | ✅ | Carmichael exponent | Deterministic factorization range only |
+| `msqrt` | ✅ | A nonnegative square root modulo `n`, or `FAIL` | Maple permits any root; mathcraft returns the smallest nonnegative one. Large composite moduli stay unevaluated |
+| `mroot` | ✅ | An `r`-th root modulo `p` for prime `r`, or `FAIL` | Large moduli with non-invertible exponents stay unevaluated; composite root orders stay unevaluated |
+| `bernoulli` | ✅ | Bernoulli numbers and polynomials, `B_1 = -1/2` | Exact results that overflow `i128` stay unevaluated |
+| `fibonacci` | ✅ | Fibonacci numbers and polynomials | Exact results that overflow `i128` stay unevaluated; negative indices stay unevaluated |
+| `numbpart` | ✅ | Integer partition counts, with optional maximum part | Exact results that overflow `i128` stay unevaluated |
 | `gcd` | ⚠️ | Univariate polynomial GCD with Maple-style content normalization, plus numeric fallback | One free variable only; multivariate GCDs are not implemented |
 | `lcm` | ⚠️ | Univariate polynomial LCM with Maple-style content normalization, plus numeric fallback | One free variable only; multivariate LCMs are not implemented |
 
-The implementation lives in `src/number_theory/`: `divisors.rs` holds the totient/divisor/Möbius commands, `primes.rs` holds the prime and integer-arithmetic commands, `residues.rs` holds the quadratic-symbol/order/primitive-root/Carmichael commands, and `factorization.rs` holds the shared deterministic factorizer. Maple's `LegendreP` and `LegendreQ` live in `src/symbolic/legendre.rs`.
+The implementation lives in `src/number_theory/`: `divisors.rs` holds the totient/divisor/Möbius commands, `primes.rs` holds the prime and integer-arithmetic commands, `residues.rs` holds the quadratic-symbol/order/primitive-root/Carmichael/modular-root commands, `combinatorics.rs` holds the Bernoulli/Fibonacci/partition commands, and `factorization.rs` holds the shared deterministic factorizer. Maple's `LegendreP` and `LegendreQ` live in `src/symbolic/legendre.rs`.
 
 ### 1.5 Elementary and numeric built-ins
 
@@ -380,7 +385,7 @@ These are the most important compatibility issues to fix or document.
 - [ ] **`convert`**: `sincos`, `expln`, `phase`, `polar`, `fullparfrac`, `Laplace`, `Fourier`, `list`, `set`, `base`, `binary`, `decimal`, `bytes`, `Matrix`, `Vector`.
 - [ ] **Linear algebra**: canonical `Rank`, `RowSpace`, `ColumnSpace`, `Adjoint`, `HermitianTranspose`, `JordanForm`, `LUDecomposition`, `QRDecomposition`, `SingularValues`, `LeastSquares`, `MatrixExponential`, symbolic matrices.
 - [ ] **`LinearAlgebra` package**: `with(LinearAlgebra)`, package-qualified calls, matrix indexing/slicing.
-- [ ] **Number theory package**: divisor/factorization subset done (`phi`, `tau`, `sigma`, `SumOfDivisors`, `mobius`, `divisors`, `ifactors`); `primroot`, `order`, `legendre`, `jacobi`, `bernoulli`, `fibonacci`, `catalan`, `partition` still missing.
+- [ ] **Number theory package**: divisor/factorization subset done (`phi`, `tau`, `sigma`, `SumOfDivisors`, `mobius`, `divisors`, `ifactors`); quadratic symbols, `primroot`, `order`, `lambda`, `msqrt`, `mroot`, `bernoulli`, `fibonacci`, and `numbpart` are also wired; `catalan` and `combinat` partition construction are still missing.
 - [ ] **Combinatorics**: `combinat` breadth (`choose`, `permute`, `partition`, `subsets`, `cartprod`, `bell`, `stirling1/2`).
 - [ ] **List/string tools**: real `ListTools`, `StringTools`, `map`, `select`, `remove`, `zip`, `seq`, `add`, `mul`.
 - [ ] **Statistics package**: wire the existing functions, add symbolic distributions, `with(Statistics)`, `Sample`, `Histogram`, `Fit`.
@@ -419,6 +424,7 @@ These are the most important compatibility issues to fix or document.
 19. **Assumptions are deliberately shallow.** `assume` stores exactly one property per variable, replacing any earlier one; there are no intervals, no compound properties, and no dependency tracking. `is` answers only when the stored property or an exact value proves the predicate, and `coulditbe` treats "not refuted" as `true`.
 20. **`assuming` and `assume` only reach the commands that consult assumptions.** `simplify` and `is`/`coulditbe` see them; `solve`, `limit`, `int` and the rest do not. A relation or `::` node therefore prints as written instead of folding to `true`/`false`.
 21. **Number-theory functions are exact but range-limited.** `phi`, `tau`, `sigma`, `mobius`, `divisors` and `ifactors` factor with deterministic Miller–Rabin and Pollard's rho for inputs up to about `3.3e24`; larger or non-positive arguments stay unevaluated rather than approximate. `sigma[2](52)` is the supported two-dimensional spelling for `sigma`; the one-dimensional `sigma(52, 2)` form is read with the subscript first, so use `SumOfDivisors(52, 2)` when the divisor argument comes first.
+22. **Modular roots and integer sequences are deliberately bounded.** `msqrt` returns the smallest nonnegative root (Maple accepts any root) and only searches composite moduli up to one million; `mroot` additionally requires a prime root order and searches large non-invertible cases only up to one hundred thousand. `bernoulli`, `fibonacci` and `numbpart` stay unevaluated when the exact result would overflow `i128`; `fibonacci` currently handles nonnegative indices only.
 
 ---
 

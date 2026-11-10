@@ -1,0 +1,424 @@
+//! Combinatorial and special-number commands: `bernoulli`, `fibonacci`, and
+//! `numbpart`.
+//!
+//! `bernoulli` and `fibonacci` answer Maple's number and polynomial forms.
+//! Polynomial results carry exact rational (or integer) coefficients and are
+//! built through a temporary variable, so their second argument may be any
+//! expression. `numbpart` counts integer partitions with Euler's pentagonal
+//! recurrence for unrestricted partitions and a bounded dynamic program when a
+//! maximum part is supplied.
+//!
+//! Every command stays unevaluated when an argument is outside the supported
+//! range or when an exact result would overflow the integer representation.
+
+use super::{integer_argument, integer_term_unchecked};
+use crate::dag::symbol::OpKind;
+use crate::symbolic::expand;
+use crate::symbolic::identity;
+use crate::symbolic::pipeline::{Term, collapse};
+use crate::symbolic::value::{Rat, Value};
+
+/// Largest index expanded by `bernoulli` and `fibonacci`.
+const MAX_INDEX: u32 = 512;
+
+/// Largest integer whose partition count is attempted.
+const MAX_PARTITION: u32 = 4096;
+
+/// Routes the combinatorial names accepted by this module.
+pub(super) fn command(name: &str, children: &[Term]) -> Option<Term> {
+    match name {
+        "bernoulli" => bernoulli_command(children),
+        "fibonacci" => fibonacci_command(children),
+        "numbpart" => numbpart_command(children),
+        _ => None,
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Bernoulli numbers and polynomials
+// ---------------------------------------------------------------------------
+
+/// `bernoulli(n)` and `bernoulli(n, x)`.
+///
+/// Maple uses the `B_1 = -1/2` convention, and defines the polynomial by
+/// `bernoulli(n, 0) = bernoulli(n)`.
+fn bernoulli_command(children: &[Term]) -> Option<Term> {
+    match children {
+        [n] => {
+            let n = index(n)?;
+            let numbers = bernoulli_numbers(n)?;
+            Some(Term::Num(Value::Exact(*numbers.last()?)))
+        }
+        [n, x] => {
+            let n = index(n)?;
+            let numbers = bernoulli_numbers(n)?;
+            // B_n(x) = sum_{k=0}^n binomial(n, k) B_k x^(n-k).
+            let mut coefficients = vec![Rat::from_int(0); n as usize + 1];
+            for (k, number) in numbers.iter().enumerate() {
+                let power = (n as usize) - k;
+                coefficients[power] = binomial(n, k as u32)?.mul(*number)?;
+            }
+            Some(finish_polynomial(&coefficients, x))
+        }
+        _ => None,
+    }
+}
+
+/// The Bernoulli numbers `B_0 .. B_n`, via
+/// `sum_{k=0}^m binomial(m+1, k) B_k = 0`.
+fn bernoulli_numbers(n: u32) -> Option<Vec<Rat>> {
+    let mut numbers = Vec::with_capacity(n as usize + 1);
+    numbers.push(Rat::from_int(1));
+    for m in 1..=n {
+        let mut sum = Rat::from_int(0);
+        for k in 0..m {
+            let coefficient = binomial(m + 1, k)?;
+            sum = sum.add(coefficient.mul(numbers[k as usize])?)?;
+        }
+        let divisor = Rat::from_int(-(i128::from(m) + 1));
+        numbers.push(sum.div(divisor)?);
+    }
+    Some(numbers)
+}
+
+/// `binomial(n, k)` as an exact rational, or `None` when it does not fit.
+fn binomial(n: u32, k: u32) -> Option<Rat> {
+    if k > n {
+        return Some(Rat::from_int(0));
+    }
+    let k = k.min(n - k);
+    let mut result: u128 = 1;
+    for i in 0..k {
+        result = result
+            .checked_mul(u128::from(n - i))?
+            .checked_div(u128::from(i + 1))?;
+    }
+    Some(Rat::from_int(i128::try_from(result).ok()?))
+}
+
+// ---------------------------------------------------------------------------
+// Fibonacci numbers and polynomials
+// ---------------------------------------------------------------------------
+
+/// `fibonacci(n)` and `fibonacci(n, x)`.
+///
+/// The polynomial satisfies `F_0 = 0`, `F_1 = 1`, and
+/// `F_n = x F_{n-1} + F_{n-2}`, so `F_n(1)` is the Fibonacci number `F_n`.
+fn fibonacci_command(children: &[Term]) -> Option<Term> {
+    match children {
+        [n] => {
+            let n = index(n)?;
+            Some(integer_term_unchecked(fibonacci_number(n)?))
+        }
+        [n, x] => {
+            let n = index(n)?;
+            let coefficients = fibonacci_polynomial(n)?;
+            Some(finish_polynomial(&coefficients, x))
+        }
+        _ => None,
+    }
+}
+
+/// The Fibonacci number `F_n`, by fast doubling with overflow checks.
+fn fibonacci_number(n: u32) -> Option<i128> {
+    fn pair(n: u32) -> Option<(i128, i128)> {
+        if n == 0 {
+            return Some((0, 1));
+        }
+        let (a, b) = pair(n / 2)?;
+        let two_b = b.checked_mul(2)?;
+        let c = a.checked_mul(two_b.checked_sub(a)?)?;
+        let d = a.checked_mul(a)?.checked_add(b.checked_mul(b)?)?;
+        if n % 2 == 0 {
+            Some((c, d))
+        } else {
+            Some((d, c.checked_add(d)?))
+        }
+    }
+
+    pair(n).map(|(value, _)| value)
+}
+
+/// The Fibonacci polynomial coefficients of `F_n`, ascending by power of `x`.
+fn fibonacci_polynomial(n: u32) -> Option<Vec<Rat>> {
+    if n == 0 {
+        return Some(vec![Rat::from_int(0)]);
+    }
+    let mut previous = vec![Rat::from_int(0)];
+    let mut current = vec![Rat::from_int(1)];
+    for _ in 2..=n {
+        // next = x * current + previous
+        let mut next = vec![Rat::from_int(0); current.len() + 1];
+        for (power, coefficient) in current.iter().enumerate() {
+            next[power + 1] = *coefficient;
+        }
+        for (power, coefficient) in previous.iter().enumerate() {
+            next[power] = next[power].add(*coefficient)?;
+        }
+        previous = current;
+        current = next;
+    }
+    Some(current)
+}
+
+// ---------------------------------------------------------------------------
+// Integer partitions
+// ---------------------------------------------------------------------------
+
+/// `numbpart(n)` and `numbpart(n, m)`.
+///
+/// `m` is Maple's maximum allowed part; a value larger than `n` is the
+/// unrestricted count.
+fn numbpart_command(children: &[Term]) -> Option<Term> {
+    match children {
+        [n] => {
+            let n = partition_index(n)?;
+            Some(integer_term_unchecked(partition_count(n, n)?))
+        }
+        [n, m] => {
+            let n = partition_index(n)?;
+            let m = maximum_part(m)?;
+            let m = if m >= u128::from(n) {
+                n
+            } else {
+                u32::try_from(m).ok()?
+            };
+            Some(integer_term_unchecked(partition_count(n, m)?))
+        }
+        _ => None,
+    }
+}
+
+/// Number of partitions of `n` with every part at most `m`.
+fn partition_count(n: u32, m: u32) -> Option<i128> {
+    if m >= n {
+        unrestricted_partition_count(n)
+    } else {
+        restricted_partition_count(n, m)
+    }
+}
+
+/// Euler's pentagonal recurrence:
+/// `p(n) = sum_{k>=1} (-1)^(k+1) (p(n-g_k) + p(n-h_k))`.
+fn unrestricted_partition_count(n: u32) -> Option<i128> {
+    let mut values = vec![0i128; n as usize + 1];
+    values[0] = 1;
+    for total in 1..=n {
+        let mut value: i128 = 0;
+        let mut k: u32 = 1;
+        loop {
+            let left = k.checked_mul(3 * k - 1)? / 2;
+            let right = k.checked_mul(3 * k + 1)? / 2;
+            if left > total && right > total {
+                break;
+            }
+            let sign = if k % 2 == 1 { 1 } else { -1 };
+            if left <= total {
+                value = value.checked_add(sign * values[(total - left) as usize])?;
+            }
+            if right <= total {
+                value = value.checked_add(sign * values[(total - right) as usize])?;
+            }
+            k += 1;
+        }
+        values[total as usize] = value;
+    }
+    values.last().copied()
+}
+
+/// Counts partitions of `n` using only parts `1..=m`.
+fn restricted_partition_count(n: u32, m: u32) -> Option<i128> {
+    let mut values = vec![0i128; n as usize + 1];
+    values[0] = 1;
+    for part in 1..=m {
+        for total in part..=n {
+            values[total as usize] =
+                values[total as usize].checked_add(values[(total - part) as usize])?;
+        }
+    }
+    values.last().copied()
+}
+
+// ---------------------------------------------------------------------------
+// Shared polynomial helpers
+// ---------------------------------------------------------------------------
+
+/// Reads a nonnegative integer index no larger than [`MAX_INDEX`].
+fn index(term: &Term) -> Option<u32> {
+    match collapse(term).ok().flatten()? {
+        Value::Exact(value) if value.den == 1 && value.num >= 0 => {
+            let value = u32::try_from(value.num).ok()?;
+            (value <= MAX_INDEX).then_some(value)
+        }
+        _ => None,
+    }
+}
+
+/// Reads a nonnegative partition index no larger than [`MAX_PARTITION`].
+fn partition_index(term: &Term) -> Option<u32> {
+    match collapse(term).ok().flatten()? {
+        Value::Exact(value) if value.den == 1 && value.num >= 0 => {
+            let value = u32::try_from(value.num).ok()?;
+            (value <= MAX_PARTITION).then_some(value)
+        }
+        _ => None,
+    }
+}
+
+/// Reads the optional maximum part of `numbpart`.
+fn maximum_part(term: &Term) -> Option<u128> {
+    let value = integer_argument(term)?;
+    if value < 0 {
+        return None;
+    }
+    u128::try_from(value).ok()
+}
+
+/// Builds a polynomial from ascending coefficients and substitutes `argument`.
+fn finish_polynomial(coefficients: &[Rat], argument: &Term) -> Term {
+    let variable = argument_variable(argument);
+    let x = Term::Var(variable.clone());
+    let polynomial = polynomial_term(coefficients, &x);
+    let term = match argument {
+        Term::Var(name) if name == &variable => polynomial,
+        _ => substitute(&polynomial, &variable, argument),
+    };
+    identity::simplify(&term)
+}
+
+/// The temporary variable used to build the expression.
+fn argument_variable(argument: &Term) -> String {
+    match argument {
+        Term::Var(name) => name.clone(),
+        _ => "__bernoulli_argument".to_owned(),
+    }
+}
+
+/// Builds a polynomial term from ascending coefficients by Horner's rule.
+fn polynomial_term(coefficients: &[Rat], x: &Term) -> Term {
+    let mut result = Term::Num(Value::Exact(Rat::from_int(0)));
+    for &coefficient in coefficients.iter().rev() {
+        result = Term::Op(
+            OpKind::Add,
+            vec![
+                Term::Op(OpKind::Mul, vec![result, x.clone()]),
+                Term::Num(Value::Exact(coefficient)),
+            ],
+        );
+    }
+    identity::simplify(&expand::expand(&result))
+}
+
+/// Replaces `name` with `value` throughout `term`.
+fn substitute(term: &Term, name: &str, value: &Term) -> Term {
+    match term {
+        Term::Var(bound) if bound == name => value.clone(),
+        Term::Const(bound) if *bound == name => value.clone(),
+        Term::Op(op, arguments) => Term::Op(
+            *op,
+            arguments
+                .iter()
+                .map(|argument| substitute(argument, name, value))
+                .collect(),
+        ),
+        Term::Call(function, arguments) => Term::Call(
+            function.clone(),
+            arguments
+                .iter()
+                .map(|argument| substitute(argument, name, value))
+                .collect(),
+        ),
+        _ => term.clone(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::symbolic::render::render;
+
+    fn int(value: i128) -> Term {
+        integer_term_unchecked(value)
+    }
+
+    fn text(term: &Term) -> String {
+        render(term, 80)
+    }
+
+    #[test]
+    fn bernoulli_numbers_use_the_maple_sign_convention() {
+        assert_eq!(bernoulli_command(&[int(0)]), Some(int(1)));
+        assert_eq!(
+            bernoulli_command(&[int(1)]),
+            Some(Term::Num(Value::Exact(Rat::new(-1, 2).unwrap())))
+        );
+        assert_eq!(
+            bernoulli_command(&[int(2)]),
+            Some(Term::Num(Value::Exact(Rat::new(1, 6).unwrap())))
+        );
+        assert_eq!(bernoulli_command(&[int(3)]), Some(int(0)));
+        assert_eq!(
+            bernoulli_command(&[int(4)]),
+            Some(Term::Num(Value::Exact(Rat::new(-1, 30).unwrap())))
+        );
+        assert_eq!(
+            bernoulli_command(&[int(10)]),
+            Some(Term::Num(Value::Exact(Rat::new(5, 66).unwrap())))
+        );
+    }
+
+    #[test]
+    fn bernoulli_polynomials_match_their_numbers() {
+        let x = Term::Var("x".to_owned());
+        assert_eq!(
+            text(&bernoulli_command(&[int(1), x.clone()]).unwrap()),
+            "x-1/2"
+        );
+        assert_eq!(
+            text(&bernoulli_command(&[int(2), x.clone()]).unwrap()),
+            "x^2-x+1/6"
+        );
+        assert_eq!(
+            text(&bernoulli_command(&[int(3), x]).unwrap()),
+            "x^3-3/2*x^2+x/2"
+        );
+    }
+
+    #[test]
+    fn fibonacci_numbers_and_polynomials_match_the_recurrence() {
+        assert_eq!(fibonacci_command(&[int(0)]), Some(int(0)));
+        assert_eq!(fibonacci_command(&[int(1)]), Some(int(1)));
+        assert_eq!(fibonacci_command(&[int(10)]), Some(int(55)));
+        assert_eq!(fibonacci_command(&[int(50)]), Some(int(12_586_269_025)));
+
+        let x = Term::Var("x".to_owned());
+        assert_eq!(text(&fibonacci_command(&[int(2), x.clone()]).unwrap()), "x");
+        assert_eq!(
+            text(&fibonacci_command(&[int(3), x.clone()]).unwrap()),
+            "x^2+1"
+        );
+        assert_eq!(
+            text(&fibonacci_command(&[int(4), x.clone()]).unwrap()),
+            "x^3+2*x"
+        );
+        assert_eq!(
+            text(&fibonacci_command(&[int(6), x]).unwrap()),
+            "x^5+4*x^3+3*x"
+        );
+    }
+
+    #[test]
+    fn partition_counts_match_known_values() {
+        assert_eq!(numbpart_command(&[int(0)]), Some(int(1)));
+        assert_eq!(numbpart_command(&[int(5)]), Some(int(7)));
+        assert_eq!(numbpart_command(&[int(10)]), Some(int(42)));
+        assert_eq!(numbpart_command(&[int(20)]), Some(int(627)));
+        assert_eq!(numbpart_command(&[int(50)]), Some(int(204_226)));
+        assert_eq!(numbpart_command(&[int(100)]), Some(int(190_569_292)));
+
+        assert_eq!(numbpart_command(&[int(5), int(2)]), Some(int(3)));
+        assert_eq!(numbpart_command(&[int(5), int(3)]), Some(int(5)));
+        assert_eq!(numbpart_command(&[int(4), int(1)]), Some(int(1)));
+        assert_eq!(numbpart_command(&[int(0), int(0)]), Some(int(1)));
+    }
+}

@@ -9,7 +9,9 @@
 //! * [`primes`] implements primality, prime enumeration, integer roots,
 //!   GCD/LCM, and the display form of `ifactor`.
 //! * [`residues`] implements the Legendre and Jacobi symbols, multiplicative
-//!   order, primitive roots, and the Carmichael exponent.
+//!   order, primitive roots, the Carmichael exponent, and modular roots.
+//! * [`combinatorics`] implements the Bernoulli numbers and polynomials,
+//!   Fibonacci numbers and polynomials, and integer partitions.
 //!
 //! [`command`] is the single entry point used by
 //! [`crate::symbolic::calculus::command`]. Answers stay exact integers; when an
@@ -17,6 +19,7 @@
 //! or a result does not fit in the integer representation, the call is left
 //! unevaluated rather than answered approximately.
 
+mod combinatorics;
 mod divisors;
 mod factorization;
 mod primes;
@@ -36,9 +39,10 @@ pub fn command(name: &str, children: &[Term]) -> Option<Term> {
         | "Divisors" | "ifactors" => divisors::command(name, children),
         "ifactor" | "isprime" | "ithprime" | "isqrt" | "iroot" | "nextprime" | "prevprime"
         | "igcd" | "ilcm" => primes::command(name, children),
-        "legendre" | "jacobi" | "order" | "primroot" | "lambda" => {
+        "legendre" | "jacobi" | "order" | "primroot" | "lambda" | "msqrt" | "mroot" => {
             residues::command(name, children)
         }
+        "bernoulli" | "fibonacci" | "numbpart" => combinatorics::command(name, children),
         _ => None,
     }
 }

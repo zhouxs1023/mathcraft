@@ -5,12 +5,18 @@
 //! exponent. Every command stays unevaluated when an argument is outside the
 //! deterministic range or when the requested object does not exist.
 
-use super::factorization::{factorize, gcd_u128, is_prime_u128, pow_mod};
+use super::factorization::{factorize, gcd_u128, is_prime_u128, mul_mod, pow_mod};
 use super::{integer_argument, integer_term, integer_term_unchecked, positive_integer};
 use crate::symbolic::pipeline::Term;
 
 /// Stop searching for the smallest primitive root after this many candidates.
 const PRIMROOT_SEARCH_LIMIT: u128 = 1_000_000;
+
+/// Stop enumerating composite-modulus square roots after this modulus.
+const MSQRT_SEARCH_LIMIT: u128 = 1_000_000;
+
+/// Stop enumerating modular `r`-th roots after this modulus.
+const MROOT_SEARCH_LIMIT: u128 = 100_000;
 
 /// Routes the residue-theoretic names accepted by this module.
 pub(super) fn command(name: &str, children: &[Term]) -> Option<Term> {
@@ -20,6 +26,8 @@ pub(super) fn command(name: &str, children: &[Term]) -> Option<Term> {
         "order" => order_command(children),
         "primroot" => primroot_command(children),
         "lambda" => lambda_command(children),
+        "msqrt" => msqrt_command(children),
+        "mroot" => mroot_command(children),
         _ => None,
     }
 }
@@ -218,6 +226,199 @@ fn lcm_u128(a: u128, b: u128) -> Option<u128> {
     a.checked_div(gcd_u128(a, b))?.checked_mul(b)
 }
 
+/// `msqrt(x, n)` — a nonnegative square root of `x` modulo `n`.
+///
+/// Maple answers *one* root when one exists and `FAIL` otherwise. The
+/// smallest nonnegative root is returned here so the answer is reproducible.
+/// Large composite moduli stay unevaluated rather than being searched
+/// exhaustively.
+fn msqrt_command(children: &[Term]) -> Option<Term> {
+    let [x, n] = children else {
+        return None;
+    };
+    let x = integer_argument(x)?;
+    let n = positive_integer(n)?;
+    let residue = x.rem_euclid(n as i128) as u128;
+    match square_root(residue, n)? {
+        Some(root) => integer_term(root),
+        None => Some(Term::Var("FAIL".to_owned())),
+    }
+}
+
+/// A square root of `a` modulo `n`.
+///
+/// The outer `Option` is `None` when the modulus is too large for the
+/// deterministic search; the inner `Option` is `None` when no root exists.
+fn square_root(a: u128, n: u128) -> Option<Option<u128>> {
+    if n == 1 {
+        return Some(Some(0));
+    }
+    let a = a % n;
+    if a == 0 {
+        return Some(Some(0));
+    }
+    if n == 2 {
+        return Some(Some(1));
+    }
+
+    if is_prime_u128(n) {
+        if pow_mod(a, (n - 1) / 2, n) != 1 {
+            return Some(None);
+        }
+        let root = tonelli_shanks(a, n)?;
+        return Some(Some(root.min(n - root)));
+    }
+
+    if n <= MSQRT_SEARCH_LIMIT {
+        return Some(smallest_root(a, 2, n));
+    }
+    None
+}
+
+/// `mroot(x, r, p)` — an `r`-th root of `x` modulo `p`.
+///
+/// As in Maple, the root order `r` must be prime. A root that does not exist
+/// answers `FAIL`; an unsupported modulus stays unevaluated.
+fn mroot_command(children: &[Term]) -> Option<Term> {
+    let [x, r, p] = children else {
+        return None;
+    };
+    let x = integer_argument(x)?;
+    let r = integer_argument(r)?;
+    let p = positive_integer(p)?;
+    if r < 2 {
+        return None;
+    }
+    let r = u128::try_from(r).ok()?;
+    if !is_prime_u128(r) {
+        return None;
+    }
+
+    let residue = x.rem_euclid(p as i128) as u128;
+    match modular_root(residue, r, p)? {
+        Some(root) => integer_term(root),
+        None => Some(Term::Var("FAIL".to_owned())),
+    }
+}
+
+/// An `r`-th root of `a` modulo `p`.
+///
+/// The outer `Option` is `None` when the modulus is too large for the
+/// deterministic search; the inner `Option` is `None` when no root exists.
+fn modular_root(a: u128, r: u128, p: u128) -> Option<Option<u128>> {
+    if p == 1 {
+        return Some(Some(0));
+    }
+    let a = a % p;
+    if a == 0 {
+        return Some(Some(0));
+    }
+    if p == 2 {
+        return Some(Some(a % 2));
+    }
+
+    if is_prime_u128(p) {
+        let order = p - 1;
+        let common = gcd_u128(r, order);
+        if pow_mod(a, order / common, p) != 1 {
+            return Some(None);
+        }
+        if common == 1 {
+            // The exponent map is a bijection: invert it modulo p-1.
+            let inverse = mod_inverse(r % order, order)?;
+            return Some(Some(pow_mod(a, inverse, p)));
+        }
+        if p <= MROOT_SEARCH_LIMIT {
+            return Some(smallest_root(a, r, p));
+        }
+        return None;
+    }
+
+    if p <= MROOT_SEARCH_LIMIT {
+        return Some(smallest_root(a, r, p));
+    }
+    None
+}
+
+/// The smallest `y` in `0..n` with `y^r = a (mod n)`, if one exists.
+fn smallest_root(a: u128, r: u128, n: u128) -> Option<u128> {
+    (0..n).find(|candidate| pow_mod(*candidate, r, n) == a % n)
+}
+
+/// Tonelli–Shanks square root modulo an odd prime `p`.
+fn tonelli_shanks(a: u128, p: u128) -> Option<u128> {
+    if a == 0 {
+        return Some(0);
+    }
+    if p == 2 {
+        return Some(a % 2);
+    }
+    if p % 4 == 3 {
+        return Some(pow_mod(a, (p + 1) / 4, p));
+    }
+
+    let mut q = p - 1;
+    let mut s = 0u32;
+    while q % 2 == 0 {
+        q /= 2;
+        s += 1;
+    }
+
+    // A quadratic nonresidue generates the 2-Sylow subgroup.
+    let mut z = 2u128;
+    while pow_mod(z, (p - 1) / 2, p) != p - 1 {
+        z += 1;
+        if z >= p {
+            return None;
+        }
+    }
+
+    let mut m = s;
+    let mut c = pow_mod(z, q, p);
+    let mut t = pow_mod(a, q, p);
+    let mut r = pow_mod(a, (q + 1) / 2, p);
+
+    while t != 1 {
+        let mut i = 1u32;
+        let mut square = mul_mod(t, t, p);
+        while square != 1 {
+            square = mul_mod(square, square, p);
+            i += 1;
+            if i == m {
+                return None;
+            }
+        }
+        let exponent = 1u128.checked_shl(m - i - 1)?;
+        let b = pow_mod(c, exponent, p);
+        r = mul_mod(r, b, p);
+        let b_squared = mul_mod(b, b, p);
+        t = mul_mod(t, b_squared, p);
+        c = b_squared;
+        m = i;
+    }
+
+    Some(r)
+}
+
+/// The inverse of `a` modulo `m`, when `gcd(a, m) = 1`.
+fn mod_inverse(a: u128, m: u128) -> Option<u128> {
+    let (mut old_r, mut r) = (a as i128, m as i128);
+    let (mut old_s, mut s) = (1i128, 0i128);
+    while r != 0 {
+        let quotient = old_r / r;
+        let next_r = old_r - quotient * r;
+        old_r = r;
+        r = next_r;
+        let next_s = old_s - quotient * s;
+        old_s = s;
+        s = next_s;
+    }
+    if old_r != 1 {
+        return None;
+    }
+    Some(old_s.rem_euclid(m as i128) as u128)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -260,6 +461,46 @@ mod tests {
         assert_eq!(lambda_command(&[int(15)]), Some(int(4)));
         assert_eq!(lambda_command(&[int(21)]), Some(int(6)));
         assert_eq!(lambda_command(&[int(360)]), Some(int(12)));
+    }
+
+    #[test]
+    fn modular_square_roots_match_their_definition() {
+        assert_eq!(msqrt_command(&[int(0), int(7)]), Some(int(0)));
+        assert_eq!(msqrt_command(&[int(4), int(7)]), Some(int(2)));
+        assert_eq!(msqrt_command(&[int(9), int(15)]), Some(int(3)));
+        assert_eq!(
+            msqrt_command(&[int(2), int(3)]),
+            Some(Term::Var("FAIL".to_owned()))
+        );
+        assert_eq!(
+            msqrt_command(&[int(7), int(8)]),
+            Some(Term::Var("FAIL".to_owned()))
+        );
+
+        // A large prime modulus uses Tonelli-Shanks; check the answer by
+        // squaring it again.
+        let root = match msqrt_command(&[int(3), int(12347)]) {
+            Some(Term::Num(crate::symbolic::value::Value::Exact(rational))) => rational.num,
+            other => panic!("unexpected {other:?}"),
+        };
+        assert_eq!((root * root).rem_euclid(12347), 3);
+    }
+
+    #[test]
+    fn modular_roots_match_their_definition() {
+        assert_eq!(mroot_command(&[int(2), int(3), int(5)]), Some(int(3)));
+        assert_eq!(mroot_command(&[int(5), int(2), int(11)]), Some(int(4)));
+        assert_eq!(mroot_command(&[int(0), int(3), int(7)]), Some(int(0)));
+        assert_eq!(
+            mroot_command(&[int(2), int(3), int(7)]),
+            Some(Term::Var("FAIL".to_owned()))
+        );
+        assert_eq!(
+            mroot_command(&[int(2), int(2), int(3)]),
+            Some(Term::Var("FAIL".to_owned()))
+        );
+        // A composite root order stays unevaluated, as in Maple's contract.
+        assert_eq!(mroot_command(&[int(8), int(4), int(7)]), None);
     }
 
     fn int(value: i128) -> Term {
