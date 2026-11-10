@@ -114,6 +114,31 @@ Anything exported only from `src/symbolic/mod.rs` and not referenced by those th
 
 The implementation lives in `src/number_theory/`: `divisors.rs` holds the totient/divisor/Möbius commands, `primes.rs` holds the prime and integer-arithmetic commands, `residues.rs` holds the quadratic-symbol/order/primitive-root/Carmichael/modular-root commands, `combinatorics.rs` holds the Bernoulli/Fibonacci/partition commands, and `factorization.rs` holds the shared deterministic factorizer. Maple's `LegendreP` and `LegendreQ` live in `src/symbolic/legendre.rs`.
 
+### 1.4b The `Magma` package
+
+A magma is entered by its Cayley table. The calculator accepts the nested-list spelling (`[[1,2],[2,1]]`), the `Matrix`/`Vector` literals the parser builds, and a flat square list; every entry must be an integer in `1..n`. Both the unqualified command name (`IsAssociative(m)`) and Maple's package form (`Magma[IsAssociative](m)`) are dispatched.
+
+| Maple command | Status | What actually works | Main limitation |
+|---|---|---|---|
+| Equational predicates | ✅ | `IsAssociative`/`IsSemigroup`, `IsCommutative`, `IsIdempotent`, `IsAntiCommutative`, `IsBand`, `IsGroup`, `IsLoop`, `IsMonoid`, `IsQuasigroup`, `IsLeftInvertible`, `IsRightInvertible`, `IsAlternative`, `IsLeftAlternative`, `IsRightAlternative`, `IsFlexible`, `IsJordan`, `IsExtra`, `IsDistributive`, `IsLeftDistributive`, `IsRightDistributive`, `IsMedial`, `IsParamedial`, `IsLeftSemimedial`, `IsRightSemimedial`, `IsLeftBol`, `IsRightBol`, `IsZeropotent`, `IsQuasitrivial`, `IsLeftInvolutary`, `IsRightInvolutary`, `IsRack`, `IsQuandle`, `IsKei`, `IsCrossedSet`, `IsSteiner`, `IsSquag` | Checked directly against the table; booleans print as `true`/`false` |
+| `IsPowerAssociative`, `IsPower3Associative`, `IsDiassociative` | ✅ | Associativity on every one- or two-generated submagma (or the single `(xx)x = x(xx)` law) | Cost grows with the generated submagma, not with `n³` only |
+| `IsSimple` | ✅ | Enumerates the non-trivial congruences for orders up to 10 | Orders above 10 stay unevaluated |
+| `IsSzasz` | ✅ | True when exactly one ordered triple violates associativity | Brute-force over `n³` triples |
+| `HasIdentity`, `HasLeftIdentity`, `HasRightIdentity`, `HasZero`, `HasLeftZero`, `HasRightZero` | ✅ | Existence tests | — |
+| `IsIdentity`, `IsLeftIdentity`, `IsRightIdentity`, `IsZero`, `IsLeftZero`, `IsRightZero` | ✅ | Element-level tests, `IsZero(m,z)` style with the magma first | Out-of-range elements stay unevaluated |
+| `Identity`, `LeftIdentity`, `RightIdentity`, `Zero` | ✅ | First matching element, 1-based | Stays unevaluated when the element does not exist, instead of raising |
+| `Commutant`, `Nucleus`, `Center`/`Centre`, `Centralizer`/`Centraliser` | ✅ | Returned as sets; `Center` is `Nucleus ∩ Commutant`; `Centralizer(a,m)` takes the element first | — |
+| `Squares`, `CountSquares`, `IdempotentElements`, `CountIdempotents` | ✅ | Squares and `x*x = x` elements | — |
+| `IsSubMagma`, `SubMagmaClosure`, `SubMagmaCayleyTable` | ✅ | Closure of a generator set; submagma table renumbered to `1..k` | `SubMagmaCayleyTable` stays unevaluated when the set is not closed |
+| `Rank`, `Unrank` | ✅ | Maple's lexicographic rank of the flat row-major table and its inverse | Rank values must fit `i128` |
+| `RandomMagma` | ✅ | Fresh random table of the requested order | Orders above 64 stay unevaluated |
+| `AreIsomorphic`, `GetIsomorphism`, `IsomorphicCopy`, `TransportStructure` | ✅ | Relabelling search with `m2(p(i),p(j)) = p(m1(i,j))` | Orders above 8 stay unevaluated |
+| `IsomorphismClasses`, `IsomorphismClassRepresentatives` | ✅ | Groups a list of tables into isomorphism classes | Orders above 8 stay unevaluated |
+| `Enumerate` | ⚠️ | Counts isomorphism classes of orders up to 3, with the full documented property options and `output=list` | `process=` and `test=` stay unevaluated; orders above 3 stay unevaluated |
+| `Format` | ⚠️ | `text`, `latex`, `html`, `mathml`, `wiki`, plus `labels=` as a list or a string | Returned as a display-only value because the calculator has no string type; `CayleyColorTable` has no graphics representation |
+
+The implementation lives in `src/magma/`: `predicates.rs` holds the `Is*`/`Has*` names, `elements.rs` holds the element and submagma queries, `isomorphism.rs` holds the isomorphism and enumeration commands, and `construct.rs` holds `Rank`/`Unrank`/`RandomMagma`/`Format`; `mod.rs` parses and renders Cayley tables.
+
 ### 1.5 Elementary and numeric built-ins
 
 | Family | Status | Wired names | Notes |

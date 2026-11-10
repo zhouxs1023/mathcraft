@@ -2169,6 +2169,155 @@ fn number_theory_bernoulli_fibonacci_partitions() {
 }
 
 #[test]
+fn magma_predicates_match_maple() {
+    // A three-element cyclic group.
+    let cyclic = "[[1,2,3],[2,3,1],[3,1,2]]";
+    assert_eq!(eval(&format!("IsAssociative({cyclic})")), "true");
+    assert_eq!(eval(&format!("IsSemigroup({cyclic})")), "true");
+    assert_eq!(eval(&format!("IsCommutative({cyclic})")), "true");
+    assert_eq!(eval(&format!("IsGroup({cyclic})")), "true");
+    assert_eq!(eval(&format!("IsLoop({cyclic})")), "true");
+    assert_eq!(eval(&format!("IsMonoid({cyclic})")), "true");
+    assert_eq!(eval(&format!("IsLeftInvertible({cyclic})")), "true");
+    assert_eq!(eval(&format!("IsRightInvertible({cyclic})")), "true");
+    assert_eq!(eval(&format!("IsPowerAssociative({cyclic})")), "true");
+    assert_eq!(eval(&format!("IsDiassociative({cyclic})")), "true");
+    assert_eq!(eval(&format!("IsAlternative({cyclic})")), "true");
+    assert_eq!(eval(&format!("IsJordan({cyclic})")), "true");
+    assert_eq!(eval(&format!("IsLeftBol({cyclic})")), "true");
+
+    // The non-associative example from Maple's help pages.
+    let bad = "[[1,2,3],[2,3,3],[3,1,2]]";
+    assert_eq!(eval(&format!("IsAssociative({bad})")), "false");
+    assert_eq!(eval(&format!("IsPower3Associative({bad})")), "false");
+    assert_eq!(eval(&format!("IsGroup({bad})")), "false");
+
+    // Simple magmas: one example returns true and one false in Maple.
+    assert_eq!(eval("IsSimple([[1,1,3],[3,3,1],[1,1,2]])"), "true");
+    assert_eq!(eval("IsSimple([[1,1,3],[3,1,1],[3,1,1]])"), "false");
+
+    // Kei, quandle, rack, Steiner, and squag on the same table.
+    let kei = "[[1,3,2],[3,2,1],[2,1,3]]";
+    assert_eq!(eval(&format!("IsQuandle({kei})")), "true");
+    assert_eq!(eval(&format!("IsRack({kei})")), "true");
+    assert_eq!(eval(&format!("IsKei({kei})")), "true");
+    assert_eq!(eval(&format!("IsSteiner({kei})")), "true");
+    assert_eq!(eval(&format!("IsSquag({kei})")), "true");
+    assert_eq!(eval(&format!("IsCrossedSet({kei})")), "true");
+
+    // The remaining identity laws from the help pages.
+    assert_eq!(eval("IsIdempotent([[1,1,2],[2,2,3],[1,2,3]])"), "true");
+    assert_eq!(eval("IsBand([[1,1,1],[1,2,3],[3,3,3]])"), "true");
+    assert_eq!(eval("IsZeropotent([[1,1,1],[2,1,2],[3,2,1]])"), "true");
+    assert_eq!(eval("IsAntiCommutative([[1,1,3],[3,3,2],[2,1,1]])"), "true");
+    assert_eq!(eval("IsQuasitrivial([[1,1,3],[2,2,3],[1,2,3]])"), "true");
+    assert_eq!(eval("IsLeftInvolutary([[1,2,3],[1,2,3],[1,3,2]])"), "true");
+    assert_eq!(eval("IsRightInvolutary([[1,1,3],[2,3,2],[3,2,1]])"), "true");
+    assert_eq!(eval("IsSzasz([[1,1,1],[1,1,1],[1,2,1]])"), "true");
+
+    // The package form is accepted as well as the unqualified name.
+    assert_eq!(eval(&format!("Magma[IsAssociative]({cyclic})")), "true");
+}
+
+#[test]
+fn magma_element_and_submagma_commands() {
+    let cyclic = "[[1,2,3],[2,3,1],[3,1,2]]";
+    assert_eq!(eval(&format!("Identity({cyclic})")), "1");
+    assert_eq!(eval(&format!("LeftIdentity({cyclic})")), "1");
+    assert_eq!(eval(&format!("RightIdentity({cyclic})")), "1");
+    assert_eq!(eval(&format!("HasIdentity({cyclic})")), "true");
+    assert_eq!(eval(&format!("IsIdentity({cyclic},1)")), "true");
+    assert_eq!(eval(&format!("IsIdentity({cyclic},2)")), "false");
+
+    assert_eq!(eval("Zero([[1,2,3],[2,2,2],[3,2,1]])"), "2");
+    assert_eq!(eval("HasZero([[1,2,3],[2,2,2],[3,2,1]])"), "true");
+    assert_eq!(eval("HasLeftZero([[1,2,3],[2,2,2],[3,1,1]])"), "true");
+    assert_eq!(eval("IsLeftZero([[1,2,3],[2,2,2],[3,1,1]],2)"), "true");
+    assert_eq!(eval("IsRightZero([[1,2,3],[1,3,1],[1,1,1]],1)"), "true");
+    assert_eq!(eval("IsZero([[1,2,3],[2,2,2],[3,2,1]],2)"), "true");
+
+    assert_eq!(eval("Squares([[1,2,3],[2,3,1],[3,1,1]])"), "{1, 3}");
+    assert_eq!(eval("CountSquares([[1,2,3],[2,3,1],[3,1,1]])"), "2");
+    assert_eq!(eval(&format!("IdempotentElements({cyclic})")), "{1}");
+    assert_eq!(eval(&format!("CountIdempotents({cyclic})")), "1");
+
+    assert_eq!(eval(&format!("Commutant({cyclic})")), "{1, 2, 3}");
+    assert_eq!(eval(&format!("Nucleus({cyclic})")), "{1, 2, 3}");
+    assert_eq!(eval(&format!("Center({cyclic})")), "{1, 2, 3}");
+    assert_eq!(eval(&format!("Centralizer(2,{cyclic})")), "{1, 2, 3}");
+
+    // The five-element example from Maple's submagma help pages.
+    let m = "[[3,5,3,4,3],[2,5,2,3,3],[4,3,1,4,2],[3,2,1,1,1],[5,2,4,5,4]]";
+    assert_eq!(eval(&format!("SubMagmaClosure({{1,3}},{m})")), "{1, 3, 4}");
+    assert_eq!(eval(&format!("IsSubMagma({{1,3,4}},{m})")), "true");
+    assert_eq!(eval(&format!("IsSubMagma({{1,2,3}},{m})")), "false");
+    assert_eq!(
+        eval(&format!("SubMagmaCayleyTable({{1,3,4}},{m})")),
+        "[[2, 2, 3], [3, 1, 3], [2, 1, 1]]"
+    );
+}
+
+#[test]
+fn magma_rank_unrank_and_isomorphism_commands() {
+    let cyclic = "[[1,2,3],[2,3,1],[3,1,2]]";
+    assert_eq!(eval(&format!("Rank({cyclic})")), "4070");
+    assert_eq!(eval("Rank([[1,2,3],[2,3,3],[3,1,2]])"), "4124");
+    assert_eq!(eval("Unrank(2,3)"), "[[1, 1, 1], [1, 1, 1], [1, 1, 2]]");
+    assert_eq!(eval("Unrank(12,3)"), "[[1, 1, 1], [1, 1, 1], [2, 1, 3]]");
+    assert_eq!(eval("Rank(Unrank(123,3))"), "123");
+    assert_eq!(eval(&format!("Magma[Rank]({cyclic})")), "4070");
+
+    let relabeled = "[[2,3,1],[3,1,2],[1,2,3]]";
+    assert_eq!(
+        eval(&format!("AreIsomorphic({cyclic},{relabeled})")),
+        "true"
+    );
+    assert_eq!(
+        eval(&format!(
+            "AreIsomorphic({cyclic},[[1,2,1],[2,3,2],[3,1,3]])"
+        )),
+        "false"
+    );
+    assert_eq!(
+        eval(&format!("IsomorphicCopy({cyclic},[2,1,3])")),
+        "[[3, 1, 2], [1, 2, 3], [2, 3, 1]]"
+    );
+    assert_eq!(
+        eval(&format!("TransportStructure({cyclic},{cyclic},[2,1,3])")),
+        "[[3, 1, 2], [1, 2, 3], [2, 3, 1]]"
+    );
+    assert!(eval(&format!("GetIsomorphism({cyclic},{relabeled})")).starts_with('['));
+
+    assert_eq!(
+        eval(&format!(
+            "IsomorphismClassRepresentatives([{cyclic},{relabeled},[[1,2],[2,1]]])"
+        )),
+        "[[[1, 2, 3], [2, 3, 1], [3, 1, 2]], [[1, 2], [2, 1]]]"
+    );
+}
+
+#[test]
+fn magma_enumerate_and_format_commands() {
+    assert_eq!(eval("Enumerate(2)"), "10");
+    assert_eq!(eval("Enumerate(3)"), "3330");
+    assert_eq!(eval("Enumerate(3,associative,commutative)"), "12");
+    assert_eq!(
+        eval("Enumerate(3,associative,commutative,output=list)"),
+        "[[[1, 1, 1], [1, 1, 1], [1, 1, 1]], [[1, 1, 1], [1, 1, 1], [1, 1, 2]], \
+         [[1, 1, 1], [1, 1, 1], [1, 1, 3]], [[1, 1, 1], [1, 1, 2], [1, 2, 3]], \
+         [[1, 1, 1], [1, 2, 1], [1, 1, 3]], [[1, 1, 1], [1, 2, 2], [1, 2, 2]], \
+         [[1, 1, 1], [1, 2, 2], [1, 2, 3]], [[1, 1, 1], [1, 2, 3], [1, 3, 2]], \
+         [[1, 1, 3], [1, 1, 3], [3, 3, 1]], [[1, 1, 3], [1, 2, 3], [3, 3, 1]], \
+         [[1, 2, 2], [2, 1, 1], [2, 1, 1]], [[1, 2, 3], [2, 3, 1], [3, 1, 2]]]"
+    );
+
+    assert_eq!(
+        eval("Format([[1,2],[2,1]],format=latex)"),
+        "\\begin{smallmatrix}1&2\\\\ 2&1\\end{smallmatrix}"
+    );
+}
+
+#[test]
 fn quadrant_angles_follow_the_parity_of_the_multiple() {
     // An odd multiple of pi/2: cos is zero, sin is a signed unit.
     assert_eq!(eval("simplify(cos(n*pi/2), assume=odd)"), "0");

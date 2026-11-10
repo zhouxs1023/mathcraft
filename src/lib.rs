@@ -295,6 +295,15 @@ pub mod symbolic;
 /// [`symbolic::calculus::command`].
 pub mod number_theory;
 
+/// Maple's `Magma` package for small finite magmas.
+///
+/// Magmas are represented by Cayley tables entered as nested lists; the module
+/// implements the equational predicates, element and submagma queries, ranks,
+/// isomorphism tests, and the small-order enumeration commands. The calculator
+/// reaches it through [`symbolic::calculus::command`], accepting both
+/// `IsAssociative(m)` and `Magma[IsAssociative](m)`.
+pub mod magma;
+
 /// Rubi: rule-based integration.
 ///
 /// Albert Rich's ordered rule set, run natively as the fallback behind
