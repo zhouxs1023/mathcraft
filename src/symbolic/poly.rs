@@ -592,6 +592,158 @@ impl SparsePoly {
         Some(trim(coefficients))
     }
 
+    /// The total degree: the largest sum of exponents over the terms.
+    ///
+    /// Returns `Some(0)` for a nonzero constant and for the zero polynomial.
+    /// `None` when a coefficient is an adjunct.
+    pub fn total_degree(&self) -> Option<u32> {
+        let mut degree = 0;
+        for (monomial, coefficient) in &self.terms {
+            if !matches!(coefficient, Coeff::Rational(_)) {
+                return None;
+            }
+            let mut total = 0u32;
+            for exponent in monomial.values() {
+                total = total.checked_add(*exponent)?;
+            }
+            degree = degree.max(total);
+        }
+        Some(degree)
+    }
+
+    /// The terms of a bivariate polynomial as `(x exponent, y exponent,
+    /// coefficient)`, or `None` when another variable or an adjunct appears.
+    pub fn bivariate_terms(&self, x: &str, y: &str) -> Option<Vec<(u32, u32, Rat)>> {
+        let mut out = Vec::with_capacity(self.terms.len());
+        for (monomial, coefficient) in &self.terms {
+            let Coeff::Rational(rational) = coefficient else {
+                return None;
+            };
+            let mut x_power = 0;
+            let mut y_power = 0;
+            for (variable, exponent) in monomial {
+                if variable == x {
+                    x_power = *exponent;
+                } else if variable == y {
+                    y_power = *exponent;
+                } else {
+                    return None;
+                }
+            }
+            out.push((x_power, y_power, *rational));
+        }
+        Some(out)
+    }
+
+    /// The coefficients of this polynomial viewed as a polynomial in
+    /// `variable`, lowest degree first, with the remaining variables kept in
+    /// the coefficients. Trailing zero coefficients are dropped.
+    ///
+    /// `None` when a coefficient is an adjunct.
+    pub fn coefficients_in(&self, variable: &str) -> Option<Vec<Self>> {
+        let mut out: Vec<Self> = Vec::new();
+        for (monomial, coefficient) in &self.terms {
+            let Coeff::Rational(rational) = coefficient else {
+                return None;
+            };
+            let mut rest = monomial.clone();
+            let exponent = rest.remove(variable).unwrap_or(0);
+            let index = usize::try_from(exponent).ok()?;
+            if out.len() <= index {
+                out.resize(index + 1, Self::zero());
+            }
+            let mut piece = Self::zero();
+            piece.terms.insert(rest, Coeff::Rational(*rational));
+            out[index] = out[index].add(&piece)?;
+        }
+        while out.len() > 1 && out.last().is_some_and(Self::is_zero) {
+            out.pop();
+        }
+        if out.is_empty() {
+            out.push(Self::zero());
+        }
+        Some(out)
+    }
+
+    /// The formal derivative with respect to `variable`.
+    pub fn derivative(&self, variable: &str) -> Option<Self> {
+        let mut out = Self::zero();
+        for (monomial, coefficient) in &self.terms {
+            let Some(&exponent) = monomial.get(variable) else {
+                continue;
+            };
+            if exponent == 0 {
+                continue;
+            }
+            let factor = Coeff::Rational(Rat::from_int(i128::from(exponent)));
+            let derivative = coefficient.mul(&factor)?;
+            let mut rest = monomial.clone();
+            if exponent == 1 {
+                rest.remove(variable);
+            } else {
+                rest.insert(variable.to_owned(), exponent - 1);
+            }
+            out.insert(rest, derivative)?;
+        }
+        Some(out)
+    }
+
+    /// Substitutes the rational `value` for `variable`.
+    ///
+    /// `None` when a coefficient is an adjunct or the substitution overflows.
+    pub fn substitute_rational(&self, variable: &str, value: Rat) -> Option<Self> {
+        let mut out = Self::zero();
+        for (monomial, coefficient) in &self.terms {
+            let Coeff::Rational(rational) = coefficient else {
+                return None;
+            };
+            let exponent = monomial.get(variable).copied().unwrap_or(0);
+            let mut substituted = *rational;
+            for _ in 0..exponent {
+                substituted = substituted.mul(value)?;
+            }
+            let mut rest = monomial.clone();
+            rest.remove(variable);
+            out.insert(rest, Coeff::Rational(substituted))?;
+        }
+        Some(out)
+    }
+
+    /// Homogenizes a polynomial in `x` and `y` with `z`, raising every term to
+    /// the total degree in `x` and `y`.
+    ///
+    /// `None` when another variable, an adjunct, or a repeated variable name
+    /// appears.
+    pub fn homogenize(&self, x: &str, y: &str, z: &str) -> Option<Self> {
+        if x == y || x == z || y == z {
+            return None;
+        }
+        let terms = self.bivariate_terms(x, y)?;
+        let degree = terms
+            .iter()
+            .map(|(x_power, y_power, _)| x_power.checked_add(*y_power))
+            .collect::<Option<Vec<_>>>()?
+            .into_iter()
+            .max()?;
+        let mut out = Self::zero();
+        for (x_power, y_power, coefficient) in terms {
+            let total = x_power.checked_add(y_power)?;
+            let mut monomial = Monomial::new();
+            if x_power > 0 {
+                monomial.insert(x.to_owned(), x_power);
+            }
+            if y_power > 0 {
+                monomial.insert(y.to_owned(), y_power);
+            }
+            let z_power = degree.checked_sub(total)?;
+            if z_power > 0 {
+                monomial.insert(z.to_owned(), z_power);
+            }
+            out.insert(monomial, Coeff::Rational(coefficient))?;
+        }
+        Some(out)
+    }
+
     fn insert(&mut self, monomial: Monomial, coefficient: Coeff) -> Option<()> {
         use std::collections::btree_map::Entry;
         if coefficient.is_zero() {
@@ -826,7 +978,10 @@ impl SparsePoly {
                 }
             };
             out = Some(match out {
-                None => piece,
+                None if positive => piece,
+                // The first term can be negative: keep its sign instead of
+                // printing the magnitude as if it were the leading term.
+                None => Term::Op(OpKind::Neg, vec![piece]),
                 Some(previous) if positive => Term::Op(OpKind::Add, vec![previous, piece]),
                 Some(previous) => Term::Op(OpKind::Sub, vec![previous, piece]),
             });

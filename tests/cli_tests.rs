@@ -2340,3 +2340,102 @@ fn quadrant_angles_follow_the_parity_of_the_multiple() {
     assert_eq!(lines, vec!["assume(m::even)", "(-1)^(m/2)", "0"]);
 }
 
+#[test]
+fn algcurves_homogeneous_adds_the_missing_variable() {
+    assert_eq!(eval("homogeneous(y^2-x^3, x, y, z)"), "-x^3+z*y^2");
+    assert_eq!(eval("homogeneous(x^2-1, x, y, z)"), "x^2-z^2");
+    assert_eq!(eval("homogeneous(x^2+y^2-1, x, y, z)"), "x^2+y^2-z^2");
+    assert_eq!(
+        eval("homogeneous(x^2+2*x*y+y^2-3*x+4*y-5, x, y, z)"),
+        "x^2+y^2-5*z^2+2*x*y-3*x*z+4*y*z"
+    );
+    assert_eq!(eval("homogeneous(x+1, x, y, z)"), "x+z");
+    // Constants keep their sign and degree.
+    assert_eq!(eval("homogeneous(1, x, y, z)"), "1");
+    assert_eq!(eval("homogeneous(-1, x, y, z)"), "-1");
+    assert_eq!(eval("homogeneous(0, x, y, z)"), "0");
+    // The package form is accepted as well.
+    assert_eq!(
+        eval("algcurves[homogeneous](y^2-x^3, x, y, z)"),
+        "-x^3+z*y^2"
+    );
+    // A repeated variable cannot describe three homogeneous coordinates.
+    assert_eq!(
+        eval("homogeneous(x+y, x, x, z)"),
+        "homogeneous(x+y, x, x, z)"
+    );
+}
+
+#[test]
+fn algcurves_genus_covers_the_provable_families() {
+    // Hyperelliptic curves y^2 = g(x): floor((deg g - 1) / 2).
+    assert_eq!(eval("genus(y^2-x^5-1, x, y)"), "2");
+    assert_eq!(eval("genus(y^2-x^6+1, x, y)"), "2");
+    assert_eq!(eval("genus(y^2-x^3+1, x, y)"), "1");
+    assert_eq!(eval("genus(y^2-x^2+1, x, y)"), "0");
+    // Curves that are linear in y are rational.
+    assert_eq!(eval("genus(y-x^2, x, y)"), "0");
+    assert_eq!(eval("genus(x*y-1, x, y)"), "0");
+    // Smooth plane curves use (d-1)(d-2)/2 once the resultant test proves it.
+    assert_eq!(eval("genus(x^2+y^2-1, x, y)"), "0");
+    assert_eq!(eval("genus(x^3+y^3-1, x, y)"), "1");
+    assert_eq!(eval("genus(x^4+y^4-1, x, y)"), "3");
+    // A singular curve or an unproven one stays unevaluated instead of guessing.
+    assert_eq!(eval("genus(y^2-x^3, x, y)"), "genus(y^2-x^3, x, y)");
+    assert_eq!(
+        eval("genus(x^4+x^2*y+y^2, x, y)"),
+        "genus(x^4+x^2*y+y^2, x, y)"
+    );
+    assert_eq!(
+        eval("algcurves[genus](x^4+x^2*y+y^2, x, y)"),
+        "algcurves(genus, x^4+x^2*y+y^2, x, y)"
+    );
+}
+
+#[test]
+fn algcurves_is_hyperelliptic_uses_the_genus() {
+    assert_eq!(eval("is_hyperelliptic(y^2-x^5-1, x, y)"), "true");
+    assert_eq!(eval("is_hyperelliptic(y^2-x^3+1, x, y)"), "false");
+    assert_eq!(eval("is_hyperelliptic(y^2-x^2+1, x, y)"), "false");
+    assert_eq!(eval("is_hyperelliptic(x^2+y^2-1, x, y)"), "false");
+    assert_eq!(eval("is_hyperelliptic(x^3+y^3-1, x, y)"), "false");
+    assert_eq!(eval("is_hyperelliptic(x^4+y^4-1, x, y)"), "false");
+    assert_eq!(
+        eval("is_hyperelliptic(y^2-x^3, x, y)"),
+        "is_hyperelliptic(y^2-x^3, x, y)"
+    );
+}
+
+#[test]
+fn algcurves_j_invariant_of_cubic_elliptic_curves() {
+    assert_eq!(eval("j_invariant(y^2-x^3+x, x, y)"), "1728");
+    assert_eq!(eval("j_invariant(y^2-x^3+1, x, y)"), "0");
+    assert_eq!(eval("j_invariant(y^2-x^3-x-1, x, y)"), "6912/31");
+    assert_eq!(eval("j_invariant(y^2-(x^3+x^2+x+1), x, y)"), "128");
+    // Non-cubic models and singular cubics stay unevaluated.
+    assert_eq!(
+        eval("j_invariant(y^2-x^3, x, y)"),
+        "j_invariant(y^2-x^3, x, y)"
+    );
+    assert_eq!(
+        eval("j_invariant(y^2-x^4+1, x, y)"),
+        "j_invariant(y^2-x^4+1, x, y)"
+    );
+}
+
+#[test]
+fn algcurves_other_commands_stay_unevaluated() {
+    assert_eq!(
+        eval("singularities(y^2-x^3, x, y)"),
+        "singularities(y^2-x^3, x, y)"
+    );
+    assert_eq!(eval("puiseux(y^2-x^3, x, y)"), "puiseux(y^2-x^3, x, y)");
+    assert_eq!(
+        eval("algcurves[singularities](y^2-x^3, x, y)"),
+        "algcurves(singularities, y^2-x^3, x, y)"
+    );
+    assert_eq!(
+        eval("algcurves[puiseux](y^2-x^3, x, y)"),
+        "algcurves(puiseux, y^2-x^3, x, y)"
+    );
+}

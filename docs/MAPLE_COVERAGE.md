@@ -112,7 +112,7 @@ Anything exported only from `src/symbolic/mod.rs` and not referenced by those th
 | `gcd` | ⚠️ | Univariate polynomial GCD with Maple-style content normalization, plus numeric fallback | One free variable only; multivariate GCDs are not implemented |
 | `lcm` | ⚠️ | Univariate polynomial LCM with Maple-style content normalization, plus numeric fallback | One free variable only; multivariate LCMs are not implemented |
 
-The implementation lives in `src/number_theory/`: `divisors.rs` holds the totient/divisor/Möbius commands, `primes.rs` holds the prime and integer-arithmetic commands, `residues.rs` holds the quadratic-symbol/order/primitive-root/Carmichael/modular-root commands, `combinatorics.rs` holds the Bernoulli/Fibonacci/partition commands, and `factorization.rs` holds the shared deterministic factorizer. Maple's `LegendreP` and `LegendreQ` live in `src/symbolic/legendre.rs`.
+The implementation lives in `src/packages/number_theory/`: `divisors.rs` holds the totient/divisor/Möbius commands, `primes.rs` holds the prime and integer-arithmetic commands, `residues.rs` holds the quadratic-symbol/order/primitive-root/Carmichael/modular-root commands, `combinatorics.rs` holds the Bernoulli/Fibonacci/partition commands, and `factorization.rs` holds the shared deterministic factorizer. Maple's `LegendreP` and `LegendreQ` live in `src/symbolic/legendre.rs`.
 
 ### 1.4b The `Magma` package
 
@@ -137,7 +137,21 @@ A magma is entered by its Cayley table. The calculator accepts the nested-list s
 | `Enumerate` | ⚠️ | Counts isomorphism classes of orders up to 3, with the full documented property options and `output=list` | `process=` and `test=` stay unevaluated; orders above 3 stay unevaluated |
 | `Format` | ⚠️ | `text`, `latex`, `html`, `mathml`, `wiki`, plus `labels=` as a list or a string | Returned as a display-only value because the calculator has no string type; `CayleyColorTable` has no graphics representation |
 
-The implementation lives in `src/magma/`: `predicates.rs` holds the `Is*`/`Has*` names, `elements.rs` holds the element and submagma queries, `isomorphism.rs` holds the isomorphism and enumeration commands, and `construct.rs` holds `Rank`/`Unrank`/`RandomMagma`/`Format`; `mod.rs` parses and renders Cayley tables.
+The implementation lives in `src/packages/magma/`: `predicates.rs` holds the `Is*`/`Has*` names, `elements.rs` holds the element and submagma queries, `isomorphism.rs` holds the isomorphism and enumeration commands, and `construct.rs` holds `Rank`/`Unrank`/`RandomMagma`/`Format`; `mod.rs` parses and renders Cayley tables.
+
+### 1.4c The `algcurves` package
+
+The package works on an exact rational polynomial `f(x, y)` and dispatches both the unqualified name (`genus(f, x, y)`) and the package form (`algcurves[genus](f, x, y)`). The four answered commands are the ones whose results can be certified; everything else is registered so the call survives evaluation.
+
+| Maple command | Status | What actually works | Main limitation |
+|---|---|---|---|
+| `homogeneous` | ✅ | Homogenizes `f(x, y)` to the total degree in `x` and `y` using the third variable, e.g. `y^2-x^3` → `-x^3+z*y^2` | The three variable names must be distinct |
+| `genus` | ⚠️ | Exact genus for `y^2 = g(x)` with squarefree `g`, for curves linear in `y` (genus 0), and for smooth plane curves up to degree 6 proved smooth by an exact resultant test | Singular or unproven plane curves stay unevaluated; degree above 6 stays unevaluated |
+| `is_hyperelliptic` | ⚠️ | `genus 0/1` → `false`, `genus 2` → `true`, hyperelliptic normal forms answer from the degree of `g`, and smooth plane curves of higher genus are not hyperelliptic | A general high-genus curve that is not in hyperelliptic form and whose smoothness is unproven stays unevaluated |
+| `j_invariant` | ⚠️ | Exact `j` for an elliptic curve `y^2 = cubic(x)`, after depressing the cubic: `1728*4p^3/(4p^3+27q^2)` | Quartic models and general cubic plane curves need a birational transformation and stay unevaluated |
+| `AbelMap`, `algfun_series_sol`, `differentials`, `homology`, `implicitize`, `integral_basis`, `intersectcurves`, `monodromy`, `parametrization`, `periodmatrix`, `plot_knot`, `plot_real_curve`, `puiseux`, `Siegel`, `singularities`, `Weierstrassform` | 🚧 | Registered only: both call forms are preserved | They require Puiseux expansions, homology bases, period matrices, birational transformations, or plot objects that the calculator does not represent |
+
+The implementation lives in `src/packages/algcurves/`: `curves.rs` holds the four commands and the hyperelliptic/genus/j-invariant logic, and `resultant.rs` holds the Sylvester resultant, the exact Bareiss determinant, and the polynomial GCD used by the smoothness test.
 
 ### 1.5 Elementary and numeric built-ins
 

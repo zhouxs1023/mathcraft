@@ -5,6 +5,7 @@
 //! and [`crate::symbolic::pipeline`] consult the registry instead of
 //! maintaining their own duplicated command-name lists.
 
+pub mod algcurves;
 pub mod magma;
 pub mod number_theory;
 
@@ -152,6 +153,32 @@ const PACKAGES: &[Package] = &[
             "numbpart",
         ],
         eval: number_theory::command,
+    },
+    Package {
+        name: "algcurves",
+        commands: &[
+            "AbelMap",
+            "algfun_series_sol",
+            "differentials",
+            "genus",
+            "homogeneous",
+            "homology",
+            "implicitize",
+            "integral_basis",
+            "intersectcurves",
+            "is_hyperelliptic",
+            "j_invariant",
+            "monodromy",
+            "parametrization",
+            "periodmatrix",
+            "plot_knot",
+            "plot_real_curve",
+            "puiseux",
+            "Siegel",
+            "singularities",
+            "Weierstrassform",
+        ],
+        eval: algcurves::command,
     },
 ];
 
