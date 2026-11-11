@@ -1722,6 +1722,68 @@ fn coeff_extracts_polynomial_coefficients() {
 }
 
 #[test]
+fn coeffs_extracts_all_polynomial_coefficients() {
+    // With no indeterminate, every free variable is used.
+    assert_eq!(eval("coeffs(3*v^2*y^2+2*v*y^3)"), "3, 2");
+    assert_eq!(
+        eval("coeffs(-4*x*y*z+23*x^2+7*z^2-6*x+3*y)"),
+        "-4, 23, 7, -6, 3"
+    );
+    assert_eq!(eval("coeffs(x^2+2*x+1)"), "1, 2, 1");
+    assert_eq!(eval("coeffs(5)"), "5");
+    assert_eq!(eval("coeffs(0)"), "0");
+
+    // One indeterminate keeps the other variables in the coefficients.
+    assert_eq!(eval("coeffs(3*v^2*y^2+2*v*y^3, v)"), "3*y^2, 2*y^3");
+    assert_eq!(eval("coeffs(3*v^2*y^2+2*v*y^3, y)"), "2*v, 3*v^2");
+    assert_eq!(
+        eval("coeffs(-4*x*y*z+23*x^2+7*z^2-6*x+3*y, x)"),
+        "23, -4*y*z-6, 7*z^2+3*y"
+    );
+    assert_eq!(eval("coeffs(sin(a)*x^2, x)"), "sin(a)");
+
+    // A list or set chooses the indeterminates and their order.
+    assert_eq!(eval("coeffs(x^2-y^2-1, [x, y])"), "1, -1, -1");
+    assert_eq!(eval("coeffs(x^2-y^2-1, {x, y})"), "1, -1, -1");
+    assert_eq!(eval("coeffs((x+y)^2, x)"), "1, 2*y, y^2");
+
+    // Coefficients that cancel to zero do not add spurious sequence elements.
+    assert_eq!(eval("coeffs(a*x-a*x+x^2, x)"), "1");
+    assert_eq!(eval("coeffs(a*x-a*x+y, [x, y])"), "1");
+
+    // The polynomial need not be expanded first.
+    assert_eq!(
+        eval("coeffs(3*a*(x+1)^2+sin(a)*x^2*y-y^2*x+x-a, x)"),
+        "3*a+y*sin(a), -y^2+6*a+1, 2*a"
+    );
+
+    // The third argument binds the matching terms.
+    let lines = run("s := 3*v^2*y^2+2*v*y^3\ncoeffs(s, v, 't')\nt\n:quit\n");
+    assert_eq!(lines[1], "3*y^2, 2*y^3");
+    assert_eq!(lines[2], "v^2, v");
+
+    let lines = run("r := -4*x*y*z+23*x^2+7*z^2-6*x+3*y\ncoeffs(r, x, 'k')\nk\n:quit\n");
+    assert_eq!(lines[1], "23, -4*y*z-6, 7*z^2+3*y");
+    assert_eq!(lines[2], "x^2, x, 1");
+
+    let lines = run("coeffs(x^2-y^2-1, [x, y], 'l')\nl\n:quit\n");
+    assert_eq!(lines[0], "1, -1, -1");
+    assert_eq!(lines[1], "x^2, y^2, 1");
+
+    // Quoting keeps the name unevaluated even after it has been bound.
+    let lines = run("t := 7\ncoeffs(3*v^2*y^2+2*v*y^3, v, 't')\nt\n:quit\n");
+    assert_eq!(lines[1], "3*y^2, 2*y^3");
+    assert_eq!(lines[2], "v^2, v");
+
+    // Input that is not polynomial in the chosen indeterminates stays
+    // unevaluated, as do invalid indeterminate arguments.
+    assert_eq!(eval("coeffs(sin(x), x)"), "coeffs(sin(x), x)");
+    assert_eq!(eval("coeffs(1/x, x)"), "coeffs(1/x, x)");
+    assert_eq!(eval("coeffs(x, [x, 2])"), "coeffs(x, [x, 2])");
+    assert_eq!(eval("coeffs(x^2, 2)"), "coeffs(x^2, 2)");
+}
+
+#[test]
 fn subs_substitutes_equation_bindings() {
     assert_eq!(eval("subs(x=2, x^2+1)"), "5");
     assert_eq!(eval("subs(x=2, a*x)"), "2*a");

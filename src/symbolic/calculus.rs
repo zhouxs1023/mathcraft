@@ -15,6 +15,9 @@
 //! then the arguments would already have been evaluated into numbers and the
 //! equations (`x=2`) and free symbols they need would be gone.
 
+use std::cell::RefCell;
+use std::cmp::Ordering;
+
 use crate::dag::symbol::OpKind;
 use crate::packages;
 use crate::symbolic::convert::coefficients_term;
@@ -50,6 +53,7 @@ pub fn command(name: &str, children: &[Term]) -> Option<Term> {
         "numer" => numer(children),
         "denom" => denom(children),
         "coeff" => coeff(children),
+        "coeffs" => coeffs(children),
         "subs" => subs(children),
         "collect" => collect(children),
         "combine" => combine(children),
@@ -2830,6 +2834,178 @@ fn integer_value(term: &Term) -> Option<i128> {
         }
         _ => None,
     }
+}
+
+thread_local! {
+    /// Names bound by a command while it is evaluated. `coeffs(p, x, 't')`
+    /// queues `t` here; the REPL drains the queue after each line. Keeping it
+    /// out of the return value leaves the terms and the coefficients separate.
+    #[allow(clippy::missing_const_for_thread_local)]
+    static PENDING_ASSIGNMENTS: RefCell<Vec<(String, Term)>> = const { RefCell::new(Vec::new()) };
+}
+
+/// Takes the names queued by commands such as [`coeffs`] while they run.
+///
+/// The REPL calls this after every line so `coeffs(p, x, 't')` makes `t`
+/// available to later inputs. Embedders that evaluate `coeffs` can drain it
+/// themselves to observe the binding.
+#[must_use]
+pub fn take_pending_assignments() -> Vec<(String, Term)> {
+    PENDING_ASSIGNMENTS.with(|pending| std::mem::take(&mut *pending.borrow_mut()))
+}
+
+/// `coeffs(p)`, `coeffs(p, x)`, or `coeffs(p, x, 't')` — every coefficient of
+/// the polynomial `p` in the indeterminate(s) `x`.
+///
+/// With no `x` every free variable of `p` is an indeterminate. With a third
+/// argument the corresponding monomials are also bound to that name, so
+/// `coeffs(s, v, 't')` leaves `t` as the terms matching the returned
+/// coefficients one for one.
+///
+/// Maple's own coefficient order follows its internal polynomial storage and
+/// is not uniform even across its help-page examples. This implementation uses
+/// one deterministic order: descending total degree, then descending
+/// lexicographic order on the exponents in the given indeterminate order.
+fn coeffs(children: &[Term]) -> Option<Term> {
+    let (p, variables, target) = match children {
+        [p] => (p, free_variables(p), None),
+        [p, x] => (p, coeffs_variables(x)?, None),
+        [p, x, t] => (p, coeffs_variables(x)?, Some(assignment_name(t)?)),
+        _ => return None,
+    };
+
+    let mut entries = coefficients_by_monomial(p, &variables)?;
+    entries.retain(|(_, coefficient)| !is_zero_term(coefficient));
+    entries.sort_by(|(left, _), (right, _)| compare_monomials(left, right));
+
+    let coefficients = entries
+        .iter()
+        .map(|(_, coefficient)| coefficient.clone())
+        .collect();
+    if let Some(name) = target {
+        let terms = entries
+            .iter()
+            .map(|(exponents, _)| monomial_term(&variables, exponents))
+            .collect();
+        queue_assignment(name, expression_sequence(terms));
+    }
+    Some(expression_sequence(coefficients))
+}
+
+/// The indeterminates named by the second argument of `coeffs`: one variable,
+/// or a list/set of variables in the order written.
+fn coeffs_variables(term: &Term) -> Option<Vec<String>> {
+    match term {
+        Term::Var(name) => Some(vec![name.clone()]),
+        Term::Call(kind, args) if matches!(kind.as_str(), "list" | "set") && !args.is_empty() => {
+            let mut variables: Vec<String> = Vec::new();
+            for arg in args {
+                let Term::Var(name) = arg else {
+                    return None;
+                };
+                if !variables.iter().any(|existing| existing == name) {
+                    variables.push(name.clone());
+                }
+            }
+            Some(variables)
+        }
+        _ => None,
+    }
+}
+
+/// The name a third argument binds. It accepts the quoted `'t'` the parser
+/// turns into `uneval(t)` as well as a bare, unassigned `t`.
+fn assignment_name(term: &Term) -> Option<String> {
+    match term {
+        Term::Var(name) => Some(name.clone()),
+        Term::Call(name, args) if name == "uneval" && args.len() == 1 => {
+            let Term::Var(bound) = &args[0] else {
+                return None;
+            };
+            Some(bound.clone())
+        }
+        _ => None,
+    }
+}
+
+fn queue_assignment(name: String, value: Term) {
+    PENDING_ASSIGNMENTS.with(|pending| pending.borrow_mut().push((name, value)));
+}
+
+/// Splits `p` into `(exponent vector, coefficient)` pairs for each monomial in
+/// `variables`. Coefficients are terms, so anything not containing one of the
+/// chosen indeterminates stays symbolic.
+fn coefficients_by_monomial(p: &Term, variables: &[String]) -> Option<Vec<(Vec<u32>, Term)>> {
+    let Some((variable, rest)) = variables.split_first() else {
+        return Some(vec![(Vec::new(), p.clone())]);
+    };
+    let coefficients = coefficients_term(p, variable)?;
+    let mut entries = Vec::new();
+    for (power, coefficient) in coefficients.iter().enumerate() {
+        if is_zero_term(coefficient) {
+            continue;
+        }
+        let power = u32::try_from(power).ok()?;
+        for (mut exponents, coefficient) in coefficients_by_monomial(coefficient, rest)? {
+            exponents.insert(0, power);
+            entries.push((exponents, coefficient));
+        }
+    }
+    Some(entries)
+}
+
+/// Descending total degree, then descending lexicographic order. For one
+/// indeterminate this is Maple's descending power order.
+fn compare_monomials(left: &[u32], right: &[u32]) -> Ordering {
+    let left_degree: u64 = left.iter().map(|&power| u64::from(power)).sum();
+    let right_degree: u64 = right.iter().map(|&power| u64::from(power)).sum();
+    right_degree.cmp(&left_degree).then_with(|| right.cmp(left))
+}
+
+/// A monomial as a term: `x^2*y`, or `1` when every exponent is zero.
+fn monomial_term(variables: &[String], exponents: &[u32]) -> Term {
+    let mut factors = Vec::new();
+    for (variable, &exponent) in variables.iter().zip(exponents) {
+        if exponent == 0 {
+            continue;
+        }
+        let base = Term::Var(variable.clone());
+        if exponent == 1 {
+            factors.push(base);
+        } else {
+            factors.push(Term::Op(
+                OpKind::Pow,
+                vec![base, Term::Num(Value::from_int(i128::from(exponent)))],
+            ));
+        }
+    }
+    match factors.len() {
+        0 => Term::Num(Value::from_int(1)),
+        1 => factors
+            .pop()
+            .unwrap_or_else(|| Term::Num(Value::from_int(1))),
+        _ => Term::Op(OpKind::Mul, factors),
+    }
+}
+
+/// An expression sequence, written as one term. An empty sequence is Maple's
+/// `0`; a single element needs no `exprseq` wrapper.
+fn expression_sequence(mut items: Vec<Term>) -> Term {
+    match items.len() {
+        0 => Term::Num(Value::from_int(0)),
+        1 => items.pop().unwrap_or_else(|| Term::Num(Value::from_int(0))),
+        _ => Term::Call("exprseq".to_owned(), items),
+    }
+}
+
+fn is_zero_term(term: &Term) -> bool {
+    if matches!(collapse(term), Ok(Some(value)) if value.is_zero()) {
+        return true;
+    }
+    // Symbolic cancellation such as `a-a` is folded by the printer; using the
+    // same view keeps a coefficient that would display as `0` out of the
+    // returned sequence.
+    crate::symbolic::render::render(term, 10) == "0"
 }
 
 /// `subs(x=val, expr)` — substitute `val` for `x` in `expr`, written in Maple's

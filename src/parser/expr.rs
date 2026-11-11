@@ -224,6 +224,17 @@ fn parse_atom<'a>(
         return Ok((rem, neg));
     }
 
+    // 2b. Maple's unevaluated name: `'t'`. Only a bare name is quoted; the
+    // result stays a call so commands such as `coeffs` can read the name
+    // without the session resolving it first.
+    if let Ok((rem, _)) = ws(parse_char('\''))(input) {
+        let (rem, name) = ws(parse_identifier)(rem)?;
+        let (rem, _) = ws(parse_char('\''))(rem)?;
+        let variable = builder.variable(name);
+        let uneval = builder.intern_function("uneval");
+        return Ok((rem, builder.function_call(uneval, &[variable])));
+    }
+
     // 3. Numeric constant.
     //
     // Don't greedily consume a trailing dot that belongs to a `..` range
@@ -523,6 +534,17 @@ fn parse_atom_with_table<'a>(
         )?;
         let neg = builder.neg(atom);
         return Ok((rem, neg));
+    }
+
+    // 2a. Maple's unevaluated name: `'t'`. Only a bare name is quoted; the
+    // result stays a call so commands such as `coeffs` can read the name
+    // without the session resolving it first.
+    if let Ok((rem, _)) = ws(parse_char('\''))(input) {
+        let (rem, name) = ws(parse_identifier)(rem)?;
+        let (rem, _) = ws(parse_char('\''))(rem)?;
+        let variable = builder.variable(name);
+        let uneval = builder.intern_function("uneval");
+        return Ok((rem, builder.function_call(uneval, &[variable])));
     }
 
     // 2b. User-registered prefix unary operators (e.g. "!", "~", "not").

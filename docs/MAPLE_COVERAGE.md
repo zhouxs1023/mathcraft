@@ -52,6 +52,7 @@ Anything exported only from `src/symbolic/mod.rs` and not referenced by those th
 | `numer` | ✅ | Numerator of a rational expression | Does not normalize arbitrary expressions first |
 | `denom` | ✅ | Denominator of a rational expression | Same |
 | `coeff` | ⚠️ | `coeff(p, x)`, `coeff(p, x, n)`, and `coeff(p, x^n)`, with unexpanded products and non-negative integer powers multiplied out | Non-polynomial first arguments, a number or product as the second argument, and fractional exponents stay unevaluated |
+| `coeffs` | ⚠️ | All coefficients in one or more indeterminates; omitting the indeterminates uses every free variable; a third argument binds the matching monomials | Deterministic descending total-degree then lexicographic order (Maple follows its internal polynomial storage); input that is not polynomial in the chosen indeterminates stays unevaluated |
 | `subs` | ✅ | `subs(x=a, expr)` and simultaneous substitutions | No `subs` options, no substitution into special forms |
 
 ### 1.2 Calculus

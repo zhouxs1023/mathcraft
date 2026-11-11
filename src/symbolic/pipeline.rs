@@ -207,6 +207,18 @@ where
             {
                 return expand::expand(child);
             }
+            // Maple's unevaluated name `'t'` must keep the symbol itself even
+            // when the session has bound `t`: quoting is what suppresses that
+            // lookup. Read the child from the DAG rather than its lowered form.
+            if name == "uneval"
+                && children.len() == 1
+                && let Some(&child) = node.children.as_slice().first()
+                && let Some(child_node) = builder.arena().get(child)
+                && let SymbolKind::Variable(symbol) = child_node.kind
+                && let Some(raw) = builder.registry().name(symbol)
+            {
+                return Term::Call("uneval".to_owned(), vec![Term::Var(raw.to_owned())]);
+            }
             // `eval`, `limit`, `solve` and `simplify` read the tree itself —
             // their answers are still symbolic — so they run here too, while
             // the equations and free symbols they need are still in place.
@@ -326,6 +338,8 @@ pub fn collapse(term: &Term) -> Result<Option<Value>, String> {
                         | "numer"
                         | "denom"
                         | "coeff"
+                        | "coeffs"
+                        | "uneval"
                         | "subs"
                         | "collect"
                         | "combine"

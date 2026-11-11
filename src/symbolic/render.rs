@@ -186,6 +186,10 @@ pub fn raw_render(term: &Term, digits: usize) -> String {
                     .collect::<Vec<_>>()
                     .join(", ");
             }
+            // An unevaluated name keeps its quotes so it reads back as itself.
+            if name == "uneval" && args.len() == 1 && matches!(args.first(), Some(Term::Var(_))) {
+                return format!("'{}'", raw_at(&args[0], PREC_ATOM, digits));
+            }
             // `=` is a function node but reads as an infix operator.
             if name == "eq" && args.len() == 2 {
                 format!(

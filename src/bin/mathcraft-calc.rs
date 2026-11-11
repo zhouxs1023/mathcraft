@@ -56,6 +56,7 @@ use std::io::{self, BufRead, Write};
 
 use mathcraft::symbolic::bigfloat;
 use mathcraft::symbolic::builtins::constant_name;
+use mathcraft::symbolic::calculus;
 use mathcraft::symbolic::pipeline::collapse;
 use mathcraft::symbolic::render::{format_value, render};
 use mathcraft::symbolic::{EvalError, Term, evaluate};
@@ -340,6 +341,10 @@ Symbols
   coeff(p, x, n), coeff(p, x^n), and coeff(p, x) take a polynomial coefficient:
     coeff(a*x^2+b*x+c, x, 2) -> a       coeff(a*x^2+b*x+c, x) -> b
     coeff(3*a*(x+1)^2-y^2*x, x) -> -y^2+6*a
+  coeffs(p[, x[, 't']]) returns every coefficient, and binds t to the terms:
+    coeffs(3*v^2*y^2+2*v*y^3) -> 3, 2
+    coeffs(3*v^2*y^2+2*v*y^3, v, 't') -> 3*y^2, 2*y^3
+    (t is then v^2, v)
   subs(x=v, f) substitutes v for x in f (same as eval but with one binding):
     subs(x=2, x^2+1) -> 5               subs(x=2, a*x)     -> 2*a
   collect(p, x) gathers p by powers of x, adding each power's coefficients:
@@ -463,6 +468,11 @@ impl Env {
             },
             None => evaluate(src, |name| self.resolve(name)).and_then(|term| self.display(&term)),
         };
+        // A command such as `coeffs(p, x, 't')` binds a name while it runs;
+        // record those bindings before the next line is read.
+        for (name, term) in calculus::take_pending_assignments() {
+            self.vars.insert(name, term);
+        }
         match outcome {
             Ok(text) => Prepared::Done(Ok(text)),
             Err(EvalError::Fatal(msg)) => Prepared::Done(Err(msg)),
