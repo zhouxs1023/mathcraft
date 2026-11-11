@@ -345,6 +345,13 @@ Symbols
     coeffs(3*v^2*y^2+2*v*y^3) -> 3, 2
     coeffs(3*v^2*y^2+2*v*y^3, v, 't') -> 3*y^2, 2*y^3
     (t is then v^2, v)
+  lcoeff(p[, x[, 't']]) and tcoeff(p[, x[, 't']]) take the leading or trailing
+  coefficient; x may be one name or a list/set (lexicographic order):
+    lcoeff(3*v^2*w^3*x^4+1) -> 3     tcoeff(3*v^2*w^3*x^4+1) -> 1
+    lcoeff(3*v^2*w^3*x^4+1, [v, w], 't') -> 3*x^4   (t is then v^2*w^3)
+    lcoeff(-7*x^2+4*x*y+x+5*y, y) -> 4*x+5
+  order=plex(...), grlex(...), or tdeg(...) chooses the monomial order:
+    lcoeff(5*x^2*z^2+2*x*y^2*z+4*x^3+1, order=tdeg(x,y,z)) -> 2
   subs(x=v, f) substitutes v for x in f (same as eval but with one binding):
     subs(x=2, x^2+1) -> 5               subs(x=2, a*x)     -> 2*a
   collect(p, x) gathers p by powers of x, adding each power's coefficients:
@@ -387,7 +394,7 @@ Functions
   exp ln log log2 log10 expm1
   atan2 arctan2 min max mod rem pow nroot surd hypot gcd lcm
   binomial irem iquo evalf expand eval limit diff solve simplify
-  numer denom coeff subs collect combine factor normal convert
+  numer denom coeff coeffs lcoeff tcoeff subs collect combine factor normal convert
   GAMMA fact factorial erf erfc Beta radians degrees
   re Re im Im arg argument conjugate csgn (complex parts)
   BesselJ BesselY BesselI BesselK (real order, arbitrary precision)

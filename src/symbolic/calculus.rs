@@ -54,6 +54,8 @@ pub fn command(name: &str, children: &[Term]) -> Option<Term> {
         "denom" => denom(children),
         "coeff" => coeff(children),
         "coeffs" => coeffs(children),
+        "lcoeff" => extremal_coefficient(children, true),
+        "tcoeff" => extremal_coefficient(children, false),
         "subs" => subs(children),
         "collect" => collect(children),
         "combine" => combine(children),
@@ -2854,6 +2856,22 @@ pub fn take_pending_assignments() -> Vec<(String, Term)> {
     PENDING_ASSIGNMENTS.with(|pending| std::mem::take(&mut *pending.borrow_mut()))
 }
 
+/// Looks up a name a command queued earlier in the same input. Lowering visits
+/// the elements of a top-level expression sequence from left to right, so
+/// `lcoeff(f, order=o, 'm'), m` can show the monomial `lcoeff` just bound even
+/// though the REPL only records pending assignments after the whole line.
+#[must_use]
+pub fn pending_assignment(name: &str) -> Option<Term> {
+    PENDING_ASSIGNMENTS.with(|pending| {
+        pending
+            .borrow()
+            .iter()
+            .rev()
+            .find(|(bound, _)| bound == name)
+            .map(|(_, value)| value.clone())
+    })
+}
+
 /// `coeffs(p)`, `coeffs(p, x)`, or `coeffs(p, x, 't')` — every coefficient of
 /// the polynomial `p` in the indeterminate(s) `x`.
 ///
@@ -2996,6 +3014,138 @@ fn expression_sequence(mut items: Vec<Term>) -> Term {
         1 => items.pop().unwrap_or_else(|| Term::Num(Value::from_int(0))),
         _ => Term::Call("exprseq".to_owned(), items),
     }
+}
+
+/// The monomial order used by `lcoeff(p, order=o)` and `tcoeff(p, order=o)`.
+#[derive(Clone, Copy)]
+enum MonomialOrder {
+    /// Pure lexicographic order: compare exponents from the first variable.
+    Plex,
+    /// Graded lexicographic order: total degree, then lexicographic order.
+    Grlex,
+    /// Graded reverse lexicographic order: total degree, then the smallest
+    /// exponent at the last differing variable is greatest.
+    Tdeg,
+}
+
+impl MonomialOrder {
+    /// Compares two exponent vectors, where `Greater` means a larger monomial.
+    fn compare(self, left: &[u32], right: &[u32]) -> Ordering {
+        match self {
+            Self::Plex => left.cmp(right),
+            Self::Grlex => total_degree(left)
+                .cmp(&total_degree(right))
+                .then_with(|| left.cmp(right)),
+            Self::Tdeg => total_degree(left).cmp(&total_degree(right)).then_with(|| {
+                left.iter()
+                    .zip(right)
+                    .rev()
+                    .find_map(|(left, right)| (left != right).then_some(right.cmp(left)))
+                    .unwrap_or(Ordering::Equal)
+            }),
+        }
+    }
+}
+
+fn total_degree(exponents: &[u32]) -> u64 {
+    exponents.iter().map(|&power| u64::from(power)).sum()
+}
+
+/// `lcoeff(p, ...)` and `tcoeff(p, ...)` — the coefficient of the leading or
+/// trailing monomial of `p`.
+///
+/// Without an indeterminate or order every free variable is used in the
+/// sorted order returned by [`free_variables`], and the monomials are compared
+/// with graded lexicographic order, Maple's default `sort` order. A list or set
+/// of indeterminates uses lexicographic order in the order written, which is
+/// the same as nesting `lcoeff`/`tcoeff` over those variables. An order
+/// argument selects `plex`, `grlex`, or `tdeg` explicitly. The optional third
+/// argument is bound to the selected monomial.
+fn extremal_coefficient(children: &[Term], leading: bool) -> Option<Term> {
+    let (polynomial, variables, order, target) = extremal_arguments(children)?;
+    let mut entries = coefficients_by_monomial(polynomial, &variables)?;
+    entries.retain(|(_, coefficient)| !is_zero_term(coefficient));
+
+    let selected = if leading {
+        entries
+            .iter()
+            .max_by(|(left, _), (right, _)| order.compare(left, right))
+    } else {
+        entries
+            .iter()
+            .min_by(|(left, _), (right, _)| order.compare(left, right))
+    };
+
+    match selected {
+        Some((exponents, coefficient)) => {
+            if let Some(name) = target {
+                queue_assignment(name, monomial_term(&variables, exponents));
+            }
+            Some(coefficient.clone())
+        }
+        None => {
+            // The zero polynomial has no monomial to select.
+            if let Some(name) = target {
+                queue_assignment(name, Term::Num(Value::from_int(0)));
+            }
+            Some(Term::Num(Value::from_int(0)))
+        }
+    }
+}
+
+/// Reads the polynomial, indeterminates, monomial order, and optional binding
+/// name of an `lcoeff`/`tcoeff` call.
+fn extremal_arguments(
+    children: &[Term],
+) -> Option<(&Term, Vec<String>, MonomialOrder, Option<String>)> {
+    let (polynomial, selection, target) = match children {
+        [polynomial] => (polynomial, None, None),
+        [polynomial, selection] => (polynomial, Some(selection), None),
+        [polynomial, selection, target] => (polynomial, Some(selection), Some(target)),
+        _ => return None,
+    };
+    let target = match target {
+        Some(term) => Some(assignment_name(term)?),
+        None => None,
+    };
+    let (variables, order) = match selection {
+        None => (free_variables(polynomial), MonomialOrder::Grlex),
+        Some(term) => match order_argument(term) {
+            Some(order) => order,
+            None => (coeffs_variables(term)?, MonomialOrder::Plex),
+        },
+    };
+    Some((polynomial, variables, order, target))
+}
+
+/// Reads `order=plex(x1, ..., xn)` and its `grlex`/`tdeg` forms.
+fn order_argument(term: &Term) -> Option<(Vec<String>, MonomialOrder)> {
+    let (name, value) = as_equation(term)?;
+    if name != "order" {
+        return None;
+    }
+    let Term::Call(order, args) = value else {
+        return None;
+    };
+    let order = match order.as_str() {
+        "plex" => MonomialOrder::Plex,
+        "grlex" => MonomialOrder::Grlex,
+        "tdeg" => MonomialOrder::Tdeg,
+        _ => return None,
+    };
+    let mut variables: Vec<String> = Vec::new();
+    for arg in args {
+        let Term::Var(name) = arg else {
+            return None;
+        };
+        if !variables.contains(name) {
+            variables.push(name.clone());
+        }
+    }
+    if variables.is_empty() {
+        return None;
+    }
+    Some((variables, order))
 }
 
 fn is_zero_term(term: &Term) -> bool {

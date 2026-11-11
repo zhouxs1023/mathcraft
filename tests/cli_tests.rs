@@ -1784,6 +1784,59 @@ fn coeffs_extracts_all_polynomial_coefficients() {
 }
 
 #[test]
+fn lcoeff_and_tcoeff_take_extreme_polynomial_coefficients() {
+    // With no indeterminate, every free variable is used.
+    let lines =
+        run("s := 3*v^2*w^3*x^4+1\nlcoeff(s)\ntcoeff(s)\nlcoeff(s, [v, w], 't')\nt\n:quit\n");
+    assert_eq!(lines[1], "3");
+    assert_eq!(lines[2], "1");
+    assert_eq!(lines[3], "3*x^4");
+    assert_eq!(lines[4], "v^2*w^3");
+
+    let lines = run(
+        "p := -7*x^2+4*x*y+x+5*y\nlcoeff(p)\ntcoeff(p)\nlcoeff(p, x)\nlcoeff(p, y)\ntcoeff(p, x)\ntcoeff(p, y)\n:quit\n",
+    );
+    assert_eq!(lines[1], "-7");
+    assert_eq!(lines[2], "5");
+    assert_eq!(lines[3], "-7");
+    assert_eq!(lines[4], "4*x+5");
+    assert_eq!(lines[5], "5*y");
+    assert_eq!(lines[6], "-7*x^2+x");
+
+    // An explicit monomial order selects the leading or trailing monomial.
+    let lines = run(
+        "f := 5*x^2*z^2+2*x*y^2*z+4*x^3+1\nlcoeff(f, order=plex(x, y, z), 'm'), m\nlcoeff(f, order=grlex(x, y, z), 'm'), m\nlcoeff(f, order=tdeg(x, y, z), 'm'), m\n:quit\n",
+    );
+    assert_eq!(lines[1], "4, x^3");
+    assert_eq!(lines[2], "5, x^2*z^2");
+    assert_eq!(lines[3], "2, x*z*y^2");
+
+    // Single-indeterminate forms agree with the highest and lowest powers.
+    assert_eq!(eval("lcoeff(a*x^2+b*x+c, x)"), "a");
+    assert_eq!(eval("tcoeff(a*x^2+b*x+c, x)"), "c");
+    assert_eq!(eval("lcoeff(3*y^3+2*x^2-5, x)"), "2");
+    assert_eq!(eval("tcoeff(3*y^3+2*x^2-5, x)"), "3*y^3-5");
+
+    // A set works like a list, and a constant selects itself.
+    assert_eq!(eval("lcoeff(x^2-y^2-1, {x, y})"), "1");
+    assert_eq!(eval("tcoeff(x^2-y^2-1, [x, y])"), "-1");
+    assert_eq!(eval("lcoeff(5)"), "5");
+    assert_eq!(eval("tcoeff(5)"), "5");
+    assert_eq!(eval("lcoeff(0)"), "0");
+
+    // Input that is not polynomial in the chosen indeterminates stays
+    // unevaluated, as do unsupported or invalid arguments and orders.
+    assert_eq!(eval("lcoeff(sin(x), x)"), "lcoeff(sin(x), x)");
+    assert_eq!(eval("tcoeff(1/x, x)"), "tcoeff(1/x, x)");
+    assert_eq!(eval("lcoeff(x^2, 2)"), "lcoeff(x^2, 2)");
+    assert_eq!(
+        eval("lcoeff(x^2, order=lex(x, y))"),
+        "lcoeff(x^2, (order=lex(x, y)))"
+    );
+    assert_eq!(eval("lcoeff(x^2, x, 2)"), "lcoeff(x^2, x, 2)");
+}
+
+#[test]
 fn subs_substitutes_equation_bindings() {
     assert_eq!(eval("subs(x=2, x^2+1)"), "5");
     assert_eq!(eval("subs(x=2, a*x)"), "2*a");

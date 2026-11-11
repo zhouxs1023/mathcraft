@@ -162,7 +162,7 @@ where
         SymbolKind::Constant(v) => Term::Num(Value::literal(v)),
         SymbolKind::Variable(sym) => {
             let name = builder.registry().name(sym).unwrap_or("?");
-            resolve(name)
+            crate::symbolic::calculus::pending_assignment(name).unwrap_or_else(|| resolve(name))
         }
         SymbolKind::Operator(op) => keep_expanded(Term::Op(op, children), expanded),
         SymbolKind::Function(fid) => {
@@ -339,6 +339,8 @@ pub fn collapse(term: &Term) -> Result<Option<Value>, String> {
                         | "denom"
                         | "coeff"
                         | "coeffs"
+                        | "lcoeff"
+                        | "tcoeff"
                         | "uneval"
                         | "subs"
                         | "collect"
