@@ -1680,6 +1680,45 @@ fn coeff_extracts_polynomial_coefficients() {
     // Coefficient with symbolic factors.
     assert_eq!(eval("coeff(a*b*x, x, 1)"), "a*b");
     assert_eq!(eval("coeff(a*x^2+b, x, 2)"), "a");
+
+    // `coeff(p, x)` is the coefficient of x^1.
+    assert_eq!(eval("coeff(a*x^2+b*x+c, x)"), "b");
+    assert_eq!(eval("coeff(3*y^3+2*x^2-5, x)"), "0");
+
+    // `coeff(p, x^n)` is `coeff(p, x, n)` for n <> 0.
+    assert_eq!(eval("coeff(3*y^3+2*x^2-5, x^2)"), "2");
+    assert_eq!(eval("coeff(3*y^3+2*x^2-5, y^3)"), "3");
+
+    // The constant term keeps the other variables.
+    assert_eq!(eval("coeff(3*y^3+2*x^2-5, x, 0)"), "3*y^3-5");
+
+    // The polynomial is expanded internally, and every factor free of x is
+    // part of the coefficient.
+    assert_eq!(
+        eval("coeff(3*a*(x+1)^2+sin(a)*x^2*y-y^2*x+x-a, x)"),
+        "-y^2+6*a+1"
+    );
+    assert_eq!(
+        eval("coeff(3*a*(x+1)^2+sin(a)*x^2*y-y^2*x+x-a, x^2)"),
+        "3*a+y*sin(a)"
+    );
+    assert_eq!(
+        eval("coeff(3*a*(x+1)^2+sin(a)*x^2*y-y^2*x+x-a, x, 0)"),
+        "2*a"
+    );
+    assert_eq!(eval("coeff(x^2-6*x*y+4*x+9, x)"), "-6*y+4");
+
+    // A negative power asks for a coefficient a polynomial does not have.
+    assert_eq!(eval("coeff(x^2, x, -1)"), "0");
+
+    // A number or a product is not a valid second argument; the call stays
+    // unevaluated, as do non-polynomial first arguments.
+    assert_eq!(eval("coeff(x^2, 2)"), "coeff(x^2, 2)");
+    assert_eq!(
+        eval("coeff(x^2-6*x*y+4*x+9, x*y)"),
+        "coeff(x^2-6*x*y+4*x+9, x*y)"
+    );
+    assert_eq!(eval("coeff(sin(x), x)"), "coeff(sin(x), x)");
 }
 
 #[test]

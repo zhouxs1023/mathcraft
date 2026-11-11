@@ -17,6 +17,7 @@
 
 use crate::dag::symbol::OpKind;
 use crate::packages;
+use crate::symbolic::convert::coefficients_term;
 use crate::symbolic::diff::{self, mentions};
 use crate::symbolic::factor::{
     coefficients, free_variables, poly_divmod, poly_mul, poly_to_term, trim,
@@ -2763,140 +2764,72 @@ fn denom(children: &[Term]) -> Option<Term> {
     }
 }
 
-/// `coeff(p, x, n)` — the coefficient of `x^n` in `p`, for `p` up to degree two.
-/// `coeff(a*x^2 + b*x + c, x, 2)` is `a`; `coeff(3*x, x, 1)` is `3`.
+/// `coeff(p, x)`, `coeff(p, x, n)`, or `coeff(p, x^n)` — the coefficient of
+/// `x^n` in `p`.
+///
+/// With two arguments the power is read from the second argument: `x` means
+/// `x^1` and `x^n` means that power. A number or a product as the second
+/// argument is not valid, so the call stays unevaluated. The polynomial does
+/// not need to be expanded: products and non-negative integer powers are
+/// multiplied out, and every factor free of `x` belongs to the coefficient.
 fn coeff(children: &[Term]) -> Option<Term> {
-    if children.len() != 3 {
-        return None;
-    }
-    let p = &children[0];
-    let x = match &children[1] {
-        Term::Var(name) => name.clone(),
+    let (p, variable, n) = match children {
+        [p, target] => {
+            let (variable, n) = coeff_target(target)?;
+            (p, variable, n)
+        }
+        [p, target, exponent] => {
+            let Term::Var(variable) = target else {
+                return None;
+            };
+            let exponent = integer_value(exponent)?;
+            (p, variable.as_str(), i64::try_from(exponent).ok()?)
+        }
         _ => return None,
     };
-    let n = match &children[2] {
-        Term::Num(Value::Exact(r)) => i64::try_from(r.num).ok()?,
-        _ => return None,
-    };
-    Some(coeff_of(p, &x, n))
+    let coefficients = coefficients_term(p, variable)?;
+    if n < 0 {
+        return Some(Term::Num(Value::from_int(0)));
+    }
+    let index = usize::try_from(n).ok()?;
+    Some(
+        coefficients
+            .get(index)
+            .cloned()
+            .unwrap_or_else(|| Term::Num(Value::from_int(0))),
+    )
 }
 
-/// `coeff(p, x, n)` for a single term or a sum of terms.
-fn coeff_of(p: &Term, x: &str, n: i64) -> Term {
-    // Sum: add up the coefficient from each summand.
-    if let Term::Op(OpKind::Add, terms) = p {
-        let mut result: Option<Term> = None;
-        for term in terms {
-            let c = coeff_value(term, x, n);
-            if is_zero_term(&c) {
-                continue;
+/// The variable and power named by the second argument of `coeff`.
+///
+/// `x` is `x^1`; `x^n` is that power for a nonzero integer `n`. A number, a
+/// product, or a fractional power is not a valid target.
+fn coeff_target(term: &Term) -> Option<(&str, i64)> {
+    match term {
+        Term::Var(name) => Some((name.as_str(), 1)),
+        Term::Op(OpKind::Pow, args) if args.len() == 2 => {
+            let Term::Var(name) = &args[0] else {
+                return None;
+            };
+            let n = integer_value(&args[1])?;
+            if n == 0 {
+                return None;
             }
-            result = Some(match result {
-                None => c,
-                Some(prev) => Term::Op(OpKind::Add, vec![prev, c]),
-            });
+            Some((name.as_str(), i64::try_from(n).ok()?))
         }
-        return result.unwrap_or(Term::Num(Value::from_int(0)));
+        _ => None,
     }
-    coeff_value(p, x, n)
 }
 
-/// The coefficient of `x^n` in a single term `p`.
-fn coeff_value(p: &Term, x: &str, n: i64) -> Term {
-    // A nested sum (the parser builds these left-associatively): recurse.
-    if matches!(p, Term::Op(OpKind::Add, _)) {
-        return coeff_of(p, x, n);
+/// An integer literal, including the unary minus the parser keeps around.
+fn integer_value(term: &Term) -> Option<i128> {
+    match term {
+        Term::Num(Value::Exact(value)) if value.den == 1 => Some(value.num),
+        Term::Op(OpKind::Neg, args) if args.len() == 1 => {
+            integer_value(args.first()?)?.checked_neg()
+        }
+        _ => None,
     }
-    // c * x^n: gather every factor that isn't x^n as the coefficient.
-    if let Term::Op(OpKind::Mul, factors) = p {
-        let mut coeff_factors: Vec<Term> = Vec::new();
-        let mut found_power = false;
-        for factor in factors {
-            match factor {
-                Term::Var(v) if v == x => {
-                    if n == 1 {
-                        found_power = true;
-                    } else {
-                        return Term::Num(Value::from_int(0));
-                    }
-                }
-                Term::Op(OpKind::Pow, pow_args) if pow_args.len() == 2 => {
-                    if let Term::Var(v) = &pow_args[0] {
-                        if v == x {
-                            if let Term::Num(Value::Exact(r)) = &pow_args[1] {
-                                if let Ok(exp) = i64::try_from(r.num) {
-                                    if exp == n {
-                                        found_power = true;
-                                    } else {
-                                        return Term::Num(Value::from_int(0));
-                                    }
-                                } else {
-                                    return Term::Num(Value::from_int(0));
-                                }
-                            } else {
-                                return Term::Num(Value::from_int(0));
-                            }
-                        } else {
-                            coeff_factors.push(factor.clone());
-                        }
-                    } else {
-                        coeff_factors.push(factor.clone());
-                    }
-                }
-                _ => {
-                    coeff_factors.push(factor.clone());
-                }
-            }
-        }
-        // After processing all factors, check if we found x^n.
-        if !found_power {
-            return Term::Num(Value::from_int(0));
-        }
-        if coeff_factors.is_empty() {
-            return Term::Num(Value::from_int(1));
-        }
-        if coeff_factors.len() == 1 {
-            return coeff_factors.into_iter().next().unwrap();
-        }
-        return Term::Op(OpKind::Mul, coeff_factors);
-    }
-    // x^n itself.
-    if let Term::Op(OpKind::Pow, pow_args) = p
-        && pow_args.len() == 2
-        && let Term::Var(v) = &pow_args[0]
-        && v == x
-        && let Term::Num(Value::Exact(r)) = &pow_args[1]
-        && let Ok(exp) = i64::try_from(r.num)
-        && exp == n
-    {
-        return Term::Num(Value::from_int(1));
-    }
-    // x itself.
-    if let Term::Var(v) = p {
-        if v == x {
-            // x is x^1.
-            if n == 1 {
-                return Term::Num(Value::from_int(1));
-            }
-            // x is not x^n for n != 1.
-            return Term::Num(Value::from_int(0));
-        }
-        // Other variable: constant with respect to x.
-        if n == 0 {
-            return p.clone();
-        }
-        return Term::Num(Value::from_int(0));
-    }
-    // Constant term (no x).
-    if n == 0 {
-        return p.clone();
-    }
-    Term::Num(Value::from_int(0))
-}
-
-/// `true` when `term` is the number zero.
-const fn is_zero_term(term: &Term) -> bool {
-    matches!(term, Term::Num(Value::Exact(r)) if r.num == 0)
 }
 
 /// `subs(x=val, expr)` — substitute `val` for `x` in `expr`, written in Maple's

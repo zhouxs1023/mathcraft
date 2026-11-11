@@ -337,8 +337,9 @@ Symbols
   numer(f) and denom(f) split a rational expression into its parts:
     numer((x+1)/(x-1)) -> x+1           denom((x+1)/(x-1)) -> x-1
     numer(x) -> x                        denom(x) -> 1
-  coeff(p, x, n) is the coefficient of x^n in the polynomial p:
-    coeff(a*x^2+b*x+c, x, 2) -> a       coeff(3*x, x, 1)   -> 3
+  coeff(p, x, n), coeff(p, x^n), and coeff(p, x) take a polynomial coefficient:
+    coeff(a*x^2+b*x+c, x, 2) -> a       coeff(a*x^2+b*x+c, x) -> b
+    coeff(3*a*(x+1)^2-y^2*x, x) -> -y^2+6*a
   subs(x=v, f) substitutes v for x in f (same as eval but with one binding):
     subs(x=2, x^2+1) -> 5               subs(x=2, a*x)     -> 2*a
   collect(p, x) gathers p by powers of x, adding each power's coefficients:
