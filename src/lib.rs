@@ -284,35 +284,29 @@
 )]
 pub mod symbolic;
 
-/// Elementary number-theory commands.
+/// Maple-style packages that have a real evaluator.
 ///
-/// The package is split into divisor commands (`phi`, `tau`, `sigma`,
-/// `mobius`, `divisors`, `ifactors`), prime and integer-arithmetic commands
-/// (`isprime`, `ithprime`, `isqrt`, `iroot`, `nextprime`, `prevprime`,
-/// `igcd`, `ilcm`, `ifactor`), residue-theoretic commands (`legendre`,
-/// `jacobi`, `order`, `primroot`, `lambda`), and a shared deterministic
-/// factorizer. The calculator reaches it through
-/// [`symbolic::calculus::command`].
-pub mod number_theory;
-
-/// Maple's `Magma` package for small finite magmas.
+/// The registry and dispatch live in [`packages`] itself; each package
+/// implementation is a submodule there:
 ///
-/// Magmas are represented by Cayley tables entered as nested lists; the module
-/// implements the equational predicates, element and submagma queries, ranks,
-/// isomorphism tests, and the small-order enumeration commands. The calculator
-/// reaches it through [`symbolic::calculus::command`], accepting both
-/// `IsAssociative(m)` and `Magma[IsAssociative](m)`.
-pub mod magma;
-
-/// Unified registry of Maple-style packages that have a real evaluator.
+/// * [`packages::magma`] — Maple's `Magma` package for small finite magmas.
+///   Magmas are Cayley tables entered as nested lists; the module implements
+///   the equational predicates, element and submagma queries, ranks,
+///   isomorphism tests, and the small-order enumeration commands. Accepts both
+///   `IsAssociative(m)` and `Magma[IsAssociative](m)`.
+/// * [`packages::number_theory`] — elementary number-theory commands: divisor
+///   commands (`phi`, `tau`, `sigma`, `mobius`, `divisors`, `ifactors`), prime
+///   and integer-arithmetic commands (`isprime`, `ithprime`, `isqrt`, `iroot`,
+///   `nextprime`, `prevprime`, `igcd`, `ilcm`, `ifactor`), and residue-theoretic
+///   commands (`legendre`, `jacobi`, `order`, `primroot`, `lambda`).
 ///
-/// `src/packages/` owns the command-name registry and dispatch; the package
-/// implementations themselves live in `crate::magma` and `crate::number_theory`.
-/// The calculator reaches packages through
-/// [`symbolic::calculus::command`] and
-/// [`symbolic::pipeline`] via [`crate::packages::handles`] /
-/// [`crate::packages::command`].
+/// The calculator reaches packages through [`symbolic::calculus::command`];
+/// [`symbolic::pipeline`] keeps package calls unevaluated through
+/// [`packages::handles`].
 pub mod packages;
+
+// Keep the historical top-level paths working for downstream users.
+pub use packages::{magma, number_theory};
 
 /// Rubi: rule-based integration.
 ///

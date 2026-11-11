@@ -1,12 +1,12 @@
 //! Unified package registry.
 //!
-//! Maple-style packages that have a real evaluator register themselves here.
-//! [`crate::symbolic::calculus::command`] and
-//! [`crate::symbolic::pipeline`] consult this table instead of maintaining
-//! their own duplicated command-name lists.
-//!
-//! Packages themselves live elsewhere (`crate::magma`, `crate::number_theory`,
-//! …); this module only owns the registry and the dispatch.
+//! Maple-style packages that have a real evaluator live here as submodules and
+//! register themselves in `PACKAGES`.  [`crate::symbolic::calculus::command`]
+//! and [`crate::symbolic::pipeline`] consult the registry instead of
+//! maintaining their own duplicated command-name lists.
+
+pub mod magma;
+pub mod number_theory;
 
 use crate::symbolic::pipeline::Term;
 
@@ -117,7 +117,7 @@ const PACKAGES: &[Package] = &[
             "Unrank",
             "Zero",
         ],
-        eval: crate::magma::command,
+        eval: magma::command,
     },
     Package {
         name: "NumberTheory",
@@ -151,7 +151,7 @@ const PACKAGES: &[Package] = &[
             "fibonacci",
             "numbpart",
         ],
-        eval: crate::number_theory::command,
+        eval: number_theory::command,
     },
 ];
 
