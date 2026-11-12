@@ -373,6 +373,11 @@ Symbols
   factor(p) splits a polynomial into products, over the rationals:
     factor(2*x^2+4*x) -> 2*x*(x+2)        factor(x^2-y^2) -> (x+y)*(x-y)
     factor(x^3-1) -> (x^2+x+1)*(x-1)      factor(x^2+1)   -> x^2+1
+  AFactor(p) is inert; evala forces an absolute factorization over the complex
+  numbers, with algebraic roots printed as RootOf(_Z^2-d):
+    evala(AFactor(x^2-2*y^2)) -> (x-RootOf(_Z^2-2)*y)*(x+RootOf(_Z^2-2)*y)
+    evala(AFactor(x^2+1)) -> (x-RootOf(_Z^2+1))*(x+RootOf(_Z^2+1))
+    unsupported shapes keep evala(AFactor(...)) unevaluated
   normal(f) puts a rational expression over one denominator, cancels the
   factors both sides share and expands them:
     normal(1/(x+1)+1/(x+2)) -> (2*x+3)/(x^2+3*x+2)
@@ -400,7 +405,7 @@ Functions
   exp ln log log2 log10 expm1
   atan2 arctan2 min max mod rem pow nroot surd hypot gcd lcm
   binomial irem iquo evalf expand eval limit diff solve simplify
-  numer denom coeff coeffs lcoeff tcoeff degree ldegree subs collect combine factor normal convert
+  numer denom coeff coeffs lcoeff tcoeff degree ldegree subs collect combine factor AFactor evala normal convert
   GAMMA fact factorial erf erfc Beta radians degrees
   re Re im Im arg argument conjugate csgn (complex parts)
   BesselJ BesselY BesselI BesselK (real order, arbitrary precision)

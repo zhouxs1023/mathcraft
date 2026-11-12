@@ -24,6 +24,7 @@
 //! assert_eq!(render(&evaluate("a+2a", no_symbols).expect("parses"), 10), "3*a");
 //! ```
 
+pub mod absolute_factor;
 pub mod assumptions;
 pub mod bigfloat;
 pub mod builtins;

@@ -117,6 +117,8 @@ pub fn command(name: &str, children: &[Term]) -> Option<Term> {
         "Limit" => lazy_command("Limit", children),
         "Diff" => lazy_command("Diff", children),
         "Int" => lazy_command("Int", children),
+        "AFactor" => afactor_command(children),
+        "evala" => evala_command(children),
         "value" => value_command(children),
         _ if packages::handles(name) => packages::command(name, children),
         _ => None,
@@ -2710,7 +2712,7 @@ fn D_command(children: &[Term]) -> Option<Term> {
 }
 
 // ---------------------------------------------------------------------------
-// Lazy forms: Limit, Diff, Int
+// Lazy forms: Limit, Diff, Int, AFactor
 // ---------------------------------------------------------------------------
 
 /// `Limit(f, x=a)`, `Diff(f, x)`, `Int(f, x)` — lazy (unevaluated) forms.
@@ -2720,6 +2722,27 @@ fn lazy_command(name: &str, children: &[Term]) -> Option<Term> {
         return None;
     }
     Some(Term::Call(name.to_owned(), children.to_vec()))
+}
+
+/// `AFactor(p)` — the inert placeholder for an absolute factorization.
+/// `evala(AFactor(p))` does the work.
+fn afactor_command(children: &[Term]) -> Option<Term> {
+    if children.len() != 1 {
+        return None;
+    }
+    Some(Term::Call(
+        "AFactor".to_owned(),
+        vec![children.first()?.clone()],
+    ))
+}
+
+/// `evala(expr)` — evaluates the `AFactor` forms in `expr`; an unsupported
+/// factorization leaves the whole call unevaluated.
+fn evala_command(children: &[Term]) -> Option<Term> {
+    if children.len() != 1 {
+        return None;
+    }
+    crate::symbolic::absolute_factor::evala(children.first()?)
 }
 
 /// `value(expr)` — forces evaluation of lazy forms.

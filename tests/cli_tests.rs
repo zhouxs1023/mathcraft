@@ -1977,6 +1977,44 @@ fn factor_splits_polynomials_into_products() {
 }
 
 #[test]
+fn afactor_is_inert_and_evala_computes_absolute_factors() {
+    // `AFactor` itself is only a placeholder.
+    assert_eq!(eval("AFactor(x^2-2*y^2)"), "AFactor(x^2-2*y^2)");
+    // The help example: a binary quadratic over the algebraic closure.
+    assert_eq!(
+        eval("evala(AFactor(x^2-2*y^2))"),
+        "(x-RootOf(_Z^2-2)*y)*(x+RootOf(_Z^2-2)*y)"
+    );
+    // A univariate quadratic splits into its two linear factors.
+    assert_eq!(
+        eval("evala(AFactor(x^2-2))"),
+        "(x-RootOf(_Z^2-2))*(x+RootOf(_Z^2-2))"
+    );
+    assert_eq!(
+        eval("evala(AFactor(x^2+1))"),
+        "(x-RootOf(_Z^2+1))*(x+RootOf(_Z^2+1))"
+    );
+    assert_eq!(
+        eval("evala(AFactor(2*x^2-4))"),
+        "2*(x-RootOf(_Z^2-2))*(x+RootOf(_Z^2-2))"
+    );
+    assert_eq!(
+        eval("evala(AFactor(x^2+x+1))"),
+        "(x+1/2-1/2*RootOf(_Z^2+3))*(x+1/2+1/2*RootOf(_Z^2+3))"
+    );
+    // Constants, linears and rational factorizations pass through.
+    assert_eq!(eval("evala(AFactor(7))"), "7");
+    assert_eq!(eval("evala(AFactor(x+1))"), "x+1");
+    assert_eq!(eval("evala(AFactor(x^2-y^2))"), "(x+y)*(x-y)");
+    assert_eq!(eval("evala(AFactor(x^2+2*x*y+y^2))"), "(x+y)^2");
+    // Unsafe or unsupported shapes stay unevaluated instead of guessing.
+    assert_eq!(
+        eval("evala(AFactor(x^3-2))"),
+        "evala(AFactor(x^3-2))"
+    );
+}
+
+#[test]
 fn normal_puts_rational_expressions_in_lowest_terms() {
     // One fraction over a common denominator, expanded.
     assert_eq!(eval("normal(1/(x+1)+1/(x+2))"), "(2*x+3)/(x^2+3*x+2)");

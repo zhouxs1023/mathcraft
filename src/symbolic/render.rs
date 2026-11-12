@@ -165,6 +165,10 @@ pub fn raw_render(term: &Term, digits: usize) -> String {
     if let Some(content) = collect::collected(term) {
         return raw_render(content, digits);
     }
+    // An absolute factorization keeps the factor order `evala` chose.
+    if let Some(content) = crate::symbolic::absolute_factor::inert(term) {
+        return crate::symbolic::absolute_factor::render_marked(content, digits);
+    }
     // A held exact answer prints as the expression it protects.
     if let Some(content) = crate::symbolic::simplify_options::held(term) {
         return raw_render(content, digits);
