@@ -341,6 +341,8 @@ pub fn collapse(term: &Term) -> Result<Option<Value>, String> {
                         | "coeffs"
                         | "lcoeff"
                         | "tcoeff"
+                        | "degree"
+                        | "ldegree"
                         | "uneval"
                         | "subs"
                         | "collect"

@@ -352,6 +352,12 @@ Symbols
     lcoeff(-7*x^2+4*x*y+x+5*y, y) -> 4*x+5
   order=plex(...), grlex(...), or tdeg(...) chooses the monomial order:
     lcoeff(5*x^2*z^2+2*x*y^2*z+4*x^3+1, order=tdeg(x,y,z)) -> 2
+  degree(p[, x]) and ldegree(p[, x]) take the highest or lowest degree; x may
+  be one name, a set (total degree), or a list (lexicographic order):
+    degree(x*y^3+x^2) -> 4              degree(x*y^3+x^2, x) -> 2
+    degree(x*y^3+x^2, [x, y]) -> 2      degree(x*y^3+x^2, [y, x]) -> 4
+    ldegree(1/x+x, x) -> -1             degree(0, x) -> -infinity
+    ldegree(0, x) -> infinity
   subs(x=v, f) substitutes v for x in f (same as eval but with one binding):
     subs(x=2, x^2+1) -> 5               subs(x=2, a*x)     -> 2*a
   collect(p, x) gathers p by powers of x, adding each power's coefficients:
@@ -394,7 +400,7 @@ Functions
   exp ln log log2 log10 expm1
   atan2 arctan2 min max mod rem pow nroot surd hypot gcd lcm
   binomial irem iquo evalf expand eval limit diff solve simplify
-  numer denom coeff coeffs lcoeff tcoeff subs collect combine factor normal convert
+  numer denom coeff coeffs lcoeff tcoeff degree ldegree subs collect combine factor normal convert
   GAMMA fact factorial erf erfc Beta radians degrees
   re Re im Im arg argument conjugate csgn (complex parts)
   BesselJ BesselY BesselI BesselK (real order, arbitrary precision)

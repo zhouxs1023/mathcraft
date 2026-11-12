@@ -17,6 +17,7 @@
 
 use std::cell::RefCell;
 use std::cmp::Ordering;
+use std::collections::BTreeMap;
 
 use crate::dag::symbol::OpKind;
 use crate::packages;
@@ -56,6 +57,8 @@ pub fn command(name: &str, children: &[Term]) -> Option<Term> {
         "coeffs" => coeffs(children),
         "lcoeff" => extremal_coefficient(children, true),
         "tcoeff" => extremal_coefficient(children, false),
+        "degree" => degree_command(children, true),
+        "ldegree" => degree_command(children, false),
         "subs" => subs(children),
         "collect" => collect(children),
         "combine" => combine(children),
@@ -3146,6 +3149,292 @@ fn order_argument(term: &Term) -> Option<(Vec<String>, MonomialOrder)> {
         return None;
     }
     Some((variables, order))
+}
+
+/// `degree(p, ...)` and `ldegree(p, ...)` — the highest or lowest degree of a
+/// polynomial.
+///
+/// With one indeterminate the degree is its exponent, which may be negative:
+/// `degree(1/x, x)` is `-1`. With no second argument every free variable is
+/// used and the answer is the total degree. A set of indeterminates also uses
+/// the total degree, while a list uses lexicographic order in the order written
+/// and answers the total degree of the selected monomial, so `[x, y]` and
+/// `[y, x]` can disagree. The zero polynomial has degree `-infinity` and
+/// ldegree `infinity`; input that is not a generalized polynomial in the
+/// chosen indeterminates answers `FAIL`.
+fn degree_command(children: &[Term], leading: bool) -> Option<Term> {
+    let (polynomial, selection) = match children {
+        [polynomial] => (polynomial, None),
+        [polynomial, selection] => (polynomial, Some(selection)),
+        _ => return None,
+    };
+
+    let (variables, order) = match selection {
+        None => (free_variables(polynomial), DegreeOrder::Total),
+        Some(term) => degree_variables(term)?,
+    };
+
+    if is_zero_term(polynomial) {
+        return Some(infinity(!leading));
+    }
+
+    let Some(entries) = monomials_by_variables(polynomial, &variables) else {
+        return Some(Term::Var("FAIL".to_owned()));
+    };
+    if entries.is_empty() {
+        return Some(infinity(!leading));
+    }
+
+    let selected = if leading {
+        entries
+            .iter()
+            .max_by(|(left, _), (right, _)| order.compare(left, right))
+    } else {
+        entries
+            .iter()
+            .min_by(|(left, _), (right, _)| order.compare(left, right))
+    };
+    let (exponents, _) = selected?;
+    let degree = exponents
+        .iter()
+        .try_fold(0i128, |sum, &power| sum.checked_add(power))?;
+    Some(Term::Num(Value::from_int(degree)))
+}
+
+/// How `degree`/`ldegree` compare the monomials of their indeterminates.
+#[derive(Clone, Copy)]
+enum DegreeOrder {
+    /// A set or no indeterminate: compare total degree.
+    Total,
+    /// A list: compare lexicographically in the order written.
+    Lex,
+}
+
+impl DegreeOrder {
+    fn compare(self, left: &[i128], right: &[i128]) -> Ordering {
+        match self {
+            Self::Total => exponent_sum(left).cmp(&exponent_sum(right)),
+            Self::Lex => left.cmp(right),
+        }
+    }
+}
+
+fn exponent_sum(exponents: &[i128]) -> i128 {
+    exponents
+        .iter()
+        .fold(0i128, |sum, &power| sum.saturating_add(power))
+}
+
+/// The indeterminates of a `degree`/`ldegree` call. A bare name is one
+/// indeterminate; a nonempty set or list gives several, and only a list makes
+/// their order significant.
+fn degree_variables(term: &Term) -> Option<(Vec<String>, DegreeOrder)> {
+    match term {
+        Term::Var(name) => Some((vec![name.clone()], DegreeOrder::Total)),
+        Term::Call(kind, args) if matches!(kind.as_str(), "list" | "set") && !args.is_empty() => {
+            let mut variables: Vec<String> = Vec::new();
+            for arg in args {
+                let Term::Var(name) = arg else {
+                    return None;
+                };
+                if !variables.iter().any(|existing| existing == name) {
+                    variables.push(name.clone());
+                }
+            }
+            let order = if kind == "list" {
+                DegreeOrder::Lex
+            } else {
+                DegreeOrder::Total
+            };
+            Some((variables, order))
+        }
+        _ => None,
+    }
+}
+
+/// Splits `term` into monomials in `variables`, each as an exponent vector and
+/// a coefficient. Negative integer exponents are kept, so Laurent polynomials
+/// such as `1/x+x` work.
+fn monomials_by_variables(term: &Term, variables: &[String]) -> Option<Vec<(Vec<i128>, Term)>> {
+    let Some((variable, rest)) = variables.split_first() else {
+        return Some(vec![(Vec::new(), term.clone())]);
+    };
+    let coefficients = laurent_coefficients(term, variable)?;
+    let mut entries = Vec::new();
+    for (power, coefficient) in coefficients {
+        if is_zero_term(&coefficient) {
+            continue;
+        }
+        for (mut exponents, coefficient) in monomials_by_variables(&coefficient, rest)? {
+            exponents.insert(0, power);
+            entries.push((exponents, coefficient));
+        }
+    }
+    Some(entries)
+}
+
+/// The coefficients of `term` as a Laurent polynomial in `variable`, keyed by
+/// exponent. Returns `None` when `term` is not polynomial in that variable.
+fn laurent_coefficients(term: &Term, variable: &str) -> Option<BTreeMap<i128, Term>> {
+    if !mentions(term, variable) {
+        return Some(BTreeMap::from([(0, term.clone())]));
+    }
+    match term {
+        Term::Var(name) if name == variable => {
+            Some(BTreeMap::from([(1, Term::Num(Value::from_int(1)))]))
+        }
+        Term::Op(OpKind::Add, args) => {
+            let mut result = BTreeMap::new();
+            for arg in args {
+                add_laurent(&mut result, &laurent_coefficients(arg, variable)?, false);
+            }
+            Some(result)
+        }
+        Term::Op(OpKind::Sub, args) => {
+            let mut args = args.iter();
+            let mut result = laurent_coefficients(args.next()?, variable)?;
+            for arg in args {
+                add_laurent(&mut result, &laurent_coefficients(arg, variable)?, true);
+            }
+            Some(result)
+        }
+        Term::Op(OpKind::Neg, args) => {
+            let mut result = laurent_coefficients(args.first()?, variable)?;
+            for coefficient in result.values_mut() {
+                *coefficient = negate_coefficient(std::mem::replace(
+                    coefficient,
+                    Term::Num(Value::from_int(0)),
+                ));
+            }
+            result.retain(|_, coefficient| !is_zero_term(coefficient));
+            Some(result)
+        }
+        Term::Op(OpKind::Mul, args) => {
+            let mut result = BTreeMap::from([(0, Term::Num(Value::from_int(1)))]);
+            for arg in args {
+                result = multiply_laurent(&result, &laurent_coefficients(arg, variable)?)?;
+            }
+            result.retain(|_, coefficient| !is_zero_term(coefficient));
+            Some(result)
+        }
+        Term::Op(OpKind::Div, args) if args.len() == 2 => {
+            let numerator = laurent_coefficients(&args[0], variable)?;
+            let denominator = laurent_coefficients(&args[1], variable)?;
+            let (divisor_power, divisor) = denominator.iter().next()?;
+            if denominator.len() != 1 || is_zero_term(divisor) {
+                return None;
+            }
+            let mut result = BTreeMap::new();
+            for (power, coefficient) in numerator {
+                let power = power.checked_sub(*divisor_power)?;
+                result.insert(power, divide_coefficient(coefficient, divisor.clone()));
+            }
+            result.retain(|_, coefficient| !is_zero_term(coefficient));
+            Some(result)
+        }
+        Term::Op(OpKind::Pow, args) if args.len() == 2 => {
+            let exponent = integer_value(&args[1])?;
+            let base = laurent_coefficients(&args[0], variable)?;
+            if exponent == 0 {
+                return Some(BTreeMap::from([(0, Term::Num(Value::from_int(1)))]));
+            }
+            if exponent > 0 {
+                let mut result = BTreeMap::from([(0, Term::Num(Value::from_int(1)))]);
+                for _ in 0..exponent {
+                    result = multiply_laurent(&result, &base)?;
+                }
+                result.retain(|_, coefficient| !is_zero_term(coefficient));
+                return Some(result);
+            }
+            // A negative power is polynomial only when it is a monomial: the
+            // inverse of a sum such as `(x+1)^-1` is not a polynomial.
+            let (base_power, base_coefficient) = base.iter().next()?;
+            if base.len() != 1 || is_zero_term(base_coefficient) {
+                return None;
+            }
+            let power = base_power.checked_mul(exponent)?;
+            let inverse_power = exponent.checked_neg()?;
+            Some(BTreeMap::from([(
+                power,
+                power_coefficient(base_coefficient.clone(), inverse_power),
+            )]))
+        }
+        _ => None,
+    }
+}
+
+/// Adds `other` into `accumulator`, optionally negating its coefficients.
+fn add_laurent(
+    accumulator: &mut BTreeMap<i128, Term>,
+    other: &BTreeMap<i128, Term>,
+    subtract: bool,
+) {
+    for (&power, coefficient) in other {
+        let coefficient = if subtract {
+            negate_coefficient(coefficient.clone())
+        } else {
+            coefficient.clone()
+        };
+        accumulate_coefficient(accumulator, power, coefficient);
+    }
+    accumulator.retain(|_, coefficient| !is_zero_term(coefficient));
+}
+
+/// Adds one coefficient at one exponent, folding it into an existing entry.
+fn accumulate_coefficient(accumulator: &mut BTreeMap<i128, Term>, power: i128, coefficient: Term) {
+    accumulator
+        .entry(power)
+        .and_modify(|slot| {
+            let previous = std::mem::replace(slot, Term::Num(Value::from_int(0)));
+            *slot = add_coefficients(previous, coefficient.clone());
+        })
+        .or_insert(coefficient);
+}
+
+fn multiply_laurent(
+    left: &BTreeMap<i128, Term>,
+    right: &BTreeMap<i128, Term>,
+) -> Option<BTreeMap<i128, Term>> {
+    let mut result = BTreeMap::new();
+    for (&left_power, left_coefficient) in left {
+        for (&right_power, right_coefficient) in right {
+            let power = left_power.checked_add(right_power)?;
+            let coefficient =
+                multiply_coefficients(left_coefficient.clone(), right_coefficient.clone());
+            accumulate_coefficient(&mut result, power, coefficient);
+        }
+    }
+    result.retain(|_, coefficient| !is_zero_term(coefficient));
+    Some(result)
+}
+
+fn add_coefficients(left: Term, right: Term) -> Term {
+    if is_zero_term(&left) {
+        return right;
+    }
+    if is_zero_term(&right) {
+        return left;
+    }
+    keep(Term::Op(OpKind::Add, vec![left, right]))
+}
+
+fn negate_coefficient(term: Term) -> Term {
+    keep(Term::Op(OpKind::Neg, vec![term]))
+}
+
+fn multiply_coefficients(left: Term, right: Term) -> Term {
+    keep(Term::Op(OpKind::Mul, vec![left, right]))
+}
+
+fn divide_coefficient(left: Term, right: Term) -> Term {
+    keep(Term::Op(OpKind::Div, vec![left, right]))
+}
+
+fn power_coefficient(base: Term, exponent: i128) -> Term {
+    keep(Term::Op(
+        OpKind::Pow,
+        vec![base, Term::Num(Value::from_int(exponent))],
+    ))
 }
 
 fn is_zero_term(term: &Term) -> bool {

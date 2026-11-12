@@ -1837,6 +1837,57 @@ fn lcoeff_and_tcoeff_take_extreme_polynomial_coefficients() {
 }
 
 #[test]
+fn degree_and_ldegree_measure_polynomial_extremes() {
+    // Maple's help example: total degree versus one indeterminate.
+    assert_eq!(eval("degree(x^3*y^3-x^5+x^2*y+3*x*y^2)"), "6");
+    assert_eq!(eval("degree(x^3*y^3-x^5+x^2*y+3*x*y^2, x)"), "5");
+    assert_eq!(eval("degree(x^3*y^3-x^5+x^2*y+3*x*y^2, y)"), "3");
+    assert_eq!(eval("ldegree(x^3*y^3-x^5+x^2*y+3*x*y^2)"), "3");
+    assert_eq!(eval("ldegree(x^3*y^3-x^5+x^2*y+3*x*y^2, x)"), "1");
+    assert_eq!(eval("ldegree(x^3*y^3-x^5+x^2*y+3*x*y^2, y)"), "0");
+
+    // A list makes the variable order significant; a set does not.
+    assert_eq!(eval("degree(x*y^3+x^2)"), "4");
+    assert_eq!(eval("degree(x*y^3+x^2, {x, y})"), "4");
+    assert_eq!(eval("degree(x*y^3+x^2, [x, y])"), "2");
+    assert_eq!(eval("degree(x*y^3+x^2, [y, x])"), "4");
+    assert_eq!(eval("ldegree(x*y^3+x^2, [x, y])"), "4");
+    assert_eq!(eval("ldegree(x*y^3+x^2, [y, x])"), "2");
+
+    // Negative integer powers are Laurent monomials, but their sums are not
+    // polynomials. A monomial denominator is allowed.
+    assert_eq!(eval("degree(1/x, x)"), "-1");
+    assert_eq!(eval("ldegree(1/x+x, x)"), "-1");
+    assert_eq!(eval("degree(x^(-2), x)"), "-2");
+    assert_eq!(eval("degree((x^2+1)/x, x)"), "1");
+    assert_eq!(eval("ldegree((x^2+1)/x, x)"), "-1");
+    assert_eq!(eval("degree((x+1)/(a*x), x)"), "0");
+
+    // The zero polynomial has no monomials; constants have degree zero.
+    assert_eq!(eval("degree(0)"), "-infinity");
+    assert_eq!(eval("ldegree(0)"), "infinity");
+    assert_eq!(eval("degree(0, x)"), "-infinity");
+    assert_eq!(eval("ldegree(0, {x, y})"), "infinity");
+    assert_eq!(eval("degree(5)"), "0");
+    assert_eq!(eval("ldegree(5, x)"), "0");
+
+    // Coefficients in the other variables survive.
+    assert_eq!(eval("degree(a*x^2+b*x+c, x)"), "2");
+    assert_eq!(eval("ldegree(a*x^2+b*x+c, x)"), "0");
+    assert_eq!(eval("degree(x^2*sin(a), x)"), "2");
+    assert_eq!(eval("degree(x^2*y, {x, y})"), "3");
+
+    // Non-polynomial input answers FAIL, while malformed calls stay inert.
+    assert_eq!(eval("degree(sin(x), x)"), "FAIL");
+    assert_eq!(eval("ldegree((x+1)/(x+2), x)"), "FAIL");
+    assert_eq!(eval("degree(x^(1/2), x)"), "FAIL");
+    assert_eq!(eval("degree(2^x, x)"), "FAIL");
+    assert_eq!(eval("degree(x^2, 2)"), "degree(x^2, 2)");
+    assert_eq!(eval("degree(x^2, [x, 2])"), "degree(x^2, [x, 2])");
+    assert_eq!(eval("ldegree(x^2, x, y)"), "ldegree(x^2, x, y)");
+}
+
+#[test]
 fn subs_substitutes_equation_bindings() {
     assert_eq!(eval("subs(x=2, x^2+1)"), "5");
     assert_eq!(eval("subs(x=2, a*x)"), "2*a");
