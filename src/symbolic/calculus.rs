@@ -3276,13 +3276,12 @@ fn monomials_by_variables(term: &Term, variables: &[String]) -> Option<Vec<(Vec<
 /// The coefficients of `term` as a Laurent polynomial in `variable`, keyed by
 /// exponent. Returns `None` when `term` is not polynomial in that variable.
 fn laurent_coefficients(term: &Term, variable: &str) -> Option<BTreeMap<i128, Term>> {
-    if !mentions(term, variable) {
-        return Some(BTreeMap::from([(0, term.clone())]));
-    }
     match term {
+        Term::Num(_) | Term::Const(_) => Some(BTreeMap::from([(0, term.clone())])),
         Term::Var(name) if name == variable => {
             Some(BTreeMap::from([(1, Term::Num(Value::from_int(1)))]))
         }
+        Term::Var(_) => Some(BTreeMap::from([(0, term.clone())])),
         Term::Op(OpKind::Add, args) => {
             let mut result = BTreeMap::new();
             for arg in args {
@@ -3310,7 +3309,7 @@ fn laurent_coefficients(term: &Term, variable: &str) -> Option<BTreeMap<i128, Te
             Some(result)
         }
         Term::Op(OpKind::Mul, args) => {
-            let mut result = BTreeMap::from([(0, Term::Num(Value::from_int(1)))]);
+            let mut result = unit_laurent();
             for arg in args {
                 result = multiply_laurent(&result, &laurent_coefficients(arg, variable)?)?;
             }
@@ -3334,33 +3333,60 @@ fn laurent_coefficients(term: &Term, variable: &str) -> Option<BTreeMap<i128, Te
         }
         Term::Op(OpKind::Pow, args) if args.len() == 2 => {
             let exponent = integer_value(&args[1])?;
-            let base = laurent_coefficients(&args[0], variable)?;
             if exponent == 0 {
-                return Some(BTreeMap::from([(0, Term::Num(Value::from_int(1)))]));
+                return Some(unit_laurent());
             }
-            if exponent > 0 {
-                let mut result = BTreeMap::from([(0, Term::Num(Value::from_int(1)))]);
-                for _ in 0..exponent {
-                    result = multiply_laurent(&result, &base)?;
+            let base = laurent_coefficients(&args[0], variable)?;
+
+            // A monomial power stays one term, so large exponents cost the
+            // same as small ones and negative exponents are polynomial.
+            if let Some((&base_power, base_coefficient)) = base.iter().next()
+                && base.len() == 1
+            {
+                if is_zero_term(base_coefficient) {
+                    return None;
                 }
-                result.retain(|_, coefficient| !is_zero_term(coefficient));
-                return Some(result);
+                let power = base_power.checked_mul(exponent)?;
+                return Some(BTreeMap::from([(
+                    power,
+                    power_coefficient(base_coefficient.clone(), exponent),
+                )]));
             }
-            // A negative power is polynomial only when it is a monomial: the
-            // inverse of a sum such as `(x+1)^-1` is not a polynomial.
-            let (base_power, base_coefficient) = base.iter().next()?;
-            if base.len() != 1 || is_zero_term(base_coefficient) {
+            if exponent < 0 {
+                // The inverse of a sum such as `(x+1)^-1` is not a
+                // polynomial.
                 return None;
             }
-            let power = base_power.checked_mul(exponent)?;
-            let inverse_power = exponent.checked_neg()?;
-            Some(BTreeMap::from([(
-                power,
-                power_coefficient(base_coefficient.clone(), inverse_power),
-            )]))
+            power_laurent(&base, exponent)
         }
-        _ => None,
+        _ => {
+            if mentions(term, variable) {
+                None
+            } else {
+                Some(BTreeMap::from([(0, term.clone())]))
+            }
+        }
     }
+}
+
+fn unit_laurent() -> BTreeMap<i128, Term> {
+    BTreeMap::from([(0, Term::Num(Value::from_int(1)))])
+}
+
+/// Raises a Laurent polynomial to a nonnegative power by repeated squaring.
+fn power_laurent(base: &BTreeMap<i128, Term>, mut exponent: i128) -> Option<BTreeMap<i128, Term>> {
+    let mut result = unit_laurent();
+    let mut factor = base.clone();
+    while exponent > 0 {
+        if exponent % 2 == 1 {
+            result = multiply_laurent(&result, &factor)?;
+        }
+        exponent /= 2;
+        if exponent > 0 {
+            factor = multiply_laurent(&factor, &factor)?;
+        }
+    }
+    Some(result)
 }
 
 /// Adds `other` into `accumulator`, optionally negating its coefficients.
@@ -3382,13 +3408,12 @@ fn add_laurent(
 
 /// Adds one coefficient at one exponent, folding it into an existing entry.
 fn accumulate_coefficient(accumulator: &mut BTreeMap<i128, Term>, power: i128, coefficient: Term) {
-    accumulator
-        .entry(power)
-        .and_modify(|slot| {
-            let previous = std::mem::replace(slot, Term::Num(Value::from_int(0)));
-            *slot = add_coefficients(previous, coefficient.clone());
-        })
-        .or_insert(coefficient);
+    if let Some(slot) = accumulator.get_mut(&power) {
+        let previous = std::mem::replace(slot, Term::Num(Value::from_int(0)));
+        *slot = add_coefficients(previous, coefficient);
+    } else {
+        accumulator.insert(power, coefficient);
+    }
 }
 
 fn multiply_laurent(
@@ -3438,6 +3463,9 @@ fn power_coefficient(base: Term, exponent: i128) -> Term {
 }
 
 fn is_zero_term(term: &Term) -> bool {
+    if let Term::Num(value) = term {
+        return value.is_zero();
+    }
     if matches!(collapse(term), Ok(Some(value)) if value.is_zero()) {
         return true;
     }

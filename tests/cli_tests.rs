@@ -1877,6 +1877,13 @@ fn degree_and_ldegree_measure_polynomial_extremes() {
     assert_eq!(eval("degree(x^2*sin(a), x)"), "2");
     assert_eq!(eval("degree(x^2*y, {x, y})"), "3");
 
+    // Large monomial powers are handled directly, and general powers by
+    // repeated squaring instead of one multiplication per exponent.
+    assert_eq!(eval("degree(x^1000000, x)"), "1000000");
+    assert_eq!(eval("degree(x^(-1000000), x)"), "-1000000");
+    assert_eq!(eval("degree((x+1)^100, x)"), "100");
+    assert_eq!(eval("ldegree((x+1)^100, x)"), "0");
+
     // Non-polynomial input answers FAIL, while malformed calls stay inert.
     assert_eq!(eval("degree(sin(x), x)"), "FAIL");
     assert_eq!(eval("ldegree((x+1)/(x+2), x)"), "FAIL");
