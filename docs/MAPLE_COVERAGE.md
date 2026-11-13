@@ -46,6 +46,7 @@ Anything exported only from `src/symbolic/mod.rs` and not referenced by those th
 | `expand` | ⚠️ | Distributes products, integer powers, `a^(b+c)` | No full Maple `expand` options (`trig`, `ln`, `power`, `mod`, etc.) |
 | `factor` | ⚠️ | Common factors, rational roots, `x^2-y^2`, `x^3-1`-style identities | No extension fields, no multivariate factorization beyond simple cases |
 | `AFactor` / `evala` | ⚠️ | `AFactor(p)` is inert; `evala(AFactor(p))` factors constants, linears, rational products, univariate quadratics and homogeneous bivariate quadratics over the complex numbers, printing roots as `RootOf(_Z^2-d)` | Other polynomials, powers and higher-degree shapes stay unevaluated; not a general algebraic-closure factorizer |
+| `Berlekamp` | ⚠️ | `mod(Berlekamp(a, x), p)` factors a monic square-free univariate polynomial into irreducibles over `GF(p)`; `Berlekamp(a, x, RootOf(f, t))` uses a single extension `GF(p^d)` and answers a `set` of factors | Inert outside `mod`; requires a prime modulus, a monic square-free input and one irreducible `RootOf` extension; factors are ordered deterministically rather than in Maple's order |
 | `normal` | ⚠️ | Common denominator, simple cancellation, numeric content in lowest terms | Rational-function normalization only; no algebraic extensions |
 | `collect` | ⚠️ | Collects by powers of one variable | No `collect` with function/type arguments, no multivariate collection |
 | `combine` | ⚠️ | Log sums, exp products, simple trig products | No full `combine` option set |
@@ -423,6 +424,7 @@ These are the most important compatibility issues to fix or document.
 - [x] **`simplify`, `sqrt`/`radical`/`power`/`ln` options**: sign-aware square roots, perfect-power extraction, same-base power combining and `exp`/`ln` rewriting, integer logarithm factoring and assumption-driven log splits. A limited `assume=...` enumeration stands in for Maple's assumption system.
 - [x] **`simplify`, special functions and assumptions**: `factorial`/`GAMMA` shift cancellation and recurrence products, boundary values for `binomial`, `exp`/`log` option spellings, and assumption-driven `abs`, `conjugate`, `signum`, `csgn`, integer-multiple-of-`pi` trig rules, and `exp(n*I*pi)`. The `size` option is accepted conservatively (input unchanged).
 - [x] **Inert `Power` and modular polynomials**: `Power(a, n)` / `&^` placeholders, `mod`/`modp1` evaluation over exact multivariate rational polynomials, and `RootOf` coefficients in `GF(p^d)`.
+- [x] **`Berlekamp` factorization**: monic square-free univariate factorization over a prime field, or over a single `RootOf` extension, answering a set of irreducible factors (§1.1).
 - [x] **`modp1` data-structure API**: conversion, construction, queries, arithmetic, division/GCD, roots and factorization over `Z_n[x]`, plus `Det`/`Smith`/`Chrem` over matrix and list literals, with field-dependent commands refusing composite moduli (§1.7).
 - [ ] **Simplification**: `radnormal`, `rationalize`, `evalc`.
 - [ ] **`convert`**: `sincos`, `expln`, `phase`, `polar`, `fullparfrac`, `Laplace`, `Fourier`, `list`, `set`, `base`, `binary`, `decimal`, `bytes`, `Matrix`, `Vector`.

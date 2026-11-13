@@ -1026,6 +1026,70 @@ fn modp1_field_commands_refuse_a_composite_modulus() {
 }
 
 #[test]
+fn berlekamp_factors_over_prime_fields() {
+    // Maple's help-page example: a = x^6+x^5+x^4+x^3+2*x^2+2*x+1 mod 2.
+    assert_eq!(
+        eval("mod(Berlekamp(x^6+x^5+x^4+x^3+2*x^2+2*x+1,x),2)"),
+        "{x^2+x+1, x^4+x+1}"
+    );
+    // The large-prime example from the same help page.
+    assert_eq!(
+        eval("mod(Berlekamp(x^4+2,x),9999999967)"),
+        "{x^2+3027555332*x+9284865757, x^2+6972444635*x+9284865757}"
+    );
+    // An irreducible polynomial answers a one-element set.
+    assert_eq!(eval("mod(Berlekamp(x^2+x+1,x),2)"), "{x^2+x+1}");
+}
+
+#[test]
+fn berlekamp_factors_over_a_single_root_of_extension() {
+    // alpha = RootOf(t^2+t+1, t) selects GF(4); the same sextic splits into
+    // four factors over that extension.
+    let lines = run(
+        r#"mod(Berlekamp(x^6+x^5+x^4+x^3+2*x^2+2*x+1,x,RootOf(t^2+t+1,t)),2)
+:quit
+"#,
+    );
+    assert_eq!(
+        lines,
+        vec![
+            "{x+RootOf(t^2+t+1, t), x+RootOf(t^2+t+1, t)+1, x^2+x+RootOf(t^2+t+1, t), x^2+x+RootOf(t^2+t+1, t)+1}"
+        ]
+    );
+}
+
+#[test]
+fn berlekamp_handles_extension_coefficients_and_several_factors() {
+    // (x+alpha)*(x+1) over GF(4), with alpha = RootOf(t^2+t+1, t).
+    assert_eq!(
+        eval("mod(Berlekamp(x^2+(RootOf(t^2+t+1,t)+1)*x+RootOf(t^2+t+1,t),x,RootOf(t^2+t+1,t)),2)"),
+        "{x+RootOf(t^2+t+1, t), x+1}"
+    );
+    // x^4+x = x*(x+1)*(x^2+x+1) over GF(2).
+    assert_eq!(eval("mod(Berlekamp(x^4+x,x),2)"), "{x, x+1, x^2+x+1}");
+    // x^3+2*x = x*(x+1)*(x+2) over GF(3).
+    assert_eq!(eval("mod(Berlekamp(x^3+2*x,x),3)"), "{x, x+1, x+2}");
+}
+
+#[test]
+fn berlekamp_leaves_non_monic_or_repeated_input_unevaluated() {
+    // The documented calling sequence requires a monic, square-free input.
+    assert_eq!(
+        eval("mod(Berlekamp(2*x^2+1,x),3)"),
+        "Berlekamp(2*x^2+1, x) mod 3"
+    );
+    assert_eq!(
+        eval("mod(Berlekamp(x^2+2*x+1,x),3)"),
+        "Berlekamp(x^2+2*x+1, x) mod 3"
+    );
+    // A composite modulus has no finite field behind it.
+    assert_eq!(
+        eval("mod(Berlekamp(x^2+1,x),4)"),
+        "Berlekamp(x^2+1, x) mod 4"
+    );
+}
+
+#[test]
 fn simplify_with_assumptions_settles_the_sign() {
     assert_eq!(eval("simplify(sqrt(x^2), assume=real)"), "x");
     assert_eq!(eval("simplify(sqrt(x^2), assume=positive)"), "x");

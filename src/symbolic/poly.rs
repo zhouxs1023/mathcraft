@@ -52,6 +52,10 @@ pub enum Coeff {
 }
 
 impl Coeff {
+    fn zero() -> Self {
+        Self::Rational(Rat::from_int(0))
+    }
+
     fn one() -> Self {
         Self::Rational(Rat::from_int(1))
     }
@@ -590,6 +594,42 @@ impl SparsePoly {
             coefficients[index] = coefficients[index].add(*rational)?;
         }
         Some(trim(coefficients))
+    }
+
+    /// The coefficients of a univariate polynomial in `variable`, lowest
+    /// degree first, keeping adjunct (`RootOf`) coefficients intact.
+    ///
+    /// `None` when a term mentions another variable or two coefficients cannot
+    /// be combined. Callers that need a finite-field element can inspect the
+    /// returned [`Coeff`] values directly.
+    pub(crate) fn univariate_coeffs(&self, variable: &str) -> Option<Vec<Coeff>> {
+        let mut coefficients: Vec<Coeff> = Vec::new();
+        for (monomial, coefficient) in &self.terms {
+            if monomial.keys().any(|name| name != variable) {
+                return None;
+            }
+            let index = match monomial.get(variable) {
+                Some(exponent) => usize::try_from(*exponent).ok()?,
+                None => 0,
+            };
+            if coefficients.len() <= index {
+                coefficients.resize(index + 1, Coeff::zero());
+            }
+            coefficients[index] = coefficients[index].add(coefficient)?;
+        }
+        while coefficients.last().is_some_and(Coeff::is_zero) {
+            coefficients.pop();
+        }
+        Some(coefficients)
+    }
+
+    /// The coefficient of the constant monomial when this polynomial has no
+    /// free variables. `None` for the zero polynomial.
+    pub(crate) fn constant_coefficient(&self) -> Option<&Coeff> {
+        if !self.is_constant() {
+            return None;
+        }
+        self.terms.get(&Monomial::new())
     }
 
     /// The total degree: the largest sum of exponents over the terms.

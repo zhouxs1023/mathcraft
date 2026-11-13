@@ -2532,6 +2532,14 @@ fn mod_command(children: &[Term]) -> Option<Term> {
         return None;
     }
 
+    // `Berlekamp(a, x[, K]) mod p` is a finite-field factorization, not a
+    // coefficient-wise reduction.
+    if let Term::Call(name, args) = argument
+        && name == "Berlekamp"
+    {
+        return crate::symbolic::berlekamp::command(args, modulus);
+    }
+
     let poly = crate::symbolic::poly::SparsePoly::from_term(argument)?;
     let reduced = poly.reduce_mod(modulus)?;
     Some(reduced.to_term())

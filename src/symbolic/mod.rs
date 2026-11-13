@@ -26,6 +26,7 @@
 
 pub mod absolute_factor;
 pub mod assumptions;
+pub mod berlekamp;
 pub mod bigfloat;
 pub mod builtins;
 pub mod calculus;

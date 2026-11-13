@@ -378,6 +378,16 @@ Symbols
     evala(AFactor(x^2-2*y^2)) -> (x-RootOf(_Z^2-2)*y)*(x+RootOf(_Z^2-2)*y)
     evala(AFactor(x^2+1)) -> (x-RootOf(_Z^2+1))*(x+RootOf(_Z^2+1))
     unsupported shapes keep evala(AFactor(...)) unevaluated
+  Berlekamp(a, x) is inert; mod p (p prime) factors the monic square-free
+  univariate polynomial a into irreducibles over the field GF(p):
+    mod(Berlekamp(x^6+x^5+x^4+x^3+2*x^2+2*x+1, x), 2)
+      -> {{x^2+x+1, x^4+x+1}}
+  Berlekamp(a, x, K) uses the extension K=RootOf(f, t), with f irreducible
+  mod p, as the coefficient field GF(p^d):
+    mod(Berlekamp(x^6+x^5+x^4+x^3+2*x^2+2*x+1, x, RootOf(t^2+t+1, t)), 2)
+      -> {{x+RootOf(t^2+t+1, t), x+RootOf(t^2+t+1, t)+1,
+          x^2+x+RootOf(t^2+t+1, t), x^2+x+RootOf(t^2+t+1, t)+1}}
+  Non-monic or repeated input and composite moduli stay unevaluated
   normal(f) puts a rational expression over one denominator, cancels the
   factors both sides share and expands them:
     normal(1/(x+1)+1/(x+2)) -> (2*x+3)/(x^2+3*x+2)
@@ -405,7 +415,7 @@ Functions
   exp ln log log2 log10 expm1
   atan2 arctan2 min max mod rem pow nroot surd hypot gcd lcm
   binomial irem iquo evalf expand eval limit diff solve simplify
-  numer denom coeff coeffs lcoeff tcoeff degree ldegree subs collect combine factor AFactor evala normal convert
+  numer denom coeff coeffs lcoeff tcoeff degree ldegree subs collect combine factor AFactor evala Berlekamp normal convert
   GAMMA fact factorial erf erfc Beta radians degrees
   re Re im Im arg argument conjugate csgn (complex parts)
   BesselJ BesselY BesselI BesselK (real order, arbitrary precision)
