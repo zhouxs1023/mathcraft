@@ -954,15 +954,26 @@ fn translate_command(args: &[Term], modulus: i128) -> Option<Term> {
 }
 
 fn divide_command(args: &[Term], modulus: i128) -> Option<Term> {
-    let [left, right, ..] = args else {
+    let [left, right, rest @ ..] = args else {
         return None;
     };
-    let left = argument_polynomial(left, args, modulus)?;
-    let right = argument_polynomial(right, args, modulus)?;
+    let target = match rest {
+        [] => None,
+        [target] => Some(crate::symbolic::calculus::assignment_name(target)?),
+        _ => return None,
+    };
+    let operands = &args[..2];
+    let left = argument_polynomial(left, operands, modulus)?;
+    let right = argument_polynomial(right, operands, modulus)?;
     if right.is_zero() {
         return None;
     }
-    let (_, remainder) = left.divrem(&right)?;
+    let (quotient, remainder) = left.divrem(&right)?;
+    if remainder.is_zero()
+        && let Some(name) = target
+    {
+        crate::symbolic::calculus::queue_assignment(name, marker(&quotient));
+    }
     Some(boolean_term(remainder.is_zero()))
 }
 

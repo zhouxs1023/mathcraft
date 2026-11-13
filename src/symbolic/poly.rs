@@ -18,10 +18,10 @@
 //! can carry two or three variables when needed.
 
 use std::cmp::Ordering;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use crate::dag::symbol::OpKind;
-use crate::symbolic::factor::{free_variables, poly_add, poly_mul, trim};
+use crate::symbolic::factor::{free_variables, poly_add, poly_divmod, poly_mul, poly_scale, trim};
 use crate::symbolic::pipeline::{Term, collapse};
 use crate::symbolic::value::{Rat, Value};
 
@@ -120,6 +120,51 @@ impl Coeff {
             (Self::Adjunct { .. }, Self::Rational(b)) => adjunct_mul_constant(self, *b),
             (Self::Adjunct { .. }, Self::Adjunct { .. }) => adjunct_mul(self, other),
         }
+    }
+
+    /// Divides one coefficient by another. Rationals divide directly; an
+    /// adjunct is inverted in its quotient ring `Q[t]/f(t)`, which also covers
+    /// a finite-field representative after `reduce_mod`.
+    fn div(&self, other: &Self) -> Option<Self> {
+        match (self, other) {
+            (Self::Rational(a), Self::Rational(b)) => Some(Self::Rational(a.div(*b)?)),
+            (Self::Adjunct { .. }, Self::Rational(b)) => {
+                adjunct_mul_constant(self, Rat::from_int(1).div(*b)?)
+            }
+            (
+                Self::Rational(a),
+                Self::Adjunct {
+                    modulus, variable, ..
+                },
+            ) => {
+                let constant = Self::Adjunct {
+                    modulus: modulus.clone(),
+                    variable: variable.clone(),
+                    poly: vec![*a],
+                };
+                constant.div(other)
+            }
+            (Self::Adjunct { .. }, Self::Adjunct { .. }) => self.mul(&other.inverse()?),
+        }
+    }
+
+    /// The multiplicative inverse of an adjunct coefficient, or `None` when it
+    /// is not invertible modulo its defining polynomial.
+    fn inverse(&self) -> Option<Self> {
+        let Self::Adjunct {
+            modulus,
+            variable,
+            poly,
+        } = self
+        else {
+            return None;
+        };
+        let inverse = poly_inverse_modulus(poly, modulus)?;
+        Some(Self::Adjunct {
+            modulus: modulus.clone(),
+            variable: variable.clone(),
+            poly: inverse,
+        })
     }
 
     /// Reduces the coefficient modulo `modulus`. Rational coefficients become
@@ -277,6 +322,37 @@ fn adjunct_mul(left: &Coeff, right: &Coeff) -> Option<Coeff> {
         variable: variable.clone(),
         poly: reduce_by_modulus(&product, left_modulus)?,
     })
+}
+
+/// The inverse of `value` modulo `modulus`, with both given lowest degree
+/// first. The extended Euclidean algorithm over `Q[t]` works because the
+/// defining polynomial of a `RootOf` is irreducible over the coefficient field.
+fn poly_inverse_modulus(value: &[Rat], modulus: &[Rat]) -> Option<Vec<Rat>> {
+    let mut old_remainder = trim(modulus.to_vec());
+    let mut remainder = trim(value.to_vec());
+    if remainder.is_empty() {
+        return None;
+    }
+    let mut old_coefficient = vec![Rat::from_int(0)];
+    let mut coefficient = vec![Rat::from_int(1)];
+    while !remainder.is_empty() {
+        let (quotient, next_remainder) = poly_divmod(&old_remainder, &remainder)?;
+        let product = poly_mul(&quotient, &coefficient)?;
+        let negative = poly_scale(&product, Rat::from_int(-1))?;
+        let next_coefficient = poly_add(&old_coefficient, &negative)?;
+        old_remainder = remainder;
+        remainder = next_remainder;
+        old_coefficient = coefficient;
+        coefficient = next_coefficient;
+    }
+    // `old_coefficient * value ≡ old_remainder (mod modulus)`, and a successful
+    // inverse leaves a nonzero constant.
+    if old_remainder.len() != 1 {
+        return None;
+    }
+    let scale = Rat::from_int(1).div(old_remainder[0])?;
+    let scaled = poly_scale(&old_coefficient, scale)?;
+    reduce_by_modulus(&scaled, modulus)
 }
 
 /// Reduces a polynomial in α to degree `< deg(modulus)` using
@@ -848,6 +924,45 @@ impl SparsePoly {
         Some(out)
     }
 
+    /// Divides `self` by `divisor` under graded lexicographic order, answering
+    /// the quotient and remainder. `None` when `divisor` is zero or a
+    /// coefficient cannot be divided (for example two different `RootOf`
+    /// moduli).
+    ///
+    /// A nonzero remainder means the division does not succeed. When the
+    /// divisor divides exactly, the quotient is unique, so the chosen monomial
+    /// order does not affect the answer.
+    pub(crate) fn divrem(&self, divisor: &Self) -> Option<(Self, Self)> {
+        if divisor.is_zero() {
+            return None;
+        }
+        let (divisor_monomial, divisor_coefficient) = divisor.leading_term()?;
+        let mut quotient = Self::zero();
+        let mut remainder = self.clone();
+        while let Some((monomial, coefficient)) = remainder
+            .leading_term()
+            .map(|(monomial, coefficient)| (monomial.clone(), coefficient.clone()))
+        {
+            let Some(difference) = monomial_quotient(&monomial, divisor_monomial) else {
+                break;
+            };
+            let coefficient = coefficient.div(divisor_coefficient)?;
+            let mut term = Self::zero();
+            term.terms.insert(difference, coefficient);
+            quotient = quotient.add(&term)?;
+            let product = term.mul(divisor)?;
+            remainder = remainder.sub(&product)?;
+        }
+        Some((quotient, remainder))
+    }
+
+    /// The largest term under graded lexicographic order.
+    fn leading_term(&self) -> Option<(&Monomial, &Coeff)> {
+        self.terms
+            .iter()
+            .max_by(|(left, _), (right, _)| compare_monomials(left, right))
+    }
+
     /// Raises a polynomial to an exact nonnegative integer power, or `None`
     /// when the exponent exceeds the safety cap or a coefficient overflows.
     pub fn pow(&self, exponent: u32) -> Option<Self> {
@@ -947,12 +1062,20 @@ impl SparsePoly {
                 base.pow(exponent)
             }
             // `RootOf(f, t)` is an algebraic number: exact before `mod`, a
-            // finite-field element once `reduce_mod` is asked.
-            Term::Call(name, args) if name == "RootOf" && args.len() == 2 => {
-                let Term::Var(variable) = &args[1] else {
-                    return None;
+            // finite-field element once `reduce_mod` is asked. Maple also
+            // accepts the one-argument spelling `RootOf(f)`, whose variable is
+            // the conventional `_Z`.
+            Term::Call(name, args) if name == "RootOf" && matches!(args.len(), 1 | 2) => {
+                let default_variable = "_Z".to_owned();
+                let variable = if args.len() == 2 {
+                    let Term::Var(variable) = &args[1] else {
+                        return None;
+                    };
+                    variable.clone()
+                } else {
+                    default_variable
                 };
-                let poly = rat_poly(&args[0], variable)?;
+                let poly = rat_poly(&args[0], &variable)?;
                 let modulus = monicize(&poly.coefficients)?;
                 match modulus.len() {
                     0 | 1 => None,
@@ -1067,6 +1190,45 @@ impl SparsePoly {
     }
 }
 
+/// Graded lexicographic comparison: total degree first, then the exponent of
+/// each variable in ascending name order. A positive result means `left` is the
+/// larger term.
+fn compare_monomials(left: &Monomial, right: &Monomial) -> Ordering {
+    let degree =
+        |monomial: &Monomial| -> u64 { monomial.values().map(|value| u64::from(*value)).sum() };
+    degree(left).cmp(&degree(right)).then_with(|| {
+        let names: BTreeSet<&String> = left.keys().chain(right.keys()).collect();
+        for name in names {
+            let left_exponent = left.get(name).copied().unwrap_or(0);
+            let right_exponent = right.get(name).copied().unwrap_or(0);
+            match left_exponent.cmp(&right_exponent) {
+                Ordering::Equal => {}
+                other => return other,
+            }
+        }
+        Ordering::Equal
+    })
+}
+
+/// `numerator / divisor` as monomials, or `None` when the divisor monomial has
+/// a variable with a larger exponent.
+fn monomial_quotient(numerator: &Monomial, divisor: &Monomial) -> Option<Monomial> {
+    let mut quotient = Monomial::new();
+    for (name, exponent) in numerator {
+        let divisor_exponent = divisor.get(name).copied().unwrap_or(0);
+        let difference = exponent.checked_sub(divisor_exponent)?;
+        if difference != 0 {
+            quotient.insert(name.clone(), difference);
+        }
+    }
+    for (name, exponent) in divisor {
+        if *exponent > 0 && !numerator.contains_key(name) {
+            return None;
+        }
+    }
+    Some(quotient)
+}
+
 /// `t` raised to `exponent`, or `None` for exponent 0.
 fn pow_term(base: Term, exponent: u32) -> Option<Term> {
     if exponent == 0 {
@@ -1148,7 +1310,12 @@ fn adjunct_to_term(coefficient: &Coeff) -> Term {
         } => {
             let field_variable = Term::Var(variable.clone());
             let modulus_term = alpha_polynomial(modulus, &field_variable);
-            let alpha = Term::Call("RootOf".to_owned(), vec![modulus_term, field_variable]);
+            // Maple prints the conventional root variable `_Z` implicitly.
+            let alpha = if variable == "_Z" {
+                Term::Call("RootOf".to_owned(), vec![modulus_term])
+            } else {
+                Term::Call("RootOf".to_owned(), vec![modulus_term, field_variable])
+            };
             alpha_polynomial(poly, &alpha)
         }
     }

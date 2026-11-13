@@ -138,6 +138,11 @@ fn keep(term: Term) -> Term {
     }
 }
 
+/// Maple's Boolean values are the names `true` and `false`.
+fn boolean(value: bool) -> Term {
+    Term::Var(if value { "true" } else { "false" }.to_owned())
+}
+
 fn value_of(term: &Term) -> Option<Value> {
     collapse(term).ok().flatten()
 }
@@ -2540,9 +2545,49 @@ fn mod_command(children: &[Term]) -> Option<Term> {
         return crate::symbolic::berlekamp::command(args, modulus);
     }
 
+    // `Divide(a, b, 'q') mod p` is field division, not a coefficient-wise
+    // reduction.
+    if let Term::Call(name, args) = argument
+        && name == "Divide"
+    {
+        return divide_mod_command(args, modulus);
+    }
+
     let poly = crate::symbolic::poly::SparsePoly::from_term(argument)?;
     let reduced = poly.reduce_mod(modulus)?;
     Some(reduced.to_term())
+}
+
+/// `Divide(a, b, 'q') mod p`: exact division in `GF(p)[x1, …, xn]`, or in a
+/// finite extension supplied through `RootOf`. The quotient is queued for `q`
+/// only when the division succeeds.
+fn divide_mod_command(args: &[Term], modulus: i128) -> Option<Term> {
+    let (left, right, target) = match args {
+        [left, right] => (left, right, None),
+        [left, right, target] => (left, right, Some(assignment_name(target)?)),
+        _ => return None,
+    };
+    if !crate::symbolic::builtins::is_prime(modulus) {
+        return None;
+    }
+    let left = crate::symbolic::poly::SparsePoly::from_term(left)?.reduce_mod(modulus)?;
+    let right = crate::symbolic::poly::SparsePoly::from_term(right)?.reduce_mod(modulus)?;
+    if right.is_zero() {
+        return Some(boolean(false));
+    }
+    let (quotient, remainder) = left.divrem(&right)?;
+    // `divrem` works over the rationals; reduce both parts to tell an exact
+    // division over GF(p) from one that only leaves a multiple of `p`.
+    let quotient = quotient.reduce_mod(modulus)?;
+    let remainder = remainder.reduce_mod(modulus)?;
+    if remainder.is_zero() {
+        if let Some(name) = target {
+            queue_assignment(name, quotient.to_term());
+        }
+        Some(boolean(true))
+    } else {
+        Some(boolean(false))
+    }
 }
 
 /// `Sum` — inert form of sum (display only, does not compute).
@@ -2744,13 +2789,175 @@ fn afactor_command(children: &[Term]) -> Option<Term> {
     ))
 }
 
-/// `evala(expr)` — evaluates the `AFactor` forms in `expr`; an unsupported
-/// factorization leaves the whole call unevaluated.
+/// `evala(expr)` — evaluates the `AFactor` and `Divide` forms in `expr`; an
+/// unsupported factorization or division leaves the whole call unevaluated.
 fn evala_command(children: &[Term]) -> Option<Term> {
     if children.len() != 1 {
         return None;
     }
+    if let Term::Call(name, args) = &children[0]
+        && name == "Divide"
+    {
+        return divide_evala_command(args);
+    }
     crate::symbolic::absolute_factor::evala(children.first()?)
+}
+
+/// `evala(Divide(a, b, 'q'))`: exact division over an algebraic number field.
+///
+/// Rational and single-`RootOf` coefficients go through the exact sparse
+/// polynomial arithmetic. A radical coefficient such as `sqrt(z)` has no
+/// finite coefficient representation here, so a monic univariate divisor is
+/// handled at the term level and the quotient is confirmed by multiplying it
+/// back out.
+fn divide_evala_command(args: &[Term]) -> Option<Term> {
+    let (left, right, target) = match args {
+        [left, right] => (left, right, None),
+        [left, right, target] => (left, right, Some(assignment_name(target)?)),
+        _ => return None,
+    };
+
+    if let (Some(left_poly), Some(right_poly)) = (
+        crate::symbolic::poly::SparsePoly::from_term(left),
+        crate::symbolic::poly::SparsePoly::from_term(right),
+    ) {
+        if right_poly.is_zero() {
+            return Some(boolean(false));
+        }
+        let (quotient, remainder) = left_poly.divrem(&right_poly)?;
+        if !remainder.is_zero() {
+            return Some(boolean(false));
+        }
+        if let Some(name) = target {
+            queue_assignment(name, quotient.to_term());
+        }
+        return Some(boolean(true));
+    }
+
+    let (quotient, remainder) = divide_laurent(left, right)?;
+    // A nonzero remainder can still hide a radical relation this conservative
+    // pass does not reduce, so leave the call unevaluated rather than answer
+    // `false` incorrectly.
+    if !is_zero_term(&remainder) {
+        return None;
+    }
+    if let Some(name) = target {
+        queue_assignment(name, quotient);
+    }
+    Some(boolean(true))
+}
+
+/// Exact division by a monic polynomial in one variable, keeping non-polynomial
+/// coefficients (`sqrt(z)`, `RootOf(...)`) intact.
+fn divide_laurent(numerator: &Term, denominator: &Term) -> Option<(Term, Term)> {
+    let mut variables = free_variables(numerator);
+    for variable in free_variables(denominator) {
+        if !variables.contains(&variable) {
+            variables.push(variable);
+        }
+    }
+
+    for variable in variables {
+        let Some(numerator_coefficients) = laurent_coefficients(numerator, &variable) else {
+            continue;
+        };
+        let Some(denominator_coefficients) = laurent_coefficients(denominator, &variable) else {
+            continue;
+        };
+        if numerator_coefficients.keys().any(|power| *power < 0)
+            || denominator_coefficients.keys().any(|power| *power < 0)
+        {
+            continue;
+        }
+        let Some(divisor_power) = leading_power(&denominator_coefficients) else {
+            continue;
+        };
+        if divisor_power == 0 {
+            continue;
+        }
+        // Only a monic divisor avoids inventing an inverse for a radical
+        // coefficient. The exact `SparsePoly` path handles the other units.
+        if denominator_coefficients.get(&divisor_power) != Some(&Term::Num(Value::from_int(1))) {
+            continue;
+        }
+
+        let mut remainder = numerator_coefficients;
+        let mut quotient: BTreeMap<i128, Term> = BTreeMap::new();
+        while let Some(power) = leading_power(&remainder) {
+            if power < divisor_power {
+                break;
+            }
+            let coefficient = remainder.get(&power)?.clone();
+            let shift = power.checked_sub(divisor_power)?;
+            add_flat_coefficient(&mut quotient, shift, coefficient.clone());
+            for (&denominator_power, denominator_coefficient) in &denominator_coefficients {
+                let product_power = denominator_power.checked_add(shift)?;
+                let product = identity::simplify(&multiply_coefficients(
+                    coefficient.clone(),
+                    denominator_coefficient.clone(),
+                ));
+                let negative = identity::simplify(&negate_coefficient(product));
+                add_flat_coefficient(&mut remainder, product_power, negative);
+            }
+            remainder.retain(|_, coefficient| !is_zero_term(coefficient));
+            // The leading term must cancel. If a coefficient identity is not
+            // recognised, stop instead of looping forever.
+            if leading_power(&remainder).is_some_and(|next| next >= power) {
+                return None;
+            }
+        }
+
+        let quotient = flat_polynomial_term(&quotient, &variable);
+        let remainder = flat_polynomial_term(&remainder, &variable);
+        return Some((quotient, remainder));
+    }
+    None
+}
+
+/// The largest non-zero exponent in a Laurent coefficient map.
+fn leading_power(coefficients: &BTreeMap<i128, Term>) -> Option<i128> {
+    coefficients
+        .iter()
+        .rev()
+        .find(|(_, coefficient)| !is_zero_term(coefficient))
+        .map(|(power, _)| *power)
+}
+
+/// Adds one coefficient into a Laurent map, simplifying and dropping zero.
+fn add_flat_coefficient(coefficients: &mut BTreeMap<i128, Term>, power: i128, value: Term) {
+    let value = identity::simplify(&value);
+    let combined = match coefficients.remove(&power) {
+        Some(previous) => identity::simplify(&add_coefficients(previous, value)),
+        None => value,
+    };
+    if !is_zero_term(&combined) {
+        coefficients.insert(power, combined);
+    }
+}
+
+/// Rewrites a Laurent coefficient map as the polynomial term in `variable`.
+fn flat_polynomial_term(coefficients: &BTreeMap<i128, Term>, variable: &str) -> Term {
+    let base = Term::Var(variable.to_owned());
+    let mut out: Option<Term> = None;
+    for (&power, coefficient) in coefficients.iter().rev() {
+        let coefficient = identity::simplify(coefficient);
+        if is_zero_term(&coefficient) {
+            continue;
+        }
+        let piece = if power == 0 {
+            coefficient
+        } else {
+            identity::simplify(&multiply_coefficients(
+                coefficient,
+                power_coefficient(base.clone(), power),
+            ))
+        };
+        out = Some(match out {
+            None => piece,
+            Some(previous) => identity::simplify(&add_coefficients(previous, piece)),
+        });
+    }
+    out.unwrap_or_else(|| Term::Num(Value::from_int(0)))
 }
 
 /// `value(expr)` — forces evaluation of lazy forms.
@@ -2967,7 +3174,7 @@ fn coeffs_variables(term: &Term) -> Option<Vec<String>> {
 
 /// The name a third argument binds. It accepts the quoted `'t'` the parser
 /// turns into `uneval(t)` as well as a bare, unassigned `t`.
-fn assignment_name(term: &Term) -> Option<String> {
+pub(crate) fn assignment_name(term: &Term) -> Option<String> {
     match term {
         Term::Var(name) => Some(name.clone()),
         Term::Call(name, args) if name == "uneval" && args.len() == 1 => {
@@ -2980,7 +3187,7 @@ fn assignment_name(term: &Term) -> Option<String> {
     }
 }
 
-fn queue_assignment(name: String, value: Term) {
+pub(crate) fn queue_assignment(name: String, value: Term) {
     PENDING_ASSIGNMENTS.with(|pending| pending.borrow_mut().push((name, value)));
 }
 
@@ -3479,7 +3686,24 @@ fn negate_coefficient(term: Term) -> Term {
 }
 
 fn multiply_coefficients(left: Term, right: Term) -> Term {
-    keep(Term::Op(OpKind::Mul, vec![left, right]))
+    keep(Term::Op(
+        OpKind::Mul,
+        vec![product_sign(left), product_sign(right)],
+    ))
+}
+
+/// Rewrites `-u` as `(-1)*u` so product identities can see through the sign:
+/// `sqrt(z)*(-sqrt(z))` then folds to `-z` instead of staying opaque.
+fn product_sign(term: Term) -> Term {
+    if let Term::Op(OpKind::Neg, args) = &term
+        && let [inner] = args.as_slice()
+    {
+        return keep(Term::Op(
+            OpKind::Mul,
+            vec![Term::Num(Value::from_int(-1)), inner.clone()],
+        ));
+    }
+    term
 }
 
 fn divide_coefficient(left: Term, right: Term) -> Term {

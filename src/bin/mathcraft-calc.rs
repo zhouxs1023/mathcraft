@@ -388,6 +388,13 @@ Symbols
       -> {{x+RootOf(t^2+t+1, t), x+RootOf(t^2+t+1, t)+1,
           x^2+x+RootOf(t^2+t+1, t), x^2+x+RootOf(t^2+t+1, t)+1}}
   Non-monic or repeated input and composite moduli stay unevaluated
+  Divide(a, b, 'q') is inert on its own; mod p, modp1 and evala perform the
+  exact division, answer true/false and bind q to the quotient only on success:
+    mod(Divide(x^3+x^2+2*x+3, x+2, 'q'), 5) -> true   (then q -> x^2+4*x+4)
+    evala(Divide(x^2+x-2-RootOf(_Z^2-2), x-RootOf(_Z^2-2), 'q'))
+      -> true   (then q -> RootOf(_Z^2-2)+x+1)
+    evala(Divide(x^2-z, x-sqrt(z), 'q2'))
+      -> true   (then q2 -> sqrt(z)+x)
   normal(f) puts a rational expression over one denominator, cancels the
   factors both sides share and expands them:
     normal(1/(x+1)+1/(x+2)) -> (2*x+3)/(x^2+3*x+2)
@@ -415,7 +422,7 @@ Functions
   exp ln log log2 log10 expm1
   atan2 arctan2 min max mod rem pow nroot surd hypot gcd lcm
   binomial irem iquo evalf expand eval limit diff solve simplify
-  numer denom coeff coeffs lcoeff tcoeff degree ldegree subs collect combine factor AFactor evala Berlekamp normal convert
+  numer denom coeff coeffs lcoeff tcoeff degree ldegree subs collect combine factor AFactor evala Berlekamp Divide normal convert
   GAMMA fact factorial erf erfc Beta radians degrees
   re Re im Im arg argument conjugate csgn (complex parts)
   BesselJ BesselY BesselI BesselK (real order, arbitrary precision)

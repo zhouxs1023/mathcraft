@@ -908,6 +908,76 @@ modp1(UNormal(b),11)
 }
 
 #[test]
+fn divide_assigns_the_quotient_when_the_division_succeeds() {
+    // Help example: `(x^3+x^2+2*x+3)/(x+2)` is exact modulo 5.
+    let lines = run(
+        r#"mod(Divide(x^3+x^2+2*x+3, x+2, 'q'), 5)
+q
+mod(Divide(x^2+1, x+2, 'r'), 5)
+r
+mod(Divide(x^2+2, x+1, 's'), 5)
+s
+mod(Divide(x^2+(RootOf(t^2+t+1,t)+1)*x+RootOf(t^2+t+1,t), x+RootOf(t^2+t+1,t), 'qm'), 2)
+qm
+:quit
+"#,
+    );
+    assert_eq!(
+        lines,
+        vec![
+            "true", "x^2+4*x+4", "true", "x+3", "false", "s", "true", "x+1"
+        ]
+    );
+}
+
+#[test]
+fn eval_a_divide_works_over_algebraic_and_radical_fields() {
+    let lines = run(
+        r#"a := x^2+x-2-RootOf(_Z^2-2)
+b := x-RootOf(_Z^2-2)
+evala(Divide(a, b, 'q1'))
+q1
+evala(Divide(x^2-z, x-sqrt(z), 'q2'))
+q2
+evala(Divide(x^2-1, x-2, 'q3'))
+q3
+:quit
+"#,
+    );
+    assert_eq!(
+        lines,
+        vec![
+            "-RootOf(_Z^2-2)+x^2+x-2",
+            "-RootOf(_Z^2-2)+x",
+            "true",
+            "RootOf(_Z^2-2)+x+1",
+            "true",
+            "sqrt(z)+x",
+            "false",
+            "q3",
+        ]
+    );
+}
+
+#[test]
+fn modp1_divide_assigns_the_quotient() {
+    let lines = run(
+        r#"modp1(Divide(x^3+x^2+2*x+3, x+2, 'q'), 5)
+q
+modp1(Divide(x^2+1, x+2, 'r'), 5)
+r
+modp1(Divide(x^2+2, x+1, 's'), 5)
+s
+:quit
+"#,
+    );
+    assert_eq!(
+        lines,
+        vec!["true", "x^2+4*x+4", "true", "x+3", "false", "s"]
+    );
+}
+
+#[test]
 fn modp1_roots_factors_and_sequences() {
     let lines = run(
         r#"b := modp1(x^2+3*x+1, 11)
