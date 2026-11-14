@@ -1063,19 +1063,26 @@ impl SparsePoly {
             }
             // `RootOf(f, t)` is an algebraic number: exact before `mod`, a
             // finite-field element once `reduce_mod` is asked. Maple also
-            // accepts the one-argument spelling `RootOf(f)`, whose variable is
-            // the conventional `_Z`.
+            // accepts the one-argument spelling `RootOf(f)` for a univariate
+            // polynomial and canonicalises the root variable to `_Z`.
             Term::Call(name, args) if name == "RootOf" && matches!(args.len(), 1 | 2) => {
-                let default_variable = "_Z".to_owned();
-                let variable = if args.len() == 2 {
-                    let Term::Var(variable) = &args[1] else {
-                        return None;
-                    };
-                    variable.clone()
-                } else {
-                    default_variable
+                // With two arguments the second names the polynomial's
+                // variable. With one argument Maple accepts any univariate
+                // polynomial and canonicalises it to the root variable `_Z`.
+                let (variable, polynomial_variable) = match args.as_slice() {
+                    [_, Term::Var(variable)] => (variable.clone(), variable.clone()),
+                    [polynomial] => {
+                        let variables = free_variables(polynomial);
+                        let polynomial_variable = match variables.as_slice() {
+                            [] => "_Z".to_owned(),
+                            [variable] => variable.clone(),
+                            _ => return None,
+                        };
+                        ("_Z".to_owned(), polynomial_variable)
+                    }
+                    _ => return None,
                 };
-                let poly = rat_poly(&args[0], &variable)?;
+                let poly = rat_poly(&args[0], &polynomial_variable)?;
                 let modulus = monicize(&poly.coefficients)?;
                 match modulus.len() {
                     0 | 1 => None,

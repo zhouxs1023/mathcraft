@@ -2864,6 +2864,7 @@ fn divide_laurent(numerator: &Term, denominator: &Term) -> Option<(Term, Term)> 
         let Some(denominator_coefficients) = laurent_coefficients(denominator, &variable) else {
             continue;
         };
+        let mut denominator_coefficients = denominator_coefficients;
         if numerator_coefficients.keys().any(|power| *power < 0)
             || denominator_coefficients.keys().any(|power| *power < 0)
         {
@@ -2875,10 +2876,35 @@ fn divide_laurent(numerator: &Term, denominator: &Term) -> Option<(Term, Term)> 
         if divisor_power == 0 {
             continue;
         }
-        // Only a monic divisor avoids inventing an inverse for a radical
-        // coefficient. The exact `SparsePoly` path handles the other units.
-        if denominator_coefficients.get(&divisor_power) != Some(&Term::Num(Value::from_int(1))) {
+        let Some(leading_coefficient) = denominator_coefficients.get(&divisor_power).cloned() else {
             continue;
+        };
+        // A rational unit can be divided out exactly. A leading coefficient
+        // that mentions another variable is not a unit of the polynomial ring,
+        // so leave it to the `SparsePoly` path or the conservative fallback.
+        let monic = leading_coefficient == Term::Num(Value::from_int(1));
+        let reciprocal = match &leading_coefficient {
+            Term::Num(Value::Exact(value)) => {
+                Rat::new(value.den, value.num).map(|value| Term::Num(Value::Exact(value)))
+            }
+            _ => None,
+        };
+        if !monic && reciprocal.is_none() {
+            continue;
+        }
+        if !monic {
+            let Some(reciprocal) = &reciprocal else {
+                continue;
+            };
+            // Divide the rational factor out of the divisor, keeping the
+            // long division monic, then divide the quotient back by it.
+            for coefficient in denominator_coefficients.values_mut() {
+                *coefficient = identity::simplify(&multiply_coefficients(
+                    coefficient.clone(),
+                    reciprocal.clone(),
+                ));
+            }
+            denominator_coefficients.retain(|_, coefficient| !is_zero_term(coefficient));
         }
 
         let mut remainder = numerator_coefficients;
@@ -2907,6 +2933,18 @@ fn divide_laurent(numerator: &Term, denominator: &Term) -> Option<(Term, Term)> 
             }
         }
 
+        if !monic {
+            let Some(reciprocal) = &reciprocal else {
+                return None;
+            };
+            for coefficient in quotient.values_mut() {
+                *coefficient = identity::simplify(&multiply_coefficients(
+                    coefficient.clone(),
+                    reciprocal.clone(),
+                ));
+            }
+            quotient.retain(|_, coefficient| !is_zero_term(coefficient));
+        }
         let quotient = flat_polynomial_term(&quotient, &variable);
         let remainder = flat_polynomial_term(&remainder, &variable);
         return Some((quotient, remainder));

@@ -966,7 +966,7 @@ fn divide_command(args: &[Term], modulus: i128) -> Option<Term> {
     let left = argument_polynomial(left, operands, modulus)?;
     let right = argument_polynomial(right, operands, modulus)?;
     if right.is_zero() {
-        return None;
+        return Some(boolean_term(false));
     }
     let (quotient, remainder) = left.divrem(&right)?;
     if remainder.is_zero()

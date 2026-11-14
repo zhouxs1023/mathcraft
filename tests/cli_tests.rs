@@ -919,13 +919,18 @@ mod(Divide(x^2+2, x+1, 's'), 5)
 s
 mod(Divide(x^2+(RootOf(t^2+t+1,t)+1)*x+RootOf(t^2+t+1,t), x+RootOf(t^2+t+1,t), 'qm'), 2)
 qm
+mod(Divide(x^2-2, x-RootOf(t^2-2), 'qr'), 5)
+qr
+mod(Divide(x^2-1, 0, 'z'), 5)
+z
 :quit
 "#,
     );
     assert_eq!(
         lines,
         vec![
-            "true", "x^2+4*x+4", "true", "x+3", "false", "s", "true", "x+1"
+            "true", "x^2+4*x+4", "true", "x+3", "false", "s", "true", "x+1", "true",
+            "RootOf(_Z^2+3)+x", "false", "z"
         ]
     );
 }
@@ -941,6 +946,10 @@ evala(Divide(x^2-z, x-sqrt(z), 'q2'))
 q2
 evala(Divide(x^2-1, x-2, 'q3'))
 q3
+evala(Divide(x^2-2, x-RootOf(t^2-2), 'q4'))
+q4
+evala(Divide(x^2-z, 2*x-2*sqrt(z), 'q5'))
+q5
 :quit
 "#,
     );
@@ -955,6 +964,10 @@ q3
             "sqrt(z)+x",
             "false",
             "q3",
+            "true",
+            "RootOf(_Z^2-2)+x",
+            "true",
+            "sqrt(z)/2+x/2",
         ]
     );
 }
@@ -968,12 +981,14 @@ modp1(Divide(x^2+1, x+2, 'r'), 5)
 r
 modp1(Divide(x^2+2, x+1, 's'), 5)
 s
+modp1(Divide(x^2-1, 0, 'z'), 5)
+z
 :quit
 "#,
     );
     assert_eq!(
         lines,
-        vec!["true", "x^2+4*x+4", "true", "x+3", "false", "s"]
+        vec!["true", "x^2+4*x+4", "true", "x+3", "false", "s", "false", "z"]
     );
 }
 
