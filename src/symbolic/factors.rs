@@ -114,6 +114,53 @@ fn univariate_factors(field: &Field, polynomial: &SparsePoly, variable: &str) ->
     Some(factors_result(element_to_term(field, &unit)?, rendered))
 }
 
+/// Factors a univariate or bivariate polynomial over the finite field,
+/// returning the scalar unit and the irreducible factors with multiplicities.
+/// `Gcd` reuses this to multiply the common factors of two polynomials.
+pub(crate) fn factor_sparse(
+    field: &Field,
+    polynomial: &SparsePoly,
+) -> Option<(Elem, Vec<(SparsePoly, u32)>)> {
+    if polynomial.is_zero() {
+        return Some((field.zero(), Vec::new()));
+    }
+    let variables: Vec<String> = polynomial.variables().into_iter().collect();
+    match variables.as_slice() {
+        [] => {
+            let unit = polynomial.constant_coefficient()?;
+            let unit = berlekamp::element_from_coeff(field, unit)?;
+            Some((unit, Vec::new()))
+        }
+        [variable] => {
+            let coefficients = polynomial.univariate_coeffs(variable)?;
+            let mut terms = Vec::with_capacity(coefficients.len());
+            for coefficient in &coefficients {
+                terms.push(berlekamp::element_from_coeff(field, coefficient)?);
+            }
+            let polynomial = berlekamp::trim_poly(field, terms);
+            let (unit, factors) = berlekamp::factor_with_multiplicity(field, &polynomial)?;
+            let mut rendered = Vec::with_capacity(factors.len());
+            for (factor, exponent) in factors {
+                let term = berlekamp::poly_to_term(field, &factor, variable)?;
+                rendered.push((
+                    SparsePoly::from_term(&term)?.reduce_mod(field.prime)?,
+                    exponent,
+                ));
+            }
+            Some((unit, rendered))
+        }
+        [first, second] => {
+            let (unit, factors) = factor_bivariate(field, polynomial, first, second)?;
+            let mut rendered = Vec::with_capacity(factors.len());
+            for (factor, exponent) in factors {
+                rendered.push((biv_to_sparse(field, &factor, first, second)?, exponent));
+            }
+            Some((unit, rendered))
+        }
+        _ => None,
+    }
+}
+
 // ---------------------------------------------------------------------------
 // Bivariate factorization
 // ---------------------------------------------------------------------------

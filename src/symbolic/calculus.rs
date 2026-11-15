@@ -64,6 +64,7 @@ pub fn command(name: &str, children: &[Term]) -> Option<Term> {
         "combine" => combine(children),
         "factor" => factor_command(children),
         "Factors" => crate::symbolic::factors::command(children),
+        "Gcd" => crate::symbolic::gcd::command(children),
         "normal" => normal_command(children),
         "convert" => convert_command(children),
         "discont" => discont_command(children),
@@ -2562,6 +2563,14 @@ fn mod_command(children: &[Term]) -> Option<Term> {
         return divide_mod_command(args, modulus);
     }
 
+    // `Gcd(a, b[, 's', 't']) mod p` is a finite-field GCD, not a
+    // coefficient-wise reduction.
+    if let Term::Call(name, args) = argument
+        && name == "Gcd"
+    {
+        return crate::symbolic::gcd::mod_command(args, modulus);
+    }
+
     let poly = crate::symbolic::poly::SparsePoly::from_term(argument)?;
     let reduced = poly.reduce_mod(modulus)?;
     Some(reduced.to_term())
@@ -2813,6 +2822,11 @@ fn evala_command(children: &[Term]) -> Option<Term> {
         && name == "Factors"
     {
         return crate::symbolic::factors::evala_command(args);
+    }
+    if let Term::Call(name, args) = &children[0]
+        && name == "Gcd"
+    {
+        return crate::symbolic::gcd::evala_command(args);
     }
     crate::symbolic::absolute_factor::evala(children.first()?)
 }

@@ -859,6 +859,77 @@ fn evala_factors_over_algebraic_and_function_fields() {
 }
 
 #[test]
+fn gcd_is_inert_and_mod_computes_over_finite_fields() {
+    // `Gcd` alone stays unevaluated, with or without cofactor names.
+    assert_eq!(eval("Gcd(x+2, x+3)"), "Gcd(x+2, x+3)");
+    assert_eq!(
+        eval("Gcd(x^2+3*x+2, x^2+4*x+3, 's', 't')"),
+        "Gcd(x^2+3*x+2, x^2+4*x+3, 's', 't')"
+    );
+    // `mod` supplies GF(p); the cofactors are the quotients a/g and b/g.
+    let lines = run(
+        r#"mod(Gcd(x+2, x+3), 7)
+mod(Gcd(x^2+3*x+2, x^2+4*x+3, 's', 't'), 11)
+s
+t
+mod(Gcd((x+1)^2*(x+2), (x+1)*(x+3), 's', 't'), 7)
+s
+t
+mod(Gcd((x+y)*(x+1), (x+y)*(x+2), 's', 't'), 7)
+s
+t
+:quit
+"#,
+    );
+    assert_eq!(
+        lines,
+        vec![
+            "1", "x+1", "x+2", "x+3", "x+1", "x^2+3*x+2", "x+3", "x+y", "x+1", "x+2",
+        ]
+    );
+    // A composite modulus leaves the inert call untouched.
+    assert_eq!(
+        eval("mod(Gcd(x^2+3*x+2, x^2+4*x+3), 9)"),
+        "Gcd(x^2+3*x+2, x^2+4*x+3) mod 9"
+    );
+}
+
+#[test]
+fn modp1_gcd_assigns_the_cofactors() {
+    let lines = run(
+        r#"modp1(Gcd(x^2+3*x+2, x^2+4*x+3, 's', 't'), 11)
+s
+t
+:quit
+"#,
+    );
+    assert_eq!(lines, vec!["x+1", "x+2", "x+3"]);
+}
+
+#[test]
+fn evala_gcd_works_over_quadratic_extensions() {
+    let lines = run(
+        r#"evala(Gcd(x^2-x-2^(1/2)*x+2^(1/2), x^2-2, 's1', 't1'))
+s1
+t1
+evala(Gcd((x^2-z)^2, (x-RootOf(_Z^2-z))^3))
+:quit
+"#,
+    );
+    assert_eq!(
+        lines,
+        vec!["x-sqrt(2)", "x-1", "x+sqrt(2)", "(x-RootOf(_Z^2-z))^2"]
+    );
+    // The rational GCD is still computed, and a non-quadratic extension stays
+    // unevaluated instead of guessing.
+    assert_eq!(eval("evala(Gcd(x^2-2, x^2-3))"), "1");
+    assert_eq!(
+        eval("evala(Gcd(x^3-2, x-RootOf(_Z^3-2)))"),
+        "evala(Gcd(x^3-2, x-RootOf(_Z^3-2)))"
+    );
+}
+
+#[test]
 fn modp1_converts_and_queries() {
     let lines = run(
         r#"a := modp1(x^4-x^2+2, 11)

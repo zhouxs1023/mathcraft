@@ -978,11 +978,14 @@ fn divide_command(args: &[Term], modulus: i128) -> Option<Term> {
 }
 
 fn gcd_command(args: &[Term], modulus: i128, extended: bool) -> Option<Term> {
-    let [left, right, ..] = args else {
+    let [left, right, rest @ ..] = args else {
         return None;
     };
-    let left = argument_polynomial(left, args, modulus)?;
-    let right = argument_polynomial(right, args, modulus)?;
+    // Only the first two arguments are operands; any further arguments name
+    // the cofactors and must not influence the variable inference.
+    let operands = &args[..2];
+    let left = argument_polynomial(left, operands, modulus)?;
+    let right = argument_polynomial(right, operands, modulus)?;
     if extended {
         let (gcd, s, t) = left.gcdex(&right)?;
         if args.len() >= 4 {
@@ -990,7 +993,26 @@ fn gcd_command(args: &[Term], modulus: i128, extended: bool) -> Option<Term> {
         }
         return Some(marker(&gcd));
     }
-    Some(marker(&left.gcd(&right)?))
+    let gcd = left.gcd(&right)?;
+    let names = match rest {
+        [] => None,
+        [s, t] => Some((
+            crate::symbolic::calculus::assignment_name(s)?,
+            crate::symbolic::calculus::assignment_name(t)?,
+        )),
+        _ => return None,
+    };
+    if let Some((s_name, t_name)) = names {
+        // `s` and `t` are the quotients `a/gcd` and `b/gcd`, matching Maple.
+        let (s, s_remainder) = left.divrem(&gcd)?;
+        let (t, t_remainder) = right.divrem(&gcd)?;
+        if !s_remainder.is_zero() || !t_remainder.is_zero() {
+            return None;
+        }
+        crate::symbolic::calculus::queue_assignment(s_name, marker(&s));
+        crate::symbolic::calculus::queue_assignment(t_name, marker(&t));
+    }
+    Some(marker(&gcd))
 }
 
 fn lcm_command(args: &[Term], modulus: i128) -> Option<Term> {

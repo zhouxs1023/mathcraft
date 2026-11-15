@@ -407,6 +407,14 @@ Symbols
       -> true   (then q -> RootOf(_Z^2-2)+x+1)
     evala(Divide(x^2-z, x-sqrt(z), 'q2'))
       -> true   (then q2 -> sqrt(z)+x)
+  Gcd(a, b[, 's', 't']) is inert on its own; mod p, modp1 and evala compute
+  the GCD and bind the cofactors s = a/g and t = b/g only when it succeeds:
+    mod(Gcd(x+2, x+3), 7) -> 1
+    mod(Gcd(x^2+3*x+2, x^2+4*x+3, 's', 't'), 11) -> x+1
+      (then s -> x+2, t -> x+3)
+    evala(Gcd(x^2-x-2^(1/2)*x+2^(1/2), x^2-2, 's1', 't1')) -> x-sqrt(2)
+      (then s1 -> x-1, t1 -> x+sqrt(2))
+    evala(Gcd((x^2-z)^2, (x-RootOf(_Z^2-z))^3)) -> (x-RootOf(_Z^2-z))^2
   normal(f) puts a rational expression over one denominator, cancels the
   factors both sides share and expands them:
     normal(1/(x+1)+1/(x+2)) -> (2*x+3)/(x^2+3*x+2)
@@ -434,7 +442,7 @@ Functions
   exp ln log log2 log10 expm1
   atan2 arctan2 min max mod rem pow nroot surd hypot gcd lcm
   binomial irem iquo evalf expand eval limit diff solve simplify
-  numer denom coeff coeffs lcoeff tcoeff degree ldegree subs collect combine factor AFactor Factors evala Berlekamp Divide normal convert
+  numer denom coeff coeffs lcoeff tcoeff degree ldegree subs collect combine factor AFactor Factors evala Berlekamp Divide Gcd normal convert
   GAMMA fact factorial erf erfc Beta radians degrees
   re Re im Im arg argument conjugate csgn (complex parts)
   BesselJ BesselY BesselI BesselK (real order, arbitrary precision)
