@@ -63,6 +63,7 @@ pub fn command(name: &str, children: &[Term]) -> Option<Term> {
         "collect" => collect(children),
         "combine" => combine(children),
         "factor" => factor_command(children),
+        "Factors" => crate::symbolic::factors::command(children),
         "normal" => normal_command(children),
         "convert" => convert_command(children),
         "discont" => discont_command(children),
@@ -2545,6 +2546,14 @@ fn mod_command(children: &[Term]) -> Option<Term> {
         return crate::symbolic::berlekamp::command(args, modulus);
     }
 
+    // `Factors(a[, K]) mod p` is a finite-field factorization, not a
+    // coefficient-wise reduction.
+    if let Term::Call(name, args) = argument
+        && name == "Factors"
+    {
+        return crate::symbolic::factors::mod_command(args, modulus);
+    }
+
     // `Divide(a, b, 'q') mod p` is field division, not a coefficient-wise
     // reduction.
     if let Term::Call(name, args) = argument
@@ -2799,6 +2808,11 @@ fn evala_command(children: &[Term]) -> Option<Term> {
         && name == "Divide"
     {
         return divide_evala_command(args);
+    }
+    if let Term::Call(name, args) = &children[0]
+        && name == "Factors"
+    {
+        return crate::symbolic::factors::evala_command(args);
     }
     crate::symbolic::absolute_factor::evala(children.first()?)
 }

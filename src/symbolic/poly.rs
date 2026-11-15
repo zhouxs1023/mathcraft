@@ -751,6 +751,58 @@ impl SparsePoly {
         Some(out)
     }
 
+    /// The names of the variables that occur in the monomials.
+    pub(crate) fn variables(&self) -> BTreeSet<String> {
+        let mut variables = BTreeSet::new();
+        for monomial in self.terms.keys() {
+            variables.extend(monomial.keys().cloned());
+        }
+        variables
+    }
+
+    /// The terms of a bivariate polynomial as `(x exponent, y exponent,
+    /// coefficient)`, keeping adjunct (`RootOf`) coefficients intact. `None`
+    /// when a third variable occurs.
+    pub(crate) fn bivariate_coeffs(&self, x: &str, y: &str) -> Option<Vec<(u32, u32, Coeff)>> {
+        let mut out = Vec::with_capacity(self.terms.len());
+        for (monomial, coefficient) in &self.terms {
+            let mut x_power = 0;
+            let mut y_power = 0;
+            for (variable, exponent) in monomial {
+                if variable == x {
+                    x_power = *exponent;
+                } else if variable == y {
+                    y_power = *exponent;
+                } else {
+                    return None;
+                }
+            }
+            out.push((x_power, y_power, coefficient.clone()));
+        }
+        Some(out)
+    }
+
+    /// Builds a bivariate polynomial from `(x exponent, y exponent,
+    /// coefficient)` terms, combining like monomials.
+    pub(crate) fn from_bivariate_terms(
+        x: &str,
+        y: &str,
+        terms: &[(u32, u32, Coeff)],
+    ) -> Option<Self> {
+        let mut out = Self::zero();
+        for (x_power, y_power, coefficient) in terms {
+            let mut monomial = Monomial::new();
+            if *x_power > 0 {
+                monomial.insert(x.to_owned(), *x_power);
+            }
+            if *y_power > 0 {
+                monomial.insert(y.to_owned(), *y_power);
+            }
+            out.insert(monomial, coefficient.clone())?;
+        }
+        Some(out)
+    }
+
     /// The coefficients of this polynomial viewed as a polynomial in
     /// `variable`, lowest degree first, with the remaining variables kept in
     /// the coefficients. Trailing zero coefficients are dropped.

@@ -23,30 +23,30 @@ use crate::symbolic::value::{Rat, Value};
 
 /// An element of `GF(p^k)`: the coefficients in the extension generator,
 /// lowest degree first. The vector always has length `k`.
-type Elem = Vec<i128>;
+pub(crate) type Elem = Vec<i128>;
 
 /// A univariate polynomial over `GF(p^k)`, lowest degree first. The zero
 /// polynomial is the empty vector; a nonzero polynomial is trimmed.
-type Poly = Vec<Elem>;
+pub(crate) type Poly = Vec<Elem>;
 
 /// The finite field the factorization happens in.
-struct Field {
-    prime: i128,
+pub(crate) struct Field {
+    pub(crate) prime: i128,
     /// The monic extension modulus, lowest degree first. For the prime field
     /// this is the linear modulus `[0, 1]`.
-    modulus: Vec<i128>,
+    pub(crate) modulus: Vec<i128>,
     /// `deg(modulus)`: 1 means the prime field itself.
-    degree: usize,
+    pub(crate) degree: usize,
     /// The `RootOf(f(t), t)` term that generated the extension, kept so the
     /// factors can print their coefficients in that generator.
-    root: Option<Term>,
+    pub(crate) root: Option<Term>,
     /// The variable of the `RootOf` modulus. Coefficients with a different
     /// root variable are rejected rather than silently identified.
-    root_variable: Option<String>,
+    pub(crate) root_variable: Option<String>,
 }
 
 impl Field {
-    fn prime_field(prime: i128) -> Self {
+    pub(crate) fn prime_field(prime: i128) -> Self {
         Self {
             prime,
             modulus: vec![0, 1],
@@ -56,38 +56,38 @@ impl Field {
         }
     }
 
-    fn zero(&self) -> Elem {
+    pub(crate) fn zero(&self) -> Elem {
         vec![0; self.degree]
     }
 
-    fn one(&self) -> Elem {
+    pub(crate) fn one(&self) -> Elem {
         let mut value = self.zero();
         value[0] = 1;
         value
     }
 
-    fn constant(&self, value: i128) -> Option<Elem> {
+    pub(crate) fn constant(&self, value: i128) -> Option<Elem> {
         let mut element = self.zero();
         element[0] = value.rem_euclid(self.prime);
         Some(element)
     }
 
-    fn is_zero(&self, element: &Elem) -> bool {
+    pub(crate) fn is_zero(&self, element: &Elem) -> bool {
         element.iter().all(|coefficient| *coefficient == 0)
     }
 
-    fn is_one(&self, element: &Elem) -> bool {
+    pub(crate) fn is_one(&self, element: &Elem) -> bool {
         element.first() == Some(&1) && element.iter().skip(1).all(|value| *value == 0)
     }
 
-    fn add(&self, left: &Elem, right: &Elem) -> Option<Elem> {
+    pub(crate) fn add(&self, left: &Elem, right: &Elem) -> Option<Elem> {
         left.iter()
             .zip(right)
             .map(|(a, b)| add_residue(*a, *b, self.prime))
             .collect()
     }
 
-    fn neg(&self, value: &Elem) -> Option<Elem> {
+    pub(crate) fn neg(&self, value: &Elem) -> Option<Elem> {
         value
             .iter()
             .map(|coefficient| {
@@ -100,11 +100,11 @@ impl Field {
             .collect()
     }
 
-    fn sub(&self, left: &Elem, right: &Elem) -> Option<Elem> {
+    pub(crate) fn sub(&self, left: &Elem, right: &Elem) -> Option<Elem> {
         self.add(left, &self.neg(right)?)
     }
 
-    fn mul(&self, left: &Elem, right: &Elem) -> Option<Elem> {
+    pub(crate) fn mul(&self, left: &Elem, right: &Elem) -> Option<Elem> {
         let mut product = vec![0i128; 2 * self.degree - 1];
         for (i, a) in left.iter().enumerate() {
             if *a == 0 {
@@ -123,7 +123,7 @@ impl Field {
 
     /// Reduces a polynomial in the generator to a representative of degree
     /// below `self.degree`.
-    fn reduce_element(&self, mut coefficients: Vec<i128>) -> Option<Elem> {
+    pub(crate) fn reduce_element(&self, mut coefficients: Vec<i128>) -> Option<Elem> {
         while coefficients.len() > self.degree {
             let top = coefficients.len() - 1;
             let coefficient = coefficients[top];
@@ -144,7 +144,7 @@ impl Field {
         Some(coefficients)
     }
 
-    fn inv(&self, value: &Elem) -> Option<Elem> {
+    pub(crate) fn inv(&self, value: &Elem) -> Option<Elem> {
         if self.is_zero(value) {
             return None;
         }
@@ -190,7 +190,7 @@ pub fn command(args: &[Term], modulus: i128) -> Option<Term> {
 }
 
 /// Reads the optional `K = RootOf(f(t), t)` argument.
-fn field_from_extension(extension: &Term, prime: i128) -> Option<Field> {
+pub(crate) fn field_from_extension(extension: &Term, prime: i128) -> Option<Field> {
     let sparse = SparsePoly::from_term(extension)?.reduce_mod(prime)?;
     let Coeff::Adjunct {
         modulus,
@@ -245,7 +245,7 @@ fn input_polynomial(term: &Term, variable: &str, field: &Field) -> Option<Poly> 
     Some(trim_poly(field, polynomial))
 }
 
-fn element_from_coeff(field: &Field, coefficient: &Coeff) -> Option<Elem> {
+pub(crate) fn element_from_coeff(field: &Field, coefficient: &Coeff) -> Option<Elem> {
     match coefficient {
         Coeff::Rational(value) => {
             if value.den == 1 {
@@ -288,7 +288,7 @@ fn element_from_coeff(field: &Field, coefficient: &Coeff) -> Option<Elem> {
 }
 
 /// Berlekamp's algorithm. `polynomial` must be monic, square-free and nonzero.
-fn factor_polynomial(field: &Field, polynomial: &Poly) -> Option<Vec<Poly>> {
+pub(crate) fn factor_polynomial(field: &Field, polynomial: &Poly) -> Option<Vec<Poly>> {
     let polynomial = trim_poly(field, polynomial.clone());
     if polynomial.is_empty() {
         return None;
@@ -379,6 +379,94 @@ fn factor_polynomial(field: &Field, polynomial: &Poly) -> Option<Vec<Poly>> {
         return None;
     }
     Some(factors)
+}
+
+/// The irreducible factorization of an arbitrary nonzero polynomial, with
+/// multiplicities. The returned unit is the leading coefficient; every factor
+/// is monic. This is the general entry point used by `Factors`; `Berlekamp`
+/// keeps its stricter monic square-free contract through [`factor_polynomial`].
+pub(crate) fn factor_with_multiplicity(
+    field: &Field,
+    polynomial: &Poly,
+) -> Option<(Elem, Vec<(Poly, u32)>)> {
+    let polynomial = trim_poly(field, polynomial.clone());
+    if polynomial.is_empty() {
+        return None;
+    }
+    let unit = polynomial.last()?.clone();
+    let monic = poly_monic(field, &polynomial)?;
+    if monic.len() == 1 {
+        return Some((unit, Vec::new()));
+    }
+    let factors = squarefree_factor(field, &monic)?;
+    Some((unit, factors))
+}
+
+/// Yun's square-free decomposition, with the characteristic-`p` branch for a
+/// part whose derivative vanishes. Returns monic irreducible factors with
+/// their multiplicities.
+fn squarefree_factor(field: &Field, monic: &Poly) -> Option<Vec<(Poly, u32)>> {
+    let mut factors = Vec::new();
+    let derivative = poly_derivative(field, monic)?;
+    let mut common = poly_gcd(field, monic, &derivative)?;
+    let mut part = poly_divrem(field, monic, &common)?.0;
+    let mut multiplicity = 1u32;
+    while part.len() > 1 {
+        let shared = poly_gcd(field, &part, &common)?;
+        let squarefree = poly_divrem(field, &part, &shared)?.0;
+        if squarefree.len() > 1 {
+            let mut irreducibles = factor_polynomial(field, &squarefree)?;
+            irreducibles.sort_by(compare_factors);
+            for factor in irreducibles {
+                factors.push((factor, multiplicity));
+            }
+        }
+        part = shared;
+        common = poly_divrem(field, &common, &part)?.0;
+        multiplicity = multiplicity.checked_add(1)?;
+    }
+    if common.len() > 1 {
+        // The leftover part is a `p`-th power: take its p-th root and multiply
+        // every exponent by p.
+        let prime = usize::try_from(field.prime).ok()?;
+        let degree = common.len() - 1;
+        if degree % prime != 0 {
+            return None;
+        }
+        let mut root = Vec::with_capacity(degree / prime + 1);
+        for index in (0..=degree).step_by(prime) {
+            root.push(field_pth_root(field, common.get(index)?)?);
+        }
+        let root = trim_poly(field, root);
+        let prime = u32::try_from(field.prime).ok()?;
+        for (factor, exponent) in squarefree_factor(field, &root)? {
+            factors.push((factor, exponent.checked_mul(prime)?));
+        }
+    }
+    Some(factors)
+}
+
+/// `value^exponent` in the finite field.
+fn field_pow(field: &Field, value: &Elem, mut exponent: u128) -> Option<Elem> {
+    let mut result = field.one();
+    let mut base = value.clone();
+    while exponent > 0 {
+        if exponent & 1 == 1 {
+            result = field.mul(&result, &base)?;
+        }
+        exponent >>= 1;
+        if exponent > 0 {
+            base = field.mul(&base, &base)?;
+        }
+    }
+    Some(result)
+}
+
+/// The unique `p`-th root of `value` in `GF(p^d)`, namely `value^(p^(d-1))`.
+fn field_pth_root(field: &Field, value: &Elem) -> Option<Elem> {
+    let prime = u128::try_from(field.prime).ok()?;
+    let exponent = prime.checked_pow(u32::try_from(field.degree).ok()?.saturating_sub(1))?;
+    field_pow(field, value, exponent)
 }
 
 /// The nullspace of a square matrix over the field, as polynomial coefficient
@@ -511,7 +599,7 @@ fn next_u64(state: &mut u64) -> u64 {
     value ^ (value >> 31)
 }
 
-fn trim_poly(field: &Field, mut polynomial: Poly) -> Poly {
+pub(crate) fn trim_poly(field: &Field, mut polynomial: Poly) -> Poly {
     while polynomial
         .last()
         .is_some_and(|coefficient| field.is_zero(coefficient))
@@ -521,7 +609,7 @@ fn trim_poly(field: &Field, mut polynomial: Poly) -> Poly {
     polynomial
 }
 
-fn poly_add(field: &Field, left: &Poly, right: &Poly) -> Option<Poly> {
+pub(crate) fn poly_add(field: &Field, left: &Poly, right: &Poly) -> Option<Poly> {
     let mut out = vec![field.zero(); left.len().max(right.len())];
     for (index, coefficient) in left.iter().enumerate() {
         out[index] = field.add(&out[index], coefficient)?;
@@ -532,7 +620,7 @@ fn poly_add(field: &Field, left: &Poly, right: &Poly) -> Option<Poly> {
     Some(trim_poly(field, out))
 }
 
-fn poly_sub(field: &Field, left: &Poly, right: &Poly) -> Option<Poly> {
+pub(crate) fn poly_sub(field: &Field, left: &Poly, right: &Poly) -> Option<Poly> {
     let negated = right
         .iter()
         .map(|coefficient| field.neg(coefficient))
@@ -540,7 +628,7 @@ fn poly_sub(field: &Field, left: &Poly, right: &Poly) -> Option<Poly> {
     poly_add(field, left, &negated)
 }
 
-fn poly_scale(field: &Field, polynomial: &Poly, scalar: &Elem) -> Option<Poly> {
+pub(crate) fn poly_scale(field: &Field, polynomial: &Poly, scalar: &Elem) -> Option<Poly> {
     let scaled = polynomial
         .iter()
         .map(|coefficient| field.mul(coefficient, scalar))
@@ -548,7 +636,7 @@ fn poly_scale(field: &Field, polynomial: &Poly, scalar: &Elem) -> Option<Poly> {
     Some(trim_poly(field, scaled))
 }
 
-fn poly_mul(field: &Field, left: &Poly, right: &Poly) -> Option<Poly> {
+pub(crate) fn poly_mul(field: &Field, left: &Poly, right: &Poly) -> Option<Poly> {
     if left.is_empty() || right.is_empty() {
         return Some(Vec::new());
     }
@@ -562,7 +650,7 @@ fn poly_mul(field: &Field, left: &Poly, right: &Poly) -> Option<Poly> {
     Some(trim_poly(field, out))
 }
 
-fn poly_divrem(field: &Field, dividend: &Poly, divisor: &Poly) -> Option<(Poly, Poly)> {
+pub(crate) fn poly_divrem(field: &Field, dividend: &Poly, divisor: &Poly) -> Option<(Poly, Poly)> {
     let divisor = trim_poly(field, divisor.clone());
     if divisor.is_empty() {
         return None;
@@ -586,17 +674,17 @@ fn poly_divrem(field: &Field, dividend: &Poly, divisor: &Poly) -> Option<(Poly, 
     Some((trim_poly(field, quotient), remainder))
 }
 
-fn poly_mod(field: &Field, dividend: &Poly, divisor: &Poly) -> Option<Poly> {
+pub(crate) fn poly_mod(field: &Field, dividend: &Poly, divisor: &Poly) -> Option<Poly> {
     Some(poly_divrem(field, dividend, divisor)?.1)
 }
 
-fn poly_monic(field: &Field, polynomial: &Poly) -> Option<Poly> {
+pub(crate) fn poly_monic(field: &Field, polynomial: &Poly) -> Option<Poly> {
     let polynomial = trim_poly(field, polynomial.clone());
     let inverse = field.inv(polynomial.last()?)?;
     poly_scale(field, &polynomial, &inverse)
 }
 
-fn poly_gcd(field: &Field, left: &Poly, right: &Poly) -> Option<Poly> {
+pub(crate) fn poly_gcd(field: &Field, left: &Poly, right: &Poly) -> Option<Poly> {
     let mut left = trim_poly(field, left.clone());
     let mut right = trim_poly(field, right.clone());
     while !right.is_empty() {
@@ -611,7 +699,7 @@ fn poly_gcd(field: &Field, left: &Poly, right: &Poly) -> Option<Poly> {
     }
 }
 
-fn poly_powmod(field: &Field, base: &Poly, mut exponent: u128, modulus: &Poly) -> Option<Poly> {
+pub(crate) fn poly_powmod(field: &Field, base: &Poly, mut exponent: u128, modulus: &Poly) -> Option<Poly> {
     let mut accumulator = vec![field.one()];
     let mut square = poly_mod(field, base, modulus)?;
     while exponent > 0 {
@@ -626,7 +714,7 @@ fn poly_powmod(field: &Field, base: &Poly, mut exponent: u128, modulus: &Poly) -
     Some(accumulator)
 }
 
-fn poly_derivative(field: &Field, polynomial: &Poly) -> Option<Poly> {
+pub(crate) fn poly_derivative(field: &Field, polynomial: &Poly) -> Option<Poly> {
     let mut out = vec![field.zero(); polynomial.len().saturating_sub(1)];
     for (index, coefficient) in polynomial.iter().enumerate().skip(1) {
         let factor = field.constant(i128::try_from(index).ok()?)?;
@@ -635,7 +723,7 @@ fn poly_derivative(field: &Field, polynomial: &Poly) -> Option<Poly> {
     Some(trim_poly(field, out))
 }
 
-fn compare_factors(left: &Poly, right: &Poly) -> Ordering {
+pub(crate) fn compare_factors(left: &Poly, right: &Poly) -> Ordering {
     left.len().cmp(&right.len()).then_with(|| {
         for (a, b) in left.iter().zip(right) {
             let ordering = a.cmp(b);
@@ -647,7 +735,7 @@ fn compare_factors(left: &Poly, right: &Poly) -> Ordering {
     })
 }
 
-fn poly_to_term(field: &Field, factor: &Poly, variable: &str) -> Option<Term> {
+pub(crate) fn poly_to_term(field: &Field, factor: &Poly, variable: &str) -> Option<Term> {
     if field.degree == 1 {
         let coefficients: Vec<i128> = factor.iter().map(|element| element[0]).collect();
         return Some(ModPoly::new(field.prime, variable, coefficients)?.to_term());

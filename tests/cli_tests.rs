@@ -803,6 +803,62 @@ fn inert_power_computes_under_mod_and_modp1() {
 }
 
 #[test]
+fn factors_is_inert_and_mod_factors_over_finite_fields() {
+    // `Factors` alone stays unevaluated, with or without an extension.
+    assert_eq!(eval("Factors(2*x^2+6*x+6)"), "Factors(2*x^2+6*x+6)");
+    assert_eq!(
+        eval("Factors(2*x^2+6*x+6, RootOf(t^2+t+1,t))"),
+        "Factors(2*x^2+6*x+6, RootOf(t^2+t+1, t))"
+    );
+    // `mod` supplies GF(p): a unit first, then [factor, exponent] pairs.
+    assert_eq!(
+        eval("mod(Factors(2*x^2+6*x+6),7)"),
+        "[2, [[x+4, 1], [x+6, 1]]]"
+    );
+    assert_eq!(
+        eval("mod(Factors(x^5+1),2)"),
+        "[1, [[x+1, 1], [x^4+x^3+x^2+x+1, 1]]]"
+    );
+    // An extension `K = RootOf(...)` keeps the factors over GF(p^d).
+    assert_eq!(
+        eval("mod(Factors(x^5+1, RootOf(x^2+x+1)),2)"),
+        "[1, [[x+1, 1], [x^2+RootOf(_Z^2+_Z+1)*x+1, 1], [x^2+(RootOf(_Z^2+_Z+1)+1)*x+1, 1]]]"
+    );
+    // Bivariate inputs use Kronecker substitution and recover the factors.
+    assert_eq!(
+        eval("mod(Factors(x*y^7+x^4*y^2+3*y^5+3*x^3+2*x*y^2+6),7)"),
+        "[1, [[x*y^2+3, 1], [y^5+x^3+2, 1]]]"
+    );
+    assert_eq!(
+        eval("mod(Factors(x^2+2*x*y+y^2+x+y+1, RootOf(t^2+t+1,t)),5)"),
+        "[1, [[y+x+4*RootOf(t^2+t+1, t), 1], [y+x+(RootOf(t^2+t+1, t)+1), 1]]]"
+    );
+    // Repeated factors keep their multiplicities, including p-th powers.
+    assert_eq!(
+        eval("mod(Factors((x+1)^2*(x+2)),2)"),
+        "[1, [[x, 1], [x+1, 2]]]"
+    );
+    assert_eq!(eval("mod(Factors((x+1)^4),2)"), "[1, [[x+1, 4]]]");
+}
+
+#[test]
+fn evala_factors_over_algebraic_and_function_fields() {
+    assert_eq!(
+        eval("evala(Factors(2*x^2-1, RootOf(x^2-2)))"),
+        "[2, [[x-RootOf(x^2-2)/2, 1], [x+(RootOf(x^2-2))/2, 1]]]"
+    );
+    assert_eq!(
+        eval("evala(Factors(x*y^2-1, RootOf(y^2-x,y)))"),
+        "[x, [[y-RootOf(y^2-x, y)/x, 1], [y+(RootOf(y^2-x, y))/x, 1]]]"
+    );
+    // Unsupported shapes stay inert instead of guessing.
+    assert_eq!(
+        eval("evala(Factors(x^3-2, RootOf(x^2-2)))"),
+        "evala(Factors(x^3-2, RootOf(x^2-2)))"
+    );
+}
+
+#[test]
 fn modp1_converts_and_queries() {
     let lines = run(
         r#"a := modp1(x^4-x^2+2, 11)

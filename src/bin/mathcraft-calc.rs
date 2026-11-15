@@ -388,6 +388,18 @@ Symbols
       -> {{x+RootOf(t^2+t+1, t), x+RootOf(t^2+t+1, t)+1,
           x^2+x+RootOf(t^2+t+1, t), x^2+x+RootOf(t^2+t+1, t)+1}}
   Non-monic or repeated input and composite moduli stay unevaluated
+  Factors(a[, K]) is inert; mod p factors over GF(p), or over the extension
+  K=RootOf(f, t), and answers [unit, [[factor, exponent], ...]]:
+    mod(Factors(2*x^2+6*x+6), 7) -> [2, [[x+4, 1], [x+6, 1]]]
+    mod(Factors(x^5+1, RootOf(x^2+x+1)), 2)
+      -> [1, [[x+1, 1], [x^2+RootOf(_Z^2+_Z+1)*x+1, 1],
+              [x^2+(RootOf(_Z^2+_Z+1)+1)*x+1, 1]]]
+    mod(Factors(x*y^7+x^4*y^2+3*y^5+3*x^3+2*x*y^2+6), 7)
+      -> [1, [[x*y^2+3, 1], [y^5+x^3+2, 1]]]
+  evala(Factors(a, K)) factors quadratics over algebraic/function fields:
+    evala(Factors(2*x^2-1, RootOf(x^2-2)))
+      -> [2, [[x-RootOf(x^2-2)/2, 1], [x+(RootOf(x^2-2))/2, 1]]]
+  modp1(Factors(a), p) keeps its flat unit/factor/exponent sequence
   Divide(a, b, 'q') is inert on its own; mod p, modp1 and evala perform the
   exact division, answer true/false and bind q to the quotient only on success:
     mod(Divide(x^3+x^2+2*x+3, x+2, 'q'), 5) -> true   (then q -> x^2+4*x+4)
@@ -422,7 +434,7 @@ Functions
   exp ln log log2 log10 expm1
   atan2 arctan2 min max mod rem pow nroot surd hypot gcd lcm
   binomial irem iquo evalf expand eval limit diff solve simplify
-  numer denom coeff coeffs lcoeff tcoeff degree ldegree subs collect combine factor AFactor evala Berlekamp Divide normal convert
+  numer denom coeff coeffs lcoeff tcoeff degree ldegree subs collect combine factor AFactor Factors evala Berlekamp Divide normal convert
   GAMMA fact factorial erf erfc Beta radians degrees
   re Re im Im arg argument conjugate csgn (complex parts)
   BesselJ BesselY BesselI BesselK (real order, arbitrary precision)

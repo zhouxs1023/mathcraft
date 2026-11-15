@@ -36,6 +36,7 @@ pub mod convert;
 pub mod diff;
 pub mod expand;
 pub mod factor;
+pub mod factors;
 pub mod identity;
 pub mod int;
 pub mod legendre;
