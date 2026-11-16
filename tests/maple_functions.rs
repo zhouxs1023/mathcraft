@@ -783,6 +783,47 @@ fn polynomial_rem_gcd_lcm() {
 }
 
 #[test]
+fn polynomial_gcd_lcm_match_maple_examples() {
+    // Arbitrary arity, with the sign of each input respected.
+    assert_eq!(symbolic("lcm(6, -8, 3, 4, 12)"), "24");
+
+    // Multivariate GCD and LCM.
+    assert_eq!(symbolic("gcd(x^2-y^2, x^3-y^3)"), "x-y");
+    assert_eq!(symbolic("lcm(x^2-y^2, x^3-y^3)"), "(x+y)*(x^3-y^3)");
+
+    // Algebraic coefficients: numeric radicals stay exact.
+    assert_eq!(
+        symbolic("gcd(x^2-x*3^(1/2)-2^(1/2)*x+2^(1/2)*3^(1/2), x^2-2)"),
+        "x-sqrt(2)"
+    );
+    // A non-algebraic object is frozen and treated as an indeterminate.
+    assert_eq!(
+        symbolic("gcd(sin(x)^2-2, RootOf(x^2-2)-sin(x))"),
+        "sin(x)-RootOf(_Z^2-2)"
+    );
+    // A symbolic radical belongs to the coefficient field Q(sqrt(x)).
+    assert_eq!(symbolic("gcd(y^2-1/x, y-1/sqrt(x))"), "y-1/sqrt(x)");
+}
+
+#[test]
+fn polynomial_roots_match_maple_examples() {
+    assert_eq!(symbolic("psqrt(9)"), "3");
+    assert_eq!(symbolic("proot(9, 2)"), "3");
+    assert_eq!(symbolic("proot(27, 3)"), "3");
+    assert_eq!(symbolic("psqrt(x^2+2*x*y+y^2)"), "x+y");
+    assert_eq!(symbolic("psqrt(9*x^2+12*x*y+4*y^2)"), "3*x+2*y");
+    assert_eq!(symbolic("proot(x^3+3*x^2+3*x+1, 3)"), "x+1");
+    assert_eq!(symbolic("psqrt(x^2-y^2)"), "_NOSQRT");
+    assert_eq!(
+        symbolic("proot(81*x^4+108*x^3+54*x^2+12*x+1, 4)"),
+        "3*x+1"
+    );
+    assert_eq!(symbolic("psqrt(x+y)"), "_NOSQRT");
+    assert_eq!(symbolic("proot(x+y, 3)"), "_NOROOT");
+    assert_eq!(symbolic("proot(x^3+y^3, 3)"), "_NOROOT");
+}
+
+#[test]
 fn rsolve_constant_coefficients() {
     assert_eq!(symbolic("rsolve({f(n)=2*f(n-1), f(0)=3}, f)"), "3*2^n");
     assert_eq!(

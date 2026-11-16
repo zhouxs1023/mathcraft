@@ -23,9 +23,7 @@ use crate::dag::symbol::OpKind;
 use crate::packages;
 use crate::symbolic::convert::coefficients_term;
 use crate::symbolic::diff::{self, mentions};
-use crate::symbolic::factor::{
-    coefficients, free_variables, poly_divmod, poly_mul, poly_to_term, trim,
-};
+use crate::symbolic::factor::{coefficients, free_variables, poly_divmod, poly_to_term};
 use crate::symbolic::identity;
 use crate::symbolic::int;
 use crate::symbolic::linear_algebra;
@@ -76,8 +74,9 @@ pub fn command(name: &str, children: &[Term]) -> Option<Term> {
             .map(keep),
         "LegendreP" | "LegendreQ" => crate::symbolic::legendre::command(name, children),
         "rem" => polynomial_rem_command(children),
-        "gcd" => polynomial_gcd_command(children),
-        "lcm" => polynomial_lcm_command(children),
+        "gcd" => crate::symbolic::poly_gcd::gcd_command(children),
+        "lcm" => crate::symbolic::poly_gcd::lcm_command(children),
+        "psqrt" | "proot" => crate::symbolic::poly_root::command(name, children),
         "series" => series_command(children)
             .map(|t| identity::simplify(&t))
             .map(keep),
@@ -4194,63 +4193,14 @@ fn polynomial_rem_command(children: &[Term]) -> Option<Term> {
     Some(poly_to_term(&remainder, &variable))
 }
 
-/// `gcd(a, b)`: polynomial GCD, or the integer GCD when both arguments are
-/// numbers. The result is normalized over the integers when the inputs have
-/// integer coefficients (primitive part, positive leading coefficient, with
-/// the common content retained), matching Maple's polynomial normalization.
-fn polynomial_gcd_command(children: &[Term]) -> Option<Term> {
-    polynomial_common_command(children, ContentCombine::Gcd)
-}
-
-/// `lcm(a, b)`: polynomial LCM, or the integer LCM when both arguments are
-/// numbers.
-fn polynomial_lcm_command(children: &[Term]) -> Option<Term> {
-    polynomial_common_command(children, ContentCombine::Lcm)
-}
-
-#[derive(Clone, Copy)]
-enum ContentCombine {
-    Gcd,
-    Lcm,
-}
-
-fn polynomial_common_command(children: &[Term], combine: ContentCombine) -> Option<Term> {
-    let [left, right] = children else {
-        return None;
-    };
-    if numeric_term(left) && numeric_term(right) {
-        let name = match combine {
-            ContentCombine::Gcd => "gcd",
-            ContentCombine::Lcm => "lcm",
-        };
-        return numeric_builtin(name, children);
-    }
-    let variable = single_variable(children)?;
-    let left_poly = coefficients(left, &variable)?;
-    let right_poly = coefficients(right, &variable)?;
-    let gcd = poly_gcd(&left_poly, &right_poly)?;
-    let result = match combine {
-        ContentCombine::Gcd => gcd,
-        ContentCombine::Lcm => {
-            if poly_is_zero(&left_poly) || poly_is_zero(&right_poly) {
-                return Some(Term::Num(Value::from_int(0)));
-            }
-            let product = poly_mul(&left_poly, &right_poly)?;
-            let (quotient, _) = poly_divmod(&product, &gcd)?;
-            quotient
-        }
-    };
-    let normalized = normalize_polynomial(&result, &left_poly, &right_poly, combine)?;
-    Some(poly_to_term(&normalized, &variable))
-}
-
 /// True when the term has no free symbols and can be folded to a number.
 fn numeric_term(term: &Term) -> bool {
     collapse(term).ok().flatten().is_some()
 }
 
-/// Runs a numeric fallback through the ordinary builtins, so `gcd(48, 18)`
-/// answers `6` even when only the symbolic pipeline is in use.
+/// Runs a numeric fallback through the ordinary builtins, so `rem(48, 18)`
+/// keeps its historical float-remainder behaviour even when only the symbolic
+/// pipeline is in use.
 fn numeric_builtin(name: &str, children: &[Term]) -> Option<Term> {
     let args = children
         .iter()
@@ -4272,135 +4222,6 @@ fn single_variable(children: &[Term]) -> Option<String> {
     } else {
         None
     }
-}
-
-fn poly_is_zero(poly: &[Rat]) -> bool {
-    poly.iter().all(|coefficient| coefficient.num == 0)
-}
-
-/// Euclid's algorithm over the rationals, normalized to a monic polynomial.
-fn poly_gcd(left: &[Rat], right: &[Rat]) -> Option<Vec<Rat>> {
-    let mut a = trim(left.to_vec());
-    let mut b = trim(right.to_vec());
-    while !poly_is_zero(&b) {
-        let (_, remainder) = poly_divmod(&a, &b)?;
-        a = b;
-        b = remainder;
-    }
-    if poly_is_zero(&a) {
-        return Some(vec![Rat::from_int(0)]);
-    }
-    monic(&a)
-}
-
-fn monic(poly: &[Rat]) -> Option<Vec<Rat>> {
-    let poly = trim(poly.to_vec());
-    if poly_is_zero(&poly) {
-        return Some(poly);
-    }
-    let leading = *poly.last()?;
-    poly.iter()
-        .map(|coefficient| coefficient.div(leading))
-        .collect()
-}
-
-/// Normalizes `poly` for a GCD/LCM result.
-///
-/// With integer inputs the primitive integer polynomial (positive leading
-/// coefficient) is multiplied by the GCD or LCM of the input contents, so
-/// `gcd(2*x+2, 4*x+4)` is `2*x+2` rather than `x+1`. Rational inputs fall back
-/// to the monic representative.
-fn normalize_polynomial(
-    poly: &[Rat],
-    left: &[Rat],
-    right: &[Rat],
-    combine: ContentCombine,
-) -> Option<Vec<Rat>> {
-    let (Some(left_content), Some(right_content)) = (integer_content(left), integer_content(right))
-    else {
-        return monic(poly);
-    };
-    let primitive = primitive_integer(poly)?;
-    let content = match combine {
-        ContentCombine::Gcd => gcd_u128(left_content, right_content),
-        ContentCombine::Lcm => lcm_u128(left_content, right_content)?,
-    };
-    let content = i128::try_from(content).ok()?;
-    if content <= 1 {
-        return Some(primitive);
-    }
-    primitive
-        .iter()
-        .map(|coefficient| coefficient.mul(Rat::from_int(content)))
-        .collect()
-}
-
-/// Content of a polynomial with integer coefficients: the GCD of its
-/// coefficient magnitudes. `None` when a coefficient is not an integer.
-fn integer_content(poly: &[Rat]) -> Option<u128> {
-    let mut content = 0u128;
-    for coefficient in poly {
-        if coefficient.num == 0 {
-            continue;
-        }
-        if coefficient.den != 1 {
-            return None;
-        }
-        content = gcd_u128(content, coefficient.num.unsigned_abs());
-    }
-    Some(content)
-}
-
-/// Clears denominators, removes the integer content and fixes the sign so the
-/// leading coefficient is positive.
-fn primitive_integer(poly: &[Rat]) -> Option<Vec<Rat>> {
-    let poly = trim(poly.to_vec());
-    if poly_is_zero(&poly) {
-        return Some(poly);
-    }
-    let mut denominator_lcm = 1u128;
-    for coefficient in &poly {
-        denominator_lcm = lcm_u128(denominator_lcm, coefficient.den.unsigned_abs())?;
-    }
-    let mut integers = Vec::with_capacity(poly.len());
-    for coefficient in &poly {
-        let denominator = coefficient.den.unsigned_abs();
-        let factor = i128::try_from(denominator_lcm.checked_div(denominator)?).ok()?;
-        integers.push(coefficient.num.checked_mul(factor)?);
-    }
-    let mut content = 0u128;
-    for value in &integers {
-        content = gcd_u128(content, value.unsigned_abs());
-    }
-    if content == 0 {
-        return Some(vec![Rat::from_int(0)]);
-    }
-    let content = i128::try_from(content).ok()?;
-    if integers.last().is_some_and(|value| *value < 0) {
-        for value in &mut integers {
-            *value = value.checked_neg()?;
-        }
-    }
-    integers
-        .iter()
-        .map(|value| value.checked_div(content).map(Rat::from_int))
-        .collect()
-}
-
-const fn gcd_u128(mut a: u128, mut b: u128) -> u128 {
-    while b != 0 {
-        let remainder = a % b;
-        a = b;
-        b = remainder;
-    }
-    a
-}
-
-fn lcm_u128(a: u128, b: u128) -> Option<u128> {
-    if a == 0 || b == 0 {
-        return Some(0);
-    }
-    a.checked_div(gcd_u128(a, b))?.checked_mul(b)
 }
 
 /// `fdiscont` — numerically find discontinuities (full Maple form).

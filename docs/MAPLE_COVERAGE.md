@@ -28,10 +28,10 @@ Anything exported only from `src/symbolic/mod.rs` and not referenced by those th
 - **A conservative assumption system is wired**: `assume`, `forget`, `is`, `coulditbe` and the `assuming` operator, with the properties feeding `simplify` (§1.8).
 - **Set/list literals and relational syntax parse**: `{a,b}`, `[a,b]`, `<`, `<=`, `>`, `>=`, `<>`, `::` and `assuming` (§1.8).
 - **Five substantial modules are library-only**: `special_fn`, `statistics`, `plot`, `control_flow`, and `packages`.
-- The wired core is strongest for: exact rational arithmetic, elementary functions, basic differentiation, basic polynomial rewriting, univariate polynomial `rem`/`gcd`/`lcm`, integer number theory, small exact matrices, and first/second-order constant-coefficient recurrences.
+- The wired core is strongest for: exact rational arithmetic, elementary functions, basic differentiation, basic polynomial rewriting, univariate polynomial `rem`, multivariate/algebraic polynomial `gcd`/`lcm`/`psqrt`/`proot`, integer number theory, small exact matrices, and first/second-order constant-coefficient recurrences.
 - The largest gaps are: assumptions, general equation solving, general recurrence solving, integration techniques, ODE/PDE solving, asymptotic/series/transforms, arbitrary-precision/complex `evalf`, plotting, and Maple package breadth.
 - Several wired names are **not Maple names** or have **different Maple semantics**; the most important remaining ones are `MatrixMultiply`, `MatrixRank`, and the `J/Y/I/K` Bessel aliases.
-- **Track B corrections are in place**: polynomial `rem`/`gcd`/`lcm`, `erfc`, limited `rsolve`, exact `Eigenvalues`/`Eigenvectors`/`NullSpace` for supported shapes, and corrected `special_fn` formulas with regression tests.
+- **Track B corrections are in place**: polynomial `rem`/`gcd`/`lcm`, `psqrt`/`proot`, `erfc`, limited `rsolve`, exact `Eigenvalues`/`Eigenvectors`/`NullSpace` for supported shapes, and corrected `special_fn` formulas with regression tests.
 
 ---
 
@@ -117,8 +117,10 @@ Anything exported only from `src/symbolic/mod.rs` and not referenced by those th
 | `bernoulli` | ✅ | Bernoulli numbers and polynomials, `B_1 = -1/2` | Exact results that overflow `i128` stay unevaluated |
 | `fibonacci` | ✅ | Fibonacci numbers and polynomials | Exact results that overflow `i128` stay unevaluated; negative indices stay unevaluated |
 | `numbpart` | ✅ | Integer partition counts, with optional maximum part | Exact results that overflow `i128` stay unevaluated |
-| `gcd` | ⚠️ | Univariate polynomial GCD with Maple-style content normalization, plus numeric fallback | One free variable only; multivariate GCDs are not implemented |
-| `lcm` | ⚠️ | Univariate polynomial LCM with Maple-style content normalization, plus numeric fallback | One free variable only; multivariate LCMs are not implemented |
+| `gcd` | ⚠️ | Multivariate polynomial GCD with Maple-style normalization: an integer-coefficient result is primitive and unit-normal times the GCD of the contents, a rational/algebraic result is monic, and `gcd(a, b, 's', 't')` assigns `s = a/g`, `t = b/g`. Coefficients may be rationals, radicals, `RootOf`, or symbolic radicals such as `sqrt(x)`; non-algebraic subterms such as `sin(x)` are frozen and treated as indeterminates. Arbitrary arity, plus the integer fallback | The chosen main variable drives the recursive tower-field computation, so a common factor that lives only in the other variables can be missed; the input must be a polynomial, otherwise the command raises an error |
+| `lcm` | ⚠️ | Multivariate polynomial LCM with the same normalization and coefficient field as `gcd`, for arbitrary arity, plus the integer fallback | Same main-variable limitation as `gcd`; a non-polynomial argument raises an error |
+| `psqrt` | ✅ | Exact polynomial square root when the input is a perfect square, otherwise `_NOSQRT`, as in `psqrt(x^2+2*x*y+y^2) -> x+y` and `psqrt(x^2-y^2) -> _NOSQRT` | Rational-coefficient polynomials only; non-polynomial input also answers `_NOSQRT` |
+| `proot` | ✅ | Exact `n`-th polynomial root when the input is an `n`-th power, otherwise `_NOROOT`, as in `proot(27, 3) -> 3` and `proot(x^3+y^3, 3) -> _NOROOT` | Rational-coefficient polynomials only; a non-polynomial input or an invalid exponent answers `_NOROOT` |
 
 The implementation lives in `src/packages/number_theory/`: `divisors.rs` holds the totient/divisor/Möbius commands, `primes.rs` holds the prime and integer-arithmetic commands, `residues.rs` holds the quadratic-symbol/order/primitive-root/Carmichael/modular-root commands, `combinatorics.rs` holds the Bernoulli/Fibonacci/partition commands, and `factorization.rs` holds the shared deterministic factorizer. Maple's `LegendreP` and `LegendreQ` live in `src/symbolic/legendre.rs`.
 
@@ -454,7 +456,7 @@ These are the most important compatibility issues to fix or document.
 
 ## 5. Known correctness caveats in the wired surface
 
-1. **`rem`/`gcd`/`lcm` are univariate.** Polynomial `rem(a, b, x)` and polynomial `gcd`/`lcm` work for one free variable. The two-argument numeric `rem` keeps the float-remainder fallback, and multivariate polynomial GCD/LCM are unsupported.
+1. **`rem` stays univariate; `gcd`/`lcm` are multivariate but main-variable driven.** Polynomial `rem(a, b, x)` works for one free variable, and the two-argument numeric `rem` keeps the float-remainder fallback. Polynomial `gcd`/`lcm` accept multivariate and algebraic-coefficient input, but the recursive tower-field computation is organized around one chosen main variable, so a common factor confined to the remaining variables can be missed.
 2. **`rsolve` is deliberately partial.** It covers first- and second-order constant-coefficient recurrences with constant forcing and initial conditions; higher order, variable coefficients, nonconstant forcing, and systems stay unevaluated.
 3. **`Eigenvalues`/`Eigenvectors` are exact only for supported shapes.** They handle 1×1, 2×2, and triangular matrices. Larger non-triangular matrices and defective triangular matrices stay unevaluated rather than returning a wrong answer. `NullSpace` is general for exact numeric matrices.
 4. **`special_fn` is corrected but still library-only.** The known-wrong formulas were replaced and tested, but the module remains unreachable from the calculator; several helpers are real-branch or convergence-region limited.
@@ -490,7 +492,7 @@ Choose the track(s) to work on next.
 - [ ] Replace `packages` placeholders or hide them from the public API.
 
 ### Track B — Fix correctness first (highest trust impact) — completed
-- [x] Fix `rem` vs polynomial remainder, and `gcd`/`lcm` semantics (univariate polynomials; numeric fallback retained).
+- [x] Fix `rem` vs polynomial remainder, and `gcd`/`lcm` semantics (multivariate and algebraic polynomials; numeric fallback retained).
 - [x] Add `erfc` to `call_builtin` with a stable numeric implementation.
 - [x] Implement `rsolve` for first/second-order constant-coefficient recurrences; leave unsupported shapes unevaluated.
 - [x] Implement `Eigenvalues`, `Eigenvectors`, `NullSpace` for exact small/triangular matrices.

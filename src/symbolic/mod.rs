@@ -46,6 +46,8 @@ pub mod modp1;
 pub mod normal;
 pub mod pipeline;
 pub mod poly;
+mod poly_gcd;
+mod poly_root;
 pub mod render;
 pub mod simplify;
 pub mod simplify_options;

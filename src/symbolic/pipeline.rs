@@ -314,6 +314,14 @@ pub fn collapse(term: &Term) -> Result<Option<Value>, String> {
             Ok(Some(value))
         }
         Term::Call(name, children) => {
+            // `gcd`/`lcm` report a domain error by handing back this marker;
+            // turning it into `Err` here lets the CLI print the message once,
+            // instead of leaving a placeholder in the answer.
+            if name == "__error"
+                && let [Term::Var(message)] = children.as_slice()
+            {
+                return Err(message.clone());
+            }
             // An equation stays symbolic: `x=2` is a statement, not a value,
             // even when both sides are plain numbers (`5=2`).
             if name == "eq" && children.len() == 2 {

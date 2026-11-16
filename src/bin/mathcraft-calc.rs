@@ -449,7 +449,7 @@ Functions
   arcsin arccos arctan arccot arcsec arccsc asin acos atan
   arcsinh arccosh arctanh arccoth arcsech arccsch asinh acosh atanh
   exp ln log log2 log10 expm1
-  atan2 arctan2 min max mod rem pow nroot surd hypot gcd lcm
+  atan2 arctan2 min max mod rem pow nroot surd hypot gcd lcm psqrt proot
   binomial irem iquo evalf expand eval limit diff solve simplify
   numer denom coeff coeffs lcoeff tcoeff degree ldegree subs collect combine factor AFactor Factors evala Berlekamp Divide Gcd normal convert
   sum product mul Product GAMMA fact factorial erf erfc Beta radians degrees
@@ -461,6 +461,8 @@ Functions
 
 Notes
   mod is floored (the result carries the divisor's sign): -10 mod 3 -> 2
+  psqrt(p) and proot(p, n) return an exact polynomial root, or _NOSQRT /
+    _NOROOT when p is not that power
   irem/iquo are truncated: -7 = iquo(-7,2)*2 + irem(-7,2) -> -3 and -1
   evalf(x) forces a float (f64 caps the precision at ~15-17 digits)
   logarithms follow Maple's branch onto the complex plane: ln(-1) -> I*pi,

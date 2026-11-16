@@ -930,6 +930,56 @@ evala(Gcd((x^2-z)^2, (x-RootOf(_Z^2-z))^3))
 }
 
 #[test]
+fn lowercase_gcd_lcm_and_polynomial_roots() {
+    let lines = run(
+        r#"gcd(6, -8, a, b)
+a
+b
+gcd(x^2-y^2, x^3-y^3, c, d)
+c
+d
+lcm(6, -8, 3, 4, 12)
+lcm(x^2-y^2, x^3-y^3)
+gcd(x^2-x*3^(1/2)-2^(1/2)*x+2^(1/2)*3^(1/2), x^2-2)
+gcd(sin(x)^2-2, RootOf(x^2-2)-sin(x))
+gcd(y^2-1/x, y-1/sqrt(x))
+psqrt(x^2+2*x*y+y^2)
+proot(81*x^4+108*x^3+54*x^2+12*x+1, 4)
+psqrt(x^2-y^2)
+proot(x+y, 3)
+:quit
+"#,
+    );
+    assert_eq!(
+        lines,
+        vec![
+            "2",
+            "3",
+            "-4",
+            "x-y",
+            "x+y",
+            "x^2+x*y+y^2",
+            "24",
+            "(x+y)*(x^3-y^3)",
+            "x-sqrt(2)",
+            "sin(x)-RootOf(_Z^2-2)",
+            "y-1/sqrt(x)",
+            "x+y",
+            "3*x+1",
+            "_NOSQRT",
+            "_NOROOT",
+        ]
+    );
+    // A denominator that depends on the polynomial variable is not a
+    // polynomial coefficient, so the command reports an error.
+    let error = eval("gcd(y^2-1/x^2, y-1/x)");
+    assert!(
+        error.contains("arguments should be polynomials"),
+        "{error}"
+    );
+}
+
+#[test]
 fn modp1_converts_and_queries() {
     let lines = run(
         r#"a := modp1(x^4-x^2+2, 11)

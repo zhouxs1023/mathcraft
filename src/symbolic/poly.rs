@@ -33,6 +33,10 @@ type Monomial = BTreeMap<String, u32>;
 /// by repeated multiplication must not exhaust memory on a typo.
 const MAX_POW: u32 = 1024;
 
+/// Iteration cap for the polynomial `n`-th root. Each step adds one term, so a
+/// normal input needs far fewer; the cap only stops a pathological loop.
+const MAX_ROOT_STEPS: usize = 4096;
+
 /// The coefficient of a monomial, exact at all times.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Coeff {
@@ -648,6 +652,105 @@ impl SparsePoly {
         }
     }
 
+    /// Whether every coefficient is an integer rational. `RootOf` adjuncts
+    /// count as non-integer.
+    pub(crate) fn is_integer(&self) -> bool {
+        self.terms.values().all(|coefficient| match coefficient {
+            Coeff::Rational(value) => value.den == 1,
+            Coeff::Adjunct { .. } => false,
+        })
+    }
+
+    /// The content of an integer polynomial: the GCD of its coefficient
+    /// magnitudes. `None` when a coefficient is not an integer.
+    pub(crate) fn integer_content(&self) -> Option<u128> {
+        let mut content = 0u128;
+        for coefficient in self.terms.values() {
+            let Coeff::Rational(value) = coefficient else {
+                return None;
+            };
+            if value.num == 0 {
+                continue;
+            }
+            if value.den != 1 {
+                return None;
+            }
+            content = gcd_u128(content, value.num.unsigned_abs());
+        }
+        Some(content)
+    }
+
+    /// Clears denominators, removes the integer content and fixes the sign so
+    /// the leading coefficient is positive. `None` when a coefficient is an
+    /// adjunct or an arithmetic operation overflows.
+    pub(crate) fn primitive_unit_integer(&self) -> Option<Self> {
+        if self.is_zero() {
+            return Some(Self::zero());
+        }
+        let mut denominator_lcm = 1u128;
+        for coefficient in self.terms.values() {
+            let Coeff::Rational(value) = coefficient else {
+                return None;
+            };
+            denominator_lcm = lcm_u128(denominator_lcm, value.den.unsigned_abs())?;
+        }
+        let mut integers: BTreeMap<Monomial, i128> = BTreeMap::new();
+        let mut content = 0u128;
+        for (monomial, coefficient) in &self.terms {
+            let Coeff::Rational(value) = coefficient else {
+                return None;
+            };
+            let denominator = value.den.unsigned_abs();
+            let factor = i128::try_from(denominator_lcm.checked_div(denominator)?).ok()?;
+            let integer = value.num.checked_mul(factor)?;
+            content = gcd_u128(content, integer.unsigned_abs());
+            integers.insert(monomial.clone(), integer);
+        }
+        if content == 0 {
+            return Some(Self::zero());
+        }
+        let leading_is_negative = self
+            .leading_term()
+            .and_then(|(monomial, _)| integers.get(monomial))
+            .is_some_and(|value| *value < 0);
+        let content = i128::try_from(content).ok()?;
+        let mut out = Self::zero();
+        for (monomial, integer) in integers {
+            let integer = if leading_is_negative {
+                integer.checked_neg()?
+            } else {
+                integer
+            };
+            out.terms.insert(
+                monomial,
+                Coeff::Rational(Rat::from_int(integer.checked_div(content)?)),
+            );
+        }
+        Some(out)
+    }
+
+    /// Multiplies every coefficient by `factor`.
+    pub(crate) fn scale(&self, factor: Rat) -> Option<Self> {
+        let mut out = Self::zero();
+        for (monomial, coefficient) in &self.terms {
+            let scaled = coefficient.mul(&Coeff::Rational(factor))?;
+            if !scaled.is_zero() {
+                out.terms.insert(monomial.clone(), scaled);
+            }
+        }
+        Some(out)
+    }
+
+    /// Exact division, or `None` when the remainder is nonzero.
+    pub(crate) fn divide_exact(&self, divisor: &Self) -> Option<Self> {
+        let (quotient, remainder) = self.divrem(divisor)?;
+        if remainder.is_zero() {
+            Some(quotient)
+        } else {
+            None
+        }
+    }
+
     /// The coefficients of a univariate polynomial in `variable`, lowest
     /// degree first. `None` when a term mentions another variable or has a
     /// non-rational coefficient (an adjunct).
@@ -1038,6 +1141,78 @@ impl SparsePoly {
         Some(accumulator)
     }
 
+    /// The exact `n`-th root of this polynomial when one exists over the
+    /// rationals, as in Maple's `psqrt`/`proot`.
+    ///
+    /// The leading term of a power is the power of the leading term, so the
+    /// root is built one term at a time: strip the leading term's `n`-th root,
+    /// then divide each remainder's leading term by `n*q0^(n-1)`.
+    #[must_use]
+    pub fn nth_root(&self, n: u32) -> Option<Self> {
+        if n == 0 || n > MAX_POW {
+            return None;
+        }
+        if n == 1 {
+            return Some(self.clone());
+        }
+        if self.is_zero() {
+            return Some(Self::zero());
+        }
+        if let Some(constant) = self.as_constant() {
+            return Some(Self::constant(constant.nth_root(n)?));
+        }
+
+        let (leading_monomial, leading_coefficient) = self.leading_term()?;
+        let Coeff::Rational(leading_rational) = leading_coefficient else {
+            return None;
+        };
+        let leading_root = leading_rational.nth_root(n)?;
+        let mut root_monomial = Monomial::new();
+        for (name, exponent) in leading_monomial {
+            if !exponent.is_multiple_of(n) {
+                return None;
+            }
+            root_monomial.insert(name.clone(), exponent / n);
+        }
+
+        let mut root = Self::zero();
+        root.terms
+            .insert(root_monomial.clone(), Coeff::Rational(leading_root));
+
+        // The denominator of every later term is `n * q0^(n-1)`.
+        let mut root_power = Monomial::new();
+        for (name, exponent) in &root_monomial {
+            root_power.insert(name.clone(), exponent.checked_mul(n - 1)?);
+        }
+        let denominator = leading_root
+            .pow_int(i64::from(n) - 1)?
+            .mul(Rat::from_int(i128::from(n)))?;
+
+        for _ in 0..MAX_ROOT_STEPS {
+            let power = root.pow(n)?;
+            if power == *self {
+                return Some(root);
+            }
+            let remainder = self.sub(&power)?;
+            if remainder.is_zero() {
+                return Some(root);
+            }
+            let (remainder_monomial, remainder_coefficient) = remainder.leading_term()?;
+            let Coeff::Rational(remainder_rational) = remainder_coefficient else {
+                return None;
+            };
+            let monomial = monomial_quotient(remainder_monomial, &root_power)?;
+            // A term that is not smaller than the leading term would either
+            // change the leading term or repeat forever.
+            if compare_monomials(&monomial, &root_monomial) != Ordering::Less {
+                return None;
+            }
+            let coefficient = remainder_rational.div(denominator)?;
+            root.terms.insert(monomial, Coeff::Rational(coefficient));
+        }
+        None
+    }
+
     /// Lifts a term into a polynomial, or `None` when it is not one. A
     /// `RootOf(f, t)` becomes an adjunct coefficient, reduced by its own
     /// modulus; `reduce_mod` turns it into a finite-field element.
@@ -1395,6 +1570,22 @@ fn coefficient_is_positive(coefficient: &Coeff) -> bool {
 
 fn is_one_term(term: &Term) -> bool {
     matches!(term, Term::Num(Value::Exact(value)) if *value == Rat::from_int(1))
+}
+
+fn gcd_u128(mut a: u128, mut b: u128) -> u128 {
+    while b != 0 {
+        let remainder = a % b;
+        a = b;
+        b = remainder;
+    }
+    a
+}
+
+fn lcm_u128(a: u128, b: u128) -> Option<u128> {
+    if a == 0 || b == 0 {
+        return Some(0);
+    }
+    a.checked_div(gcd_u128(a, b))?.checked_mul(b)
 }
 
 #[cfg(test)]
