@@ -419,6 +419,15 @@ Symbols
   factors both sides share and expands them:
     normal(1/(x+1)+1/(x+2)) -> (2*x+3)/(x^2+3*x+2)
     normal((x^2-1)/(x-1)) -> x+1          normal(1/x+1/x) -> 2/x
+  sum(f, k=m..n) computes a closed-form formula for the sum; Product is inert:
+    sum(k, k=1..n) -> n*(n+1)/2           sum(k^2, k=1..n) -> n*(n+1)*(2*n+1)/6
+  product(f, k=m..n) computes a closed-form formula for the product:
+    product(k, k=1..n) -> factorial(n)    product(k^2, k=1..4) -> 576
+    product(k, k=m..n) -> GAMMA(n+1)/GAMMA(m)
+    product(2*k+1, k=1..4) -> 945
+  mul(f, k=m..n) multiplies a finite sequence explicitly:
+    mul(x+k, k=0..2) -> x*(x+1)*(x+2)     mul(k^2, k=1..4) -> 576
+  Product(f, k=m..n) is inert and stays unevaluated
   convert(f, form[, x]) rewrites f into another form, as Maple does:
     convert(sin(x), exp) -> (exp(I*x)-exp(-(I*x)))/(2*I)
     convert(exp(I*x), trig) -> cos(x)+I*sin(x)
@@ -443,7 +452,7 @@ Functions
   atan2 arctan2 min max mod rem pow nroot surd hypot gcd lcm
   binomial irem iquo evalf expand eval limit diff solve simplify
   numer denom coeff coeffs lcoeff tcoeff degree ldegree subs collect combine factor AFactor Factors evala Berlekamp Divide Gcd normal convert
-  GAMMA fact factorial erf erfc Beta radians degrees
+  sum product mul Product GAMMA fact factorial erf erfc Beta radians degrees
   re Re im Im arg argument conjugate csgn (complex parts)
   BesselJ BesselY BesselI BesselK (real order, arbitrary precision)
       also spelled J Y I K; a bare I is still the imaginary unit

@@ -91,6 +91,9 @@ pub fn command(name: &str, children: &[Term]) -> Option<Term> {
         "product" => product_command(children)
             .map(|t| identity::simplify(&t))
             .map(keep),
+        "mul" => mul_command(children)
+            .map(|t| identity::simplify(&t))
+            .map(keep),
         "Product" => product_inert(children),
         "Matrix" => linear_algebra::linear_algebra_command("Matrix", children),
         "Vector" => linear_algebra::linear_algebra_command("Vector", children),
@@ -2460,8 +2463,276 @@ fn sum_command(children: &[Term]) -> Option<Term> {
     None
 }
 
-/// `product(f, i=m..n)` — symbolic product.
+/// `product(f, k)`, `product(f, k=m..n)`, `product(f, k=alpha)`, or
+/// `product(f, k=expr)` — symbolic product.
 fn product_command(children: &[Term]) -> Option<Term> {
+    if children.len() != 2 {
+        return None;
+    }
+    let f = &children[0];
+    let binding = &children[1];
+
+    // Indefinite product: `product(f, k)` where the binding is a bare variable.
+    if let Term::Var(variable) = binding {
+        return product_indefinite(f, variable);
+    }
+
+    // Definite product: `product(f, k = bound)`.
+    let Term::Call(name, args) = binding else {
+        return None;
+    };
+    if name != "eq" || args.len() != 2 {
+        return None;
+    }
+    let Term::Var(variable) = &args[0] else {
+        return None;
+    };
+    let bound = &args[1];
+
+    // Range product: `product(f, k=m..n)`.
+    if let Term::Call(op, range_args) = bound
+        && op == ".."
+        && range_args.len() == 2
+    {
+        let lo = &range_args[0];
+        let hi = &range_args[1];
+        return product_definite_range(f, variable, lo, hi);
+    }
+
+    // Product over the roots of a polynomial: `product(f, k=alpha)` where
+    // `alpha` is a `RootOf`. Maple multiplies `f` over every root of the
+    // defining polynomial; that needs a resultant, so it stays unevaluated
+    // here rather than guessing.
+    if let Term::Call(root_name, _) = bound
+        && root_name == "RootOf"
+    {
+        return None;
+    }
+
+    // Expression bound: `product(f, k=expr)` substitutes `expr` for `k` in `f`.
+    Some(substitute(f, variable, bound))
+}
+
+/// Indefinite product: a `g` with `g(k+1)/g(k) = f(k)`.
+fn product_indefinite(f: &Term, variable: &str) -> Option<Term> {
+    // product(k, k) = GAMMA(k)
+    if is_power_of_var(f, variable) {
+        let p = power_of_var(f, variable)?;
+        let gamma_k = Term::Call("GAMMA".to_owned(), vec![Term::Var(variable.to_owned())]);
+        return Some(if p == 1 {
+            gamma_k
+        } else {
+            Term::Op(OpKind::Pow, vec![gamma_k, Term::Num(Value::from_int(p))])
+        });
+    }
+
+    // product(c, k) = c^k for a constant `c`.
+    if !diff::mentions(f, variable) {
+        return Some(Term::Op(
+            OpKind::Pow,
+            vec![f.clone(), Term::Var(variable.to_owned())],
+        ));
+    }
+
+    // product(a*k + b, k) = a^k * GAMMA(k + b/a).
+    if let Some((a, b)) = extract_linear_coeffs(f, variable) {
+        let k_var = Term::Var(variable.to_owned());
+        let b_over_a = b.div(a)?;
+        let gamma_k = Term::Call(
+            "GAMMA".to_owned(),
+            vec![Term::Op(
+                OpKind::Add,
+                vec![k_var, Term::Num(Value::Exact(b_over_a))],
+            )],
+        );
+        // When a == 1 the a^k factor is 1 and can be dropped.
+        if a == Rat::from_int(1) {
+            return Some(gamma_k);
+        }
+        let a_pow_k = Term::Op(OpKind::Pow, vec![Term::Num(Value::Exact(a)), Term::Var(variable.to_owned())]);
+        return Some(Term::Op(OpKind::Mul, vec![a_pow_k, gamma_k]));
+    }
+
+    None
+}
+
+/// Definite product over a range `k = lo..hi`.
+fn product_definite_range(f: &Term, variable: &str, lo: &Term, hi: &Term) -> Option<Term> {
+    // Numeric bounds: evaluate directly when the range is small.
+    if let (Some(m), Some(n)) = (integer_value(lo), integer_value(hi)) {
+        if m == n + 1 {
+            return Some(Term::Num(Value::from_int(1)));
+        }
+        if m > n + 1 {
+            // product(f, k=m..n) = 1/product(f, k=n+1..m-1)
+            let recip = product_definite_range(
+                f,
+                variable,
+                &Term::Num(Value::from_int(n + 1)),
+                &Term::Num(Value::from_int(m - 1)),
+            )?;
+            return Some(Term::Op(
+                OpKind::Div,
+                vec![Term::Num(Value::from_int(1)), recip],
+            ));
+        }
+        if n - m < 100 {
+            return Some(product_numeric_range(f, variable, m, n));
+        }
+    }
+
+    // product(k, k=0..n) = 0 (the first factor is 0).
+    if matches!(lo, Term::Num(Value::Exact(n)) if n.num == 0 && n.den == 1)
+        && is_power_of_var(f, variable)
+    {
+        return Some(Term::Num(Value::from_int(0)));
+    }
+
+    // product(k, k=1..n) = n!
+    if is_power_of_var(f, variable) {
+        let p = power_of_var(f, variable)?;
+        if p == 1 {
+            if matches!(lo, Term::Num(Value::Exact(n)) if n.num == 1 && n.den == 1) {
+                return Some(Term::Call("factorial".to_owned(), vec![hi.clone()]));
+            }
+            // product(k, k=m..n) = GAMMA(n+1) / GAMMA(m)
+            let gamma_num = Term::Call(
+                "GAMMA".to_owned(),
+                vec![Term::Op(OpKind::Add, vec![hi.clone(), Term::Num(Value::from_int(1))])],
+            );
+            let gamma_den = Term::Call("GAMMA".to_owned(), vec![lo.clone()]);
+            return Some(Term::Op(OpKind::Div, vec![gamma_num, gamma_den]));
+        }
+        // product(k^p, k=m..n) = (product(k, k=m..n))^p
+        let base = product_definite_range(&Term::Var(variable.to_owned()), variable, lo, hi)?;
+        return Some(Term::Op(
+            OpKind::Pow,
+            vec![base, Term::Num(Value::from_int(p))],
+        ));
+    }
+
+    // product(c, k=m..n) = c^(n-m+1)
+    if !diff::mentions(f, variable) {
+        let count = Term::Op(
+            OpKind::Add,
+            vec![
+                Term::Op(OpKind::Sub, vec![hi.clone(), lo.clone()]),
+                Term::Num(Value::from_int(1)),
+            ],
+        );
+        return Some(Term::Op(OpKind::Pow, vec![f.clone(), count]));
+    }
+
+    // product(a*k + b, k=m..n) = a^(n+1-m) * GAMMA(n+1+b/a) / GAMMA(m+b/a)
+    if let Some((a, b)) = extract_linear_coeffs(f, variable) {
+        let b_over_a = b.div(a)?;
+        // When a == 1 and b is an integer, use factorial for a cleaner answer:
+        // product(k+b, k=m..n) = (n+b)! / (m+b-1)!
+        if a == Rat::from_int(1) && b.den == 1 {
+            let b_int = b.num;
+            let hi_plus_b = Term::Op(OpKind::Add, vec![hi.clone(), Term::Num(Value::from_int(b_int))]);
+            let m_plus_b_minus_1 = Term::Op(OpKind::Add, vec![
+                Term::Op(OpKind::Sub, vec![lo.clone(), Term::Num(Value::from_int(1))]),
+                Term::Num(Value::from_int(b_int)),
+            ]);
+            let hi_fact = Term::Call("factorial".to_owned(), vec![hi_plus_b]);
+            let lo_fact = Term::Call("factorial".to_owned(), vec![m_plus_b_minus_1]);
+            return Some(Term::Op(OpKind::Div, vec![hi_fact, lo_fact]));
+        }
+        let gamma_num = Term::Call(
+            "GAMMA".to_owned(),
+            vec![Term::Op(
+                OpKind::Add,
+                vec![
+                    hi.clone(),
+                    Term::Num(Value::Exact(b_over_a.add(Rat::from_int(1))?)),
+                ],
+            )],
+        );
+        let gamma_den = Term::Call(
+            "GAMMA".to_owned(),
+            vec![Term::Op(OpKind::Add, vec![lo.clone(), Term::Num(Value::Exact(b_over_a))])],
+        );
+        let ratio = Term::Op(OpKind::Div, vec![gamma_num, gamma_den]);
+        // When a == 1 the a^(n+1-m) factor is 1 and can be dropped.
+        if a == Rat::from_int(1) {
+            return Some(ratio);
+        }
+        let count = Term::Op(
+            OpKind::Add,
+            vec![
+                Term::Op(OpKind::Sub, vec![hi.clone(), lo.clone()]),
+                Term::Num(Value::from_int(1)),
+            ],
+        );
+        let a_pow = Term::Op(OpKind::Pow, vec![Term::Num(Value::Exact(a)), count]);
+        return Some(Term::Op(OpKind::Mul, vec![a_pow, ratio]));
+    }
+
+    None
+}
+
+/// Extract the coefficients `a`, `b` of `a*k + b` in `f`.
+fn extract_linear_coeffs(f: &Term, variable: &str) -> Option<(Rat, Rat)> {
+    match f {
+        Term::Op(OpKind::Add, args) => {
+            let mut a = Rat::from_int(0);
+            let mut b = Rat::from_int(0);
+            for arg in args {
+                let (pa, pb) = extract_linear_coeffs(arg, variable)?;
+                a = a.add(pa)?;
+                b = b.add(pb)?;
+            }
+            Some((a, b))
+        }
+        Term::Op(OpKind::Sub, args) if args.len() == 2 => {
+            let (pa, pb) = extract_linear_coeffs(&args[0], variable)?;
+            let (na, nb) = extract_linear_coeffs(&args[1], variable)?;
+            Some((pa.sub(na)?, pb.sub(nb)?))
+        }
+        Term::Op(OpKind::Mul, args) if args.len() == 2 => {
+            // c * variable
+            if let (Term::Num(Value::Exact(c)), Term::Var(v)) = (&args[0], &args[1]) {
+                if v == variable && c.den == 1 {
+                    return Some((Rat::new(c.num, 1)?, Rat::from_int(0)));
+                }
+            }
+            if let (Term::Var(v), Term::Num(Value::Exact(c))) = (&args[0], &args[1]) {
+                if v == variable && c.den == 1 {
+                    return Some((Rat::new(c.num, 1)?, Rat::from_int(0)));
+                }
+            }
+            // c * (a*k + b)
+            if let Term::Num(Value::Exact(c)) = &args[0] {
+                let (pa, pb) = extract_linear_coeffs(&args[1], variable)?;
+                let ca = Rat::new(c.num, c.den)?.mul(pa)?;
+                let cb = Rat::new(c.num, c.den)?.mul(pb)?;
+                return Some((ca, cb));
+            }
+            None
+        }
+        Term::Num(Value::Exact(c)) => Some((Rat::from_int(0), Rat::new(c.num, c.den)?)),
+        Term::Var(v) if v == variable => Some((Rat::from_int(1), Rat::from_int(0))),
+        _ => None,
+    }
+}
+
+/// Evaluate `product(f, k=m..n)` by direct multiplication for a small range.
+fn product_numeric_range(f: &Term, variable: &str, m: i128, n: i128) -> Term {
+    let mut result = Term::Num(Value::from_int(1));
+    for k in m..=n {
+        let k_term = Term::Num(Value::from_int(k));
+        let substituted = substitute(f, variable, &k_term);
+        result = Term::Op(OpKind::Mul, vec![result, substituted]);
+    }
+    identity::simplify(&result)
+}
+
+/// `mul(f, k=m..n)` — explicit product of a finite sequence.
+///
+/// Unlike `product`, which computes a closed-form formula, `mul` always
+/// multiplies the values out: `mul(x+k, k=0..2)` is `x*(x+1)*(x+2)`.
+fn mul_command(children: &[Term]) -> Option<Term> {
     if children.len() != 2 {
         return None;
     }
@@ -2476,33 +2747,29 @@ fn product_command(children: &[Term]) -> Option<Term> {
     let Term::Var(variable) = &args[0] else {
         return None;
     };
-    let hi = match &args[1] {
-        Term::Call(op, range_args) if op == ".." && range_args.len() == 2 => &range_args[1],
-        _ => return None,
+    let Term::Call(op, range_args) = &args[1] else {
+        return None;
     };
-
-    // product(k, k=1..n) = n!  (works for numeric or symbolic n)
-    if is_power_of_var(f, variable) {
-        let p = power_of_var(f, variable)?;
-        if p == 1 {
-            let hi_term = match hi {
-                Term::Num(Value::Exact(n)) if n.den == 1 => Term::Num(Value::from_int(n.num)),
-                _ => hi.clone(),
-            };
-            return Some(Term::Call("factorial".to_owned(), vec![hi_term]));
-        }
+    if op != ".." || range_args.len() != 2 {
+        return None;
     }
-
-    // product of a constant c, k=1..n = c^n
-    if !diff::mentions(f, variable) {
-        let n_term = match hi {
-            Term::Num(Value::Exact(n)) if n.den == 1 => Term::Num(Value::from_int(n.num)),
-            _ => hi.clone(),
-        };
-        return Some(Term::Op(OpKind::Pow, vec![f.clone(), n_term]));
+    let lo = integer_value(&range_args[0])?;
+    let hi = integer_value(&range_args[1])?;
+    if lo > hi {
+        // mul(f, k=m..n) with m > n is the empty product = 1.
+        return Some(Term::Num(Value::from_int(1)));
     }
-
-    None
+    if hi - lo > 1000 {
+        // Too many factors to expand explicitly.
+        return None;
+    }
+    let mut result = Term::Num(Value::from_int(1));
+    for k in lo..=hi {
+        let k_term = Term::Num(Value::from_int(k));
+        let substituted = substitute(f, variable, &k_term);
+        result = Term::Op(OpKind::Mul, vec![result, substituted]);
+    }
+    Some(result)
 }
 
 /// `Power` — inert form of a power (display only, does not compute).
@@ -2621,8 +2888,6 @@ fn product_inert(children: &[Term]) -> Option<Term> {
     if children.len() != 2 {
         return None;
     }
-    let f = &children[0];
-    let binding = &children[1];
     Some(Term::Call("Product".to_owned(), children.to_vec()))
 }
 
@@ -2904,7 +3169,8 @@ fn divide_laurent(numerator: &Term, denominator: &Term) -> Option<(Term, Term)> 
         if divisor_power == 0 {
             continue;
         }
-        let Some(leading_coefficient) = denominator_coefficients.get(&divisor_power).cloned() else {
+        let Some(leading_coefficient) = denominator_coefficients.get(&divisor_power).cloned()
+        else {
             continue;
         };
         // A rational unit can be divided out exactly. A leading coefficient

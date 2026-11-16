@@ -201,9 +201,7 @@ pub fn raw_render(term: &Term, digits: usize) -> String {
                     raw_at(&args[0], PREC_EQ + 1, digits),
                     raw_at(&args[1], PREC_EQ + 1, digits)
                 )
-            } else if matches!(name.as_str(), "lt" | "gt" | "le" | "ge" | "ne")
-                && args.len() == 2
-            {
+            } else if matches!(name.as_str(), "lt" | "gt" | "le" | "ge" | "ne") && args.len() == 2 {
                 let symbol = match name.as_str() {
                     "lt" => "<",
                     "gt" => ">",
@@ -255,7 +253,9 @@ pub fn raw_render(term: &Term, digits: usize) -> String {
                 )
             } else if (name == "fact" || name == "factorial") && args.len() == 1 {
                 // `a!` reads better than `fact(a)`, and `a!` re-parses as itself.
-                format!("{}!", factor_text(&args[0], digits))
+                // The argument must be a single unit: `5*x!` is `5*(x!)`, so a
+                // product such as `(5*x)!` needs brackets.
+                format!("{}!", raw_at(&args[0], PREC_MUL + 1, digits))
             } else if name == "log" && args.len() == 1 {
                 format!("ln({})", raw_at(&args[0], PREC_ADD, digits))
             } else if (name == "log" || name == "Log") && args.len() == 2 {

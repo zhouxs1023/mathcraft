@@ -359,6 +359,177 @@ fn product_symbolic() {
     );
 }
 
+#[test]
+fn product_indefinite() {
+    // product(k, k) = GAMMA(k)
+    let result = symbolic("product(k, k)");
+    assert!(
+        result.contains("GAMMA") || result.contains("Gamma"),
+        "unexpected indefinite product: {result}"
+    );
+    // product(k^2, k) = GAMMA(k)^2
+    let result = symbolic("product(k^2, k)");
+    assert!(
+        result.contains("GAMMA") || result.contains("Gamma"),
+        "unexpected indefinite product: {result}"
+    );
+    // product(c, k) = c^k for constant c
+    let result = symbolic("product(2, k)");
+    assert_eq!(result, "2^k");
+}
+
+#[test]
+fn product_definite_numeric() {
+    // product(k, k=1..4) = 24
+    assert_eq!(symbolic("product(k, k=1..4)"), "24");
+    // product(k^2, k=1..4) = 576
+    assert_eq!(symbolic("product(k^2, k=1..4)"), "576");
+    // product(2, k=1..5) = 32
+    assert_eq!(symbolic("product(2, k=1..5)"), "32");
+    // product(1/k, k=1..4) = 1/24
+    assert_eq!(symbolic("product(1/k, k=1..4)"), "1/24");
+}
+
+#[test]
+fn product_definite_symbolic() {
+    // product(k, k=m..n) = GAMMA(n+1) / GAMMA(m)
+    let result = symbolic("product(k, k=m..n)");
+    assert!(
+        result.contains("GAMMA") || result.contains("Gamma") || result.contains("factorial") || result.contains("!"),
+        "unexpected product: {result}"
+    );
+    // product(c, k=m..n) = c^(n-m+1)
+    let result = symbolic("product(2, k=m..n)");
+    assert!(result.contains("^"), "unexpected product: {result}");
+    // product(k, k=x..5*x) = GAMMA(5*x+1)/GAMMA(x)
+    let result = symbolic("product(k, k=x..5*x)");
+    assert!(
+        result.contains("GAMMA") || result.contains("Gamma") || result.contains("factorial"),
+        "unexpected product: {result}"
+    );
+}
+
+#[test]
+fn product_linear() {
+    // product(2*k+1, k=1..4) = 3*5*7*9 = 945
+    assert_eq!(symbolic("product(2*k+1, k=1..4)"), "945");
+    // product(k+1, k=1..n) = (n+1)!
+    let result = symbolic("product(k+1, k=1..n)");
+    assert!(
+        result.contains("factorial") || result.contains("!"),
+        "unexpected product: {result}"
+    );
+}
+
+#[test]
+fn product_inert() {
+    // Product stays unevaluated
+    let result = symbolic("Product(k, k=1..n)");
+    assert!(
+        result.contains("Product"),
+        "unexpected inert product: {result}"
+    );
+}
+
+#[test]
+fn product_inert_forms() {
+    // Product is inert for all binding forms
+    assert!(symbolic("Product(k, k)").contains("Product"));
+    assert!(symbolic("Product(k, k=1..n)").contains("Product"));
+    assert!(symbolic("Product(k, k=RootOf(x^2+1))").contains("Product"));
+    assert!(symbolic("Product(k, k=3)").contains("Product"));
+}
+
+#[test]
+fn product_expression_bound() {
+    // product(f, k=expr) substitutes expr for k
+    let result = symbolic("product(k^2, k=3)");
+    assert_eq!(result, "9");
+    let result = symbolic("product(k+1, k=5)");
+    assert_eq!(result, "6");
+}
+
+#[test]
+fn product_maple_examples() {
+    // product(k^2, k=1..4) = 576
+    assert_eq!(symbolic("product(k^2, k=1..4)"), "576");
+    // product(k, k=1..4) = 24
+    assert_eq!(symbolic("product(k, k=1..4)"), "24");
+    // product(2, k=1..5) = 32
+    assert_eq!(symbolic("product(2, k=1..5)"), "32");
+    // product(1/k, k=1..4) = 1/24
+    assert_eq!(symbolic("product(1/k, k=1..4)"), "1/24");
+    // product(2*k+1, k=1..4) = 945
+    assert_eq!(symbolic("product(2*k+1, k=1..4)"), "945");
+    // product(k*x, k=1..5) = 120*x^5
+    let result = symbolic("product(k*x, k=1..5)");
+    assert!(result.contains("120"), "unexpected product: {result}");
+    // product(k, k=x..5*x) = GAMMA(5*x+1)/GAMMA(x)
+    let result = symbolic("product(k, k=x..5*x)");
+    assert!(result.contains("GAMMA"), "unexpected product: {result}");
+    // product(k^2, k=1..n) = GAMMA(n+1)^2 or factorial(n)^2
+    let result = symbolic("product(k^2, k=1..n)");
+    assert!(
+        result.contains("factorial") || result.contains("GAMMA") || result.contains("!"),
+        "unexpected product: {result}"
+    );
+    // product(k^2, k) = GAMMA(k)^2
+    let result = symbolic("product(k^2, k)");
+    assert!(result.contains("GAMMA"), "unexpected product: {result}");
+    // product(k, k) = GAMMA(k)
+    let result = symbolic("product(k, k)");
+    assert!(result.contains("GAMMA"), "unexpected product: {result}");
+    // product(k+1, k=1..n) = (n+1)!
+    let result = symbolic("product(k+1, k=1..n)");
+    assert!(
+        result.contains("factorial") || result.contains("!"),
+        "unexpected product: {result}"
+    );
+    // product(2, k=m..n) = 2^(n-m+1)
+    let result = symbolic("product(2, k=m..n)");
+    assert!(result.contains("^"), "unexpected product: {result}");
+    // product(k, k=m..n) = GAMMA(n+1)/GAMMA(m)
+    let result = symbolic("product(k, k=m..n)");
+    assert!(result.contains("GAMMA"), "unexpected product: {result}");
+}
+
+#[test]
+fn mul_explicit_product() {
+    // mul(k^2, k=1..4) = 576
+    assert_eq!(symbolic("mul(k^2, k=1..4)"), "576");
+    // mul(x+k, k=0..2) = x*(x+1)*(x+2)
+    let result = symbolic("mul(x+k, k=0..2)");
+    assert!(result.contains("x"), "unexpected mul: {result}");
+    // mul(k, k=1..5) = 120
+    assert_eq!(symbolic("mul(k, k=1..5)"), "120");
+    // mul(2, k=1..4) = 16
+    assert_eq!(symbolic("mul(2, k=1..4)"), "16");
+    // mul(k, k=5..3) = 1 (empty product)
+    assert_eq!(symbolic("mul(k, k=5..3)"), "1");
+}
+
+#[test]
+fn product_edge_cases() {
+    // product(k, k=0..n) = 0 (first factor is 0)
+    assert_eq!(symbolic("product(k, k=0..n)"), "0");
+    // product(k^2, k=0..n) = 0
+    assert_eq!(symbolic("product(k^2, k=0..n)"), "0");
+    // product(k+1, k=0..n) = (n+1)!
+    let result = symbolic("product(k+1, k=0..n)");
+    assert!(
+        result.contains("factorial") || result.contains("!"),
+        "unexpected product: {result}"
+    );
+    // product(k, k=1..0) = 1 (empty product)
+    assert_eq!(symbolic("product(k, k=1..0)"), "1");
+    // product(k, k=5..3) = 1/4
+    assert_eq!(symbolic("product(k, k=5..3)"), "1/4");
+    // product(k, k=4..3) = 1
+    assert_eq!(symbolic("product(k, k=4..3)"), "1");
+    // product(k, k=0..0) = 0
+    assert_eq!(symbolic("product(k, k=0..0)"), "0");
+}
+
 // ---------------------------------------------------------------------------
 // Number theory
 // ---------------------------------------------------------------------------

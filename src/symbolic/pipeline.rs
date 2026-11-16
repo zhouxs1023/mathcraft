@@ -356,6 +356,7 @@ pub fn collapse(term: &Term) -> Result<Option<Value>, String> {
                         | "taylor"
                         | "sum"
                         | "product"
+                        | "mul"
                         | "D"
                         | "Limit"
                         | "Diff"
