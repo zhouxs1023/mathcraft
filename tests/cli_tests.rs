@@ -930,6 +930,51 @@ evala(Gcd((x^2-z)^2, (x-RootOf(_Z^2-z))^3))
 }
 
 #[test]
+fn rem_quo_divide_and_realroot() {
+    let lines = run(
+        r#"quo(x^3+x+1, x^2+x+1, x)
+rem(x^3+x+1, x^2+x+1, x)
+divide(x^3+x+1, x^2+x+1)
+r1 := rem(x^3+x+1, x^2+x+1, x, 'q1')
+r1
+q1
+q2 := quo(x^4-3*x+2, x^2-x-1, x, 'r2')
+q2
+r2
+d1 := divide(x^3+x+1, x^2+x+1, 'dq')
+d1
+dq
+d2 := divide(x^3-1, x-1, 'dq2')
+d2
+dq2
+realroot(x^8+5*x^7-4*x^6-20*x^5+4*x^4+20*x^3, 1/1000)
+:quit
+"#,
+    );
+    assert_eq!(
+        lines,
+        vec![
+            "x-1",
+            "x+2",
+            "false",
+            "x+2",
+            "x+2",
+            "x-1",
+            "x^2+x+2",
+            "x^2+x+2",
+            "4",
+            "false",
+            "false",
+            "x-1",
+            "true",
+            "true",
+            "x^2+x+1",
+            "[[-5, -5], [-5793/4096, -11585/8192], [0, 0], [11585/8192, 5793/4096]]",
+        ]
+    );
+}
+
+#[test]
 fn lowercase_gcd_lcm_and_polynomial_roots() {
     let lines = run(
         r#"gcd(6, -8, a, b)

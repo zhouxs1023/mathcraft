@@ -28,10 +28,10 @@ Anything exported only from `src/symbolic/mod.rs` and not referenced by those th
 - **A conservative assumption system is wired**: `assume`, `forget`, `is`, `coulditbe` and the `assuming` operator, with the properties feeding `simplify` (§1.8).
 - **Set/list literals and relational syntax parse**: `{a,b}`, `[a,b]`, `<`, `<=`, `>`, `>=`, `<>`, `::` and `assuming` (§1.8).
 - **Five substantial modules are library-only**: `special_fn`, `statistics`, `plot`, `control_flow`, and `packages`.
-- The wired core is strongest for: exact rational arithmetic, elementary functions, basic differentiation, basic polynomial rewriting, univariate polynomial `rem`, multivariate/algebraic polynomial `gcd`/`lcm`/`psqrt`/`proot`, integer number theory, small exact matrices, and first/second-order constant-coefficient recurrences.
+- The wired core is strongest for: exact rational arithmetic, elementary functions, basic differentiation, basic polynomial rewriting, univariate polynomial `rem`/`quo`/`divide`/`realroot`, multivariate/algebraic polynomial `gcd`/`lcm`/`psqrt`/`proot`, integer number theory, small exact matrices, and first/second-order constant-coefficient recurrences.
 - The largest gaps are: assumptions, general equation solving, general recurrence solving, integration techniques, ODE/PDE solving, asymptotic/series/transforms, arbitrary-precision/complex `evalf`, plotting, and Maple package breadth.
 - Several wired names are **not Maple names** or have **different Maple semantics**; the most important remaining ones are `MatrixMultiply`, `MatrixRank`, and the `J/Y/I/K` Bessel aliases.
-- **Track B corrections are in place**: polynomial `rem`/`gcd`/`lcm`, `psqrt`/`proot`, `erfc`, limited `rsolve`, exact `Eigenvalues`/`Eigenvectors`/`NullSpace` for supported shapes, and corrected `special_fn` formulas with regression tests.
+- **Track B corrections are in place**: polynomial `rem`/`quo`/`divide`/`realroot`, `gcd`/`lcm`, `psqrt`/`proot`, `erfc`, limited `rsolve`, exact `Eigenvalues`/`Eigenvectors`/`NullSpace` for supported shapes, and corrected `special_fn` formulas with regression tests.
 
 ---
 
@@ -121,6 +121,8 @@ Anything exported only from `src/symbolic/mod.rs` and not referenced by those th
 | `lcm` | ⚠️ | Multivariate polynomial LCM with the same normalization and coefficient field as `gcd`, for arbitrary arity, plus the integer fallback | Same main-variable limitation as `gcd`; a non-polynomial argument raises an error |
 | `psqrt` | ✅ | Exact polynomial square root when the input is a perfect square, otherwise `_NOSQRT`, as in `psqrt(x^2+2*x*y+y^2) -> x+y` and `psqrt(x^2-y^2) -> _NOSQRT` | Rational-coefficient polynomials only; non-polynomial input also answers `_NOSQRT` |
 | `proot` | ✅ | Exact `n`-th polynomial root when the input is an `n`-th power, otherwise `_NOROOT`, as in `proot(27, 3) -> 3` and `proot(x^3+y^3, 3) -> _NOROOT` | Rational-coefficient polynomials only; a non-polynomial input or an invalid exponent answers `_NOROOT` |
+| `rem` / `quo` / `divide` | ✅ | Univariate polynomial remainder, quotient and exact-division test. `rem(a, b, x, 'q')` assigns the quotient, `quo(a, b, x, 'r')` assigns the remainder, and `divide(a, b, x)` answers `true`/`false` | One polynomial variable; the two-argument forms infer it from the inputs. Numeric two-argument `rem`/`quo` keep the floating-point fallback |
+| `realroot` | ⚠️ | Sorted isolating intervals for all real roots of a univariate polynomial with integer (or rational) coefficients, using Descartes' rule of signs. Exact rational roots are point intervals, other intervals are open with binary-rational endpoints. `realroot(p, w)` refines intervals to width at most `w` | The default width follows the degree and the power-of-two Cauchy bound; very high precision or very high degree can exhaust exact `i128` arithmetic before the isolation finishes |
 
 The implementation lives in `src/packages/number_theory/`: `divisors.rs` holds the totient/divisor/Möbius commands, `primes.rs` holds the prime and integer-arithmetic commands, `residues.rs` holds the quadratic-symbol/order/primitive-root/Carmichael/modular-root commands, `combinatorics.rs` holds the Bernoulli/Fibonacci/partition commands, and `factorization.rs` holds the shared deterministic factorizer. Maple's `LegendreP` and `LegendreQ` live in `src/symbolic/legendre.rs`.
 

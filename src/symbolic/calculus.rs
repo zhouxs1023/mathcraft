@@ -73,10 +73,13 @@ pub fn command(name: &str, children: &[Term]) -> Option<Term> {
             .map(|t| crate::symbolic::identity::simplify(&t))
             .map(keep),
         "LegendreP" | "LegendreQ" => crate::symbolic::legendre::command(name, children),
-        "rem" => polynomial_rem_command(children),
+        "rem" => polynomial_division_command("rem", children),
+        "quo" => polynomial_division_command("quo", children),
+        "divide" => polynomial_division_command("divide", children),
         "gcd" => crate::symbolic::poly_gcd::gcd_command(children),
         "lcm" => crate::symbolic::poly_gcd::lcm_command(children),
         "psqrt" | "proot" => crate::symbolic::poly_root::command(name, children),
+        "realroot" => crate::symbolic::realroot::command(children),
         "series" => series_command(children)
             .map(|t| identity::simplify(&t))
             .map(keep),
@@ -4165,32 +4168,91 @@ fn convert_command(children: &[Term]) -> Option<Term> {
 // polynomial arithmetic (top-level command dispatch)
 // ---------------------------------------------------------------------------
 
-/// `rem(a, b[, x])`: polynomial remainder of `a` divided by `b` in `x`.
+/// `rem`, `quo` and `divide` on univariate polynomials.
 ///
-/// Maple's `rem` is a polynomial operation, not the floating-point remainder
-/// operator. Numeric arguments keep the historical `rem(a, b)` behaviour by
-/// falling through to [`crate::symbolic::builtins::call_builtin`].
-fn polynomial_rem_command(children: &[Term]) -> Option<Term> {
-    let (dividend, divisor, variable) = match children {
-        [dividend, divisor] => {
-            if numeric_term(dividend) && numeric_term(divisor) {
-                return numeric_builtin("rem", children);
+/// Maple's calling sequences are `rem(a, b, x)`, `rem(a, b, x, 'q')`,
+/// `quo(a, b, x)`, `quo(a, b, x, 'r')` and `divide(a, b, x[, 'q'])`. The
+/// optional name receives the other half of the division. The two-argument
+/// forms infer the variable from the inputs, and numeric arguments keep the
+/// historical floating-point `rem`/`quo` behaviour.
+fn polynomial_division_command(name: &str, children: &[Term]) -> Option<Term> {
+    // The numeric two-argument form has no polynomial variable to infer.
+    if let [dividend, divisor] = children
+        && numeric_term(dividend)
+        && numeric_term(divisor)
+    {
+        return match name {
+            "rem" | "quo" => numeric_builtin(name, children),
+            "divide" => {
+                let remainder = numeric_builtin("rem", children)?;
+                Some(boolean(is_zero_term(&remainder)))
             }
+            _ => None,
+        };
+    }
+
+    let (dividend, divisor, variable, assignment) = division_arguments(children)?;
+    let dividend = coefficients(dividend, &variable)?;
+    let divisor = coefficients(divisor, &variable)?;
+    let (quotient, remainder) = poly_divmod(&dividend, &divisor)?;
+    let quotient = poly_to_term(&quotient, &variable);
+    let remainder = poly_to_term(&remainder, &variable);
+    let (answer, other) = match name {
+        "rem" => (remainder, quotient),
+        "quo" => (quotient, remainder),
+        "divide" => (boolean(is_zero_term(&remainder)), quotient),
+        _ => return None,
+    };
+    if let Some(bound) = assignment {
+        queue_assignment(bound, other);
+    }
+    Some(answer)
+}
+
+/// Splits the arguments of `rem`/`quo`/`divide` into the two operands, the
+/// polynomial variable, and an optional quoted assignment name.
+fn division_arguments(children: &[Term]) -> Option<(&Term, &Term, String, Option<String>)> {
+    match children {
+        [dividend, divisor] => {
             let variable = single_variable(children)?;
-            (dividend, divisor, variable)
+            Some((dividend, divisor, variable, None))
         }
-        [dividend, divisor, variable] => {
+        [dividend, divisor, third] => {
+            if let Some(bound) = quoted_assignment_name(third) {
+                // The quoted name is not part of the polynomial, so infer the
+                // variable from the two operands alone.
+                let variable = single_variable(&children[..2])?;
+                Some((dividend, divisor, variable, Some(bound)))
+            } else {
+                let Term::Var(variable) = third else {
+                    return None;
+                };
+                Some((dividend, divisor, variable.clone(), None))
+            }
+        }
+        [dividend, divisor, variable, assignment] => {
             let Term::Var(variable) = variable else {
                 return None;
             };
-            (dividend, divisor, variable.clone())
+            let bound = assignment_name(assignment)?;
+            Some((dividend, divisor, variable.clone(), Some(bound)))
         }
-        _ => return None,
-    };
-    let dividend = coefficients(dividend, &variable)?;
-    let divisor = coefficients(divisor, &variable)?;
-    let (_, remainder) = poly_divmod(&dividend, &divisor)?;
-    Some(poly_to_term(&remainder, &variable))
+        _ => None,
+    }
+}
+
+/// Only a quoted `'q'` is an assignment in the three-argument form; a bare
+/// name there is the polynomial variable.
+fn quoted_assignment_name(term: &Term) -> Option<String> {
+    match term {
+        Term::Call(name, args) if name == "uneval" && args.len() == 1 => {
+            let Term::Var(bound) = &args[0] else {
+                return None;
+            };
+            Some(bound.clone())
+        }
+        _ => None,
+    }
 }
 
 /// True when the term has no free symbols and can be folded to a number.

@@ -422,6 +422,10 @@ pub fn call_builtin(name: &str, args: &[Value]) -> Result<Value, String> {
             arity(2)?;
             Value::from_f64(x % y)
         }
+        "quo" => {
+            arity(2)?;
+            iquo_value(a, b)
+        }
         // Maple's integer quotient/remainder: `iquo` truncates toward zero and
         // `irem` keeps the dividend's sign (`-7 = iquo(-7,2)*2 + irem(-7,2)`).
         "iquo" => {

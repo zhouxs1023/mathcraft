@@ -783,6 +783,52 @@ fn polynomial_rem_gcd_lcm() {
 }
 
 #[test]
+fn polynomial_division_matches_maple_examples() {
+    assert_eq!(symbolic("quo(x^3+x+1, x^2+x+1, x)"), "x-1");
+    assert_eq!(symbolic("rem(x^3+x+1, x^2+x+1, x)"), "x+2");
+    assert_eq!(symbolic("divide(x^3+x+1, x^2+x+1)"), "false");
+    assert_eq!(symbolic("divide(x^3-1, x-1)"), "true");
+    // The variable is inferred when the two-argument form is unambiguous.
+    assert_eq!(symbolic("quo(x^4-3*x+2, x^2-x-1)"), "x^2+x+2");
+    assert_eq!(symbolic("rem(x^4-3*x+2, x^2-x-1)"), "4");
+}
+
+#[test]
+fn realroot_matches_maple_examples() {
+    // The documented degree-eight example: exact roots are point intervals,
+    // and the irrational roots are isolated on the dyadic grid.
+    assert_eq!(
+        symbolic("realroot(x^8+5*x^7-4*x^6-20*x^5+4*x^4+20*x^3, 1/1000)"),
+        "[[-5, -5], [-5793/4096, -11585/8192], [0, 0], [11585/8192, 5793/4096]]"
+    );
+    assert_eq!(
+        symbolic("realroot(x^8+5*x^7-4*x^6-20*x^5+4*x^4+20*x^3)"),
+        "[[-5, -5], [-5793/4096, -11585/8192], [0, 0], [11585/8192, 5793/4096]]"
+    );
+    // `widthgoal` refines the default interval when it is smaller.
+    assert_eq!(symbolic("realroot(x^3+37*x-21)"), "[[1/2, 3/4]]");
+    assert_eq!(symbolic("realroot(x^3+37*x-21, 1/100)"), "[[9/16, 73/128]]");
+    assert_eq!(
+        symbolic("realroot(x^2-2)"),
+        "[[-23/16, -11/8], [11/8, 23/16]]"
+    );
+    assert_eq!(symbolic("realroot(x^2+1)"), "[]");
+    assert_eq!(symbolic("realroot(3*x-1)"), "[[1/3, 1/3]]");
+    assert_eq!(
+        symbolic("realroot((x-1)^2*(x+2))"),
+        "[[-2, -2], [1, 1]]"
+    );
+    // A higher-degree polynomial whose two real roots are both irrational.
+    assert_eq!(
+        symbolic("realroot(x^10-x-1)"),
+        "[[-218911/262144, -1751287/2097152], [564011/524288, 2256045/2097152]]"
+    );
+    // Errors instead of a result for non-polynomial or non-positive input.
+    assert!(symbolic("realroot(x^2-2, 0)").contains("widthgoal"));
+    assert!(symbolic("realroot(x^2+y)").contains("univariate"));
+}
+
+#[test]
 fn polynomial_gcd_lcm_match_maple_examples() {
     // Arbitrary arity, with the sign of each input respected.
     assert_eq!(symbolic("lcm(6, -8, 3, 4, 12)"), "24");
