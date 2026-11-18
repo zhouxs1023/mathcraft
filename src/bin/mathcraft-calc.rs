@@ -464,7 +464,10 @@ Notes
   psqrt(p) and proot(p, n) return an exact polynomial root, or _NOSQRT /
     _NOROOT when p is not that power
   rem/quo/divide are polynomial division; rem(a, b, x, 'q') and
-    quo(a, b, x, 'r') assign the other half of the division
+    quo(a, b, x, 'r') assign the other half of the division, and divide
+    assigns its quotient only when the division is exact
+  coefficients may still contain other variables, e.g.
+    rem(a*x^2+b*x+c, x-1, x) -> a+b+c
   realroot(p[, w]) returns sorted isolating intervals for the real roots of a
     univariate polynomial; endpoints are binary rationals
   irem/iquo are truncated: -7 = iquo(-7,2)*2 + irem(-7,2) -> -3 and -1

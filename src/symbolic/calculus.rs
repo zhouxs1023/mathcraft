@@ -4192,21 +4192,237 @@ fn polynomial_division_command(name: &str, children: &[Term]) -> Option<Term> {
     }
 
     let (dividend, divisor, variable, assignment) = division_arguments(children)?;
-    let dividend = coefficients(dividend, &variable)?;
-    let divisor = coefficients(divisor, &variable)?;
-    let (quotient, remainder) = poly_divmod(&dividend, &divisor)?;
-    let quotient = poly_to_term(&quotient, &variable);
-    let remainder = poly_to_term(&remainder, &variable);
+
+    // Exact rational coefficients take the dense `Rat` path.
+    if let (Some(dividend), Some(divisor)) = (
+        coefficients(dividend, &variable),
+        coefficients(divisor, &variable),
+    ) {
+        if divisor.iter().all(|value| value.num == 0) {
+            return Some(division_by_zero(name));
+        }
+        let (quotient, remainder) = poly_divmod(&dividend, &divisor)?;
+        return Some(division_answer(
+            name,
+            poly_to_term(&quotient, &variable),
+            poly_to_term(&remainder, &variable),
+            assignment,
+        ));
+    }
+
+    // Coefficients may still hold other variables, as in
+    // `rem(a*x^2+b*x+c, x-1, x)`.
+    let (Some(dividend), Some(divisor)) = (
+        coefficients_term(dividend, &variable),
+        coefficients_term(divisor, &variable),
+    ) else {
+        return Some(division_error(
+            name,
+            &format!("arguments should be polynomials in {variable}"),
+        ));
+    };
+    if divisor.iter().all(is_zero_term) {
+        return Some(division_by_zero(name));
+    }
+    let (quotient, remainder) = poly_divmod_term(&dividend, &divisor);
+    let (Some(quotient), Some(remainder)) = (
+        term_polynomial(&quotient, &variable),
+        term_polynomial(&remainder, &variable),
+    ) else {
+        return Some(division_error(name, "polynomial degree is too large"));
+    };
+    Some(division_answer(
+        name,
+        quotient,
+        remainder,
+        assignment,
+    ))
+}
+
+/// Assembles the answer and, when a quoted name was supplied, binds the other
+/// half of the division. Maple assigns from `divide` only when the division is
+/// exact, so a non-exact `divide(a, b, 'q')` leaves `q` untouched.
+fn division_answer(
+    name: &str,
+    quotient: Term,
+    remainder: Term,
+    assignment: Option<String>,
+) -> Term {
+    let exact = is_zero_term(&remainder);
     let (answer, other) = match name {
         "rem" => (remainder, quotient),
         "quo" => (quotient, remainder),
-        "divide" => (boolean(is_zero_term(&remainder)), quotient),
-        _ => return None,
+        "divide" => (boolean(exact), quotient),
+        _ => (remainder, quotient),
     };
-    if let Some(bound) = assignment {
+    if let Some(bound) = assignment
+        && (name != "divide" || exact)
+    {
         queue_assignment(bound, other);
     }
-    Some(answer)
+    answer
+}
+
+/// `rem` and `quo` report a zero divisor; `divide` simply answers `false`,
+/// because nothing is divisible by the zero polynomial.
+fn division_by_zero(name: &str) -> Term {
+    if name == "divide" {
+        boolean(false)
+    } else {
+        division_error(name, "division by zero")
+    }
+}
+
+fn division_error(name: &str, message: &str) -> Term {
+    Term::Call(
+        "__error".to_owned(),
+        vec![Term::Var(format!("{name}: {message}"))],
+    )
+}
+
+// ---------------------------------------------------------------------------
+// polynomial division with symbolic coefficients
+// ---------------------------------------------------------------------------
+
+/// Long division whose coefficients may still contain other variables.
+///
+/// The dense `Rat` path in [`crate::symbolic::factor::poly_divmod`] cannot read
+/// `a*x^2+b*x+c` in `x`, so this variant keeps every coefficient as a term and
+/// simplifies after each operation.
+fn poly_divmod_term(dividend: &[Term], divisor: &[Term]) -> (Vec<Term>, Vec<Term>) {
+    let divisor = trim_term_coefficients(divisor.to_vec());
+    let leading = divisor.last().cloned().unwrap_or_else(zero_term);
+    let divisor_degree = term_degree(&divisor).unwrap_or(0);
+    let mut remainder = trim_term_coefficients(dividend.to_vec());
+    let mut quotient = vec![zero_term(); remainder.len().saturating_sub(divisor.len()) + 1];
+    // Long division removes one degree per step. The counter also stops a
+    // pathological coefficient that fails to cancel instead of looping.
+    let mut remaining_steps = remainder.len().max(divisor.len()) + 1;
+
+    while let Some(remainder_degree) = term_degree(&remainder) {
+        if remainder_degree < divisor_degree || remaining_steps == 0 {
+            break;
+        }
+        remaining_steps -= 1;
+        let shift = remainder_degree - divisor_degree;
+        let factor = coefficient_quotient(
+            remainder.last().cloned().unwrap_or_else(zero_term),
+            leading.clone(),
+        );
+        quotient[shift] = coefficient_sum(quotient[shift].clone(), factor.clone());
+        for (index, coefficient) in divisor.iter().enumerate() {
+            let target = index + shift;
+            if target >= remainder.len() {
+                remainder.resize(target + 1, zero_term());
+            }
+            remainder[target] = coefficient_difference(
+                remainder[target].clone(),
+                coefficient_product(factor.clone(), coefficient.clone()),
+            );
+        }
+        remainder = trim_term_coefficients(remainder);
+    }
+    (trim_term_coefficients(quotient), remainder)
+}
+
+/// Rebuilds a polynomial term from its coefficient vector, highest power first.
+fn term_polynomial(coefficients: &[Term], variable: &str) -> Option<Term> {
+    let mut sum = zero_term();
+    for (power, coefficient) in coefficients.iter().enumerate().rev() {
+        if is_zero_term(coefficient) {
+            continue;
+        }
+        let power = u32::try_from(power).ok()?;
+        let monomial = monomial_term(&[variable.to_owned()], &[power]);
+        let term = if power == 0 {
+            coefficient.clone()
+        } else if is_one_term(coefficient) {
+            monomial
+        } else {
+            coefficient_product(coefficient.clone(), monomial)
+        };
+        sum = coefficient_sum(sum, term);
+    }
+    Some(sum)
+}
+
+fn zero_term() -> Term {
+    Term::Num(Value::from_int(0))
+}
+
+fn is_one_term(term: &Term) -> bool {
+    matches!(term, Term::Num(Value::Exact(value)) if value.num == 1 && value.den == 1)
+}
+
+fn trim_term_coefficients(mut coefficients: Vec<Term>) -> Vec<Term> {
+    while coefficients.last().is_some_and(is_zero_term) {
+        coefficients.pop();
+    }
+    if coefficients.is_empty() {
+        coefficients.push(zero_term());
+    }
+    coefficients
+}
+
+fn term_degree(coefficients: &[Term]) -> Option<usize> {
+    coefficients
+        .iter()
+        .rposition(|coefficient| !is_zero_term(coefficient))
+}
+
+fn coefficient_sum(left: Term, right: Term) -> Term {
+    if let (Term::Num(a), Term::Num(b)) = (&left, &right) {
+        return Term::Num(a.add(*b));
+    }
+    if is_zero_term(&left) {
+        return right;
+    }
+    if is_zero_term(&right) {
+        return left;
+    }
+    simplify_coefficient(Term::Op(OpKind::Add, vec![left, right]))
+}
+
+fn coefficient_difference(left: Term, right: Term) -> Term {
+    if let (Term::Num(a), Term::Num(b)) = (&left, &right) {
+        return Term::Num(a.sub(*b));
+    }
+    if is_zero_term(&right) {
+        return left;
+    }
+    simplify_coefficient(Term::Op(OpKind::Sub, vec![left, right]))
+}
+
+fn coefficient_product(left: Term, right: Term) -> Term {
+    if let (Term::Num(a), Term::Num(b)) = (&left, &right) {
+        return Term::Num(a.mul(*b));
+    }
+    if is_zero_term(&left) || is_zero_term(&right) {
+        return zero_term();
+    }
+    if is_one_term(&left) {
+        return right;
+    }
+    if is_one_term(&right) {
+        return left;
+    }
+    simplify_coefficient(Term::Op(OpKind::Mul, vec![left, right]))
+}
+
+fn coefficient_quotient(numerator: Term, denominator: Term) -> Term {
+    if let (Term::Num(a), Term::Num(b)) = (&numerator, &denominator)
+        && !b.is_zero()
+    {
+        return Term::Num(a.div(*b));
+    }
+    if is_one_term(&denominator) {
+        return numerator;
+    }
+    simplify_coefficient(Term::Op(OpKind::Div, vec![numerator, denominator]))
+}
+
+fn simplify_coefficient(term: Term) -> Term {
+    identity::simplify(&crate::symbolic::normal::normal(&term))
 }
 
 /// Splits the arguments of `rem`/`quo`/`divide` into the two operands, the

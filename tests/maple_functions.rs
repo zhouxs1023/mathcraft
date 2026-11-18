@@ -791,6 +791,19 @@ fn polynomial_division_matches_maple_examples() {
     // The variable is inferred when the two-argument form is unambiguous.
     assert_eq!(symbolic("quo(x^4-3*x+2, x^2-x-1)"), "x^2+x+2");
     assert_eq!(symbolic("rem(x^4-3*x+2, x^2-x-1)"), "4");
+    // Coefficients may still contain other variables.
+    assert_eq!(symbolic("rem(x^2+a*x+1, x+a, x)"), "1");
+    assert_eq!(symbolic("quo(x^2+a*x+1, x+a, x)"), "x");
+    assert_eq!(symbolic("rem(a*x^2+b*x+c, x-1, x)"), "a+b+c");
+    assert_eq!(symbolic("quo(a*x^2+b*x+c, x-1, x)"), "a*x+a+b");
+    assert_eq!(symbolic("rem(x^3-y^3, x-y, x)"), "0");
+    assert_eq!(symbolic("quo(x^3-y^3, x-y, x)"), "x^2+x*y+y^2");
+    // A zero divisor is an error for rem/quo, but divide just answers false.
+    assert!(symbolic("rem(x^2+1, 0, x)").contains("division by zero"));
+    assert!(symbolic("quo(x^2+1, 0, x)").contains("division by zero"));
+    assert_eq!(symbolic("divide(x^2+1, 0)"), "false");
+    // A non-polynomial operand is reported instead of left unevaluated.
+    assert!(symbolic("rem(sin(x), x+1, x)").contains("polynomials in x"));
 }
 
 #[test]

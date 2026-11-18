@@ -947,6 +947,14 @@ dq
 d2 := divide(x^3-1, x-1, 'dq2')
 d2
 dq2
+d3 := divide(x^2+1, x+2, 'dq3')
+d3
+dq3
+d4 := divide((x+a)*(x+b), x+a, x, 'dq4')
+d4
+dq4
+rem(a*x^2+b*x+c, x-1, x)
+quo(a*x^2+b*x+c, x-1, x)
 realroot(x^8+5*x^7-4*x^6-20*x^5+4*x^4+20*x^3, 1/1000)
 :quit
 "#,
@@ -965,10 +973,20 @@ realroot(x^8+5*x^7-4*x^6-20*x^5+4*x^4+20*x^3, 1/1000)
             "4",
             "false",
             "false",
-            "x-1",
+            // `divide` binds its quoted name only when the division is exact,
+            // so this non-exact 3-argument call leaves `dq` unbound.
+            "dq",
             "true",
             "true",
             "x^2+x+1",
+            "false",
+            "false",
+            "dq3",
+            "true",
+            "true",
+            "b+x",
+            "a+b+c",
+            "a*x+a+b",
             "[[-5, -5], [-5793/4096, -11585/8192], [0, 0], [11585/8192, 5793/4096]]",
         ]
     );
