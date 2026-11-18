@@ -49,6 +49,7 @@ pub mod poly;
 mod poly_gcd;
 mod poly_root;
 mod realroot;
+mod roots;
 pub mod render;
 pub mod simplify;
 pub mod simplify_options;

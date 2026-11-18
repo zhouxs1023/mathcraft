@@ -576,7 +576,7 @@ fn rational_poly(integers: &[i128]) -> Vec<Rat> {
 }
 
 /// Finds one rational root of a polynomial with rational coefficients.
-fn rational_root(coeffs: &[Rat]) -> Option<Rat> {
+pub(crate) fn rational_root(coeffs: &[Rat]) -> Option<Rat> {
     let (integers, _) = integers(coeffs)?;
     let constant = *integers.first()?;
     let leading = *integers.last()?;
@@ -611,7 +611,7 @@ fn evaluate(coeffs: &[Rat], value: Rat) -> Option<Rat> {
 }
 
 /// Divides by `x - root` with synthetic division.
-fn deflate(coeffs: &[Rat], root: Rat) -> Option<Vec<Rat>> {
+pub(crate) fn deflate(coeffs: &[Rat], root: Rat) -> Option<Vec<Rat>> {
     let mut carry = Rat::from_int(0);
     let mut values = Vec::with_capacity(coeffs.len());
     for coefficient in coeffs.iter().rev() {

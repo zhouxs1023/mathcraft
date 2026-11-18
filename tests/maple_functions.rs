@@ -842,6 +842,54 @@ fn realroot_matches_maple_examples() {
 }
 
 #[test]
+fn roots_matches_maple_examples() {
+    // Rational roots with multiplicities, sorted.
+    assert_eq!(
+        symbolic("roots(2*x^3+11*x^2+12*x-9)"),
+        "[[-3, 2], [1/2, 1]]"
+    );
+    // Over the rationals an irreducible quadratic contributes no roots.
+    assert_eq!(symbolic("roots(x^4-4)"), "[]");
+    assert_eq!(symbolic("roots(x^4-4, x)"), "[]");
+    // Symbolic coefficients: only the root independent of the parameters is
+    // reported.
+    assert_eq!(
+        symbolic("roots(x^3+(-6-b-a)*x^2+(a*b+6*a+5*b+5)*x-5*a-5*a*b, x)"),
+        "[[5, 1]]"
+    );
+    // The same answer when the input carries an `expand` marker.
+    assert_eq!(symbolic("roots(expand((x-5)*(x-a)*(x-b)), x)"), "[[5, 1]]");
+    // Quadratic extensions.
+    assert_eq!(
+        symbolic("roots(x^4-4, sqrt(2))"),
+        "[[-sqrt(2), 1], [sqrt(2), 1]]"
+    );
+    assert_eq!(
+        symbolic("roots(x^4-4, {I, sqrt(2)})"),
+        "[[-sqrt(2), 1], [-I*sqrt(2), 1], [I*sqrt(2), 1], [sqrt(2), 1]]"
+    );
+    assert_eq!(symbolic("roots(x^2+1, I)"), "[[-I, 1], [I, 1]]");
+    // A repeated quadratic root doubles the multiplicity.
+    assert_eq!(
+        symbolic("roots((x^2-2)^2, sqrt(2))"),
+        "[[-sqrt(2), 2], [sqrt(2), 2]]"
+    );
+    // A quadratic `RootOf` extension; the linear factor has a symbolic root,
+    // which Maple ignores.
+    assert_eq!(
+        symbolic("roots((x^4-4)*(x-a), x, RootOf(x^2-2))"),
+        "[[-RootOf(x^2-2), 1], [RootOf(x^2-2), 1]]"
+    );
+    // A set of two generators spans a biquadratic field.
+    assert_eq!(
+        symbolic("roots(x^4-4, {RootOf(x^2-2), RootOf(x^2+2)})"),
+        "[[-RootOf(x^2-2), 1], [-RootOf(x^2+2), 1], [RootOf(x^2+2), 1], [RootOf(x^2-2), 1]]"
+    );
+    // A non-polynomial is an error instead of an unevaluated call.
+    assert!(symbolic("roots(sin(x), x)").contains("polynomial in x"));
+}
+
+#[test]
 fn polynomial_gcd_lcm_match_maple_examples() {
     // Arbitrary arity, with the sign of each input respected.
     assert_eq!(symbolic("lcm(6, -8, 3, 4, 12)"), "24");

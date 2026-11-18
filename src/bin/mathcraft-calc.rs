@@ -449,7 +449,7 @@ Functions
   arcsin arccos arctan arccot arcsec arccsc asin acos atan
   arcsinh arccosh arctanh arccoth arcsech arccsch asinh acosh atanh
   exp ln log log2 log10 expm1
-  atan2 arctan2 min max mod rem quo divide pow nroot surd hypot gcd lcm psqrt proot realroot
+  atan2 arctan2 min max mod rem quo divide pow nroot surd hypot gcd lcm psqrt proot realroot roots
   binomial irem iquo evalf expand eval limit diff solve simplify
   numer denom coeff coeffs lcoeff tcoeff degree ldegree subs collect combine factor AFactor Factors evala Berlekamp Divide Gcd normal convert
   sum product mul Product GAMMA fact factorial erf erfc Beta radians degrees
@@ -470,6 +470,10 @@ Notes
     rem(a*x^2+b*x+c, x-1, x) -> a+b+c
   realroot(p[, w]) returns sorted isolating intervals for the real roots of a
     univariate polynomial; endpoints are binary rationals
+  roots(p[, x][, K]) returns [[root, multiplicity], ...]; K is a square root,
+    I, a quadratic RootOf, or a list/set of those, e.g.
+    roots(x^4-4, {{I, sqrt(2)}}) -> [[-sqrt(2), 1], [-I*sqrt(2), 1],
+    [I*sqrt(2), 1], [sqrt(2), 1]]
   irem/iquo are truncated: -7 = iquo(-7,2)*2 + irem(-7,2) -> -3 and -1
   evalf(x) forces a float (f64 caps the precision at ~15-17 digits)
   logarithms follow Maple's branch onto the complex plane: ln(-1) -> I*pi,

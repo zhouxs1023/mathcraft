@@ -28,10 +28,10 @@ Anything exported only from `src/symbolic/mod.rs` and not referenced by those th
 - **A conservative assumption system is wired**: `assume`, `forget`, `is`, `coulditbe` and the `assuming` operator, with the properties feeding `simplify` (§1.8).
 - **Set/list literals and relational syntax parse**: `{a,b}`, `[a,b]`, `<`, `<=`, `>`, `>=`, `<>`, `::` and `assuming` (§1.8).
 - **Five substantial modules are library-only**: `special_fn`, `statistics`, `plot`, `control_flow`, and `packages`.
-- The wired core is strongest for: exact rational arithmetic, elementary functions, basic differentiation, basic polynomial rewriting, univariate polynomial `rem`/`quo`/`divide`/`realroot`, multivariate/algebraic polynomial `gcd`/`lcm`/`psqrt`/`proot`, integer number theory, small exact matrices, and first/second-order constant-coefficient recurrences.
+- The wired core is strongest for: exact rational arithmetic, elementary functions, basic differentiation, basic polynomial rewriting, univariate polynomial `rem`/`quo`/`divide`/`realroot`/`roots`, multivariate/algebraic polynomial `gcd`/`lcm`/`psqrt`/`proot`, integer number theory, small exact matrices, and first/second-order constant-coefficient recurrences.
 - The largest gaps are: assumptions, general equation solving, general recurrence solving, integration techniques, ODE/PDE solving, asymptotic/series/transforms, arbitrary-precision/complex `evalf`, plotting, and Maple package breadth.
 - Several wired names are **not Maple names** or have **different Maple semantics**; the most important remaining ones are `MatrixMultiply`, `MatrixRank`, and the `J/Y/I/K` Bessel aliases.
-- **Track B corrections are in place**: polynomial `rem`/`quo`/`divide`/`realroot`, `gcd`/`lcm`, `psqrt`/`proot`, `erfc`, limited `rsolve`, exact `Eigenvalues`/`Eigenvectors`/`NullSpace` for supported shapes, and corrected `special_fn` formulas with regression tests.
+- **Track B corrections are in place**: polynomial `rem`/`quo`/`divide`/`realroot`/`roots`, `gcd`/`lcm`, `psqrt`/`proot`, `erfc`, limited `rsolve`, exact `Eigenvalues`/`Eigenvectors`/`NullSpace` for supported shapes, and corrected `special_fn` formulas with regression tests.
 
 ---
 
@@ -82,6 +82,7 @@ Anything exported only from `src/symbolic/mod.rs` and not referenced by those th
 | Maple command | Status | What actually works | Main limitation |
 |---|---|---|---|
 | `solve` | ⚠️ | Single polynomial equations up to degree 2; square linear systems with exact rational coefficients | No higher-degree solving, no `RootOf`, no inequalities, no symbolic-coefficient systems, no assumptions |
+| `roots` | ⚠️ | Exact `[[root, multiplicity], ...]` for a univariate polynomial: rational roots by the rational-root theorem, quadratic factors solved over `sqrt`/`I`/quadratic `RootOf` extensions (a single generator, or a list/set of them), constant roots of symbolic-coefficient polynomials; the answer is sorted by numeric value | No roots of irreducible cubics or higher, no general algebraic number fields, and roots that depend on a parameter are ignored |
 | `fsolve` | ⚠️ | Bisection on a supplied interval `a..b` | Requires a bracketing interval; no starting point, multiple roots, complex roots, or option handling |
 | `dsolve` | ⚠️ | `y'=f(x)`, separable `y'=f(x)y`, first-order linear `y'+P(x)y=Q(x)`; simple initial conditions | No numeric solving, no higher-order ODEs, systems, or PDEs |
 | `rsolve` | ⚠️ | First- and second-order constant-coefficient recurrences, repeated roots, constant forcing, initial conditions; Binet's formula keeps its quadratic surd exact | No variable coefficients, order > 2, nonconstant forcing, or general systems; unsupported calls stay unevaluated |

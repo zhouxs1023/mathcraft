@@ -993,6 +993,33 @@ realroot(x^8+5*x^7-4*x^6-20*x^5+4*x^4+20*x^3, 1/1000)
 }
 
 #[test]
+fn roots_with_extensions() {
+    let lines = run(
+        r#"roots(2*x^3+11*x^2+12*x-9)
+roots(x^4-4)
+roots(x^4-4, x)
+roots(x^4-4, sqrt(2))
+roots(x^4-4, {I, sqrt(2)})
+roots(x^3+(-6-b-a)*x^2+(a*b+6*a+5*b+5)*x-5*a-5*a*b, x)
+roots((x^4-4)*(x-a), x, RootOf(x^2-2))
+:quit
+"#,
+    );
+    assert_eq!(
+        lines,
+        vec![
+            "[[-3, 2], [1/2, 1]]",
+            "[]",
+            "[]",
+            "[[-sqrt(2), 1], [sqrt(2), 1]]",
+            "[[-sqrt(2), 1], [-I*sqrt(2), 1], [I*sqrt(2), 1], [sqrt(2), 1]]",
+            "[[5, 1]]",
+            "[[-RootOf(x^2-2), 1], [RootOf(x^2-2), 1]]",
+        ]
+    );
+}
+
+#[test]
 fn lowercase_gcd_lcm_and_polynomial_roots() {
     let lines = run(
         r#"gcd(6, -8, a, b)

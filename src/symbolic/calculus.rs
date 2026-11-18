@@ -80,6 +80,7 @@ pub fn command(name: &str, children: &[Term]) -> Option<Term> {
         "lcm" => crate::symbolic::poly_gcd::lcm_command(children),
         "psqrt" | "proot" => crate::symbolic::poly_root::command(name, children),
         "realroot" => crate::symbolic::realroot::command(children),
+        "roots" => crate::symbolic::roots::command(children),
         "series" => series_command(children)
             .map(|t| identity::simplify(&t))
             .map(keep),
