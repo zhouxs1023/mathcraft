@@ -787,6 +787,12 @@ fn erfc_is_available_and_stable() {
 }
 
 #[test]
+fn maxnorm_takes_the_infinity_norm_of_coefficients() {
+    assert_eq!(symbolic("maxnorm(x-3*y)"), "3");
+    assert_eq!(symbolic("maxnorm((3-4*I)*x-(3*I)*y)"), "4");
+}
+
+#[test]
 fn polynomial_rem_gcd_lcm() {
     assert_eq!(symbolic("rem(x^2+1, x+1, x)"), "2");
     assert_eq!(symbolic("rem(x^3-1, x-1, x)"), "0");

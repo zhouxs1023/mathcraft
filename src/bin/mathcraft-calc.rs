@@ -345,6 +345,8 @@ Symbols
     coeffs(3*v^2*y^2+2*v*y^3) -> 3, 2
     coeffs(3*v^2*y^2+2*v*y^3, v, 't') -> 3*y^2, 2*y^3
     (t is then v^2, v)
+  maxnorm(p) is the infinity norm of the coefficients of p:
+    maxnorm(x-3*y) -> 3           maxnorm((3-4*I)*x - 3*I*y) -> 4
   lcoeff(p[, x[, 't']]) and tcoeff(p[, x[, 't']]) take the leading or trailing
   coefficient; x may be one name or a list/set (lexicographic order):
     lcoeff(3*v^2*w^3*x^4+1) -> 3     tcoeff(3*v^2*w^3*x^4+1) -> 1
@@ -457,7 +459,7 @@ Functions
   exp ln log log2 log10 expm1
   atan2 arctan2 min max mod rem quo divide pow nroot surd hypot gcd lcm psqrt proot realroot roots
   binomial euler bernoulli fibonacci numbpart irem iquo evalf expand eval Eval value limit diff solve simplify
-  numer denom coeff coeffs lcoeff tcoeff degree ldegree subs collect combine factor AFactor Factors evala Berlekamp Divide Gcd normal convert
+  numer denom coeff coeffs lcoeff tcoeff degree ldegree maxnorm subs collect combine factor AFactor Factors evala Berlekamp Divide Gcd normal convert
   sum product mul Product GAMMA fact factorial erf erfc Beta radians degrees
   re Re im Im arg argument conjugate csgn (complex parts)
   BesselJ BesselY BesselI BesselK (real order, arbitrary precision)

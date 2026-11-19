@@ -55,6 +55,7 @@ pub fn command(name: &str, children: &[Term]) -> Option<Term> {
         "coeffs" => coeffs(children),
         "lcoeff" => extremal_coefficient(children, true),
         "tcoeff" => extremal_coefficient(children, false),
+        "maxnorm" => maxnorm(children),
         "degree" => degree_command(children, true),
         "ldegree" => degree_command(children, false),
         "subs" => subs(children),
@@ -3702,6 +3703,68 @@ impl MonomialOrder {
 
 fn total_degree(exponents: &[u32]) -> u64 {
     exponents.iter().map(|&power| u64::from(power)).sum()
+}
+
+/// `maxnorm(p)` — the infinity norm of an expanded polynomial.
+///
+/// For real coefficients this is the largest absolute value among them; for
+/// complex coefficients Maple takes the larger of the absolute real and
+/// imaginary parts of each coefficient, so `maxnorm((3-4*I)*x - 3*I*y)` is `4`.
+fn maxnorm(children: &[Term]) -> Option<Term> {
+    let [polynomial] = children else {
+        return None;
+    };
+    // A constant is a polynomial in no variables.
+    let variables = free_variables(polynomial);
+    let entries = coefficients_by_monomial(polynomial, &variables)?;
+
+    let mut best: Option<Value> = None;
+    let mut saw_coefficient = false;
+    for (_, coefficient) in entries {
+        if is_zero_term(&coefficient) {
+            continue;
+        }
+        let value = collapse(&coefficient).ok().flatten()?;
+        saw_coefficient = true;
+        let norm = coefficient_infinity_norm(value);
+        best = Some(match best {
+            None => norm,
+            Some(current) => {
+                if norm.to_f64() > current.to_f64() {
+                    norm
+                } else {
+                    current
+                }
+            }
+        });
+    }
+
+    if !saw_coefficient {
+        return Some(Term::Num(Value::from_int(0)));
+    }
+    Some(Term::Num(best.unwrap_or(Value::from_int(0))))
+}
+
+/// The infinity norm of one coefficient: `max(|Re(c)|, |Im(c)|)` for a complex
+/// coefficient, and `|c|` otherwise.
+fn coefficient_infinity_norm(value: Value) -> Value {
+    match value {
+        Value::Complex(re, im) => {
+            let re_abs = Value::algebraic(re).abs();
+            let im_abs = Value::algebraic(im).abs();
+            if im_abs.to_f64() > re_abs.to_f64() {
+                im_abs
+            } else {
+                re_abs
+            }
+        }
+        Value::FloatComplex(re, im) => {
+            let re_abs = re.abs();
+            let im_abs = im.abs();
+            Value::Float(if im_abs > re_abs { im_abs } else { re_abs })
+        }
+        other => other.abs(),
+    }
 }
 
 /// `lcoeff(p, ...)` and `tcoeff(p, ...)` — the coefficient of the leading or
