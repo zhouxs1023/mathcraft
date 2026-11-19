@@ -486,6 +486,10 @@ Notes
   Fibonacci polynomial; negative indices use F(-n) = (-1)^(n+1) F(n):
     fibonacci(10) -> 55   fibonacci(-10) -> -55
     fibonacci(4,x) -> x^3+2*x    fibonacci(-4,x) -> -x^3-2*x
+  gcd/lcm work on polynomials and exact rational constants, e.g.
+    gcd(x^2-y^2, x^3-y^3) -> x-y      lcm(x^2-y^2, x^3-y^3) -> (x+y)*(x^3-y^3)
+    gcd(1/2, 1/3) -> 1/6             lcm(-2*x, 3*x) -> 6*x
+  gcd(a, b, 's', 't') also assigns s = a/g and t = b/g
   irem/iquo are truncated: -7 = iquo(-7,2)*2 + irem(-7,2) -> -3 and -1
   evalf(x) forces a float (f64 caps the precision at ~15-17 digits)
   logarithms follow Maple's branch onto the complex plane: ln(-1) -> I*pi,

@@ -652,6 +652,17 @@ impl SparsePoly {
         }
     }
 
+    /// Whether the leading coefficient is negative, for the sign normalization
+    /// of Maple's primitive unit normal polynomials. `None` when the leading
+    /// coefficient is an adjunct (an algebraic number without a rational sign).
+    pub(crate) fn leading_coefficient_is_negative(&self) -> Option<bool> {
+        let (_, coefficient) = self.leading_term()?;
+        match coefficient {
+            Coeff::Rational(value) => Some(value.num < 0),
+            Coeff::Adjunct { .. } => None,
+        }
+    }
+
     /// Whether every coefficient is an integer rational. `RootOf` adjuncts
     /// count as non-integer.
     pub(crate) fn is_integer(&self) -> bool {

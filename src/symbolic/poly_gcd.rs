@@ -230,10 +230,18 @@ fn lcm_pair(left: &Term, right: &Term) -> GcdResult {
     let Some((_, left_cofactor, _)) = gcd_pair(left, right)? else {
         return Ok(None);
     };
-    let product = identity::simplify(&Term::Op(
-        OpKind::Mul,
-        vec![left_cofactor, right.clone()],
-    ));
+    let product = identity::simplify(&Term::Op(OpKind::Mul, vec![left_cofactor, right.clone()]));
+    // Maple's primitive unit convention gives lcm a positive leading
+    // coefficient, so a product such as -6*x becomes 6*x. Rebuild the
+    // polynomial rather than wrapping it in another negation marker.
+    let product = if let Some(poly) = SparsePoly::from_term(&strip_expand(&product))
+        && poly.leading_coefficient_is_negative() == Some(true)
+        && let Some(negated) = poly.neg()
+    {
+        negated.to_term()
+    } else {
+        product
+    };
     Ok(Some((
         product,
         Term::Num(Value::from_int(1)),

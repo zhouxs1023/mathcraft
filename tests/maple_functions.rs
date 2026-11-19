@@ -932,6 +932,15 @@ fn polynomial_gcd_lcm_match_maple_examples() {
     );
     // A symbolic radical belongs to the coefficient field Q(sqrt(x)).
     assert_eq!(symbolic("gcd(y^2-1/x, y-1/sqrt(x))"), "y-1/sqrt(x)");
+
+    // Rational constants use exact arithmetic: gcd(a/b, c/d) is
+    // gcd(a, c)/lcm(b, d) and lcm(a/b, c/d) is lcm(a, c)/gcd(b, d).
+    assert_eq!(symbolic("gcd(1/2, 1/3)"), "1/6");
+    assert_eq!(symbolic("lcm(1/2, 1/3)"), "1");
+    assert_eq!(symbolic("gcd(2/3, 4/9)"), "2/9");
+    // The lcm of polynomials follows the primitive unit convention.
+    assert_eq!(symbolic("lcm(-2*x, 3*x)"), "6*x");
+    assert_eq!(symbolic("lcm(2*x, -3*x)"), "6*x");
 }
 
 #[test]

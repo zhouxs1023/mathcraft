@@ -1060,6 +1060,11 @@ proot(x+y, 3)
             "_NOROOT",
         ]
     );
+    // Rational constants stay exact, and lcm keeps a positive leading term.
+    assert_eq!(eval("gcd(1/2, 1/3)"), "1/6");
+    assert_eq!(eval("lcm(1/2, 1/3)"), "1");
+    assert_eq!(eval("lcm(-2*x, 3*x)"), "6*x");
+    assert_eq!(eval("lcm(2*x, -3*x)"), "6*x");
     // A denominator that depends on the polynomial variable is not a
     // polynomial coefficient, so the command reports an error.
     let error = eval("gcd(y^2-1/x^2, y-1/x)");

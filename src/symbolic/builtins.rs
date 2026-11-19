@@ -1365,19 +1365,35 @@ pub fn irem_value(a: Value, b: Value) -> Value {
     a.sub(quotient.mul(b))
 }
 
-/// `gcd` on integers; anything non-integral falls back to the float version.
+/// `gcd` on exact values. For rationals `gcd(a/b, c/d) = gcd(a, c)/lcm(b, d)`,
+/// matching Maple's exact arithmetic. Other value kinds fall back to floats.
 pub fn gcd_value(a: Value, b: Value) -> Value {
-    if let (Value::Exact(x), Value::Exact(y)) = (a, b)
-        && x.den == 1
-        && y.den == 1
-    {
-        return Value::from_int(integer_gcd(x.num.unsigned_abs(), y.num.unsigned_abs()) as i128);
+    if let (Value::Exact(x), Value::Exact(y)) = (a, b) {
+        let numerator = integer_gcd(x.num.unsigned_abs(), y.num.unsigned_abs());
+        let denominator = integer_lcm(x.den as u128, y.den as u128).unwrap_or(0);
+        if let (Ok(numerator), Ok(denominator)) =
+            (i128::try_from(numerator), i128::try_from(denominator))
+            && let Some(result) = Rat::new(numerator, denominator)
+        {
+            return Value::Exact(result);
+        }
     }
     Value::from_f64(gcd(a.to_f64(), b.to_f64()))
 }
 
-/// Least common multiple, exact for integral arguments.
+/// Least common multiple. For rationals `lcm(a/b, c/d) = lcm(a, c)/gcd(b, d)`,
+/// again matching Maple. Other value kinds keep the float fallback.
 pub fn lcm_value(a: Value, b: Value) -> Value {
+    if let (Value::Exact(x), Value::Exact(y)) = (a, b) {
+        let numerator = integer_lcm(x.num.unsigned_abs(), y.num.unsigned_abs());
+        let denominator = integer_gcd(x.den as u128, y.den as u128);
+        if let (Some(numerator), Ok(denominator)) = (numerator, i128::try_from(denominator))
+            && let Ok(numerator) = i128::try_from(numerator)
+            && let Some(result) = Rat::new(numerator, denominator)
+        {
+            return Value::Exact(result);
+        }
+    }
     let g = gcd_value(a, b);
     if g.to_f64() == 0.0 {
         return Value::from_int(0);
@@ -1393,6 +1409,14 @@ pub const fn integer_gcd(mut x: u128, mut y: u128) -> u128 {
         y = t;
     }
     x
+}
+
+/// LCM of unsigned integers, or `None` on overflow.
+fn integer_lcm(a: u128, b: u128) -> Option<u128> {
+    if a == 0 || b == 0 {
+        return Some(0);
+    }
+    a.checked_div(integer_gcd(a, b))?.checked_mul(b)
 }
 
 /// Greatest common divisor on floats, for non-integral arguments.
