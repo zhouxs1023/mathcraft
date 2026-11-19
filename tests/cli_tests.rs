@@ -2863,6 +2863,20 @@ fn number_theory_bernoulli_fibonacci_partitions() {
     assert_eq!(eval("bernoulli(2,x)"), "x^2-x+1/6");
     assert_eq!(eval("bernoulli(3,x)"), "x^3-3/2*x^2+x/2");
 
+    // euler: Euler numbers and polynomials from their generating functions.
+    assert_eq!(eval("euler(0)"), "1");
+    assert_eq!(eval("euler(1)"), "0");
+    assert_eq!(eval("euler(2)"), "-1");
+    assert_eq!(eval("euler(4)"), "5");
+    assert_eq!(eval("euler(6)"), "-61");
+    assert_eq!(eval("euler(2,5)"), "20");
+    assert_eq!(eval("euler(4,x)"), "x^4-2*x^3+x");
+    assert_eq!(eval("euler(4,1/2)"), "5/16");
+    assert_eq!(eval("euler(2,5*x)"), "25*x^2-5*x");
+    // An unsupported index leaves the call unevaluated.
+    assert_eq!(eval("euler(-1)"), "euler(-1)");
+    assert_eq!(eval("euler(1/2)"), "euler(1/2)");
+
     // combinat[fibonacci]: numbers and polynomials.
     assert_eq!(eval("fibonacci(0)"), "0");
     assert_eq!(eval("fibonacci(10)"), "55");

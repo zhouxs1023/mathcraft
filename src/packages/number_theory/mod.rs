@@ -10,8 +10,8 @@
 //!   GCD/LCM, and the display form of `ifactor`.
 //! * [`residues`] implements the Legendre and Jacobi symbols, multiplicative
 //!   order, primitive roots, the Carmichael exponent, and modular roots.
-//! * [`combinatorics`] implements the Bernoulli numbers and polynomials,
-//!   Fibonacci numbers and polynomials, and integer partitions.
+//! * [`combinatorics`] implements the Bernoulli and Euler numbers and
+//!   polynomials, Fibonacci numbers and polynomials, and integer partitions.
 //!
 //! [`command`] is the single entry point used by
 //! [`crate::symbolic::calculus::command`]. Answers stay exact integers; when an
@@ -42,7 +42,7 @@ pub fn command(name: &str, children: &[Term]) -> Option<Term> {
         "legendre" | "jacobi" | "order" | "primroot" | "lambda" | "msqrt" | "mroot" => {
             residues::command(name, children)
         }
-        "bernoulli" | "fibonacci" | "numbpart" => combinatorics::command(name, children),
+        "bernoulli" | "euler" | "fibonacci" | "numbpart" => combinatorics::command(name, children),
         _ => None,
     }
 }

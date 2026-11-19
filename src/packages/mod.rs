@@ -149,6 +149,7 @@ const PACKAGES: &[Package] = &[
             "msqrt",
             "mroot",
             "bernoulli",
+            "euler",
             "fibonacci",
             "numbpart",
         ],

@@ -1,7 +1,8 @@
-//! Combinatorial and special-number commands: `bernoulli`, `fibonacci`, and
-//! `numbpart`.
+//! Combinatorial and special-number commands: `bernoulli`, `euler`,
+//! `fibonacci`, and `numbpart`.
 //!
-//! `bernoulli` and `fibonacci` answer Maple's number and polynomial forms.
+//! `bernoulli`, `euler` and `fibonacci` answer Maple's number and polynomial
+//! forms.
 //! Polynomial results carry exact rational (or integer) coefficients and are
 //! built through a temporary variable, so their second argument may be any
 //! expression. `numbpart` counts integer partitions with Euler's pentagonal
@@ -18,7 +19,7 @@ use crate::symbolic::identity;
 use crate::symbolic::pipeline::{Term, collapse};
 use crate::symbolic::value::{Rat, Value};
 
-/// Largest index expanded by `bernoulli` and `fibonacci`.
+/// Largest index expanded by `bernoulli`, `euler` and `fibonacci`.
 const MAX_INDEX: u32 = 512;
 
 /// Largest integer whose partition count is attempted.
@@ -28,6 +29,7 @@ const MAX_PARTITION: u32 = 4096;
 pub(super) fn command(name: &str, children: &[Term]) -> Option<Term> {
     match name {
         "bernoulli" => bernoulli_command(children),
+        "euler" => euler_command(children),
         "fibonacci" => fibonacci_command(children),
         "numbpart" => numbpart_command(children),
         _ => None,
@@ -94,6 +96,76 @@ fn binomial(n: u32, k: u32) -> Option<Rat> {
             .checked_div(u128::from(i + 1))?;
     }
     Some(Rat::from_int(i128::try_from(result).ok()?))
+}
+
+// ---------------------------------------------------------------------------
+// Euler numbers and polynomials
+// ---------------------------------------------------------------------------
+
+/// `euler(n)` and `euler(n, x)`.
+///
+/// The Euler numbers come from `2/(exp(t)+exp(-t))`; the Euler polynomials
+/// come from `2*exp(x*t)/(exp(t)+1)`, so `euler(n, 0)` is the constant term of
+/// the polynomial and is not `euler(n)` in general.
+fn euler_command(children: &[Term]) -> Option<Term> {
+    match children {
+        [n] => {
+            let n = index(n)?;
+            Some(Term::Num(Value::Exact(euler_number(n)?)))
+        }
+        [n, x] => {
+            let n = index(n)?;
+            let coefficients = euler_polynomial(n)?;
+            Some(finish_polynomial(&coefficients, x))
+        }
+        _ => None,
+    }
+}
+
+/// The Euler number `E_n`, from the coefficient identity of
+/// `sech(t)*cosh(t) = 1`:
+/// `E_n = -sum_{k=1}^{floor(n/2)} binomial(n, 2k) E_{n-2k}`.
+fn euler_number(n: u32) -> Option<Rat> {
+    if n % 2 == 1 {
+        return Some(Rat::from_int(0));
+    }
+    let mut numbers = vec![Rat::from_int(1)];
+    for m in (2..=n).step_by(2) {
+        let mut sum = Rat::from_int(0);
+        for k in 1..=m / 2 {
+            let coefficient = binomial(m, 2 * k)?;
+            sum = sum.add(coefficient.mul(numbers[((m - 2 * k) / 2) as usize])?)?;
+        }
+        numbers.push(sum.neg()?);
+    }
+    numbers.last().copied()
+}
+
+/// The constant terms `E_0(0) .. E_n(0)` of the Euler polynomials, from
+/// `E_0(0) = 1` and `E_m(0) = -1/2 sum_{k=0}^{m-1} binomial(m, k) E_k(0)`.
+fn euler_constant_terms(n: u32) -> Option<Vec<Rat>> {
+    let mut values = Vec::with_capacity(n as usize + 1);
+    values.push(Rat::from_int(1));
+    for m in 1..=n {
+        let mut sum = Rat::from_int(0);
+        for k in 0..m {
+            sum = sum.add(binomial(m, k)?.mul(values[k as usize])?)?;
+        }
+        values.push(sum.div(Rat::from_int(-2))?);
+    }
+    Some(values)
+}
+
+/// The coefficients of `E_n(x)`, ascending by power of `x`, from
+/// `E_n(x) = sum_{k=0}^n binomial(n, k) E_k(0) x^(n-k)`.
+fn euler_polynomial(n: u32) -> Option<Vec<Rat>> {
+    let constant_terms = euler_constant_terms(n)?;
+    let mut coefficients = vec![Rat::from_int(0); n as usize + 1];
+    for (k, constant) in constant_terms.iter().enumerate() {
+        let power = (n as usize) - k;
+        coefficients[power] = binomial(n, k as u32)?.mul(*constant)?;
+    }
+    Some(coefficients)
 }
 
 // ---------------------------------------------------------------------------
@@ -281,7 +353,14 @@ fn finish_polynomial(coefficients: &[Rat], argument: &Term) -> Term {
     let polynomial = polynomial_term(coefficients, &x);
     let term = match argument {
         Term::Var(name) if name == &variable => polynomial,
-        _ => substitute(&polynomial, &variable, argument),
+        _ => {
+            // A composite argument such as `5*x` must be distributed over the
+            // polynomial, so `euler(2, 5*x)` prints `25*x^2-5*x`. Strip the
+            // expansion marker first so the substitution lands in the sum.
+            let content = expand::strip_markers(polynomial);
+            let substituted = substitute(&content, &variable, argument);
+            identity::simplify(&expand::expand(&substituted))
+        }
     };
     identity::simplify(&term)
 }
@@ -382,6 +461,27 @@ mod tests {
             text(&bernoulli_command(&[int(3), x]).unwrap()),
             "x^3-3/2*x^2+x/2"
         );
+    }
+
+    #[test]
+    fn euler_numbers_and_polynomials_match_the_generating_functions() {
+        assert_eq!(euler_command(&[int(0)]), Some(int(1)));
+        assert_eq!(euler_command(&[int(1)]), Some(int(0)));
+        assert_eq!(euler_command(&[int(2)]), Some(int(-1)));
+        assert_eq!(euler_command(&[int(4)]), Some(int(5)));
+        assert_eq!(euler_command(&[int(6)]), Some(int(-61)));
+        assert_eq!(euler_command(&[int(8)]), Some(int(1385)));
+        assert_eq!(euler_command(&[int(10)]), Some(int(-50_521)));
+
+        let x = Term::Var("x".to_owned());
+        assert_eq!(text(&euler_command(&[int(0), x.clone()]).unwrap()), "1");
+        assert_eq!(text(&euler_command(&[int(1), x.clone()]).unwrap()), "x-1/2");
+        assert_eq!(text(&euler_command(&[int(2), x.clone()]).unwrap()), "x^2-x");
+        assert_eq!(
+            text(&euler_command(&[int(3), x.clone()]).unwrap()),
+            "x^3-3/2*x^2+1/4"
+        );
+        assert_eq!(text(&euler_command(&[int(4), x]).unwrap()), "x^4-2*x^3+x");
     }
 
     #[test]

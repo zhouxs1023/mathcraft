@@ -442,7 +442,7 @@ Symbols
   on the left assigns, just like `:=`.
 
 Constants
-  pi, e, tau, phi, catalan, gamma (Euler's constant), euler, inf, nan, I
+  pi, e, tau, phi, catalan, gamma (Euler's constant; euler is also accepted), inf, nan, I
   (also Pi, PI, E, Tau, Phi, Infinity)
 
 Functions
@@ -452,7 +452,7 @@ Functions
   arcsinh arccosh arctanh arccoth arcsech arccsch asinh acosh atanh
   exp ln log log2 log10 expm1
   atan2 arctan2 min max mod rem quo divide pow nroot surd hypot gcd lcm psqrt proot realroot roots
-  binomial irem iquo evalf expand eval limit diff solve simplify
+  binomial euler irem iquo evalf expand eval limit diff solve simplify
   numer denom coeff coeffs lcoeff tcoeff degree ldegree subs collect combine factor AFactor Factors evala Berlekamp Divide Gcd normal convert
   sum product mul Product GAMMA fact factorial erf erfc Beta radians degrees
   re Re im Im arg argument conjugate csgn (complex parts)
@@ -476,6 +476,8 @@ Notes
     I, a quadratic RootOf, or a list/set of those, e.g.
     roots(x^4-4, {{I, sqrt(2)}}) -> [[-sqrt(2), 1], [-I*sqrt(2), 1],
     [I*sqrt(2), 1], [sqrt(2), 1]]
+  euler(n) is the nth Euler number and euler(n, x) the nth Euler polynomial:
+    euler(6) -> -61                    euler(4, x) -> x^4-2*x^3+x
   irem/iquo are truncated: -7 = iquo(-7,2)*2 + irem(-7,2) -> -3 and -1
   evalf(x) forces a float (f64 caps the precision at ~15-17 digits)
   logarithms follow Maple's branch onto the complex plane: ln(-1) -> I*pi,
