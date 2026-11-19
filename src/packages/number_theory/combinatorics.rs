@@ -176,15 +176,27 @@ fn euler_polynomial(n: u32) -> Option<Vec<Rat>> {
 ///
 /// The polynomial satisfies `F_0 = 0`, `F_1 = 1`, and
 /// `F_n = x F_{n-1} + F_{n-2}`, so `F_n(1)` is the Fibonacci number `F_n`.
+/// Negative indices follow `F_{-n} = (-1)^(n+1) F_n` for both forms.
 fn fibonacci_command(children: &[Term]) -> Option<Term> {
     match children {
         [n] => {
-            let n = index(n)?;
-            Some(integer_term_unchecked(fibonacci_number(n)?))
+            let (n, negative) = fibonacci_index(n)?;
+            let number = fibonacci_number(n)?;
+            let number = if negative && n % 2 == 0 {
+                number.checked_neg()?
+            } else {
+                number
+            };
+            Some(integer_term_unchecked(number))
         }
         [n, x] => {
-            let n = index(n)?;
-            let coefficients = fibonacci_polynomial(n)?;
+            let (n, negative) = fibonacci_index(n)?;
+            let mut coefficients = fibonacci_polynomial(n)?;
+            if negative && n % 2 == 0 {
+                for coefficient in &mut coefficients {
+                    *coefficient = coefficient.neg()?;
+                }
+            }
             Some(finish_polynomial(&coefficients, x))
         }
         _ => None,
@@ -321,6 +333,19 @@ fn index(term: &Term) -> Option<u32> {
         Value::Exact(value) if value.den == 1 && value.num >= 0 => {
             let value = u32::try_from(value.num).ok()?;
             (value <= MAX_INDEX).then_some(value)
+        }
+        _ => None,
+    }
+}
+
+/// Reads a Fibonacci index, returning its magnitude and whether it was
+/// negative. Fibonacci numbers extend to negative indices, unlike the other
+/// sequences in this module.
+fn fibonacci_index(term: &Term) -> Option<(u32, bool)> {
+    match collapse(term).ok().flatten()? {
+        Value::Exact(value) if value.den == 1 => {
+            let magnitude = u32::try_from(value.num.unsigned_abs()).ok()?;
+            (magnitude <= MAX_INDEX).then_some((magnitude, value.num < 0))
         }
         _ => None,
     }
@@ -490,6 +515,11 @@ mod tests {
         assert_eq!(fibonacci_command(&[int(1)]), Some(int(1)));
         assert_eq!(fibonacci_command(&[int(10)]), Some(int(55)));
         assert_eq!(fibonacci_command(&[int(50)]), Some(int(12_586_269_025)));
+        // Negative indices: F(-n) = (-1)^(n+1) F(n).
+        assert_eq!(fibonacci_command(&[int(-1)]), Some(int(1)));
+        assert_eq!(fibonacci_command(&[int(-2)]), Some(int(-1)));
+        assert_eq!(fibonacci_command(&[int(-9)]), Some(int(34)));
+        assert_eq!(fibonacci_command(&[int(-10)]), Some(int(-55)));
 
         let x = Term::Var("x".to_owned());
         assert_eq!(text(&fibonacci_command(&[int(2), x.clone()]).unwrap()), "x");
@@ -502,9 +532,14 @@ mod tests {
             "x^3+2*x"
         );
         assert_eq!(
-            text(&fibonacci_command(&[int(6), x]).unwrap()),
+            text(&fibonacci_command(&[int(6), x.clone()]).unwrap()),
             "x^5+4*x^3+3*x"
         );
+        assert_eq!(
+            text(&fibonacci_command(&[int(-3), x.clone()]).unwrap()),
+            "x^2+1"
+        );
+        assert_eq!(text(&fibonacci_command(&[int(-4), x]).unwrap()), "-x^3-2*x");
     }
 
     #[test]

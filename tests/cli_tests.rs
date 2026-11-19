@@ -2898,6 +2898,18 @@ fn number_theory_bernoulli_fibonacci_partitions() {
     assert_eq!(eval("fibonacci(50)"), "12586269025");
     assert_eq!(eval("fibonacci(3,x)"), "x^2+1");
     assert_eq!(eval("fibonacci(6,x)"), "x^5+4*x^3+3*x");
+    // F(n) = F(n,1), and negative indices follow F(-n) = (-1)^(n+1) F(n).
+    assert_eq!(eval("fibonacci(10,1)"), "55");
+    assert_eq!(eval("fibonacci(-1)"), "1");
+    assert_eq!(eval("fibonacci(-2)"), "-1");
+    assert_eq!(eval("fibonacci(-9)"), "34");
+    assert_eq!(eval("fibonacci(-10)"), "-55");
+    assert_eq!(eval("fibonacci(-10,1)"), "-55");
+    assert_eq!(eval("fibonacci(-3,x)"), "x^2+1");
+    assert_eq!(eval("fibonacci(-4,x)"), "-x^3-2*x");
+    // Non-integer indices and symbolic arguments stay unevaluated.
+    assert_eq!(eval("fibonacci(1/2)"), "fibonacci(1/2)");
+    assert_eq!(eval("fibonacci(n)"), "fibonacci(n)");
 
     // combinat[numbpart]: unrestricted and maximum-part forms.
     assert_eq!(eval("numbpart(0)"), "1");

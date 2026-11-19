@@ -456,7 +456,7 @@ Functions
   arcsinh arccosh arctanh arccoth arcsech arccsch asinh acosh atanh
   exp ln log log2 log10 expm1
   atan2 arctan2 min max mod rem quo divide pow nroot surd hypot gcd lcm psqrt proot realroot roots
-  binomial euler irem iquo evalf expand eval Eval value limit diff solve simplify
+  binomial euler bernoulli fibonacci numbpart irem iquo evalf expand eval Eval value limit diff solve simplify
   numer denom coeff coeffs lcoeff tcoeff degree ldegree subs collect combine factor AFactor Factors evala Berlekamp Divide Gcd normal convert
   sum product mul Product GAMMA fact factorial erf erfc Beta radians degrees
   re Re im Im arg argument conjugate csgn (complex parts)
@@ -482,6 +482,10 @@ Notes
     [I*sqrt(2), 1], [sqrt(2), 1]]
   euler(n) is the nth Euler number and euler(n, x) the nth Euler polynomial:
     euler(6) -> -61                    euler(4, x) -> x^4-2*x^3+x
+  fibonacci(n) is the nth Fibonacci number and fibonacci(n, x) the nth
+  Fibonacci polynomial; negative indices use F(-n) = (-1)^(n+1) F(n):
+    fibonacci(10) -> 55   fibonacci(-10) -> -55
+    fibonacci(4,x) -> x^3+2*x    fibonacci(-4,x) -> -x^3-2*x
   irem/iquo are truncated: -7 = iquo(-7,2)*2 + irem(-7,2) -> -3 and -1
   evalf(x) forces a float (f64 caps the precision at ~15-17 digits)
   logarithms follow Maple's branch onto the complex plane: ln(-1) -> I*pi,
