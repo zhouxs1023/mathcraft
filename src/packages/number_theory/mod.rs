@@ -11,10 +11,11 @@
 //! * [`residues`] implements the Legendre and Jacobi symbols, multiplicative
 //!   order, primitive roots, the Carmichael exponent, and modular roots.
 //! * [`combinatorics`] implements the Bernoulli and Euler numbers and
-//!   polynomials, Fibonacci numbers and polynomials, and integer partitions.
+//!   polynomials, Fibonacci numbers and polynomials, integer partitions, and
+//!   the count of monic irreducible polynomials over finite fields.
 //!
 //! [`command`] is the single entry point used by
-//! [`crate::symbolic::calculus::command`]. Answers stay exact integers; when an
+//! [`crate::symbolic::calculus::command`]. Answers stay exact when possible; when an
 //! argument is outside the range the implementation can factor deterministically,
 //! or a result does not fit in the integer representation, the call is left
 //! unevaluated rather than answered approximately.
@@ -42,7 +43,9 @@ pub fn command(name: &str, children: &[Term]) -> Option<Term> {
         "legendre" | "jacobi" | "order" | "primroot" | "lambda" | "msqrt" | "mroot" => {
             residues::command(name, children)
         }
-        "bernoulli" | "euler" | "fibonacci" | "numbpart" => combinatorics::command(name, children),
+        "bernoulli" | "euler" | "fibonacci" | "numbpart" | "mipolys" => {
+            combinatorics::command(name, children)
+        }
         _ => None,
     }
 }

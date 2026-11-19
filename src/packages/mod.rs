@@ -152,6 +152,7 @@ const PACKAGES: &[Package] = &[
             "euler",
             "fibonacci",
             "numbpart",
+            "mipolys",
         ],
         eval: number_theory::command,
     },

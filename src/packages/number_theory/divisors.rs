@@ -104,32 +104,25 @@ fn mobius_command(children: &[Term]) -> Option<Term> {
         return None;
     };
     let n = positive_integer(n)?;
+    Some(integer_term_unchecked(mobius_value(n)?))
+}
+
+/// The Möbius function of a positive integer whose factorization is in range.
+pub(super) fn mobius_value(n: u128) -> Option<i128> {
     let factors = factorize(n)?;
     let mut sign: i128 = 1;
     for (_, exponent) in factors {
         if exponent > 1 {
-            return Some(integer_term_unchecked(0));
+            return Some(0);
         }
         sign = -sign;
     }
-    Some(integer_term_unchecked(sign))
+    Some(sign)
 }
 
-/// `divisors(n)` — the set of positive divisors.
-fn divisors_command(children: &[Term]) -> Option<Term> {
-    let [n] = children else {
-        return None;
-    };
-    let n = positive_integer(n)?;
+/// The sorted positive divisors of `n`, or `None` when `n` is out of range.
+pub(super) fn positive_divisors(n: u128) -> Option<Vec<u128>> {
     let factors = factorize(n)?;
-
-    let count = factors.iter().try_fold(1u128, |count, (_, exponent)| {
-        count.checked_mul(u128::from(*exponent) + 1)
-    })?;
-    if count > DIVISOR_LIMIT {
-        return None;
-    }
-
     let mut divisors: Vec<u128> = vec![1];
     for (prime, exponent) in factors {
         let base = divisors.len();
@@ -143,6 +136,21 @@ fn divisors_command(children: &[Term]) -> Option<Term> {
         }
     }
     divisors.sort_unstable();
+    Some(divisors)
+}
+
+/// `divisors(n)` — the set of positive divisors.
+fn divisors_command(children: &[Term]) -> Option<Term> {
+    let [n] = children else {
+        return None;
+    };
+    let n = positive_integer(n)?;
+
+    let divisors = positive_divisors(n)?;
+    if divisors.len() as u128 > DIVISOR_LIMIT {
+        return None;
+    }
+
     let terms: Option<Vec<Term>> = divisors
         .into_iter()
         .map(|divisor| integer_term(divisor))

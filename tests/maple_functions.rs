@@ -793,6 +793,18 @@ fn maxnorm_takes_the_infinity_norm_of_coefficients() {
 }
 
 #[test]
+fn mipolys_counts_monic_irreducible_polynomials() {
+    assert_eq!(symbolic("mipolys(3,5)"), "40");
+    assert_eq!(symbolic("mipolys(1,2,4)"), "16");
+    assert_eq!(symbolic("NumberTheory[mipolys](3,5)"), "40");
+    assert_eq!(symbolic("mipolys(3,p,4)"), "p^12/3-p^4/3");
+    assert_eq!(symbolic("mipolys(3,p,k)"), "-p^k/3+(p^k)^3/3");
+    assert_eq!(symbolic("mipolys(1,p)"), "p");
+    assert_eq!(symbolic("mipolys(2,p)"), "p^2/2-p/2");
+    assert_eq!(symbolic("mipolys(4,p)"), "p^4/4-p^2/4");
+}
+
+#[test]
 fn polynomial_rem_gcd_lcm() {
     assert_eq!(symbolic("rem(x^2+1, x+1, x)"), "2");
     assert_eq!(symbolic("rem(x^3-1, x-1, x)"), "0");

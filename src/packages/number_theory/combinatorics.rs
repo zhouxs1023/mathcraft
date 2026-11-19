@@ -1,5 +1,5 @@
 //! Combinatorial and special-number commands: `bernoulli`, `euler`,
-//! `fibonacci`, and `numbpart`.
+//! `fibonacci`, `numbpart`, and `mipolys`.
 //!
 //! `bernoulli`, `euler` and `fibonacci` answer Maple's number and polynomial
 //! forms.
@@ -7,12 +7,13 @@
 //! built through a temporary variable, so their second argument may be any
 //! expression. `numbpart` counts integer partitions with Euler's pentagonal
 //! recurrence for unrestricted partitions and a bounded dynamic program when a
-//! maximum part is supplied.
+//! maximum part is supplied. `mipolys` counts monic irreducible univariate
+//! polynomials over finite fields via the Gauss/Möbius formula.
 //!
 //! Every command stays unevaluated when an argument is outside the supported
 //! range or when an exact result would overflow the integer representation.
 
-use super::{integer_argument, integer_term_unchecked};
+use super::{integer_argument, integer_term_unchecked, positive_integer};
 use crate::dag::symbol::OpKind;
 use crate::symbolic::expand;
 use crate::symbolic::identity;
@@ -32,6 +33,7 @@ pub(super) fn command(name: &str, children: &[Term]) -> Option<Term> {
         "euler" => euler_command(children),
         "fibonacci" => fibonacci_command(children),
         "numbpart" => numbpart_command(children),
+        "mipolys" => mipolys_command(children),
         _ => None,
     }
 }
@@ -324,6 +326,92 @@ fn restricted_partition_count(n: u32, m: u32) -> Option<i128> {
 }
 
 // ---------------------------------------------------------------------------
+// Monic irreducible polynomials over finite fields
+// ---------------------------------------------------------------------------
+
+/// `mipolys(n, p[, m])` — number of monic irreducible univariate polynomials
+/// of degree `n` over `GF(p^m)`.
+///
+/// Uses Gauss's formula `(1/n) * sum_{d | n} mobius(n/d) * (p^m)^d`. When `m`
+/// is omitted it defaults to `1`.
+fn mipolys_command(children: &[Term]) -> Option<Term> {
+    let (n_term, p_term, m_term) = match children {
+        [n, p] => (n, p, None),
+        [n, p, m] => (n, p, Some(m)),
+        _ => return None,
+    };
+
+    let n = positive_integer(n_term)?;
+    let m = match m_term {
+        None => Term::Num(Value::from_int(1)),
+        Some(term) => term.clone(),
+    };
+
+    let q = if is_one_term(&m) {
+        p_term.clone()
+    } else {
+        pow_term(p_term.clone(), m)
+    };
+
+    let divisors = super::divisors::positive_divisors(n)?;
+    let mut acc: Option<Term> = None;
+    for d in divisors {
+        let mu = super::divisors::mobius_value(n / d)?;
+        if mu == 0 {
+            continue;
+        }
+        let exponent = Term::Num(Value::from_int(i128::try_from(d).ok()?));
+        let qd = pow_term(q.clone(), exponent);
+        let term = mul_int_term(mu, qd);
+        acc = Some(match acc {
+            Some(current) => add_terms(current, term),
+            None => term,
+        });
+    }
+
+    let sum = acc.unwrap_or_else(|| Term::Num(Value::from_int(0)));
+    let result = div_by_int(sum, i128::try_from(n).ok()?)?;
+    let result = identity::simplify(&expand::expand(&result));
+    if let Ok(Some(value)) = collapse(&result) {
+        Some(Term::Num(value))
+    } else {
+        Some(result)
+    }
+}
+
+fn is_one_term(term: &Term) -> bool {
+    matches!(term, Term::Num(Value::Exact(r)) if *r == Rat::from_int(1))
+}
+
+fn pow_term(base: Term, exponent: Term) -> Term {
+    Term::Op(OpKind::Pow, vec![base, exponent])
+}
+
+fn mul_int_term(coefficient: i128, term: Term) -> Term {
+    match coefficient {
+        0 => Term::Num(Value::from_int(0)),
+        1 => term,
+        -1 => Term::Op(OpKind::Neg, vec![term]),
+        _ => Term::Op(
+            OpKind::Mul,
+            vec![Term::Num(Value::from_int(coefficient)), term],
+        ),
+    }
+}
+
+fn add_terms(left: Term, right: Term) -> Term {
+    Term::Op(OpKind::Add, vec![left, right])
+}
+
+fn div_by_int(term: Term, divisor: i128) -> Option<Term> {
+    let inverse = Rat::new(1, divisor)?;
+    Some(Term::Op(
+        OpKind::Mul,
+        vec![Term::Num(Value::Exact(inverse)), term],
+    ))
+}
+
+// ---------------------------------------------------------------------------
 // Shared polynomial helpers
 // ---------------------------------------------------------------------------
 
@@ -555,5 +643,35 @@ mod tests {
         assert_eq!(numbpart_command(&[int(5), int(3)]), Some(int(5)));
         assert_eq!(numbpart_command(&[int(4), int(1)]), Some(int(1)));
         assert_eq!(numbpart_command(&[int(0), int(0)]), Some(int(1)));
+    }
+
+    #[test]
+    fn mipolys_counts_monic_irreducible_polynomials() {
+        assert_eq!(mipolys_command(&[int(3), int(5)]), Some(int(40)));
+        assert_eq!(mipolys_command(&[int(1), int(2), int(4)]), Some(int(16)));
+
+        assert_eq!(
+            text(&mipolys_command(&[int(3), Term::Var("p".to_owned()), int(4)]).unwrap()),
+            "p^12/3-p^4/3"
+        );
+        assert_eq!(
+            text(
+                &mipolys_command(&[int(3), Term::Var("p".to_owned()), Term::Var("k".to_owned())])
+                    .unwrap()
+            ),
+            "-p^k/3+(p^k)^3/3"
+        );
+        assert_eq!(
+            text(&mipolys_command(&[int(1), Term::Var("p".to_owned())]).unwrap()),
+            "p"
+        );
+        assert_eq!(
+            text(&mipolys_command(&[int(2), Term::Var("p".to_owned())]).unwrap()),
+            "p^2/2-p/2"
+        );
+        assert_eq!(
+            text(&mipolys_command(&[int(4), Term::Var("p".to_owned())]).unwrap()),
+            "p^4/4-p^2/4"
+        );
     }
 }
