@@ -739,6 +739,28 @@ fn lazy_forms_and_value() {
     // value(Int(x^2, x)) = x^3/3
     let result = symbolic("value(Int(x^2, x))");
     assert!(result.contains("x^3"), "unexpected value(Int): {result}");
+
+    // Eval is a placeholder; value substitutes the point and evaluates.
+    let result = symbolic("Eval(x^7+x+1, x=1)");
+    assert!(result.starts_with("Eval("), "unexpected Eval: {result}");
+    let result = symbolic("value(Eval(x^7+x+1, x=1))");
+    assert_eq!(result, "3", "unexpected value(Eval): {result}");
+    // A list of equations and several equation arguments are equivalent.
+    let result = symbolic("value(Eval(x^2+y, [x=3, y=2]))");
+    assert_eq!(result, "11", "unexpected list value(Eval): {result}");
+    let result = symbolic("value(Eval(x^2+y, x=3, y=2))");
+    assert_eq!(result, "11", "unexpected multi-point value(Eval): {result}");
+    // mod evaluates the polynomial over GF(p).
+    let result = symbolic("mod(Eval(x^2+y, [x=3, y=2]), 5)");
+    assert_eq!(result, "1", "unexpected mod Eval: {result}");
+    let result = symbolic("mod(Eval(x^2+y, [x=3, y=2]), 7)");
+    assert_eq!(result, "4", "unexpected mod Eval: {result}");
+    // An expression that is not a polynomial stays inert under mod.
+    let result = symbolic("mod(Eval(int(f(x), x), x=y), 5)");
+    assert!(
+        result.starts_with("Eval("),
+        "unexpected inert mod Eval: {result}"
+    );
 }
 
 fn numeric(expr: &str) -> f64 {

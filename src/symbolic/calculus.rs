@@ -125,6 +125,7 @@ pub fn command(name: &str, children: &[Term]) -> Option<Term> {
         "Limit" => lazy_command("Limit", children),
         "Diff" => lazy_command("Diff", children),
         "Int" => lazy_command("Int", children),
+        "Eval" => eval_placeholder(children),
         "AFactor" => afactor_command(children),
         "evala" => evala_command(children),
         "value" => value_command(children),
@@ -2841,9 +2842,33 @@ fn mod_command(children: &[Term]) -> Option<Term> {
         return crate::symbolic::gcd::mod_command(args, modulus);
     }
 
+    // `Eval(a, x=n) mod p` evaluates the polynomial first, then reduces the
+    // answer; the point itself is not reduced.
+    if let Term::Call(name, args) = argument
+        && name == "Eval"
+    {
+        return eval_mod_command(args, modulus);
+    }
+
     let poly = crate::symbolic::poly::SparsePoly::from_term(argument)?;
     let reduced = poly.reduce_mod(modulus)?;
     Some(reduced.to_term())
+}
+
+/// `Eval(a, x=n, ...) mod p`: evaluate the polynomial over the finite field at
+/// the requested point, then reduce the answer modulo `p`.
+fn eval_mod_command(args: &[Term], modulus: i128) -> Option<Term> {
+    let (expression, bindings) = args.split_first()?;
+    let bindings = eval_bindings(bindings)?;
+    // The expression must be a polynomial over the field before substitution;
+    // anything else (`int(f(x), x)`, a matrix) stays unevaluated.
+    let reduced = crate::symbolic::poly::SparsePoly::from_term(expression)?.reduce_mod(modulus)?;
+    let mut result = reduced.to_term();
+    for (variable, value) in bindings {
+        result = substitute(&result, &variable, &value);
+    }
+    let evaluated = crate::symbolic::poly::SparsePoly::from_term(&result)?.reduce_mod(modulus)?;
+    Some(evaluated.to_term())
 }
 
 /// `Divide(a, b, 'q') mod p`: exact division in `GF(p)[x1, …, xn]`, or in a
@@ -3051,7 +3076,7 @@ fn D_command(children: &[Term]) -> Option<Term> {
 }
 
 // ---------------------------------------------------------------------------
-// Lazy forms: Limit, Diff, Int, AFactor
+// Lazy forms: Limit, Diff, Int, Eval, AFactor
 // ---------------------------------------------------------------------------
 
 /// `Limit(f, x=a)`, `Diff(f, x)`, `Int(f, x)` — lazy (unevaluated) forms.
@@ -3061,6 +3086,45 @@ fn lazy_command(name: &str, children: &[Term]) -> Option<Term> {
         return None;
     }
     Some(Term::Call(name.to_owned(), children.to_vec()))
+}
+
+/// `Eval(a, x=n)` / `Eval(a, [x=n, ...])` — Maple's placeholder for evaluation
+/// at a point. The call stays inert until `value` substitutes the bindings;
+/// `mod(Eval(a, x=n), p)` evaluates and reduces in one step.
+fn eval_placeholder(children: &[Term]) -> Option<Term> {
+    let (expression, bindings) = children.split_first()?;
+    if bindings.is_empty() {
+        return None;
+    }
+    // Reject shapes `value` could never resolve, such as `Eval(a, 1)`.
+    eval_bindings(bindings)?;
+    Some(Term::Call(
+        "Eval".to_owned(),
+        std::iter::once(expression.clone())
+            .chain(bindings.iter().cloned())
+            .collect(),
+    ))
+}
+
+/// Reads the point bindings of `Eval`: either one equation per argument,
+/// `x=1, y=2`, or a single list of equations, `[x=1, y=2]`.
+fn eval_bindings(terms: &[Term]) -> Option<Vec<(String, Term)>> {
+    let mut bindings = Vec::new();
+    for term in terms {
+        match term {
+            Term::Call(name, items) if name == "list" => {
+                for item in items {
+                    let (variable, value) = as_equation(item)?;
+                    bindings.push((variable.to_owned(), value.clone()));
+                }
+            }
+            _ => {
+                let (variable, value) = as_equation(term)?;
+                bindings.push((variable.to_owned(), value.clone()));
+            }
+        }
+    }
+    Some(bindings)
 }
 
 /// `AFactor(p)` — the inert placeholder for an absolute factorization.
@@ -3314,8 +3378,21 @@ fn value_command(children: &[Term]) -> Option<Term> {
             // value(Int(f, x)) -> compute int(f, x)
             command("int", args)
         }
+        Term::Call(name, args) if name == "Eval" => eval_value(args),
         _ => None,
     }
+}
+
+/// `value(Eval(a, x=n, ...))` — substitute every binding and evaluate what
+/// became constant, exactly as `eval` does.
+fn eval_value(args: &[Term]) -> Option<Term> {
+    let (expression, bindings) = args.split_first()?;
+    let bindings = eval_bindings(bindings)?;
+    let mut result = expression.clone();
+    for (variable, value) in bindings {
+        result = substitute(&result, &variable, &value);
+    }
+    Some(keep(result))
 }
 
 // ---------------------------------------------------------------------------

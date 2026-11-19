@@ -69,8 +69,9 @@ Anything exported only from `src/symbolic/mod.rs` and not referenced by those th
 | `diff` | ⚠️ | Elementary functions, products, quotients, powers, `log[b]`, `atan2`, higher order via `x$n` | No implicit differentiation, no derivatives of most special functions, no `diff` options |
 | `D` | ⚠️ | `D(sin) -> cos`, `D(exp) -> exp` and similar named unary functions | Not a general differential operator; limited function table |
 | `int` | ⚠️ | Polynomials, simple products, simple substitutions, linear/quadratic rational fractions, a small function table, definite integrals when an antiderivative is found | No integration by parts, trig substitution, partial fractions beyond simple cases, special-function integrals, symbolic definite bounds |
-| `Limit` / `Diff` / `Int` | ✅ | Inert forms are preserved | `value` only knows these three inert forms |
-| `value` | ⚠️ | Evaluates `Limit`, `Diff`, `Int` | Does not evaluate other inert Maple forms (`Sum`, `Product`, `RootOf`, etc.) |
+| `Limit` / `Diff` / `Int` | ✅ | Inert forms are preserved | `value` only knows these three inert forms plus `Eval` |
+| `Eval` | ⚠️ | `Eval(a, x=n)` and `Eval(a, [x=n, ...])` stay inert; `value` substitutes and evaluates; `mod(Eval(a, ...), p)` evaluates a polynomial over `GF(p)` | Printed in call form rather than Maple's bar notation; matrix/vector arguments under `mod` stay unevaluated |
+| `value` | ⚠️ | Evaluates `Limit`, `Diff`, `Int`, `Eval` | Does not evaluate other inert Maple forms (`Sum`, `Product`, `RootOf`, etc.) |
 | `limit` | ⚠️ | Direct substitution, numerical two-sided/one-sided probing, infinities | Numerical sampling, not series-based; can misclassify oscillatory or parameterized limits |
 | `series` | ⚠️ | Taylor polynomial around a point via repeated differentiation | No order term, no Laurent/Puiseux series, no general `series` options |
 | `taylor` | ⚠️ | Same as `series` | Maple `taylor` returns an order-carrying series; this returns a truncated polynomial |

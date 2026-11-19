@@ -430,6 +430,10 @@ Symbols
   mul(f, k=m..n) multiplies a finite sequence explicitly:
     mul(x+k, k=0..2) -> x*(x+1)*(x+2)     mul(k^2, k=1..4) -> 576
   Product(f, k=m..n) is inert and stays unevaluated
+  Eval(a, x=n[, ...]) is inert; value(Eval(a, x=n)) substitutes the point and
+  evaluates. mod(Eval(a, x=n), p) evaluates the polynomial over GF(p):
+    value(Eval(x^7+x+1, x=1)) -> 3
+    mod(Eval(x^2+y, [x=3, y=2]), 5) -> 1
   convert(f, form[, x]) rewrites f into another form, as Maple does:
     convert(sin(x), exp) -> (exp(I*x)-exp(-(I*x)))/(2*I)
     convert(exp(I*x), trig) -> cos(x)+I*sin(x)
@@ -452,7 +456,7 @@ Functions
   arcsinh arccosh arctanh arccoth arcsech arccsch asinh acosh atanh
   exp ln log log2 log10 expm1
   atan2 arctan2 min max mod rem quo divide pow nroot surd hypot gcd lcm psqrt proot realroot roots
-  binomial euler irem iquo evalf expand eval limit diff solve simplify
+  binomial euler irem iquo evalf expand eval Eval value limit diff solve simplify
   numer denom coeff coeffs lcoeff tcoeff degree ldegree subs collect combine factor AFactor Factors evala Berlekamp Divide Gcd normal convert
   sum product mul Product GAMMA fact factorial erf erfc Beta radians degrees
   re Re im Im arg argument conjugate csgn (complex parts)

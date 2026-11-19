@@ -1588,6 +1588,21 @@ fn new_maple_functions() {
 }
 
 #[test]
+fn eval_placeholder_and_value() {
+    // `Eval` stays inert; `value` substitutes the point and evaluates.
+    assert_eq!(eval("Eval(x^7+x+1, x=1)"), "Eval(x^7+x+1, (x=1))");
+    assert_eq!(eval("value(Eval(x^7+x+1, x=1))"), "3");
+    // A list of equations and several equation arguments are equivalent.
+    assert_eq!(eval("value(Eval(x^2+y, [x=3, y=2]))"), "11");
+    assert_eq!(eval("value(Eval(x^2+y, x=3, y=2))"), "11");
+    // `mod` evaluates the polynomial over GF(p).
+    assert_eq!(eval("mod(Eval(x^2+y, [x=3, y=2]), 5)"), "1");
+    assert_eq!(eval("mod(Eval(x^2+y, [x=3, y=2]), 7)"), "4");
+    // An unsupported expression stays inert.
+    assert_eq!(eval("Eval(int(f(x), x), x=y)"), "Eval(int(f(x), x), (x=y))");
+}
+
+#[test]
 fn logarithms_follow_maple_onto_the_complex_plane() {
     // Maple's branch: `ln(-1)` is `I*Pi`, not undefined.
     assert_eq!(eval("ln(-1)"), "3.141592654*I");

@@ -369,6 +369,7 @@ pub fn collapse(term: &Term) -> Result<Option<Value>, String> {
                         | "Limit"
                         | "Diff"
                         | "Int"
+                        | "Eval"
                         | "AFactor"
                         | "evala"
                         | "__absolute_factor"
