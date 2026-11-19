@@ -3741,17 +3741,20 @@ fn degree_command(children: &[Term], leading: bool) -> Option<Term> {
         [polynomial, selection] => (polynomial, Some(selection)),
         _ => return None,
     };
+    // `expand` and `collect` only pin the printed form; measuring the content
+    // makes `degree(expand(p), x)` and `degree(collect(p, x), x)` work.
+    let polynomial = crate::symbolic::expand::strip_markers(polynomial.clone());
 
     let (variables, order) = match selection {
-        None => (free_variables(polynomial), DegreeOrder::Total),
+        None => (free_variables(&polynomial), DegreeOrder::Total),
         Some(term) => degree_variables(term)?,
     };
 
-    if is_zero_term(polynomial) {
+    if is_zero_term(&polynomial) {
         return Some(infinity(!leading));
     }
 
-    let Some(entries) = monomials_by_variables(polynomial, &variables) else {
+    let Some(entries) = monomials_by_variables(&polynomial, &variables) else {
         return Some(Term::Var("FAIL".to_owned()));
     };
     if entries.is_empty() {
@@ -3799,12 +3802,13 @@ fn exponent_sum(exponents: &[i128]) -> i128 {
 }
 
 /// The indeterminates of a `degree`/`ldegree` call. A bare name is one
-/// indeterminate; a nonempty set or list gives several, and only a list makes
-/// their order significant.
+/// indeterminate; a set or list gives several, and only a list makes their
+/// order significant. An empty selector names no indeterminates, and the
+/// vector degree of an empty list is `0` by definition.
 fn degree_variables(term: &Term) -> Option<(Vec<String>, DegreeOrder)> {
     match term {
         Term::Var(name) => Some((vec![name.clone()], DegreeOrder::Total)),
-        Term::Call(kind, args) if matches!(kind.as_str(), "list" | "set") && !args.is_empty() => {
+        Term::Call(kind, args) if matches!(kind.as_str(), "list" | "set") => {
             let mut variables: Vec<String> = Vec::new();
             for arg in args {
                 let Term::Var(name) = arg else {
@@ -4090,16 +4094,46 @@ fn subs(children: &[Term]) -> Option<Term> {
 // collect
 // ---------------------------------------------------------------------------
 
-/// `collect(p, x)` — `p` gathered by powers of `x`, with the coefficients of
-/// each power added together: `collect(x^2+a*x+x, x)` is `x^2+(a+1)*x`.
+/// `collect(p, x)` and `collect(p, x, func)` — `p` gathered by powers of `x`,
+/// with the coefficients of each power added together:
+/// `collect(x^2+a*x+x, x)` is `x^2+(a+1)*x`. The three-argument form applies
+/// `func` to every coefficient, so `collect(zero, x, normal)` can reduce it.
 fn collect(children: &[Term]) -> Option<Term> {
-    if children.len() != 2 {
-        return None;
-    }
-    let Term::Var(var) = &children[1] else {
+    let (polynomial, variable, function) = match children {
+        [polynomial, Term::Var(variable)] => (polynomial, variable, None),
+        [polynomial, Term::Var(variable), function] => (polynomial, variable, Some(function)),
+        _ => return None,
+    };
+    let Some(function) = function else {
+        return Some(crate::symbolic::collect::collect(polynomial, variable));
+    };
+    let Term::Var(name) = function else {
         return None;
     };
-    Some(crate::symbolic::collect::collect(&children[0], var))
+    let transform = coefficient_function(name)?;
+    Some(crate::symbolic::collect::collect_with(
+        polynomial, variable, transform,
+    ))
+}
+
+/// The coefficient transformations Maple accepts as `collect`'s third
+/// argument. An unknown name leaves the call unevaluated.
+fn coefficient_function(name: &str) -> Option<fn(Term) -> Term> {
+    match name {
+        "normal" => Some(simplify_coefficient),
+        "simplify" => Some(full_simplify),
+        "factor" => Some(|term| crate::symbolic::factor::factor(&term)),
+        "expand" => Some(|term| crate::symbolic::expand::expand(&term)),
+        _ => None,
+    }
+}
+
+/// `simplify` applied to a coefficient: the identities, then rational
+/// cancellation. The collected input is already expanded, so `normal` runs
+/// first to put the coefficient over one denominator.
+fn full_simplify(term: Term) -> Term {
+    let normalized = identity::simplify(&crate::symbolic::normal::normal(&term));
+    identity::simplify(&crate::symbolic::normal::simplify_rational(&normalized))
 }
 
 // ---------------------------------------------------------------------------

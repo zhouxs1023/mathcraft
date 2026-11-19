@@ -357,12 +357,14 @@ Symbols
     degree(x*y^3+x^2) -> 4              degree(x*y^3+x^2, x) -> 2
     degree(x*y^3+x^2, [x, y]) -> 2      degree(x*y^3+x^2, [y, x]) -> 4
     ldegree(1/x+x, x) -> -1             degree(0, x) -> -infinity
-    ldegree(0, x) -> infinity
+    ldegree(0, x) -> infinity           degree(x*y, []) -> 0
   subs(x=v, f) substitutes v for x in f (same as eval but with one binding):
     subs(x=2, x^2+1) -> 5               subs(x=2, a*x)     -> 2*a
   collect(p, x) gathers p by powers of x, adding each power's coefficients:
     collect(x^2+a*x+x, x) -> x^2+(a+1)*x
     collect(x*y+x*z+a*y+a*z, x) -> (y+z)*x+a*y+a*z
+  collect(p, x, f) also applies f (normal, simplify, factor or expand) to each
+  coefficient: collect(x^2/(x+1)+x/(x+1), x, normal) -> x
   combine(f) folds sums of logs, products of exps, and sin/cos products back:
     combine(ln(x)+ln(y)) -> ln(x*y)        combine(exp(a)*exp(b)) -> exp(a+b)
     combine(2*ln(x)) -> ln(x^2)             combine(sin(x)*cos(y)) ->

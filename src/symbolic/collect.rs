@@ -41,6 +41,18 @@ pub fn collected(term: &Term) -> Option<&Term> {
 /// is wrapped in the marker that keeps the coefficients factored.
 #[must_use]
 pub fn collect(p: &Term, var: &str) -> Term {
+    collect_with(p, var, |coefficient| coefficient)
+}
+
+/// `collect(p, x, func)`: like [`collect`], but `func` is applied to the
+/// coefficient of every power before the powers are rebuilt. Maple's third
+/// argument works this way, so `collect(zero, x, normal)` can reduce a
+/// coefficient to `0` and collapse the whole answer.
+#[must_use]
+pub fn collect_with<F>(p: &Term, var: &str, func: F) -> Term
+where
+    F: Fn(Term) -> Term,
+{
     let expanded = expand::expand(p);
     let content = expand::expanded(&expanded).unwrap_or(&expanded);
 
@@ -55,14 +67,14 @@ pub fn collect(p: &Term, var: &str) -> Term {
 
     let mut flat: Vec<Term> = Vec::new();
     for (&degree, coefficients) in groups.iter().rev() {
+        // The coefficients of one power are combined first, so the function
+        // sees the whole coefficient rather than one summand of it.
+        let coeff = func(sum_terms(coefficients));
         if degree == 0 {
             // The constant part stays a flat list of summands, so it joins the
             // outer sum without picking up parentheses.
-            for coefficient in coefficients {
-                flatten(coefficient, true, &mut flat);
-            }
+            flatten(&coeff, true, &mut flat);
         } else {
-            let coeff = sum_terms(coefficients);
             flat.push(power_product(coeff, var, degree));
         }
     }

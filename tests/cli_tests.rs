@@ -2308,6 +2308,40 @@ fn degree_and_ldegree_measure_polynomial_extremes() {
     assert_eq!(eval("degree(x^2, 2)"), "degree(x^2, 2)");
     assert_eq!(eval("degree(x^2, [x, 2])"), "degree(x^2, [x, 2])");
     assert_eq!(eval("ldegree(x^2, x, y)"), "ldegree(x^2, x, y)");
+
+    // Maple's help page examples.
+    assert_eq!(eval("degree(x^4-10*x^2+1, x)"), "4");
+    assert_eq!(eval("ldegree(x^4-10*x^2+1, x)"), "0");
+    assert_eq!(eval("degree(1/x^2-2+3*x, x)"), "1");
+    assert_eq!(eval("ldegree(1/x^2-2+3*x, x)"), "-2");
+    assert_eq!(eval("degree(y*sin(x), x)"), "FAIL");
+    assert_eq!(eval("degree(y*sin(x), y)"), "1");
+    assert_eq!(eval("degree((x+1)/(x+2), x)"), "FAIL");
+    assert_eq!(eval("degree(y*(x/(x+1)+1/(x+1)-1), x)"), "FAIL");
+    assert_eq!(eval("degree(y*(x/(x+1)+1/(x+1)-1), y)"), "1");
+
+    // `collect(..., normal)` cancels the coefficient, so the result is zero
+    // and the degree is -infinity.
+    assert_eq!(
+        eval("degree(collect(y*(x/(x+1)+1/(x+1)-1), x, normal), x)"),
+        "-infinity"
+    );
+    assert_eq!(
+        eval("degree(collect(y*(x/(x+1)+1/(x+1)-1), y, normal), y)"),
+        "-infinity"
+    );
+
+    // `expand` and `collect` markers are transparent to degree.
+    assert_eq!(eval("degree(expand((x+1)*(x+2)-x^2), x)"), "1");
+    assert_eq!(eval("degree(collect(x^2+a*x+x, x), x)"), "2");
+    assert_eq!(eval("ldegree(collect(x^2+a*x+x, x), x)"), "1");
+
+    // An empty selector has vector degree zero.
+    assert_eq!(eval("degree(x*y, [])"), "0");
+    assert_eq!(eval("ldegree(x*y, [])"), "0");
+    assert_eq!(eval("degree(x*y, {})"), "0");
+    assert_eq!(eval("degree(0, [])"), "-infinity");
+    assert_eq!(eval("ldegree(0, [])"), "infinity");
 }
 
 #[test]
@@ -2343,6 +2377,19 @@ fn collect_gathers_like_powers_of_a_variable() {
     assert_eq!(eval("collect(a*x^2+b*x+c, y)"), "a*x^2+b*x+c");
     // A constant expression has nothing to gather.
     assert_eq!(eval("collect(5, x)"), "5");
+    // The third argument transforms each coefficient.
+    assert_eq!(eval("collect(x^2/(x+1)+x/(x+1), x, normal)"), "x");
+    assert_eq!(eval("collect(x^2/(x+1)+x/(x+1), x, simplify)"), "x");
+    assert_eq!(
+        eval("collect(y*(x/(x+1)+1/(x+1)-1), x, normal)"),
+        "0"
+    );
+    assert_eq!(eval("collect((x+1)*(x+2), x, expand)"), "x^2+3*x+2");
+    // An unknown transformation leaves the call unevaluated.
+    assert_eq!(
+        eval("collect(x^2, x, unknown)"),
+        "collect(x^2, x, unknown)"
+    );
 }
 
 #[test]

@@ -59,6 +59,30 @@ pub fn expanded(term: &Term) -> Option<&Term> {
     }
 }
 
+/// `term` with the `expand` and `collect` markers removed.
+///
+/// Both markers only pin the printed form — the expanded sum or the gathered
+/// coefficients — and are not part of the mathematics. Commands such as
+/// `degree` and `roots` strip them so `degree(expand(p), x)` sees `p` itself.
+#[must_use]
+pub fn strip_markers(term: Term) -> Term {
+    let mut current = term;
+    loop {
+        if let Some(inner) = expanded(&current) {
+            current = inner.clone();
+            continue;
+        }
+        match current {
+            Term::Call(name, mut args)
+                if name == crate::symbolic::collect::NAME && args.len() == 1 =>
+            {
+                current = args.pop().expect("one argument");
+            }
+            other => return other,
+        }
+    }
+}
+
 /// `term` with every product distributed over every sum, wrapped in the
 /// marker that stops the printer re-factoring it.
 ///

@@ -120,7 +120,7 @@ fn compute(
         return Ok(Vec::new());
     };
 
-    let polynomial = unwrap_markers(polynomial.clone());
+    let polynomial = crate::symbolic::expand::strip_markers(polynomial.clone());
     let mut factors = Vec::new();
     flatten_factors(&polynomial, 1, &mut factors);
 
@@ -1017,25 +1017,7 @@ fn simplify_term(term: Term) -> Term {
 /// can cancel against every term of an expanded polynomial.
 fn expand_simplify(term: Term) -> Term {
     let expanded = identity::simplify(&normal::normal(&crate::symbolic::expand::expand(&term)));
-    unwrap_markers(expanded)
-}
-
-/// Removes the `expand` and `collect` markers that pin an output order; they
-/// are not part of the mathematics.
-fn unwrap_markers(term: Term) -> Term {
-    let mut current = term;
-    loop {
-        if let Some(inner) = crate::symbolic::expand::expanded(&current) {
-            current = inner.clone();
-            continue;
-        }
-        match current {
-            Term::Call(name, mut args) if name == "collect" && args.len() == 1 => {
-                current = args.pop().expect("one argument");
-            }
-            other => return other,
-        }
-    }
+    crate::symbolic::expand::strip_markers(expanded)
 }
 
 fn term_neg(term: Term) -> Term {
