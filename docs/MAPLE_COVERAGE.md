@@ -170,6 +170,14 @@ The package works on an exact rational polynomial `f(x, y)` and dispatches both 
 
 The implementation lives in `src/packages/algcurves/`: `curves.rs` holds the four commands and the hyperelliptic/genus/j-invariant logic, and `resultant.rs` holds the Sylvester resultant, the exact Bareiss determinant, and the polynomial GCD used by the smoothness test.
 
+### 1.4d The `powseries` package
+
+| Maple command | Status | What actually works | Main limitation |
+|---|---|---|---|
+| `powpoly` | ⚠️ | `powpoly(poly, var)` and `powseries[powpoly](poly, var)` construct a formal power-series object equivalent to `poly`, with coefficient of `var^i` given by `coeff(poly, var, i)`; prints as `powpoly(poly, var)` | Only the `powpoly` constructor is implemented |
+| `tpsform` | ⚠️ | `tpsform(p, s)` / `tpsform(p, s, order)` renders the truncated series of `p` in `s` up to `O(s^order)` (default order 6), e.g. `tpsform(powpoly(2*x^5+4*x^4-x+5,x), s, 5) -> 5-s+4*s^4+O(s^5)` and `tpsform(..., s, 4) -> 5-s+O(s^4)` | Truncation and rendering only; no general series arithmetic or `Order` environment |
+| `with` | ⚠️ | `with(powseries)` returns `[powpoly, tpsform]`; `with(powseries, name, ...)` returns the listed exports when they belong to the package. Unqualified `powpoly`/`tpsform` calls are also accepted | Reports available short names; does not alter Maple-style session scoping |
+
 ### 1.5 Elementary and numeric built-ins
 
 | Family | Status | Wired names | Notes |

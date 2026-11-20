@@ -66,6 +66,10 @@ pub fn precedence_of(term: &Term) -> u8 {
         // A `modp1` object prints as its polynomial in an atom position; the
         // infix it might print as is already handled inside the marker.
         Term::Call(name, args) if name == "__modp1" && args.len() == 3 => PREC_ATOM,
+        // Truncated power series render as a sum with a trailing order term.
+        Term::Call(name, args) if name == "__tpsform" && args.len() == 3 => PREC_ADD,
+        // Formal power-series objects render opaquely as atoms.
+        Term::Call(name, args) if name == "__powseries" && args.len() == 3 => PREC_ATOM,
         // An expression sequence is a list of operands, not a factor.
         Term::Call(name, _) if name == "exprseq" => PREC_ATOM,
         // `=` is an infix function node, and it binds looser than anything.
@@ -132,6 +136,14 @@ pub fn render(term: &Term, digits: usize) -> String {
 /// Renders `term` and parenthesises it when it binds looser than
 /// `min_prec`, so the output always re-parses to the same expression.
 pub fn render_at(term: &Term, min_prec: u8, digits: usize) -> String {
+    if let Some((variable, order, coeffs)) = crate::packages::powseries::decode_tpsform(term) {
+        let text = crate::packages::powseries::render_tpsform(variable, order, coeffs, digits);
+        return if precedence_of(term) < min_prec {
+            format!("({text})")
+        } else {
+            text
+        };
+    }
     let text = simplify(term, digits);
     if precedence_of(term) < min_prec {
         format!("({text})")
@@ -181,6 +193,19 @@ pub fn raw_render(term: &Term, digits: usize) -> String {
             // A `modp1` object prints as its reduced polynomial.
             if name == "__modp1" && args.len() == 3 {
                 return render(&args[0], digits);
+            }
+            if let Some((variable, order, coeffs)) = crate::packages::powseries::decode_tpsform(term) {
+                return crate::packages::powseries::render_tpsform(variable, order, coeffs, digits);
+            }
+            if name == "__powseries" && args.len() == 3 {
+                if let [Term::Var(kind), poly, var] = args.as_slice() {
+                    let inner = [poly, var]
+                        .iter()
+                        .map(|arg| raw_at(arg, 0, digits))
+                        .collect::<Vec<_>>()
+                        .join(", ");
+                    return format!("{kind}({inner})");
+                }
             }
             // Maple's expression sequence prints comma-separated.
             if name == "exprseq" {

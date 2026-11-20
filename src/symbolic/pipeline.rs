@@ -393,7 +393,10 @@ pub fn collapse(term: &Term) -> Result<Option<Value>, String> {
                         | "Norm"
                         | "MatrixMultiply"
                         | "__modp1"
+                        | "__powseries"
+                        | "__tpsform"
                         | "exprseq"
+                        | "O"
                         | "lt"
                         | "gt"
                         | "le"
@@ -410,6 +413,10 @@ pub fn collapse(term: &Term) -> Result<Option<Value>, String> {
                         | "about"
                         | "LegendreP"
                         | "LegendreQ"
+                        | "rem"
+                        | "quo"
+                        | "divide"
+                        | "with"
                 )
                 || packages::handles(name)
             {

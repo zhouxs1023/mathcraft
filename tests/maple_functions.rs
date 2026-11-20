@@ -1030,3 +1030,32 @@ fn eigenvalues_and_nullspace() {
         "missing eigenvector matrix: {pair}"
     );
 }
+
+#[test]
+fn powseries_package_tpsform_and_with() {
+    // powseries[powpoly] constructs a formal power series from a polynomial.
+    assert_eq!(
+        symbolic("powseries[powpoly](2*x^5+4*x^4-x+5, x)"),
+        "powpoly((2*x^5+4*x^4)-x+5, x)"
+    );
+    assert_eq!(
+        symbolic("tpsform(powseries[powpoly](2*x^5+4*x^4-x+5, x), s, 5)"),
+        "5-s+4*s^4+O(s^5)"
+    );
+    assert_eq!(
+        symbolic("tpsform(powseries[powpoly](2*x^5+4*x^4-x+5, x), s, 4)"),
+        "5-s+O(s^4)"
+    );
+    // default order is 6
+    assert_eq!(
+        symbolic("tpsform(powseries[powpoly](2*x^5+4*x^4-x+5, x), s)"),
+        "5-s+4*s^4+2*s^5+O(s^6)"
+    );
+    // unqualified names and with()
+    assert_eq!(
+        symbolic("tpsform(powpoly(2*x^5+4*x^4-x+5, x), s, 5)"),
+        "5-s+4*s^4+O(s^5)"
+    );
+    assert_eq!(symbolic("with(powseries)"), "[powpoly, tpsform]");
+    assert_eq!(symbolic("with(powseries, powpoly)"), "[powpoly]");
+}

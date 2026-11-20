@@ -8,6 +8,7 @@
 pub mod algcurves;
 pub mod magma;
 pub mod number_theory;
+pub mod powseries;
 
 use crate::symbolic::pipeline::Term;
 
@@ -30,7 +31,7 @@ pub struct Package {
 }
 
 /// All registered packages.
-const PACKAGES: &[Package] = &[
+pub(crate) const PACKAGES: &[Package] = &[
     Package {
         name: "Magma",
         commands: &[
@@ -181,6 +182,11 @@ const PACKAGES: &[Package] = &[
             "Weierstrassform",
         ],
         eval: algcurves::command,
+    },
+    Package {
+        name: "powseries",
+        commands: &["powpoly", "tpsform"],
+        eval: powseries::command,
     },
 ];
 

@@ -74,6 +74,7 @@ pub fn command(name: &str, children: &[Term]) -> Option<Term> {
             .map(|t| crate::symbolic::identity::simplify(&t))
             .map(keep),
         "LegendreP" | "LegendreQ" => crate::symbolic::legendre::command(name, children),
+        "with" => with_command(children),
         "rem" => polynomial_division_command("rem", children),
         "quo" => polynomial_division_command("quo", children),
         "divide" => polynomial_division_command("divide", children),
@@ -4598,6 +4599,40 @@ fn coefficient_quotient(numerator: Term, denominator: Term) -> Term {
 
 fn simplify_coefficient(term: Term) -> Term {
     identity::simplify(&crate::symbolic::normal::normal(&term))
+}
+
+/// `with(package, ...)` — makes package exports available as short names.
+/// Package commands are already callable unqualified in this calculator, so
+/// this returns the requested/exported names in Maple-like form.
+fn with_command(children: &[Term]) -> Option<Term> {
+    let Some(Term::Var(package)) = children.first() else {
+        return Some(Term::Call("with".to_owned(), children.to_vec()));
+    };
+    let Some(pkg) = crate::packages::PACKAGES
+        .iter()
+        .find(|pkg| pkg.name == package.as_str())
+    else {
+        return Some(Term::Call("with".to_owned(), children.to_vec()));
+    };
+    if children.len() == 1 {
+        let names = pkg
+            .commands
+            .iter()
+            .map(|name| Term::Var((*name).to_owned()))
+            .collect();
+        return Some(Term::Call("list".to_owned(), names));
+    }
+    let mut out = Vec::new();
+    for child in &children[1..] {
+        let Term::Var(name) = child else {
+            return Some(Term::Call("with".to_owned(), children.to_vec()));
+        };
+        if !pkg.commands.contains(&name.as_str()) {
+            return Some(Term::Call("with".to_owned(), children.to_vec()));
+        }
+        out.push(Term::Var(name.clone()));
+    }
+    Some(Term::Call("list".to_owned(), out))
 }
 
 /// Splits the arguments of `rem`/`quo`/`divide` into the two operands, the
