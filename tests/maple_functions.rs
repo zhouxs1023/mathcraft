@@ -69,6 +69,64 @@ fn collect_gathers_by_power_of_variable() {
 }
 
 #[test]
+fn collect_matches_maple_examples() {
+    let got = symbolic("collect(a*ln(x)-ln(x)*x-x, ln(x))");
+    assert_eq!(got, "(a-x)*ln(x)-x", "got: {got}");
+    let got = symbolic(
+        "collect(x^2*exp(x)-2*x*exp(x)+2*exp(x)-exp(-x)*x^2-2*x*exp(-x)-2*exp(-x), exp(x))",
+    );
+    assert_eq!(
+        got,
+        "((2+x^2)-2*x)*exp(x)+((-2-x^2)-2*x)*(1/exp(x))",
+        "got: {got}"
+    );
+
+    let f = "x*(x+1)+y*(x+1)";
+    assert_eq!(symbolic(&format!("coeff({f}, x, 1)")), "y+1");
+    assert_eq!(symbolic(&format!("collect({f}, x)")), "x^2+(1+y)*x+y");
+
+    let p = "-a*x^2*y+a*x*y+x^2*y+a*x+x*y+x";
+    assert_eq!(
+        symbolic(&format!("collect({p}, [x, y], recursive)")),
+        "(-a+1)*y*x^2+((a+1)*y+a+1)*x"
+    );
+    assert_eq!(
+        symbolic(&format!("collect({p}, [y, x], recursive)")),
+        "((-a+1)*x^2+(a+1)*x)*y+(a+1)*x"
+    );
+    let got = symbolic(&format!("collect({p}, [x, y], distributed)"));
+    assert_eq!(got, "(-a+1)*x^2*y+(a+1)*x*y+(a+1)*x", "got: {got}");
+    assert_eq!(
+        symbolic(&format!("collect({p}, {{x, y}}, distributed)")),
+        "(-a+1)*x^2*y+(a+1)*x*y+(a+1)*x"
+    );
+
+    assert_eq!(
+        symbolic("collect(a^3*x+a^3+a-x, x)"),
+        "(-1+a^3)*x+a^3+a"
+    );
+    assert_eq!(
+        symbolic("collect(a^3*x+a^3+a-x, x, factor)"),
+        "(a-1)*(1+a)*x+a*(a^2+1)"
+    );
+
+    assert_eq!(
+        symbolic("collect(y/x+2*z/x+x^(1/3)-y*x^(1/3), x)"),
+        "(1-y)*x^(1/3)+(2*z)/x+y/x"
+    );
+
+    let de = "(diff(y(x), x, x))*sin(x)-(diff(y(x), x))*sin(y(x))+sin(x)*(diff(y(x), x))+sin(y(x))*(diff(y(x), x, x))";
+    assert_eq!(
+        symbolic(&format!("collect({de}, diff)")),
+        "(sin(y(x))+sin(x))*diff(y(x), x, x)+(-sin(y(x))+sin(x))*diff(y(x), x)"
+    );
+    assert_eq!(
+        symbolic(&format!("collect({de}, sin)")),
+        "(diff(y(x), x)+diff(y(x), x, x))*sin(x)+(-diff(y(x), x)+diff(y(x), x, x))*sin(y(x))"
+    );
+}
+
+#[test]
 fn normal_standardizes_rational_expression() {
     assert_eq!(symbolic("normal(1/(x+1)+1/(x+2))"), "(2*x+3)/(x^2+3*x+2)");
     assert_eq!(symbolic("normal((x+1)/(x^2-1))"), "1/(x-1)");

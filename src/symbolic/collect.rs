@@ -1,27 +1,28 @@
-//! Collecting a polynomial by powers of one variable: `collect`.
+//! Collecting a polynomial by powers of indeterminates: `collect`.
 //!
-//! [`collect`] rewrites a polynomial as a sum of `coefficient * x^degree`
-//! terms, one per degree, ordered from the highest power down — Maple's
-//! collected form. The result is wrapped in the marker `collect(content)` so
-//! the printer shows the coefficients factored, `x^2+(a+1)*x`, instead of
-//! distributing them straight back to `x^2+a*x+x`.
+//! [`collect`] rewrites an expression as a sum of coefficients times powers of
+//! one or more indeterminates, in Maple's collected form. The result is wrapped
+//! in the marker `collect(content)` so the printer keeps coefficients factored,
+//! for example `x^2+(a+1)*x`, instead of distributing them back.
 //!
-//! ```text
-//! collect(x^2+a*x+x, x) -> x^2+(a+1)*x
-//! collect(2*x+3*x, x)   -> 5*x
-//! ```
+//! Supports:
+//! - single indeterminate (name or unevaluated function call)
+//! - list of indeterminates in recursive or distributed form
+//! - set of indeterminates in distributed form
+//! - optional coefficient function (`normal`, `simplify`, `factor`, `expand`)
+//! - rational powers (including negative/fractional) of the indeterminate
 
-use std::collections::BTreeMap;
+use std::cmp::Ordering;
 
 use crate::dag::symbol::OpKind;
 use crate::symbolic::expand;
 use crate::symbolic::pipeline::Term;
 use crate::symbolic::simplify::is_negative;
-use crate::symbolic::value::Value;
+use crate::symbolic::value::{Rat, Value};
 
 /// The name the user types, and the label of the marker a collected term
-/// carries. A one-argument `collect(content)` is the marker a two-argument
-/// `collect(p, x)` produces, so it never re-enters the command path.
+/// carries. A one-argument `collect(content)` is the marker produced by
+/// collection, so it never re-enters the command path.
 pub const NAME: &str = "collect";
 
 /// The collected content of a `collect(...)` marker, or `None` when `term` is
@@ -37,49 +38,276 @@ pub fn collected(term: &Term) -> Option<&Term> {
     }
 }
 
-/// `collect(p, x)`: `p` expanded, then gathered by powers of `x`. The answer
-/// is wrapped in the marker that keeps the coefficients factored.
-#[must_use]
-pub fn collect(p: &Term, var: &str) -> Term {
-    collect_with(p, var, |coefficient| coefficient)
+/// How `collect` orders coefficients across multiple indeterminates.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CollectForm {
+    /// Collect indeterminates one at a time, nesting coefficients.
+    Recursive,
+    /// Collect by monomials in all indeterminates at once.
+    Distributed,
 }
 
-/// `collect(p, x, func)`: like [`collect`], but `func` is applied to the
-/// coefficient of every power before the powers are rebuilt. Maple's third
-/// argument works this way, so `collect(zero, x, normal)` can reduce a
-/// coefficient to `0` and collapse the whole answer.
+/// `collect(p, x)`: `p` gathered by powers of `x` (recursive, no function).
 #[must_use]
-pub fn collect_with<F>(p: &Term, var: &str, func: F) -> Term
+pub fn collect(p: &Term, var: &str) -> Term {
+    let indet = Term::Var(var.to_owned());
+    collect_with(p, &[indet], CollectForm::Recursive, |c| c)
+}
+
+/// Collect `p` by `indeterminates` in `form`, applying `func` to each
+/// coefficient.
+#[must_use]
+pub fn collect_with<F>(p: &Term, indeterminates: &[Term], form: CollectForm, func: F) -> Term
 where
     F: Fn(Term) -> Term,
 {
     let expanded = expand::expand(p);
-    let content = expand::expanded(&expanded).unwrap_or(&expanded);
+    let content = expand::expanded(&expanded).unwrap_or(&expanded).clone();
+    let collected = match form {
+        CollectForm::Recursive => collect_recursive(&content, indeterminates, &func),
+        CollectForm::Distributed => collect_distributed(&content, indeterminates, &func),
+    };
+    Term::Call(NAME.to_owned(), vec![collected])
+}
 
-    let mut summands: Vec<Term> = Vec::new();
-    flatten(content, true, &mut summands);
-
-    let mut groups: BTreeMap<i64, Vec<Term>> = BTreeMap::new();
-    for summand in &summands {
-        let (degree, coeff) = degree_and_coeff(summand, var);
-        groups.entry(degree).or_default().push(coeff);
+fn strip_markers(term: &Term) -> Term {
+    if let Some(inner) = expand::expanded(term) {
+        return strip_markers(inner);
     }
+    if let Some(inner) = collected(term) {
+        return strip_markers(inner);
+    }
+    match term {
+        Term::Op(op, args) => Term::Op(*op, args.iter().map(strip_markers).collect()),
+        Term::Call(name, args) => Term::Call(name.clone(), args.iter().map(strip_markers).collect()),
+        _ => term.clone(),
+    }
+}
 
+fn collect_recursive<F>(term: &Term, indeterminates: &[Term], func: &F) -> Term
+where
+    F: Fn(Term) -> Term,
+{
+    let Some((indet, rest)) = indeterminates.split_first() else {
+        return func(term.clone());
+    };
+    let term = strip_markers(term);
+    let indet = strip_markers(indet);
+    let grouped = collect_one(&term, &indet);
     let mut flat: Vec<Term> = Vec::new();
-    for (&degree, coefficients) in groups.iter().rev() {
-        // The coefficients of one power are combined first, so the function
-        // sees the whole coefficient rather than one summand of it.
-        let coeff = func(sum_terms(coefficients));
-        if degree == 0 {
-            // The constant part stays a flat list of summands, so it joins the
-            // outer sum without picking up parentheses.
-            flatten(&coeff, true, &mut flat);
+    for (power, coefficients) in grouped {
+        let coeff = sum_terms(&coefficients);
+        let coeff = if rest.is_empty() {
+            func(coeff)
         } else {
-            flat.push(power_product(coeff, var, degree));
+            collect_recursive(&coeff, rest, func)
+        };
+        emit_term(&mut flat, &coeff, &indet, &power);
+    }
+    sum_terms(&flat)
+}
+
+fn collect_distributed<F>(term: &Term, indeterminates: &[Term], func: &F) -> Term
+where
+    F: Fn(Term) -> Term,
+{
+    if indeterminates.is_empty() {
+        return func(term.clone());
+    }
+    let term = strip_markers(term);
+    let indeterminates: Vec<Term> = indeterminates.iter().map(strip_markers).collect();
+    let mut summands: Vec<Term> = Vec::new();
+    flatten(&term, true, &mut summands);
+
+    let mut groups: Vec<(Vec<Rat>, Vec<Term>)> = Vec::new();
+    for summand in &summands {
+        let mut coeff_factors: Vec<Term> = Vec::new();
+        let mut powers = vec![Rat::from_int(0); indeterminates.len()];
+        collect_factors(summand, &indeterminates, &mut powers, &mut coeff_factors);
+        if let Some((_, coeffs)) = groups.iter_mut().find(|(p, _)| *p == powers) {
+            coeffs.push(product(coeff_factors));
+        } else {
+            groups.push((powers, vec![product(coeff_factors)]));
         }
     }
 
-    Term::Call(NAME.to_owned(), vec![sum_terms(&flat)])
+    let mut items: Vec<(Vec<Rat>, Term)> = groups
+        .into_iter()
+        .map(|(powers, coeffs)| (powers, func(sum_terms(&coeffs))))
+        .filter(|(_, coeff)| !is_zero_like(coeff))
+        .collect();
+    items.sort_by(|(a, _), (b, _)| cmp_power_vec(a, b));
+
+    let mut flat: Vec<Term> = Vec::new();
+    for (powers, coeff) in items {
+        emit_distributed_term(&mut flat, &coeff, &indeterminates, &powers);
+    }
+    sum_terms(&flat)
+}
+
+fn cmp_rat(a: Rat, b: Rat) -> Ordering {
+    let left = (a.num as i128) * (b.den as i128);
+    let right = (b.num as i128) * (a.den as i128);
+    left.cmp(&right)
+}
+
+fn cmp_power_vec(a: &[Rat], b: &[Rat]) -> Ordering {
+    let da = total_degree(a);
+    let db = total_degree(b);
+    db.partial_cmp(&da)
+        .unwrap_or(Ordering::Equal)
+        .then_with(|| {
+            for (x, y) in a.iter().zip(b.iter()) {
+                let ord = cmp_rat(*y, *x);
+                if ord != Ordering::Equal {
+                    return ord;
+                }
+            }
+            Ordering::Equal
+        })
+}
+
+fn total_degree(powers: &[Rat]) -> f64 {
+    powers.iter().map(|p| p.to_f64()).sum()
+}
+
+fn collect_one(term: &Term, indet: &Term) -> Vec<(Rat, Vec<Term>)> {
+    let mut summands: Vec<Term> = Vec::new();
+    flatten(term, true, &mut summands);
+    let mut groups: Vec<(Rat, Vec<Term>)> = Vec::new();
+    for summand in &summands {
+        let (power, coeff) = degree_and_coeff(summand, indet);
+    
+        if let Some((_, coeffs)) = groups.iter_mut().find(|(p, _)| *p == power) {
+            coeffs.push(coeff);
+        } else {
+            groups.push((power, vec![coeff]));
+        }
+    }
+    groups.sort_by(|(a, _), (b, _)| cmp_rat(*b, *a));
+    groups
+}
+
+fn collect_factors(term: &Term, indeterminates: &[Term], powers: &mut [Rat], coeff: &mut Vec<Term>) {
+    match term {
+        Term::Op(OpKind::Neg, args) if args.len() == 1 => {
+            coeff.push(Term::Num(Value::from_int(-1)));
+            if let Some(inner) = args.first() {
+                collect_factors(inner, indeterminates, powers, coeff);
+            }
+        }
+        Term::Op(OpKind::Mul, factors) => {
+            for factor in factors {
+                collect_factors(factor, indeterminates, powers, coeff);
+            }
+        }
+        _ => {
+            if let Some((idx, power)) = match_indeterminate_power(term, indeterminates) {
+                if let Some(slot) = powers.get_mut(idx) {
+                    if let Some(sum) = slot.add(power) {
+                        *slot = sum;
+                    } else {
+                        coeff.push(term.clone());
+                    }
+                }
+            } else {
+                coeff.push(term.clone());
+            }
+        }
+    }
+}
+
+fn match_indeterminate_power(term: &Term, indeterminates: &[Term]) -> Option<(usize, Rat)> {
+    for (idx, indet) in indeterminates.iter().enumerate() {
+        if let Some(p) = indet_power(term, indet) {
+            return Some((idx, p));
+        }
+    }
+    None
+}
+
+/// Returns the rational power if `term` is `indet^p`, else None.
+fn indet_power(term: &Term, indet: &Term) -> Option<Rat> {
+    if term_eq(term, indet) {
+        return Some(Rat::from_int(1));
+    }
+    match term {
+        Term::Op(OpKind::Pow, args) if args.len() == 2 => {
+            let base = args.first()?;
+            let exp = args.get(1)?;
+            if term_eq(base, indet) {
+                return exact_rat(exp);
+            }
+            // exp(f(x))^p vs exp(k*f(x)) as indeterminate exp(f(x))
+            if let (Term::Call(fname, fargs), Term::Call(iname, iargs)) = (base, indet) {
+                if fname == "exp" && iname == "exp" && fargs.len() == 1 && iargs.len() == 1 {
+                    if let Some(scale) = exp_arg_scale(&fargs[0], &iargs[0]) {
+                        let p = exact_rat(exp)?;
+                        return p.mul(scale);
+                    }
+                }
+            }
+            None
+        }
+        Term::Call(fname, fargs) if fname == "exp" => {
+            if let Term::Call(iname, iargs) = indet {
+                if iname == "exp" && fargs.len() == 1 && iargs.len() == 1 {
+                    return exp_arg_scale(&fargs[0], &iargs[0]);
+                }
+            }
+            None
+        }
+        _ => None,
+    }
+}
+
+/// For `exp(arg)` vs indeterminate `exp(base_arg)`, return rational scale k if arg == k*base_arg.
+fn exp_arg_scale(arg: &Term, base_arg: &Term) -> Option<Rat> {
+    if term_eq(arg, base_arg) {
+        return Some(Rat::from_int(1));
+    }
+    match arg {
+        Term::Op(OpKind::Neg, args) if args.len() == 1 => {
+            let inner = args.first()?;
+            return exp_arg_scale(inner, base_arg)?.neg();
+        }
+        Term::Op(OpKind::Mul, factors) => {
+            let mut scale = Rat::from_int(1);
+            let mut rest: Vec<Term> = Vec::new();
+            for f in factors {
+                if let Some(r) = exact_rat(f) {
+                    scale = scale.mul(r)?;
+                } else {
+                    rest.push(f.clone());
+                }
+            }
+            let rest_term = if rest.len() == 1 {
+                rest.into_iter().next().unwrap()
+            } else {
+                Term::Op(OpKind::Mul, rest)
+            };
+            if term_eq(&rest_term, base_arg) {
+                return Some(scale);
+            }
+        }
+        _ => {}
+    }
+    None
+}
+
+fn exact_rat(term: &Term) -> Option<Rat> {
+    match term {
+        Term::Num(Value::Exact(r)) => Some(*r),
+        Term::Op(OpKind::Neg, args) if args.len() == 1 => exact_rat(args.first()?)?.neg(),
+        _ => None,
+    }
+}
+
+fn term_eq(a: &Term, b: &Term) -> bool {
+    if a == b {
+        return true;
+    }
+    crate::symbolic::render::render(a, 10) == crate::symbolic::render::render(b, 10)
 }
 
 /// Splits a sum into its signed summands, with the sign folded into each one.
@@ -103,66 +331,43 @@ fn flatten(term: &Term, positive: bool, out: &mut Vec<Term>) {
     }
 }
 
-/// The degree of `term` in `var`, and the coefficient left once the powers of
-/// `var` are taken out. Anything `var` does not appear in as a positive power
-/// counts towards the coefficient, so `sin(x)+1` is all degree zero.
-fn degree_and_coeff(term: &Term, var: &str) -> (i64, Term) {
+/// Degree of `term` in `indet`, and coefficient with that power removed.
+fn degree_and_coeff(term: &Term, indet: &Term) -> (Rat, Term) {
     match term {
         Term::Op(OpKind::Neg, args) if args.len() == 1 => {
             let (degree, coeff) = args
                 .first()
-                .map_or((0, Term::Num(Value::from_int(0))), |inner| {
-                    degree_and_coeff(inner, var)
+                .map_or((Rat::from_int(0), Term::Num(Value::from_int(0))), |inner| {
+                    degree_and_coeff(inner, indet)
                 });
             (degree, negate(&coeff))
         }
         Term::Op(OpKind::Mul, factors) => {
-            let mut degree = 0;
+            let mut degree = Rat::from_int(0);
             let mut rest: Vec<Term> = Vec::new();
             for factor in factors {
-                match x_power(factor, var) {
-                    Some(power) => degree += power,
+                match indet_power(factor, indet) {
+                    Some(power) => {
+                        degree = degree.add(power).unwrap_or(degree);
+                    }
                     None => rest.push(factor.clone()),
                 }
             }
             (degree, product(rest))
         }
-        _ => x_power(term, var).map_or_else(
-            || (0, term.clone()),
+        _ => indet_power(term, indet).map_or_else(
+            || (Rat::from_int(0), term.clone()),
             |power| (power, Term::Num(Value::from_int(1))),
         ),
     }
 }
 
-/// `var^n` for a positive integer `n`, or `None` when `term` is not a power of
-/// `var`.
-fn x_power(term: &Term, var: &str) -> Option<i64> {
-    match term {
-        Term::Var(name) if name == var => Some(1),
-        Term::Op(OpKind::Pow, args) if args.len() == 2 => {
-            let base = args.first()?;
-            let exponent = args.get(1)?;
-            if let Term::Var(name) = base
-                && name == var
-                && let Term::Num(Value::Exact(r)) = exponent
-                && r.den == 1
-                && r.num >= 1
-            {
-                return i64::try_from(r.num).ok();
-            }
-            None
-        }
-        _ => None,
-    }
-}
-
 /// The product of `factors`: `1` when empty, the single factor when there is
-/// one, otherwise a `*` node. Factors equal to `1` are dropped, so a coefficient
-/// built by an earlier expansion never reads as `1*a`.
+/// one, otherwise a `*` node. Factors equal to `1` are dropped.
 fn product(factors: Vec<Term>) -> Term {
     let factors: Vec<Term> = factors
         .into_iter()
-        .filter(|factor| !matches!(factor, Term::Num(value) if *value == Value::from_int(1)))
+        .filter(|factor| !is_one(factor))
         .collect();
     match factors.len() {
         0 => Term::Num(Value::from_int(1)),
@@ -171,31 +376,92 @@ fn product(factors: Vec<Term>) -> Term {
     }
 }
 
-/// The term `coeff * var^degree`, leaving out the coefficient `1` and folding
-/// `-1` into a leading minus so the sum reads `x^2-x` rather than `x^2-1*x`.
-fn power_product(coeff: Term, var: &str, degree: i64) -> Term {
-    let power = if degree == 1 {
-        Term::Var(var.to_owned())
-    } else {
-        Term::Op(
-            OpKind::Pow,
-            vec![
-                Term::Var(var.to_owned()),
-                Term::Num(Value::from_int(i128::from(degree))),
-            ],
-        )
-    };
-    match &coeff {
-        Term::Num(value) if *value == Value::from_int(1) => power,
-        Term::Num(value) if *value == Value::from_int(-1) => Term::Op(OpKind::Neg, vec![power]),
-        _ => Term::Op(OpKind::Mul, vec![coeff, power]),
+fn is_one(term: &Term) -> bool {
+    matches!(term, Term::Num(value) if *value == Value::from_int(1))
+}
+
+fn is_zero_like(term: &Term) -> bool {
+    match term {
+        Term::Num(value) => value.is_zero(),
+        _ => crate::symbolic::render::render(term, 10) == "0",
     }
+}
+
+fn emit_term(flat: &mut Vec<Term>, coeff: &Term, indet: &Term, power: &Rat) {
+    if is_zero_like(coeff) {
+        return;
+    }
+    if power.num == 0 {
+        flatten(coeff, true, flat);
+        return;
+    }
+    let power_term = power_of_indet(indet, power);
+    match coeff {
+        Term::Num(value) if *value == Value::from_int(1) => flat.push(power_term),
+        Term::Num(value) if *value == Value::from_int(-1) => {
+            flat.push(Term::Op(OpKind::Neg, vec![power_term]))
+        }
+        _ => {
+            let mut factors = Vec::new();
+            // Keep coefficient as a single factor to preserve collect's factored form.
+            factors.push(coeff.clone());
+            factors.push(power_term);
+            flat.push(Term::Op(OpKind::Mul, factors));
+        }
+    }
+}
+
+fn emit_distributed_term(flat: &mut Vec<Term>, coeff: &Term, indets: &[Term], powers: &[Rat]) {
+    if is_zero_like(coeff) {
+        return;
+    }
+    let mut factors: Vec<Term> = Vec::new();
+    let mut has_power = false;
+    for (indet, power) in indets.iter().zip(powers.iter()) {
+        if power.num != 0 {
+            has_power = true;
+            factors.push(power_of_indet(indet, power));
+        }
+    }
+    if !has_power {
+        flatten(coeff, true, flat);
+        return;
+    }
+
+    match coeff {
+        Term::Num(value) if *value == Value::from_int(1) => {
+            flat.push(product(factors));
+        }
+        Term::Num(value) if *value == Value::from_int(-1) => {
+            flat.push(Term::Op(OpKind::Neg, vec![product(factors)]));
+        }
+        _ => {
+            let mut all = vec![coeff.clone()];
+            all.extend(factors);
+            flat.push(Term::Op(OpKind::Mul, all));
+        }
+    }
+}
+
+fn power_of_indet(indet: &Term, power: &Rat) -> Term {
+    if power.num == 1 && power.den == 1 {
+        return indet.clone();
+    }
+    let exp = rat_to_term(*power);
+    Term::Op(OpKind::Pow, vec![indet.clone(), exp])
+}
+
+fn rat_to_term(r: Rat) -> Term {
+    Term::Num(Value::Exact(r))
 }
 
 /// The sum of the given terms, signs written as `-` instead of `+(-…)`.
 fn sum_terms(terms: &[Term]) -> Term {
     let mut acc: Option<Term> = None;
     for term in terms {
+        if is_zero_like(term) {
+            continue;
+        }
         let (positive, magnitude) = split_sign(term);
         acc = Some(match acc {
             None => {
@@ -217,8 +483,7 @@ fn sum_terms(terms: &[Term]) -> Term {
     acc.unwrap_or(Term::Num(Value::from_int(0)))
 }
 
-/// Peels a leading sign off a term: `-x` and `-2*x` both report `false` with a
-/// positive magnitude.
+/// Peels a leading sign off a term.
 fn split_sign(term: &Term) -> (bool, Term) {
     match term {
         Term::Num(value) if is_negative(value) => (false, Term::Num(value.neg())),
@@ -247,8 +512,7 @@ fn split_sign(term: &Term) -> (bool, Term) {
     }
 }
 
-/// `term` with its sign flipped, folding into the coefficient when the term is
-/// a number or is already a negation.
+/// `term` with its sign flipped.
 fn negate(term: &Term) -> Term {
     match term {
         Term::Num(value) => Term::Num(value.neg()),

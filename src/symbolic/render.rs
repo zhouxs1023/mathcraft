@@ -361,7 +361,15 @@ pub fn raw_render(term: &Term, digits: usize) -> String {
                     right(PREC_ADD + 1, digits)
                 ),
                 OpKind::Mul => {
-                    format!("{}*{}", left(PREC_MUL, digits), right(PREC_MUL + 1, digits))
+                    let mut out = String::new();
+                    for (i, arg) in args.iter().enumerate() {
+                        if i > 0 {
+                            out.push('*');
+                        }
+                        let prec = if i == 0 { PREC_MUL } else { PREC_MUL + 1 };
+                        out.push_str(&raw_at(arg, prec, digits));
+                    }
+                    out
                 }
                 OpKind::Div => format!(
                     "{}/{}",

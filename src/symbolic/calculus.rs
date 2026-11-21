@@ -4242,24 +4242,135 @@ fn subs(children: &[Term]) -> Option<Term> {
 /// `collect(x^2+a*x+x, x)` is `x^2+(a+1)*x`. The three-argument form applies
 /// `func` to every coefficient, so `collect(zero, x, normal)` can reduce it.
 fn collect(children: &[Term]) -> Option<Term> {
-    let (polynomial, variable, function) = match children {
-        [polynomial, Term::Var(variable)] => (polynomial, variable, None),
-        [polynomial, Term::Var(variable), function] => (polynomial, variable, Some(function)),
+    use crate::symbolic::collect::CollectForm;
+
+    if children.is_empty() {
+        return None;
+    }
+    // Shorthand: collect(expr, funcName) collects by functions whose name is funcName.
+    if children.len() == 2 {
+        if let Term::Var(func_name) = &children[1] {
+            if coefficient_function(func_name).is_none() {
+                let indets = find_function_indeterminates(&children[0], func_name);
+                if !indets.is_empty() {
+                    return Some(crate::symbolic::collect::collect_with(
+                        &children[0],
+                        &indets,
+                        CollectForm::Recursive,
+                        |c| c,
+                    ));
+                }
+            }
+        }
+    }
+
+    let (polynomial, indets_arg, form, func_arg) = match children {
+        [p, x] => (p, x, CollectForm::Recursive, None),
+        [p, x, third] => {
+            if let Some(form) = collect_form(third) {
+                (p, x, form, None)
+            } else {
+                (p, x, CollectForm::Recursive, Some(third))
+            }
+        }
+        [p, x, third, fourth] => {
+            let form = collect_form(third)?;
+            (p, x, form, Some(fourth))
+        }
         _ => return None,
     };
-    let Some(function) = function else {
-        return Some(crate::symbolic::collect::collect(polynomial, variable));
+
+    let (indeterminates, _default_form) = parse_collect_indeterminates(indets_arg)?;
+    let transform: Box<dyn Fn(Term) -> Term> = if let Some(func_arg) = func_arg {
+        let Term::Var(name) = func_arg else {
+            return None;
+        };
+        let f = coefficient_function(name.as_str())?;
+        Box::new(f)
+    } else {
+        Box::new(|c: Term| c)
     };
-    let Term::Var(name) = function else {
-        return None;
-    };
-    let transform = coefficient_function(name)?;
+
     Some(crate::symbolic::collect::collect_with(
-        polynomial, variable, transform,
+        polynomial,
+        &indeterminates,
+        form,
+        move |c| transform(c),
     ))
 }
 
-/// The coefficient transformations Maple accepts as `collect`'s third
+fn collect_form(term: &Term) -> Option<crate::symbolic::collect::CollectForm> {
+    let Term::Var(name) = term else { return None };
+    match name.as_str() {
+        "recursive" => Some(crate::symbolic::collect::CollectForm::Recursive),
+        "distributed" => Some(crate::symbolic::collect::CollectForm::Distributed),
+        _ => None,
+    }
+}
+
+fn parse_collect_indeterminates(
+    term: &Term,
+) -> Option<(Vec<Term>, Option<crate::symbolic::collect::CollectForm>)> {
+    match term {
+        Term::Call(kind, items) if kind == "list" => {
+            let mut indets = Vec::new();
+            for item in items {
+                if !is_collect_indeterminate(item) {
+                    return None;
+                }
+                indets.push(item.clone());
+            }
+            Some((indets, None))
+        }
+        Term::Call(kind, items) if kind == "set" => {
+            let mut indets = Vec::new();
+            for item in items {
+                if !is_collect_indeterminate(item) {
+                    return None;
+                }
+                indets.push(item.clone());
+            }
+            Some((indets, None))
+        }
+        Term::Var(_) | Term::Call(_, _) => Some((vec![term.clone()], None)),
+        _ => None,
+    }
+}
+
+fn is_collect_indeterminate(term: &Term) -> bool {
+    match term {
+        Term::Var(_) => true,
+        Term::Call(_, _) => true,
+        _ => false,
+    }
+}
+
+fn find_function_indeterminates(expr: &Term, func_name: &str) -> Vec<Term> {
+    let mut found: Vec<Term> = Vec::new();
+    collect_function_indeterminates(expr, func_name, &mut found);
+    // dedupe preserving order
+    let mut deduped: Vec<Term> = Vec::new();
+    for t in found {
+        if !deduped.iter().any(|d| d == &t) {
+            deduped.push(t);
+        }
+    }
+    deduped
+}
+
+fn collect_function_indeterminates(term: &Term, func_name: &str, out: &mut Vec<Term>) {
+    match term {
+        Term::Call(name, _) if name == func_name => out.push(term.clone()),
+        Term::Op(_, args) | Term::Call(_, args) => {
+            for arg in args {
+                collect_function_indeterminates(arg, func_name, out);
+            }
+        }
+        _ => {}
+    }
+}
+
+/// The coefficient transformations Maple accepts as `collect`'s third/fourth
 /// argument. An unknown name leaves the call unevaluated.
 fn coefficient_function(name: &str) -> Option<fn(Term) -> Term> {
     match name {
