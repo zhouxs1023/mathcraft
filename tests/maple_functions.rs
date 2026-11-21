@@ -1059,3 +1059,55 @@ fn powseries_package_tpsform_and_with() {
     assert_eq!(symbolic("with(powseries)"), "[powpoly, tpsform]");
     assert_eq!(symbolic("with(powseries, powpoly)"), "[powpoly]");
 }
+
+#[test]
+fn prem_and_sprem_match_maple_pseudo_division() {
+    use mathcraft::symbolic::calculus::take_pending_assignments;
+    use std::collections::HashMap;
+
+    let render_pending = |expr: &str| {
+        let value = symbolic(expr);
+        let pending: HashMap<String, Term> = take_pending_assignments().into_iter().collect();
+        (value, pending)
+    };
+
+    let (r, pending) = render_pending("prem(2*x^3+x+1, 2*x^2+1, x, 'm', 'q')");
+    assert_eq!(r, "4");
+    assert_eq!(render(pending.get("m").expect("m assigned"), 10), "4");
+    assert_eq!(render(pending.get("q").expect("q assigned"), 10), "4*x");
+
+    let (r, pending) = render_pending("sprem(2*x^3+x+1, 2*x^2+1, x, 'm', 'q')");
+    assert_eq!(r, "2");
+    assert_eq!(render(pending.get("m").expect("m assigned"), 10), "2");
+    assert_eq!(render(pending.get("q").expect("q assigned"), 10), "2*x");
+
+    let (r, pending) = render_pending("prem(x^4+x^3+1, 2*x^2+1, x, 'm', 'q')");
+    assert_eq!(r, "-4*x+10");
+    assert_eq!(render(pending.get("m").expect("m assigned"), 10), "8");
+    assert_eq!(
+        render(pending.get("q").expect("q assigned"), 10),
+        "4*x^2+4*x-2"
+    );
+
+    assert_eq!(symbolic("degree(prem(2*x^3+x+1, 2*x^2+1, x), x)"), "0");
+    assert_eq!(symbolic("degree(sprem(2*x^3+x+1, 2*x^2+1, x), x)"), "0");
+
+    // pseudo-division identity m*a = b*q + r
+    assert_eq!(
+        symbolic("simplify(4*(2*x^3+x+1) - (2*x^2+1)*(4*x) - 4)"),
+        "0"
+    );
+    assert_eq!(
+        symbolic("simplify(2*(2*x^3+x+1) - (2*x^2+1)*(2*x) - 2)"),
+        "0"
+    );
+
+    // coefficients may contain other variables
+    let (r, pending) = render_pending("prem(a*x^2+b*x+c, x-1, x, 'm', 'q')");
+    assert_eq!(r, "a+b+c");
+    assert_eq!(render(pending.get("m").expect("m assigned"), 10), "1");
+    assert_eq!(render(pending.get("q").expect("q assigned"), 10), "a*x+a+b");
+
+    assert!(symbolic("prem(x^2+1, 0, x)").contains("division by zero"));
+    assert!(symbolic("sprem(x^2+1, 0, x)").contains("division by zero"));
+}

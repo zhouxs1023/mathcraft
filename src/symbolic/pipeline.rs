@@ -416,6 +416,8 @@ pub fn collapse(term: &Term) -> Result<Option<Value>, String> {
                         | "rem"
                         | "quo"
                         | "divide"
+                        | "prem"
+                        | "sprem"
                         | "with"
                 )
                 || packages::handles(name)

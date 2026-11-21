@@ -78,6 +78,8 @@ pub fn command(name: &str, children: &[Term]) -> Option<Term> {
         "rem" => polynomial_division_command("rem", children),
         "quo" => polynomial_division_command("quo", children),
         "divide" => polynomial_division_command("divide", children),
+        "prem" => pseudo_division_command("prem", children),
+        "sprem" => pseudo_division_command("sprem", children),
         "gcd" => crate::symbolic::poly_gcd::gcd_command(children),
         "lcm" => crate::symbolic::poly_gcd::lcm_command(children),
         "psqrt" | "proot" => crate::symbolic::poly_root::command(name, children),
@@ -4454,6 +4456,164 @@ fn division_error(name: &str, message: &str) -> Term {
         "__error".to_owned(),
         vec![Term::Var(format!("{name}: {message}"))],
     )
+}
+
+fn pseudo_division_command(name: &str, children: &[Term]) -> Option<Term> {
+    let (dividend, divisor, variable, m_name, q_name) = pseudo_division_arguments(children)?;
+    let (Some(dividend), Some(divisor)) = (
+        coefficients_term(dividend, &variable),
+        coefficients_term(divisor, &variable),
+    ) else {
+        return Some(division_error(
+            name,
+            &format!("arguments should be polynomials in {variable}"),
+        ));
+    };
+    if divisor.iter().all(is_zero_term) {
+        return Some(division_error(name, "division by zero"));
+    }
+    let sparse = name == "sprem";
+    let (quotient, remainder, multiplier) =
+        pseudo_divmod_term(&dividend, &divisor, sparse)?;
+    let quotient = term_polynomial(&quotient, &variable)?;
+    let remainder = term_polynomial(&remainder, &variable)?;
+    if let Some(bound) = m_name {
+        queue_assignment(bound, multiplier);
+    }
+    if let Some(bound) = q_name {
+        queue_assignment(bound, quotient);
+    }
+    Some(remainder)
+}
+
+fn pseudo_division_arguments(
+    children: &[Term],
+) -> Option<(&Term, &Term, String, Option<String>, Option<String>)> {
+    match children {
+        [dividend, divisor] => Some((
+            dividend,
+            divisor,
+            single_variable(&children[..2])?,
+            None,
+            None,
+        )),
+        [dividend, divisor, variable] => {
+            let Term::Var(variable) = variable else {
+                return None;
+            };
+            Some((dividend, divisor, variable.clone(), None, None))
+        }
+        [dividend, divisor, variable, m_name] => {
+            let Term::Var(variable) = variable else {
+                return None;
+            };
+            Some((
+                dividend,
+                divisor,
+                variable.clone(),
+                assignment_name(m_name),
+                None,
+            ))
+        }
+        [dividend, divisor, variable, m_name, q_name] => {
+            let Term::Var(variable) = variable else {
+                return None;
+            };
+            Some((
+                dividend,
+                divisor,
+                variable.clone(),
+                assignment_name(m_name),
+                assignment_name(q_name),
+            ))
+        }
+        _ => None,
+    }
+}
+
+fn scale_poly_term(coefficients: &[Term], scalar: &Term) -> Vec<Term> {
+    coefficients
+        .iter()
+        .map(|coefficient| coefficient_product(scalar.clone(), coefficient.clone()))
+        .collect()
+}
+
+fn pseudo_divmod_term(
+    dividend: &[Term],
+    divisor: &[Term],
+    sparse: bool,
+) -> Option<(Vec<Term>, Vec<Term>, Term)> {
+    let divisor = trim_term_coefficients(divisor.to_vec());
+    let db = term_degree(&divisor)?;
+    let lc_b = divisor.last()?.clone();
+    let mut remainder = trim_term_coefficients(dividend.to_vec());
+    let Some(da) = term_degree(&remainder) else {
+        return Some((
+            vec![zero_term()],
+            vec![zero_term()],
+            Term::Num(Value::from_int(1)),
+        ));
+    };
+    if da < db {
+        return Some((
+            vec![zero_term()],
+            remainder,
+            Term::Num(Value::from_int(1)),
+        ));
+    }
+    let delta = da - db + 1;
+    let mut quotient = vec![zero_term(); delta.max(1)];
+    let mut multiplier = Term::Num(Value::from_int(1));
+    let mut done = 0usize;
+    loop {
+        let Some(dr) = term_degree(&remainder) else {
+            break;
+        };
+        if dr < db {
+            break;
+        }
+        if !sparse && done >= delta {
+            break;
+        }
+        let shift = dr - db;
+        let lc_r = remainder.last()?.clone();
+        remainder = scale_poly_term(&remainder, &lc_b);
+        quotient = scale_poly_term(&quotient, &lc_b);
+        if shift >= quotient.len() {
+            quotient.resize(shift + 1, zero_term());
+        }
+        quotient[shift] = coefficient_sum(quotient[shift].clone(), lc_r.clone());
+        for (index, coefficient) in divisor.iter().enumerate() {
+            let target = index + shift;
+            if target >= remainder.len() {
+                remainder.resize(target + 1, zero_term());
+            }
+            remainder[target] = coefficient_difference(
+                remainder[target].clone(),
+                coefficient_product(lc_r.clone(), coefficient.clone()),
+            );
+        }
+        // The leading term cancels by construction.
+        if dr < remainder.len() {
+            remainder[dr] = zero_term();
+        }
+        remainder = trim_term_coefficients(remainder);
+        multiplier = coefficient_product(multiplier, lc_b.clone());
+        done += 1;
+    }
+    if !sparse {
+        while done < delta {
+            remainder = trim_term_coefficients(scale_poly_term(&remainder, &lc_b));
+            quotient = scale_poly_term(&quotient, &lc_b);
+            multiplier = coefficient_product(multiplier, lc_b.clone());
+            done += 1;
+        }
+    }
+    Some((
+        trim_term_coefficients(quotient),
+        trim_term_coefficients(remainder),
+        multiplier,
+    ))
 }
 
 // ---------------------------------------------------------------------------
