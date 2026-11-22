@@ -1,20 +1,14 @@
 # mathcraft
 
-[![Crates.io](https://img.shields.io/crates/v/mathcraft.svg)](https://crates.io/crates/mathcraft)
-[![Docs.rs](https://docs.rs/mathcraft/badge.svg)](https://docs.rs/mathcraft)
-[![License](https://img.shields.io/crates/l/mathcraft)](LICENSE)
-[![Scc Count Badge Code](https://sloc.xyz/github/zhouxs1023/mathcraft/?category=code)](https://github.com/zhouxs1023/mathcraft/)
-[![Scc Count Badge Lines](https://sloc.xyz/github/zhouxs1023/mathcraft/?category=lines)](https://github.com/zhouxs1023/mathcraft/)
-[![Scc Count Badge Comments](https://sloc.xyz/github/zhouxs1023/mathcraft/?category=comments)](https://github.com/zhouxs1023/mathcraft/)
-[![Discord Server](https://img.shields.io/discord/1459399539403522074.svg?label=Discord&logo=discord&color=blue)](https://discord.gg/D5e2czMTT9)
-[![DOI](https://zenodo.org/badge/DOI/10.6084/m9.figshare.31044715.svg)](https://doi.org/10.6084/m9.figshare.31044715)
+**Symbolic computation; an open-source, clean-room reimplementation inspired by Maple, based on archived rssn-advanced project,rebuilt in Rust.**  
+Exact rationals, simplification, calculus, solvers, number theory, linear algebra, and Maple-style commands, in a native engine and CLI written in Rust. Open source, offline, and yours.
 
-**mathcraft** is the symbolic computation engine of the [math](https://github.com/zhouxs1023/mathcraft) project.
 It provides:
 
 - a **hash-consed expression DAG** for structurally-shared, deduplicated storage of symbolic expressions;
 - a **[Cranelift](https://cranelift.dev/)-backed JIT compiler** that turns a DAG subgraph into a native `f64` function at runtime, with a 2-row ILP batch path for higher throughput;
 - **heuristic and e-graph simplification** — a rule-registry-driven greedy simplifier and a lightweight equality-saturation engine (no `egg` dependency);
+- a **Maple-style symbolic calculator engine** (`symbolic` + `mathcraft-calc`) for exact rationals, simplification/expansion/factorization, calculus, solving, number theory, linear algebra, and Maple-inspired commands such as `collect`, `prem`/`sprem`, `powseries`, `tpsform`, and `with`;
 - a **unified custom-operator API** that wires a user-defined function into the JIT, the simplifier, and the e-graph with a single descriptor;
 - **hand-written inline-asm presets** for `f64×2` / `f64×4` arithmetic on `x86_64` (SSE2 / AVX2 / AES-NI), `AArch64` (NEON / crypto), and riscv64 (RVV 1.0 / Zkn);
 - a **flat `extern "C"` API** compatible with `cbindgen` for embedding in C, C++, Python (ctypes/cffi), or any other language.
@@ -27,6 +21,7 @@ It provides:
 |----------|:---------:|
 | Evaluate the same symbolic expression over millions of rows | ✅ |
 | Symbolically simplify / rewrite algebraic expressions | ✅ |
+| Maple-style symbolic calculations via `mathcraft-calc` or the `symbolic` API | ✅ |
 | Embed a fast expression evaluator in a C/C++ application | ✅ |
 | Runtime-define custom mathematical operators | ✅ |
 | Fixed-width SIMD kernels (f64×2, f64×4) without JIT overhead | ✅ |
@@ -72,6 +67,23 @@ Full benchmark report: [`bench_reports.md`](bench_reports.md).
 ---
 
 ## Quick start
+
+### Maple-style calculator (CLI)
+
+`mathcraft-calc` is a Maple-style front end for the symbolic engine:
+
+```text
+$ mathcraft-calc "1/3 + 1/6"
+1/2
+
+$ mathcraft-calc "collect(a*ln(x)-ln(x)*x-x, ln(x))"
+(a-x)*ln(x)-x
+
+$ mathcraft-calc "prem(x^4, x^2-1, x)"
+1
+```
+
+For an audited command-by-command view of Maple compatibility, see [`docs/MAPLE_COVERAGE.md`](docs/MAPLE_COVERAGE.md).
 
 ### Rust
 
@@ -314,7 +326,7 @@ int main(void)
 | `asm_presets` | `f64×2` / `f64×4` inline-asm for `x86_64` / `AArch64` / riscv64 |
 | `ffi` | Flat `extern "C"` API + async bridge (fiber-backed via `dtact`) |
 | `parallel` | Fiber-based parallel simplification |
-| `symbolic` | Symbolic math engine: value arithmetic, calculus, statistics, special functions, plot, control flow, packages |
+| `symbolic` | Maple-style symbolic engine: exact arithmetic, rewriting, calculus, solvers, number theory, linear algebra, special functions, control flow, plotting, and package-style commands |
 | `rubi` | Rubi rule-based integration engine: parser, pattern matcher, runtime primitives, verifier, translator |
 | `storage` | Disk-backed spill + hot-node frequency cache |
 
@@ -333,7 +345,8 @@ The parser, DAG, simplifier, e-graph, and SIMD presets remain available without 
 
 ## Known limitations
 
-- **Parser coverage:** arithmetic operators (`+`, `-`, `*`, `/`, `^`, `%`), unary negation, and named functions.  Transcendentals (`sin`, `exp`, …) must be registered as custom operators.
+- **Core parser/JIT coverage:** the DAG parser covers arithmetic operators (`+`, `-`, `*`, `/`, `^`, `%`), unary negation, and named functions. Transcendentals (`sin`, `exp`, …) must be registered as custom operators for the JIT path; the Maple-style `symbolic` engine has its own built-in function library.
+- **Maple compatibility is partial:** the symbolic engine implements Maple-inspired syntax and a growing subset of commands, but semantics, ordering, and coverage differ in places. See [`docs/MAPLE_COVERAGE.md`](docs/MAPLE_COVERAGE.md) for the audited status.
 - **JIT batch = 2-row ILP only:** the batch path does not emit wide SIMD (AVX2 / AVX-512) instructions.  Use `asm_presets` / `simd` for fixed-width high-throughput kernels.
 - **Single-threaded JIT context:** concurrent compilation requests serialise on a global `Mutex`.
 - **No GPU support.**
@@ -351,6 +364,8 @@ Please read [CONTRIBUTING.md](CONTRIBUTING.md) for development setup, code-style
 
 ## Maintainers & Contributors
 
+- **Author:** [Zhou xiaosong](https://github.com/zhouxs1023) 
+rssn-advanced:
 - **Author:** [Pana Yang](https://github.com/panayang) (ORCID: 0009-0007-2600-0948 · [Xinyu.Yang@apich.org](mailto:Xinyu.Yang@apich.org))
 - **Consultants:**
   - X. Zhang — Algorithm & Informatics ([@RheaCherry](https://github.com/RheaCherry) · [3248998213@qq.com](mailto:3248998213@qq.com))
@@ -368,6 +383,8 @@ Licensed under the [Apache 2.0 License](LICENSE).
 
 ## Related
 
+- [rssn-advanced (archived)](https://github.com/Apich-Archive/rssn-advanced) — original archived codebase that mathcraft evolved from
+- [docs/MAPLE_COVERAGE.md](docs/MAPLE_COVERAGE.md) — audited Maple command coverage and limitations
 - [SECURITY.md](SECURITY.md) — responsible disclosure policy
 - [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md) — community standards
 - [bench_reports.md](bench_reports.md) — full benchmark output
