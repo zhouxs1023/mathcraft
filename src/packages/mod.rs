@@ -130,6 +130,7 @@ pub(crate) const PACKAGES: &[Package] = &[
             "ifactors",
             "issqrfree",
             "pi",
+            "safeprime",
             "isprime",
             "ithprime",
             "isqrt",

@@ -14,6 +14,7 @@ pub(super) fn command(name: &str, children: &[Term]) -> Option<Term> {
         "factorset" => factorset_command(children),
         "issqrfree" => issqrfree_command(children),
         "pi" => prime_counting_command(children),
+        "safeprime" => safeprime_command(children),
         _ => None,
     }
 }
@@ -106,6 +107,26 @@ fn prime_counting_command(children: &[Term]) -> Option<Term> {
     integer_term(count)
 }
 
+/// `safeprime(n)` — the least prime `p > n` with `(p-1)/2` also prime.
+fn safeprime_command(children: &[Term]) -> Option<Term> {
+    let [n] = children else {
+        return None;
+    };
+    let n = integer_argument(n)?;
+    let mut candidate = n.checked_add(1)?.max(2);
+    for _ in 0..10_000 {
+        let half = candidate.checked_sub(1)? / 2;
+        if let (Ok(p), Ok(h)) = (u128::try_from(candidate), u128::try_from(half))
+            && is_prime_u128(p)
+            && is_prime_u128(h)
+        {
+            return integer_term(p);
+        }
+        candidate = candidate.checked_add(1)?;
+    }
+    None
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -151,5 +172,11 @@ mod tests {
         assert_eq!(prime_counting_command(&[int(10)]), Some(int(4)));
         assert_eq!(prime_counting_command(&[int(100)]), Some(int(25)));
         assert_eq!(prime_counting_command(&[int(1000)]), Some(int(168)));
+    }
+
+    #[test]
+    fn safeprime_finds_prime_with_prime_half() {
+        assert_eq!(safeprime_command(&[int(8)]), Some(int(11)));
+        assert_eq!(safeprime_command(&[int(12)]), Some(int(23)));
     }
 }
