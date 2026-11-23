@@ -143,6 +143,8 @@ pub(crate) const PACKAGES: &[Package] = &[
             "prevprime",
             "igcd",
             "ilcm",
+            "index",
+            "mlog",
             "phi",
             "Totient",
             "tau",

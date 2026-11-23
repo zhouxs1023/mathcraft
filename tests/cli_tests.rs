@@ -2777,6 +2777,9 @@ fn number_theory_bigomega_command() {
     assert_eq!(eval("nthpow(250,3)"), "125");
     assert_eq!(eval("imagunit(5)"), "2");
     assert_eq!(eval("imagunit(7)"), "FAIL");
+    assert_eq!(eval("mlog(9,4,11)"), "3");
+    assert_eq!(eval("index(9,4,11)"), "3");
+    assert_eq!(eval("mlog(5,2,7)"), "FAIL");
 }
 
 #[test]

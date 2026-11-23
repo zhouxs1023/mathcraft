@@ -5,7 +5,7 @@
 
 use super::residues::{jacobi, square_root};
 use super::{integer_argument, integer_term, integer_term_unchecked};
-use super::factorization::{MAX_EXACT, factorize, is_prime_u128, pow_mod};
+use super::factorization::{MAX_EXACT, factorize, is_prime_u128, mul_mod};
 use crate::symbolic::pipeline::Term;
 
 /// Routes the additional names accepted by this module.
@@ -20,6 +20,7 @@ pub(super) fn command(name: &str, children: &[Term]) -> Option<Term> {
         "quadres" => quadres_command(children),
         "nthpow" => nthpow_command(children),
         "imagunit" => imagunit_command(children),
+        "mlog" | "index" => discrete_log_command(children),
         _ => None,
     }
 }
@@ -251,6 +252,32 @@ fn imagunit_command(children: &[Term]) -> Option<Term> {
     }
 }
 
+/// `mlog(x, a, n)` and its alias `index(x, a, n)` — the least exponent `k`
+/// with `a^k = x (mod n)`, or `FAIL`. An optional fourth argument (the output
+/// name for the characteristic or a `method=...` equation) does not change
+/// the answer here.
+fn discrete_log_command(children: &[Term]) -> Option<Term> {
+    let (x, a, n) = match children {
+        [x, a, n] | [x, a, n, _] => (x, a, n),
+        _ => return None,
+    };
+    let n = integer_argument(n)?;
+    if n < 2 || n > 100_000 {
+        return None;
+    }
+    let modulus = u128::try_from(n).ok()?;
+    let target = integer_argument(x)?.rem_euclid(modulus as i128) as u128;
+    let base = integer_argument(a)?.rem_euclid(modulus as i128) as u128;
+    let mut power = 1u128;
+    for exponent in 0..modulus {
+        if power == target {
+            return integer_term(exponent);
+        }
+        power = mul_mod(power, base, modulus);
+    }
+    Some(Term::Var("FAIL".to_owned()))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -345,5 +372,23 @@ mod tests {
             Some(Term::Var("FAIL".to_owned()))
         );
         assert_eq!(imagunit_command(&[int(1)]), None);
+    }
+
+    #[test]
+    fn discrete_logs_match_known_values() {
+        assert_eq!(discrete_log_command(&[int(9), int(4), int(11)]), Some(int(3)));
+        assert_eq!(
+            discrete_log_command(&[int(5), int(2), int(7)]),
+            Some(Term::Var("FAIL".to_owned()))
+        );
+        assert_eq!(discrete_log_command(&[int(1), int(3), int(11)]), Some(int(0)));
+        assert_eq!(
+            index_command_alias(&[int(9), int(4), int(11)]),
+            Some(int(3))
+        );
+    }
+
+    fn index_command_alias(children: &[Term]) -> Option<Term> {
+        command("index", children)
     }
 }
