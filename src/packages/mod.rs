@@ -133,6 +133,7 @@ pub(crate) const PACKAGES: &[Package] = &[
             "imagunit",
             "mcombine",
             "nthpow",
+            "pdexpand",
             "pprimroot",
             "pi",
             "quadres",

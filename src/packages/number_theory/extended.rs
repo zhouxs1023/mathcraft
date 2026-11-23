@@ -6,8 +6,8 @@
 use super::residues::{jacobi, square_root};
 use super::{integer_argument, integer_term, integer_term_unchecked};
 use super::factorization::{MAX_EXACT, factorize, gcd_u128, is_prime_u128, mul_mod, pow_mod};
-use crate::symbolic::pipeline::Term;
-use crate::symbolic::value::Value;
+use crate::symbolic::pipeline::{Term, collapse};
+use crate::symbolic::value::{Rat, Value};
 
 /// Routes the additional names accepted by this module.
 pub(super) fn command(name: &str, children: &[Term]) -> Option<Term> {
@@ -28,6 +28,7 @@ pub(super) fn command(name: &str, children: &[Term]) -> Option<Term> {
         "pprimroot" => pprimroot_command(children),
         "rootsunity" => rootsunity_command(children),
         "sum2sqr" => sum2sqr_command(children),
+        "pdexpand" => pdexpand_command(children),
         _ => None,
     }
 }
@@ -542,6 +543,59 @@ fn sum2sqr_command(children: &[Term]) -> Option<Term> {
     Some(Term::Call("list".to_owned(), pairs))
 }
 
+fn rational_argument(term: &Term) -> Option<Rat> {
+    match collapse(term).ok().flatten()? {
+        Value::Exact(value) => Some(value),
+        _ => None,
+    }
+}
+
+fn digit_list(digits: &[u128]) -> Option<Term> {
+    let terms: Option<Vec<Term>> = digits.iter().copied().map(integer_term).collect();
+    Some(Term::Call("list".to_owned(), terms?))
+}
+
+/// `pdexpand(n)` — the periodic decimal expansion as
+/// `PDEXPAND(sign, integer_part, nonperiodic_digits, periodic_digits)`.
+fn pdexpand_command(children: &[Term]) -> Option<Term> {
+    let [n] = children else {
+        return None;
+    };
+    let value = rational_argument(n)?;
+    if value.den < 1 || value.den > 1_000_000_000 {
+        return None;
+    }
+    let sign = if value.num < 0 { -1 } else { 1 };
+    let numerator = value.num.unsigned_abs();
+    let denominator = value.den as u128;
+    let integer_part = numerator / denominator;
+    let mut remainder = numerator % denominator;
+    let mut digits = Vec::new();
+    let mut seen: Vec<(u128, usize)> = Vec::new();
+    let period_start = loop {
+        if let Some((_, position)) = seen.iter().find(|(value, _)| *value == remainder) {
+            break *position;
+        }
+        if digits.len() > 1000 {
+            return None;
+        }
+        seen.push((remainder, digits.len()));
+        let scaled = remainder.checked_mul(10)?;
+        digits.push(scaled / denominator);
+        remainder = scaled % denominator;
+    };
+    let (nonperiodic, periodic) = digits.split_at(period_start);
+    Some(Term::Call(
+        "PDEXPAND".to_owned(),
+        vec![
+            integer_term_unchecked(sign),
+            integer_term(integer_part)?,
+            digit_list(nonperiodic)?,
+            digit_list(periodic)?,
+        ],
+    ))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -743,6 +797,37 @@ mod tests {
         assert_eq!(
             sum2sqr_command(&[int(3)]),
             Some(Term::Call("list".to_owned(), vec![]))
+        );
+    }
+
+    #[test]
+    fn pdexpand_splits_terminating_and_periodic_digits() {
+        let fraction = |num, den| Term::Num(Value::Exact(Rat::new(num, den).unwrap()));
+        let expansion = pdexpand_command(&[fraction(1, 7)]).unwrap();
+        let expected = Term::Call(
+            "PDEXPAND".to_owned(),
+            vec![
+                int(1),
+                int(0),
+                Term::Call("list".to_owned(), vec![]),
+                Term::Call(
+                    "list".to_owned(),
+                    vec![int(1), int(4), int(2), int(8), int(5), int(7)],
+                ),
+            ],
+        );
+        assert_eq!(expansion, expected);
+        assert_eq!(
+            pdexpand_command(&[fraction(-83, 74)]),
+            Some(Term::Call(
+                "PDEXPAND".to_owned(),
+                vec![
+                    int(-1),
+                    int(1),
+                    Term::Call("list".to_owned(), vec![int(1)]),
+                    Term::Call("list".to_owned(), vec![int(2), int(1), int(6)]),
+                ]
+            ))
         );
     }
 }

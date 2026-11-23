@@ -2797,6 +2797,10 @@ fn number_theory_extended_commands() {
     assert_eq!(eval("rootsunity(3,11)"), "[1]");
     assert_eq!(eval("sum2sqr(17)"), "[[1, 4]]");
     assert_eq!(eval("sum2sqr(3)"), "[]");
+    assert_eq!(
+        eval("pdexpand(1/7)"),
+        "PDEXPAND(1, 0, [], [1, 4, 2, 8, 5, 7])"
+    );
 }
 
 #[test]
