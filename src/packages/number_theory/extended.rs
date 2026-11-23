@@ -43,6 +43,7 @@ pub(super) fn command(name: &str, children: &[Term]) -> Option<Term> {
         "sq2factor" => sq2factor_command(children),
         "thue" => thue_command(children),
         "kronecker" => kronecker_command(children),
+        "minkowski" => minkowski_command(children),
         _ => None,
     }
 }
@@ -1324,6 +1325,57 @@ fn kronecker_command(children: &[Term]) -> Option<Term> {
     None
 }
 
+/// `minkowski(form, err)` — the implicit homogeneous Diophantine
+/// approximation form. Rational data is searched deterministically; the
+/// explicit inequality calling form stays unevaluated.
+fn minkowski_command(children: &[Term]) -> Option<Term> {
+    let [form, err] = children else {
+        return None;
+    };
+    let matrix = rational_matrix(form)?;
+    if matrix.is_empty() {
+        return None;
+    }
+    let dimension = matrix[0].len();
+    if dimension == 0 || matrix.iter().any(|row| row.len() != dimension) {
+        return None;
+    }
+    let errors = rational_or_repeated(err, matrix.len())?;
+    if errors.iter().any(|value| value.num < 0) {
+        return None;
+    }
+    let bound = if dimension <= 2 { 40 } else { 8 };
+    for candidate in bounded_integer_vectors(dimension, bound) {
+        if candidate.iter().all(|value| *value == 0) {
+            continue;
+        }
+        let mut ys = Vec::with_capacity(matrix.len());
+        let mut fits = true;
+        for (row, tolerance) in matrix.iter().zip(&errors) {
+            let value = rational_dot(row, &candidate)?;
+            let y = nearest_integer(value)?;
+            let residual = value.sub(Rat::from_int(y))?;
+            let residual = if residual.num < 0 {
+                residual.neg()?
+            } else {
+                residual
+            };
+            if residual.num * tolerance.den > tolerance.num * residual.den {
+                fits = false;
+                break;
+            }
+            ys.push(y);
+        }
+        if fits {
+            return Some(Term::Call(
+                "exprseq".to_owned(),
+                vec![integer_list_term(&candidate), integer_list_term(&ys)],
+            ));
+        }
+    }
+    None
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1789,5 +1841,21 @@ mod tests {
             ],
         );
         assert_eq!(kronecker_command(&[form, alpha, errors]), Some(expected));
+    }
+
+    #[test]
+    fn minkowski_finds_rational_homogeneous_solutions() {
+        let rational = |num, den| Term::Num(Value::Exact(Rat::new(num, den).unwrap()));
+        let list = |terms| Term::Call("list".to_owned(), terms);
+        let form = list(vec![
+            list(vec![rational(1, 2), rational(1, 3)]),
+            list(vec![rational(1, 2), rational(1, 5)]),
+        ]);
+        let errors = list(vec![rational(1, 1000), rational(1, 1000)]);
+        let expected = Term::Call(
+            "exprseq".to_owned(),
+            vec![list(vec![int(-2), int(0)]), list(vec![int(-1), int(-1)])],
+        );
+        assert_eq!(minkowski_command(&[form, errors]), Some(expected));
     }
 }
