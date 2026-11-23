@@ -2770,6 +2770,9 @@ fn number_theory_bigomega_command() {
     assert_eq!(eval("safeprime(12)"), "23");
     assert_eq!(eval("mcombine(7,4,11,5)"), "60");
     assert_eq!(eval("mcombine(6,5,9,7)"), "FAIL");
+    assert_eq!(eval("quadres(74,101)"), "-1");
+    assert_eq!(eval("quadres(3,7)"), "-1");
+    assert_eq!(eval("quadres(5,256)"), "-1");
 }
 
 #[test]

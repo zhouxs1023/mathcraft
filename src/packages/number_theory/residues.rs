@@ -86,7 +86,7 @@ fn jacobi_command(children: &[Term]) -> Option<Term> {
 }
 
 /// The Jacobi symbol, by the standard reciprocity algorithm.
-fn jacobi(a: i128, n: u128) -> i128 {
+pub(super) fn jacobi(a: i128, n: u128) -> i128 {
     let mut a = a.rem_euclid(n as i128);
     let mut n = n as i128;
     let mut result = 1i128;

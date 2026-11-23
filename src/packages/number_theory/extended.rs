@@ -3,6 +3,7 @@
 //! Each command stays unevaluated when its arguments are outside the range the
 //! implementation can answer exactly, matching the rest of this package.
 
+use super::residues::jacobi;
 use super::{integer_argument, integer_term, integer_term_unchecked};
 use super::factorization::{MAX_EXACT, factorize, is_prime_u128, pow_mod};
 use crate::symbolic::pipeline::Term;
@@ -16,6 +17,7 @@ pub(super) fn command(name: &str, children: &[Term]) -> Option<Term> {
         "pi" => prime_counting_command(children),
         "safeprime" => safeprime_command(children),
         "mcombine" => mcombine_command(children),
+        "quadres" => quadres_command(children),
         _ => None,
     }
 }
@@ -179,6 +181,38 @@ fn mcombine_command(children: &[Term]) -> Option<Term> {
     Some(integer_term_unchecked(solution.rem_euclid(a.checked_mul(modulus)?)))
 }
 
+/// `quadres(a, b)` — Maple's generalized Legendre symbol. It is the product
+/// of the Kronecker symbols at the prime factors of `b`, with a zero factor
+/// (a numerator divisible by that prime) counted as a residue, as Maple does.
+fn quadres_command(children: &[Term]) -> Option<Term> {
+    let [a, b] = children else {
+        return None;
+    };
+    let a = integer_argument(a)?;
+    let b = integer_argument(b)?;
+    if b < 1 {
+        return None;
+    }
+    let modulus = u128::try_from(b).ok()?;
+    let mut result = 1i128;
+    for (prime, _) in factorize(modulus)? {
+        let symbol = if prime == 2 {
+            let residue = a.rem_euclid(8);
+            if residue % 2 == 0 {
+                0
+            } else if residue == 1 || residue == 7 {
+                1
+            } else {
+                -1
+            }
+        } else {
+            jacobi(a, prime)
+        };
+        result *= if symbol == 0 { 1 } else { symbol };
+    }
+    Some(integer_term_unchecked(result))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -246,5 +280,14 @@ mod tests {
             mcombine_command(&[int(4), int(1), int(6), int(3)]),
             Some(int(9))
         );
+    }
+
+    #[test]
+    fn quadres_reports_existence_of_square_roots() {
+        assert_eq!(quadres_command(&[int(74), int(101)]), Some(int(-1)));
+        assert_eq!(quadres_command(&[int(3), int(7)]), Some(int(-1)));
+        assert_eq!(quadres_command(&[int(0), int(73)]), Some(int(1)));
+        assert_eq!(quadres_command(&[int(22), int(11)]), Some(int(1)));
+        assert_eq!(quadres_command(&[int(5), int(256)]), Some(int(-1)));
     }
 }
