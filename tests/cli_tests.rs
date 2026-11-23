@@ -2754,6 +2754,15 @@ fn number_theory_totient_and_divisor_functions() {
 }
 
 #[test]
+fn number_theory_bigomega_command() {
+    assert_eq!(eval("bigomega(1)"), "0");
+    assert_eq!(eval("bigomega(962500)"), "9");
+    assert_eq!(eval("bigomega(-12)"), "3");
+    assert_eq!(eval("NumberTheory[bigomega](12)"), "3");
+    assert_eq!(eval("bigomega(0)"), "bigomega(0)");
+}
+
+#[test]
 fn number_theory_prime_and_integer_commands() {
     assert_eq!(eval("isprime(97)"), "1");
     assert_eq!(eval("isprime(100)"), "0");

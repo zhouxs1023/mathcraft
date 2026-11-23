@@ -124,6 +124,7 @@ pub(crate) const PACKAGES: &[Package] = &[
     Package {
         name: "NumberTheory",
         commands: &[
+            "bigomega",
             "ifactor",
             "ifactors",
             "isprime",

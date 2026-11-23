@@ -1,0 +1,54 @@
+//! Additional Maple `numtheory` commands.
+//!
+//! Each command stays unevaluated when its arguments are outside the range the
+//! implementation can answer exactly, matching the rest of this package.
+
+use super::{integer_argument, integer_term};
+use super::factorization::{MAX_EXACT, factorize};
+use crate::symbolic::pipeline::Term;
+
+/// Routes the additional names accepted by this module.
+pub(super) fn command(name: &str, children: &[Term]) -> Option<Term> {
+    match name {
+        "bigomega" => bigomega_command(children),
+        _ => None,
+    }
+}
+
+/// `bigomega(n)` — the number of prime divisors of `n`, counted with
+/// multiplicity. `bigomega(1)` is `0`; the sign of a negative argument is
+/// ignored, and zero stays unevaluated.
+fn bigomega_command(children: &[Term]) -> Option<Term> {
+    let [n] = children else {
+        return None;
+    };
+    let n = integer_argument(n)?;
+    if n == 0 {
+        return None;
+    }
+    let magnitude = n.unsigned_abs();
+    if magnitude > MAX_EXACT {
+        return None;
+    }
+    let count: u32 = factorize(magnitude)?.into_iter().map(|(_, e)| e).sum();
+    integer_term(u128::from(count))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn int(value: i128) -> Term {
+        super::super::integer_term_unchecked(value)
+    }
+
+    #[test]
+    fn bigomega_counts_prime_factors_with_multiplicity() {
+        assert_eq!(bigomega_command(&[int(1)]), Some(int(0)));
+        assert_eq!(bigomega_command(&[int(12)]), Some(int(3)));
+        assert_eq!(bigomega_command(&[int(97)]), Some(int(1)));
+        assert_eq!(bigomega_command(&[int(962_500)]), Some(int(9)));
+        assert_eq!(bigomega_command(&[int(-12)]), Some(int(3)));
+        assert_eq!(bigomega_command(&[int(0)]), None);
+    }
+}

@@ -22,6 +22,7 @@
 
 mod combinatorics;
 mod divisors;
+mod extended;
 mod factorization;
 mod primes;
 mod residues;
@@ -46,7 +47,7 @@ pub fn command(name: &str, children: &[Term]) -> Option<Term> {
         "bernoulli" | "euler" | "fibonacci" | "numbpart" | "mipolys" => {
             combinatorics::command(name, children)
         }
-        _ => None,
+        _ => extended::command(name, children),
     }
 }
 
