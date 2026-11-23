@@ -21,6 +21,7 @@ pub(super) fn command(name: &str, children: &[Term]) -> Option<Term> {
         "nthpow" => nthpow_command(children),
         "imagunit" => imagunit_command(children),
         "mlog" | "index" => discrete_log_command(children),
+        "invphi" => invphi_command(children),
         _ => None,
     }
 }
@@ -278,6 +279,39 @@ fn discrete_log_command(children: &[Term]) -> Option<Term> {
     Some(Term::Var("FAIL".to_owned()))
 }
 
+/// `invphi(m)` — the set of integers `n` with Euler's totient `phi(n) = m`.
+/// A sieve evaluates every candidate up to `4*m + 2`, which covers all
+/// preimages for the supported range of `m`.
+fn invphi_command(children: &[Term]) -> Option<Term> {
+    let [m] = children else {
+        return None;
+    };
+    let m = integer_argument(m)?;
+    if m < 1 {
+        return None;
+    }
+    let m = u128::try_from(m).ok()?;
+    if m > 100_000 {
+        return None;
+    }
+    let bound = m.checked_mul(4)?.checked_add(2)?;
+    let mut phi: Vec<u128> = (0..=bound).collect();
+    for prime in 2..=bound {
+        if phi[prime as usize] == prime {
+            let mut value = prime;
+            while value <= bound {
+                phi[value as usize] -= phi[value as usize] / prime;
+                value += prime;
+            }
+        }
+    }
+    let terms: Option<Vec<Term>> = (1..=bound)
+        .filter(|n| phi[*n as usize] == m)
+        .map(integer_term)
+        .collect();
+    Some(Term::Call("set".to_owned(), terms?))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -390,5 +424,24 @@ mod tests {
 
     fn index_command_alias(children: &[Term]) -> Option<Term> {
         command("index", children)
+    }
+
+    #[test]
+    fn invphi_inverts_known_totient_values() {
+        assert_eq!(
+            invphi_command(&[int(1)]),
+            Some(Term::Call("set".to_owned(), vec![int(1), int(2)]))
+        );
+        assert_eq!(
+            invphi_command(&[int(2)]),
+            Some(Term::Call("set".to_owned(), vec![int(3), int(4), int(6)]))
+        );
+        assert_eq!(
+            invphi_command(&[int(4)]),
+            Some(Term::Call(
+                "set".to_owned(),
+                vec![int(5), int(8), int(10), int(12)]
+            ))
+        );
     }
 }
