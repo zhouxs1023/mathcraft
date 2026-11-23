@@ -2819,6 +2819,8 @@ fn number_theory_extended_commands() {
     assert_eq!(eval("ithrational(7)"), "3");
     assert_eq!(eval("GIgcd(24,12)"), "12");
     assert_eq!(eval("GIgcd(-345+515*I,1574+368*I)"), "41+117*I");
+    assert_eq!(eval("migcdex(150,5,75,25)"), "[0, 0]");
+    assert_eq!(eval("migcdex(150,9,75,25)"), "[1, 1]");
 }
 
 #[test]

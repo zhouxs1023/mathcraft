@@ -37,6 +37,7 @@ pub(super) fn command(name: &str, children: &[Term]) -> Option<Term> {
         "iscyclotomic" => iscyclotomic_command(children),
         "ithrational" => ithrational_command(children),
         "GIgcd" => gi_gcd_command(children),
+        "migcdex" => migcdex_command(children),
         _ => None,
     }
 }
@@ -855,6 +856,74 @@ fn gi_gcd_command(children: &[Term]) -> Option<Term> {
     Some(gaussian_term(result))
 }
 
+fn gcd_i128(a: i128, b: i128) -> Option<u128> {
+    if a == 0 && b == 0 {
+        return None;
+    }
+    Some(gcd_u128(a.unsigned_abs(), b.unsigned_abs()))
+}
+
+fn search_mod_extended_gcd(
+    position: isize,
+    coefficients: &mut [i128],
+    n: u128,
+    a: i128,
+    b: &[i128],
+    target: u128,
+) -> Option<Vec<i128>> {
+    if position < 0 {
+        let mut total = a;
+        for (coefficient, basis) in coefficients.iter().zip(b) {
+            total = total.checked_add(coefficient.checked_mul(*basis)?)?;
+        }
+        return (gcd_i128(n as i128, total)? == target).then(|| coefficients.to_vec());
+    }
+    for value in 0..100 {
+        coefficients[position as usize] = value;
+        if let Some(solution) =
+            search_mod_extended_gcd(position - 1, coefficients, n, a, b, target)
+        {
+            return Some(solution);
+        }
+    }
+    None
+}
+
+/// `migcdex(N, a, b1, ..., bk)` — the lexicographically minimal non-negative
+/// coefficients `c` with `gcd(N, a, b1, ..., bk) = gcd(N, a + sum(c_i*b_i))`.
+fn migcdex_command(children: &[Term]) -> Option<Term> {
+    if children.len() < 3 || children.len() > 5 {
+        return None;
+    }
+    let values: Option<Vec<i128>> = children.iter().map(integer_argument).collect();
+    let values = values?;
+    let n = values[0];
+    if n < 1 {
+        return None;
+    }
+    let n = u128::try_from(n).ok()?;
+    let a = values[1];
+    let b = &values[2..];
+    let mut target = gcd_i128(n as i128, a)?;
+    for value in b {
+        target = gcd_u128(target, value.unsigned_abs());
+    }
+    let mut coefficients = vec![0i128; b.len()];
+    let solution = search_mod_extended_gcd(
+        b.len() as isize - 1,
+        &mut coefficients,
+        n,
+        a,
+        b,
+        target,
+    )?;
+    let terms: Option<Vec<Term>> = solution
+        .into_iter()
+        .map(|value| integer_term(value.unsigned_abs()))
+        .collect();
+    Some(Term::Call("list".to_owned(), terms?))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1206,6 +1275,24 @@ mod tests {
                 ),
             ]),
             Some(gaussian_term((41, 117)))
+        );
+    }
+
+    #[test]
+    fn migcdex_finds_lexicographically_minimal_coefficients() {
+        let list = |values: &[i128]| {
+            Term::Call(
+                "list".to_owned(),
+                values.iter().copied().map(integer_term_unchecked).collect(),
+            )
+        };
+        assert_eq!(
+            migcdex_command(&[int(150), int(5), int(75), int(25)]),
+            Some(list(&[0, 0]))
+        );
+        assert_eq!(
+            migcdex_command(&[int(150), int(9), int(75), int(25)]),
+            Some(list(&[1, 1]))
         );
     }
 }
