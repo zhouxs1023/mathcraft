@@ -125,6 +125,7 @@ pub(crate) const PACKAGES: &[Package] = &[
         name: "NumberTheory",
         commands: &[
             "bigomega",
+            "cfracpol",
             "cyclotomic",
             "factorset",
             "fermat",

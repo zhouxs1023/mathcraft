@@ -45,6 +45,7 @@ pub(super) fn command(name: &str, children: &[Term]) -> Option<Term> {
         "kronecker" => kronecker_command(children),
         "minkowski" => minkowski_command(children),
         "nearestp" => nearestp_command(children),
+        "cfracpol" => cfracpol_command(children),
         _ => None,
     }
 }
@@ -1439,6 +1440,222 @@ fn nearestp_command(children: &[Term]) -> Option<Term> {
     Some(integer_list_term(&best))
 }
 
+fn least_common_multiple(a: u128, b: u128) -> Option<u128> {
+    if a == 0 || b == 0 {
+        return None;
+    }
+    a.checked_div(Rat::gcd(a, b))?.checked_mul(b)
+}
+
+fn integer_coefficients(coefficients: &[Rat]) -> Option<Vec<i128>> {
+    let scale = coefficients
+        .iter()
+        .try_fold(1u128, |scale, value| {
+            least_common_multiple(scale, value.den.unsigned_abs())
+        })?;
+    coefficients
+        .iter()
+        .map(|value| {
+            let factor = scale / value.den.unsigned_abs();
+            value
+                .num
+                .unsigned_abs()
+                .checked_mul(factor)
+                .and_then(|product| i128::try_from(product).ok())
+                .and_then(|magnitude| {
+                    if value.num < 0 {
+                        magnitude.checked_neg()
+                    } else {
+                        Some(magnitude)
+                    }
+                })
+        })
+        .collect()
+}
+
+fn rational_continued_fraction(mut numerator: i128, mut denominator: i128) -> Option<Vec<i128>> {
+    if denominator < 0 {
+        numerator = numerator.checked_neg()?;
+        denominator = denominator.checked_neg()?;
+    }
+    if denominator == 0 {
+        return None;
+    }
+    let mut quotients = Vec::new();
+    while denominator != 0 {
+        quotients.push(numerator.div_euclid(denominator));
+        let remainder = numerator.rem_euclid(denominator);
+        numerator = denominator;
+        denominator = remainder;
+    }
+    Some(quotients)
+}
+
+/// Sign of `offset + sqrt(radicand)`, where the radicand is positive and
+/// nonsquare.
+fn compare_sqrt_expression(offset: i128, radicand: i128) -> Option<i8> {
+    if offset >= 0 {
+        return Some(1);
+    }
+    let square = offset.checked_mul(offset)?;
+    Some(match radicand.cmp(&square) {
+        std::cmp::Ordering::Greater => 1,
+        std::cmp::Ordering::Equal => 0,
+        std::cmp::Ordering::Less => -1,
+    })
+}
+
+/// Floor of `(p + sqrt(d)) / q` for a quadratic irrational; the result is
+/// corrected by exact comparisons after a floating-point first guess.
+fn floor_quadratic_irrational(p: i128, q: i128, d: i128) -> Option<i128> {
+    let approximation = (p as f64 + (d as f64).sqrt()) / q as f64;
+    let mut quotient = approximation.floor() as i128;
+    for _ in 0..1000 {
+        let lower = compare_sqrt_expression(p.checked_sub(quotient.checked_mul(q)?)?, d)?;
+        let lower_fits = if q > 0 { lower >= 0 } else { lower <= 0 };
+        if !lower_fits {
+            quotient = quotient.checked_sub(1)?;
+            continue;
+        }
+        let upper = compare_sqrt_expression(
+            p.checked_sub(quotient.checked_add(1)?.checked_mul(q)?)?,
+            d,
+        )?;
+        let upper_fits = if q > 0 { upper < 0 } else { upper > 0 };
+        if upper_fits {
+            return Some(quotient);
+        }
+        quotient = quotient.checked_add(1)?;
+    }
+    None
+}
+
+/// The first `count` partial quotients and the repeating cycle of the
+/// quadratic irrational `(p + sqrt(d)) / q`.
+fn quadratic_continued_fraction(p: i128, q: i128, d: i128, count: usize) -> Option<Vec<i128>> {
+    use std::collections::HashMap;
+
+    let mut seen: HashMap<(i128, i128), usize> = HashMap::new();
+    let mut state = (p, q);
+    let mut quotients = Vec::new();
+    let mut cycle = None;
+    for index in 0..count {
+        if cycle.is_none()
+            && let Some(&start) = seen.get(&state)
+        {
+            cycle = Some((start, index - start));
+        }
+        let quotient = if let Some((start, length)) = cycle {
+            let offset = start + (quotients.len() - start) % length;
+            quotients[offset]
+        } else {
+            seen.insert(state, index);
+            let quotient = floor_quadratic_irrational(state.0, state.1, d)?;
+            let next_p = quotient.checked_mul(state.1)?.checked_sub(state.0)?;
+            let next_q = d
+                .checked_sub(next_p.checked_mul(next_p)?)?
+                .checked_div(state.1)?;
+            state = (next_p, next_q);
+            quotients.push(quotient);
+            continue;
+        };
+        quotients.push(quotient);
+    }
+    Some(quotients)
+}
+
+fn first_variable(term: &Term) -> Option<String> {
+    match term {
+        Term::Var(name) => Some(name.clone()),
+        Term::Op(_, args) | Term::Call(_, args) => args.iter().find_map(first_variable),
+        _ => None,
+    }
+}
+
+fn continued_fraction_terms(quotients: &[i128], infinite: bool) -> Term {
+    let mut terms: Vec<Term> = quotients.iter().copied().map(integer_term_unchecked).collect();
+    if infinite {
+        terms.push(Term::Var("...".to_owned()));
+    }
+    Term::Call("list".to_owned(), terms)
+}
+
+/// `cfracpol(pol, n)` — continued fractions of the real roots of a rational
+/// polynomial. Quadratic polynomials are supported exactly; `n + 1` partial
+/// quotients are reported for infinite expansions.
+fn cfracpol_command(children: &[Term]) -> Option<Term> {
+    let (polynomial, count) = match children {
+        [polynomial] => (polynomial, 10usize),
+        [polynomial, n] => (polynomial, usize::try_from(integer_argument(n)?).ok()?),
+        _ => return None,
+    };
+    if count > 50 {
+        return None;
+    }
+    let variable = first_variable(polynomial)?;
+    let raw = trim(coefficients(polynomial, &variable)?);
+    if raw.len() > 3 {
+        return None;
+    }
+    let coefficients = integer_coefficients(&raw)?;
+    let (mut a, mut b, mut c) = match coefficients.as_slice() {
+        [constant] => {
+            if *constant == 0 {
+                return None;
+            }
+            return Some(Term::Call("list".to_owned(), vec![]));
+        }
+        [constant, linear] => {
+            let roots = rational_continued_fraction(-constant, *linear)?;
+            return Some(Term::Call(
+                "list".to_owned(),
+                vec![continued_fraction_terms(&roots, false)],
+            ));
+        }
+        [constant, linear, quadratic] => (*quadratic, *linear, *constant),
+        _ => return None,
+    };
+    if a == 0 {
+        return None;
+    }
+    if a < 0 {
+        a = a.checked_neg()?;
+        b = b.checked_neg()?;
+        c = c.checked_neg()?;
+    }
+    let discriminant = b.checked_mul(b)?.checked_sub(4i128.checked_mul(a)?.checked_mul(c)?)?;
+    let mut roots: Vec<(f64, Term)> = Vec::new();
+    if discriminant < 0 {
+        return Some(Term::Call("list".to_owned(), vec![]));
+    }
+    if let Some(root) = is_square(discriminant.unsigned_abs()) {
+        let root = i128::try_from(root).ok()?;
+        let numerators = [b.checked_neg()?.checked_add(root)?, b.checked_neg()?.checked_sub(root)?];
+        for numerator in numerators {
+            let quotients = rational_continued_fraction(numerator, 2i128.checked_mul(a)?)?;
+            let value = numerator as f64 / (2 * a) as f64;
+            roots.push((value, continued_fraction_terms(&quotients, false)));
+        }
+    } else {
+        let d = discriminant;
+        for negative_root in [false, true] {
+            let (p, q) = if negative_root {
+                (b, 2i128.checked_mul(a)?.checked_neg()?)
+            } else {
+                (b.checked_neg()?, 2i128.checked_mul(a)?)
+            };
+            let quotients = quadratic_continued_fraction(p, q, d, count + 1)?;
+            let value = (p as f64 + (d as f64).sqrt()) / q as f64;
+            roots.push((value, continued_fraction_terms(&quotients, true)));
+        }
+    }
+    roots.sort_by(|left, right| left.0.partial_cmp(&right.0).unwrap_or(std::cmp::Ordering::Equal));
+    Some(Term::Call(
+        "list".to_owned(),
+        roots.into_iter().map(|(_, term)| term).collect(),
+    ))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1935,5 +2152,22 @@ mod tests {
             nearestp_command(&[basis, target]),
             Some(list(vec![int(0), int(1)]))
         );
+    }
+
+    #[test]
+    fn cfracpol_expands_quadratic_roots() {
+        let x = Term::Var("x".to_owned());
+        let polynomial = Term::Op(
+            OpKind::Sub,
+            vec![power_term(x, 2), integer_term_unchecked(2)],
+        );
+        let expected = Term::Call(
+            "list".to_owned(),
+            vec![
+                continued_fraction_terms(&[-2, 1, 1, 2], true),
+                continued_fraction_terms(&[1, 2, 2, 2], true),
+            ],
+        );
+        assert_eq!(cfracpol_command(&[polynomial, int(3)]), Some(expected));
     }
 }

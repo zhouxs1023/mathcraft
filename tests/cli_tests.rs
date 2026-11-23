@@ -2840,6 +2840,11 @@ fn number_theory_extended_commands() {
         "[-2, 0], [-1, -1]"
     );
     assert_eq!(eval("nearestp([[1,0],[1/2,1]],[3/4,1])"), "[0, 1]");
+    assert_eq!(
+        eval("cfracpol(x^2-2,3)"),
+        "[[-2, 1, 1, 2, ...], [1, 2, 2, 2, ...]]"
+    );
+    assert_eq!(eval("cfracpol(x^2-5*x+6)"), "[[2], [3]]");
 }
 
 #[test]
