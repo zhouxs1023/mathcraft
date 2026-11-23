@@ -132,6 +132,7 @@ pub(crate) const PACKAGES: &[Package] = &[
             "issqrfree",
             "imagunit",
             "mcombine",
+            "nthconver",
             "nthpow",
             "pdexpand",
             "pprimroot",

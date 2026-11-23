@@ -29,6 +29,7 @@ pub(super) fn command(name: &str, children: &[Term]) -> Option<Term> {
         "rootsunity" => rootsunity_command(children),
         "sum2sqr" => sum2sqr_command(children),
         "pdexpand" => pdexpand_command(children),
+        "nthconver" => nthconver_command(children),
         _ => None,
     }
 }
@@ -596,6 +597,58 @@ fn pdexpand_command(children: &[Term]) -> Option<Term> {
     ))
 }
 
+fn integer_list(term: &Term) -> Option<Vec<i128>> {
+    let Term::Call(name, terms) = term else {
+        return None;
+    };
+    if name != "list" {
+        return None;
+    }
+    terms.iter().map(integer_argument).collect()
+}
+
+/// The numerator and denominator of `p_n/q_n` for a simple continued
+/// fraction, using the standard three-term recurrence.
+fn convergent(quotients: &[i128], index: usize) -> Option<(i128, i128)> {
+    let (mut previous_numerator, mut numerator) = (0i128, 1i128);
+    let (mut previous_denominator, mut denominator) = (1i128, 0i128);
+    for (position, quotient) in quotients.iter().enumerate() {
+        let next_numerator = quotient
+            .checked_mul(numerator)?
+            .checked_add(previous_numerator)?;
+        let next_denominator = quotient
+            .checked_mul(denominator)?
+            .checked_add(previous_denominator)?;
+        previous_numerator = numerator;
+        numerator = next_numerator;
+        previous_denominator = denominator;
+        denominator = next_denominator;
+        if position == index {
+            return Some((numerator, denominator));
+        }
+    }
+    None
+}
+
+fn convergent_arguments(children: &[Term]) -> Option<(Vec<i128>, usize)> {
+    let [cf, index] = children else {
+        return None;
+    };
+    let quotients = integer_list(cf)?;
+    let index = usize::try_from(integer_argument(index)?).ok()?;
+    if index >= quotients.len() || quotients.len() > 100 {
+        return None;
+    }
+    Some((quotients, index))
+}
+
+/// `nthconver(cf, n)` — the `n`-th convergent of a simple continued fraction.
+fn nthconver_command(children: &[Term]) -> Option<Term> {
+    let (quotients, index) = convergent_arguments(children)?;
+    let (numerator, denominator) = convergent(&quotients, index)?;
+    Some(Term::Num(Value::Exact(Rat::new(numerator, denominator)?)))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -828,6 +881,23 @@ mod tests {
                     Term::Call("list".to_owned(), vec![int(2), int(1), int(6)]),
                 ]
             ))
+        );
+    }
+
+    #[test]
+    fn nthconver_builds_pi_convergents() {
+        let cf = Term::Call("list".to_owned(), vec![int(3), int(7), int(15), int(1)]);
+        assert_eq!(
+            nthconver_command(&[cf.clone(), int(0)]),
+            Some(Term::Num(Value::Exact(Rat::new(3, 1).unwrap())))
+        );
+        assert_eq!(
+            nthconver_command(&[cf.clone(), int(2)]),
+            Some(Term::Num(Value::Exact(Rat::new(333, 106).unwrap())))
+        );
+        assert_eq!(
+            nthconver_command(&[cf, int(3)]),
+            Some(Term::Num(Value::Exact(Rat::new(355, 113).unwrap())))
         );
     }
 }
