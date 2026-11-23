@@ -35,6 +35,7 @@ pub(super) fn command(name: &str, children: &[Term]) -> Option<Term> {
         "nthdenom" => nthdenom_command(children),
         "cyclotomic" => cyclotomic_command(children),
         "iscyclotomic" => iscyclotomic_command(children),
+        "ithrational" => ithrational_command(children),
         _ => None,
     }
 }
@@ -733,6 +734,49 @@ fn iscyclotomic_command(children: &[Term]) -> Option<Term> {
     Some(boolean(false))
 }
 
+fn stern(mut n: u128, memo: &mut std::collections::HashMap<u128, u128>) -> Option<u128> {
+    if n == 0 {
+        return Some(0);
+    }
+    if n == 1 {
+        return Some(1);
+    }
+    if let Some(value) = memo.get(&n) {
+        return Some(*value);
+    }
+    let key = n;
+    let value = if n % 2 == 0 {
+        stern(n / 2, memo)?
+    } else {
+        let half = n / 2;
+        stern(half, memo)?.checked_add(stern(half + 1, memo)?)?
+    };
+    memo.insert(key, value);
+    Some(value)
+}
+
+/// `ithrational(i)` — the `i`-th positive rational in the Calkin–Wilf
+/// enumeration. Index `0` and index `1` are both `1`.
+fn ithrational_command(children: &[Term]) -> Option<Term> {
+    let [index] = children else {
+        return None;
+    };
+    let index = u128::try_from(integer_argument(index)?).ok()?;
+    if index > 1_000_000_000 {
+        return None;
+    }
+    if index <= 1 {
+        return Some(Term::Num(Value::Exact(Rat::from_int(1))));
+    }
+    let mut memo = std::collections::HashMap::new();
+    let numerator = stern(index, &mut memo)?;
+    let denominator = stern(index.checked_add(1)?, &mut memo)?;
+    Some(Term::Num(Value::Exact(Rat::new(
+        i128::try_from(numerator).ok()?,
+        i128::try_from(denominator).ok()?,
+    )?)))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1044,5 +1088,16 @@ mod tests {
             iscyclotomic_command(&[not_cyclotomic, x]),
             Some(boolean(false))
         );
+    }
+
+    #[test]
+    fn ithrational_enumerates_positive_rationals() {
+        let rational = |num, den| Term::Num(Value::Exact(Rat::new(num, den).unwrap()));
+        assert_eq!(ithrational_command(&[int(0)]), Some(rational(1, 1)));
+        assert_eq!(ithrational_command(&[int(1)]), Some(rational(1, 1)));
+        assert_eq!(ithrational_command(&[int(2)]), Some(rational(1, 2)));
+        assert_eq!(ithrational_command(&[int(3)]), Some(rational(2, 1)));
+        assert_eq!(ithrational_command(&[int(4)]), Some(rational(1, 3)));
+        assert_eq!(ithrational_command(&[int(7)]), Some(rational(3, 1)));
     }
 }
