@@ -6,6 +6,7 @@
 use super::residues::{jacobi, square_root};
 use super::{integer_argument, integer_term, integer_term_unchecked};
 use super::factorization::{MAX_EXACT, factorize, gcd_u128, is_prime_u128, mul_mod, pow_mod};
+use crate::dag::symbol::OpKind;
 use crate::symbolic::factor::{coefficients, poly_divmod, poly_to_term, trim};
 use crate::symbolic::pipeline::{Term, collapse};
 use crate::symbolic::value::{Algebraic, Rat, Value};
@@ -38,6 +39,7 @@ pub(super) fn command(name: &str, children: &[Term]) -> Option<Term> {
         "ithrational" => ithrational_command(children),
         "GIgcd" => gi_gcd_command(children),
         "migcdex" => migcdex_command(children),
+        "sq2factor" => sq2factor_command(children),
         _ => None,
     }
 }
@@ -924,6 +926,78 @@ fn migcdex_command(children: &[Term]) -> Option<Term> {
     Some(Term::Call("list".to_owned(), terms?))
 }
 
+fn surd_term(real: i128, coefficient: i128) -> Option<Term> {
+    let value = Algebraic::rational(Rat::from_int(real))
+        .add(Algebraic::surd(Rat::from_int(coefficient), 2))?;
+    Some(Term::Num(Value::algebraic(value)))
+}
+
+fn power_term(base: Term, exponent: u32) -> Term {
+    match exponent {
+        0 => integer_term_unchecked(1),
+        1 => base,
+        _ => Term::Op(
+            OpKind::Pow,
+            vec![base, integer_term_unchecked(i128::from(exponent))],
+        ),
+    }
+}
+
+fn product_term(mut terms: Vec<Term>) -> Term {
+    match terms.len() {
+        0 => integer_term_unchecked(1),
+        1 => terms.remove(0),
+        _ => Term::Op(OpKind::Mul, terms),
+    }
+}
+
+/// Finds `a, b > 0` with `|a^2 - 2*b^2| = p`.
+fn split_prime_in_sqrt2(prime: u128) -> Option<(i128, i128)> {
+    if prime > 1_000_000 {
+        return None;
+    }
+    let bound = integer_sqrt(prime / 2) + 1;
+    for b in 1..=bound {
+        let a_bound = integer_sqrt(prime.saturating_add(2 * b * b)) + 1;
+        for a in 1..=a_bound {
+            let (a_i, b_i) = (i128::try_from(a).ok()?, i128::try_from(b).ok()?);
+            let norm = a_i.checked_mul(a_i)?.checked_sub(2 * b_i.checked_mul(b_i)?)?;
+            if norm == i128::try_from(prime).ok()? || norm.checked_add(i128::try_from(prime).ok()?) == Some(0) {
+                return Some((a_i, b_i));
+            }
+        }
+    }
+    None
+}
+
+/// `sq2factor(n)` — the integer factorization of `n` in `Z[sqrt(2)]`.
+/// The supported domain is exact integers; other algebraic inputs stay open.
+fn sq2factor_command(children: &[Term]) -> Option<Term> {
+    let [argument] = children else {
+        return None;
+    };
+    let n = integer_argument(argument)?;
+    if n == 0 {
+        return None;
+    }
+    let mut factors = Vec::new();
+    if n < 0 {
+        factors.push(integer_term_unchecked(-1));
+    }
+    for (prime, exponent) in factorize(n.unsigned_abs())? {
+        match prime {
+            2 => factors.push(power_term(surd_term(0, 1)?, 2 * exponent)),
+            p if p % 8 == 1 || p % 8 == 7 => {
+                let (a, b) = split_prime_in_sqrt2(p)?;
+                factors.push(power_term(surd_term(a, b)?, exponent));
+                factors.push(power_term(surd_term(a, -b)?, exponent));
+            }
+            p => factors.push(power_term(integer_term(p)?, exponent)),
+        }
+    }
+    Some(product_term(factors))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1293,6 +1367,25 @@ mod tests {
         assert_eq!(
             migcdex_command(&[int(150), int(9), int(75), int(25)]),
             Some(list(&[1, 1]))
+        );
+    }
+
+    #[test]
+    fn sq2factor_factors_rational_primes_in_sqrt2() {
+        assert_eq!(
+            sq2factor_command(&[int(7)]),
+            Some(Term::Op(
+                OpKind::Mul,
+                vec![surd_term(3, 1).unwrap(), surd_term(3, -1).unwrap()]
+            ))
+        );
+        assert_eq!(
+            sq2factor_command(&[int(3)]),
+            Some(power_term(int(3), 1))
+        );
+        assert_eq!(
+            sq2factor_command(&[int(2)]),
+            Some(power_term(surd_term(0, 1).unwrap(), 2))
         );
     }
 }

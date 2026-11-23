@@ -146,6 +146,7 @@ pub(crate) const PACKAGES: &[Package] = &[
             "quadres",
             "rootsunity",
             "safeprime",
+            "sq2factor",
             "sum2sqr",
             "isprime",
             "ithrational",
