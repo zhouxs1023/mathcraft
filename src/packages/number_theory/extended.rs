@@ -8,7 +8,7 @@ use super::{integer_argument, integer_term, integer_term_unchecked};
 use super::factorization::{MAX_EXACT, factorize, gcd_u128, is_prime_u128, mul_mod, pow_mod};
 use crate::symbolic::factor::{coefficients, poly_divmod, poly_to_term, trim};
 use crate::symbolic::pipeline::{Term, collapse};
-use crate::symbolic::value::{Rat, Value};
+use crate::symbolic::value::{Algebraic, Rat, Value};
 
 /// Routes the additional names accepted by this module.
 pub(super) fn command(name: &str, children: &[Term]) -> Option<Term> {
@@ -36,6 +36,7 @@ pub(super) fn command(name: &str, children: &[Term]) -> Option<Term> {
         "cyclotomic" => cyclotomic_command(children),
         "iscyclotomic" => iscyclotomic_command(children),
         "ithrational" => ithrational_command(children),
+        "GIgcd" => gi_gcd_command(children),
         _ => None,
     }
 }
@@ -734,7 +735,7 @@ fn iscyclotomic_command(children: &[Term]) -> Option<Term> {
     Some(boolean(false))
 }
 
-fn stern(mut n: u128, memo: &mut std::collections::HashMap<u128, u128>) -> Option<u128> {
+fn stern(n: u128, memo: &mut std::collections::HashMap<u128, u128>) -> Option<u128> {
     if n == 0 {
         return Some(0);
     }
@@ -775,6 +776,83 @@ fn ithrational_command(children: &[Term]) -> Option<Term> {
         i128::try_from(numerator).ok()?,
         i128::try_from(denominator).ok()?,
     )?)))
+}
+
+fn gaussian_integer(term: &Term) -> Option<(i128, i128)> {
+    match collapse(term).ok().flatten()? {
+        Value::Exact(value) if value.den == 1 => Some((value.num, 0)),
+        Value::Complex(re, im) => Some((re.to_rational()?.num, im.to_rational()?.num)),
+        _ => None,
+    }
+}
+
+fn gaussian_term(value: (i128, i128)) -> Term {
+    Term::Num(Value::complex(
+        Algebraic::rational(Rat::from_int(value.0)),
+        Algebraic::rational(Rat::from_int(value.1)),
+    ))
+}
+
+fn gaussian_norm(value: (i128, i128)) -> Option<i128> {
+    value.0.checked_mul(value.0)?.checked_add(value.1.checked_mul(value.1)?)
+}
+
+/// Euclidean quotient and remainder for Gaussian integers. The quotient is
+/// obtained by rounding the real and imaginary parts of the exact quotient.
+fn gaussian_divrem(a: (i128, i128), b: (i128, i128)) -> Option<((i128, i128), (i128, i128))> {
+    let denominator = gaussian_norm(b)?;
+    if denominator == 0 {
+        return None;
+    }
+    let real = a.0.checked_mul(b.0)?.checked_add(a.1.checked_mul(b.1)?)?;
+    let imaginary = a.1.checked_mul(b.0)?.checked_sub(a.0.checked_mul(b.1)?)?;
+    let quotient = (
+        (real as f64 / denominator as f64).round() as i128,
+        (imaginary as f64 / denominator as f64).round() as i128,
+    );
+    let remainder = (
+        a.0.checked_sub(quotient.0.checked_mul(b.0)?.checked_sub(quotient.1.checked_mul(b.1)?)?)?,
+        a.1.checked_sub(quotient.0.checked_mul(b.1)?.checked_add(quotient.1.checked_mul(b.0)?)?)?,
+    );
+    Some((quotient, remainder))
+}
+
+fn gaussian_gcd(mut a: (i128, i128), mut b: (i128, i128)) -> Option<(i128, i128)> {
+    for _ in 0..1000 {
+        if b == (0, 0) {
+            break;
+        }
+        let (_, remainder) = gaussian_divrem(a, b)?;
+        a = b;
+        b = remainder;
+    }
+    let (re, im) = a;
+    let associates = [
+        (re, im),
+        (-re, -im),
+        (-im, re),
+        (im, -re),
+    ];
+    associates
+        .iter()
+        .copied()
+        .find(|candidate| candidate.0 > 0 && candidate.1 >= 0)
+        .or_else(|| {
+            associates
+                .iter()
+                .copied()
+                .find(|candidate| candidate.0 == 0 && candidate.1 > 0)
+        })
+}
+
+/// `GIgcd(...)` — the first-quadrant associate of a gcd of Gaussian integers.
+fn gi_gcd_command(children: &[Term]) -> Option<Term> {
+    let mut values = children.iter().map(gaussian_integer);
+    let mut result = values.next()??;
+    for value in values {
+        result = gaussian_gcd(result, value?)?;
+    }
+    Some(gaussian_term(result))
 }
 
 #[cfg(test)]
@@ -1099,5 +1177,35 @@ mod tests {
         assert_eq!(ithrational_command(&[int(3)]), Some(rational(2, 1)));
         assert_eq!(ithrational_command(&[int(4)]), Some(rational(1, 3)));
         assert_eq!(ithrational_command(&[int(7)]), Some(rational(3, 1)));
+    }
+
+    #[test]
+    fn gigcd_returns_first_quadrant_associate() {
+        assert_eq!(gi_gcd_command(&[int(24), int(12)]), Some(int(12)));
+        assert_eq!(
+            gi_gcd_command(&[
+                Term::Op(
+                    crate::dag::symbol::OpKind::Add,
+                    vec![
+                        int(-345),
+                        Term::Op(
+                            crate::dag::symbol::OpKind::Mul,
+                            vec![int(515), Term::Const("I")]
+                        ),
+                    ]
+                ),
+                Term::Op(
+                    crate::dag::symbol::OpKind::Add,
+                    vec![
+                        int(1574),
+                        Term::Op(
+                            crate::dag::symbol::OpKind::Mul,
+                            vec![int(368), Term::Const("I")]
+                        ),
+                    ]
+                ),
+            ]),
+            Some(gaussian_term((41, 117)))
+        );
     }
 }

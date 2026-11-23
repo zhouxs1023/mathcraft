@@ -128,6 +128,7 @@ pub(crate) const PACKAGES: &[Package] = &[
             "cyclotomic",
             "factorset",
             "fermat",
+            "GIgcd",
             "ifactor",
             "ifactors",
             "iscyclotomic",
