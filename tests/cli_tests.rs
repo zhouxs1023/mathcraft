@@ -2803,6 +2803,7 @@ fn number_theory_extended_commands() {
     );
     assert_eq!(eval("nthconver([3,7,15,1],3)"), "355/113");
     assert_eq!(eval("nthnumer([3,7,15,1],3)"), "355");
+    assert_eq!(eval("nthdenom([3,7,15,1],3)"), "113");
 }
 
 #[test]

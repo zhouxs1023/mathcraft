@@ -31,6 +31,7 @@ pub(super) fn command(name: &str, children: &[Term]) -> Option<Term> {
         "pdexpand" => pdexpand_command(children),
         "nthconver" => nthconver_command(children),
         "nthnumer" => nthnumer_command(children),
+        "nthdenom" => nthdenom_command(children),
         _ => None,
     }
 }
@@ -657,6 +658,13 @@ fn nthnumer_command(children: &[Term]) -> Option<Term> {
     Some(integer_term_unchecked(numerator))
 }
 
+/// `nthdenom(cf, n)` — the denominator of the `n`-th convergent.
+fn nthdenom_command(children: &[Term]) -> Option<Term> {
+    let (quotients, index) = convergent_arguments(children)?;
+    let (_, denominator) = convergent(&quotients, index)?;
+    Some(integer_term_unchecked(denominator))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -914,5 +922,12 @@ mod tests {
         let cf = Term::Call("list".to_owned(), vec![int(3), int(7), int(15), int(1)]);
         assert_eq!(nthnumer_command(&[cf.clone(), int(1)]), Some(int(22)));
         assert_eq!(nthnumer_command(&[cf, int(3)]), Some(int(355)));
+    }
+
+    #[test]
+    fn nthdenom_returns_convergent_denominators() {
+        let cf = Term::Call("list".to_owned(), vec![int(3), int(7), int(15), int(1)]);
+        assert_eq!(nthdenom_command(&[cf.clone(), int(1)]), Some(int(7)));
+        assert_eq!(nthdenom_command(&[cf, int(3)]), Some(int(113)));
     }
 }
