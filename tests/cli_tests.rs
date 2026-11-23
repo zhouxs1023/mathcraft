@@ -2768,6 +2768,8 @@ fn number_theory_bigomega_command() {
     assert_eq!(eval("pi(100)"), "25");
     assert_eq!(eval("safeprime(8)"), "11");
     assert_eq!(eval("safeprime(12)"), "23");
+    assert_eq!(eval("mcombine(7,4,11,5)"), "60");
+    assert_eq!(eval("mcombine(6,5,9,7)"), "FAIL");
 }
 
 #[test]

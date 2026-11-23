@@ -15,6 +15,7 @@ pub(super) fn command(name: &str, children: &[Term]) -> Option<Term> {
         "issqrfree" => issqrfree_command(children),
         "pi" => prime_counting_command(children),
         "safeprime" => safeprime_command(children),
+        "mcombine" => mcombine_command(children),
         _ => None,
     }
 }
@@ -127,6 +128,57 @@ fn safeprime_command(children: &[Term]) -> Option<Term> {
     None
 }
 
+/// Extended Euclid: `(g, x, y)` with `a*x + b*y = g` for positive `a, b`.
+fn extended_gcd(a: i128, b: i128) -> (i128, i128, i128) {
+    let (mut old_r, mut r) = (a, b);
+    let (mut old_s, mut s) = (1i128, 0i128);
+    let (mut old_t, mut t) = (0i128, 1i128);
+    while r != 0 {
+        let quotient = old_r / r;
+        (old_r, r) = (r, old_r - quotient * r);
+        (old_s, s) = (s, old_s - quotient * s);
+        (old_t, t) = (t, old_t - quotient * t);
+    }
+    (old_r, old_s, old_t)
+}
+
+/// The inverse of `a` modulo `m`, for coprime positive `a` and `m > 1`.
+fn inverse_mod(a: i128, m: i128) -> Option<i128> {
+    let (g, x, _) = extended_gcd(a, m);
+    (g == 1).then(|| x.rem_euclid(m))
+}
+
+/// `mcombine(a, ra, b, rb)` — the least nonnegative solution of the two
+/// congruences `x = ra (mod a)`, `x = rb (mod b)`, or `FAIL` when they clash.
+fn mcombine_command(children: &[Term]) -> Option<Term> {
+    let [a, ra, b, rb] = children else {
+        return None;
+    };
+    let (a, ra, b, rb) = (
+        integer_argument(a)?,
+        integer_argument(ra)?,
+        integer_argument(b)?,
+        integer_argument(rb)?,
+    );
+    if a < 1 || b < 1 {
+        return None;
+    }
+    let (d, _, _) = extended_gcd(a, b);
+    let difference = rb.checked_sub(ra)?;
+    if difference % d != 0 {
+        return Some(Term::Var("FAIL".to_owned()));
+    }
+    let modulus = b / d;
+    let step = if modulus == 1 {
+        0
+    } else {
+        let inverse = inverse_mod((a / d).rem_euclid(modulus), modulus)?;
+        (difference / d).rem_euclid(modulus) * inverse % modulus
+    };
+    let solution = ra.checked_add(a.checked_mul(step)?)?;
+    Some(integer_term_unchecked(solution.rem_euclid(a.checked_mul(modulus)?)))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -178,5 +230,21 @@ mod tests {
     fn safeprime_finds_prime_with_prime_half() {
         assert_eq!(safeprime_command(&[int(8)]), Some(int(11)));
         assert_eq!(safeprime_command(&[int(12)]), Some(int(23)));
+    }
+
+    #[test]
+    fn mcombine_solves_chinese_remainder_congruences() {
+        assert_eq!(
+            mcombine_command(&[int(7), int(4), int(11), int(5)]),
+            Some(int(60))
+        );
+        assert_eq!(
+            mcombine_command(&[int(6), int(5), int(9), int(7)]),
+            Some(Term::Var("FAIL".to_owned()))
+        );
+        assert_eq!(
+            mcombine_command(&[int(4), int(1), int(6), int(3)]),
+            Some(int(9))
+        );
     }
 }
