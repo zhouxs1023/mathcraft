@@ -30,6 +30,7 @@ pub(super) fn command(name: &str, children: &[Term]) -> Option<Term> {
         "sum2sqr" => sum2sqr_command(children),
         "pdexpand" => pdexpand_command(children),
         "nthconver" => nthconver_command(children),
+        "nthnumer" => nthnumer_command(children),
         _ => None,
     }
 }
@@ -649,6 +650,13 @@ fn nthconver_command(children: &[Term]) -> Option<Term> {
     Some(Term::Num(Value::Exact(Rat::new(numerator, denominator)?)))
 }
 
+/// `nthnumer(cf, n)` — the numerator of the `n`-th convergent.
+fn nthnumer_command(children: &[Term]) -> Option<Term> {
+    let (quotients, index) = convergent_arguments(children)?;
+    let (numerator, _) = convergent(&quotients, index)?;
+    Some(integer_term_unchecked(numerator))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -899,5 +907,12 @@ mod tests {
             nthconver_command(&[cf, int(3)]),
             Some(Term::Num(Value::Exact(Rat::new(355, 113).unwrap())))
         );
+    }
+
+    #[test]
+    fn nthnumer_returns_convergent_numerators() {
+        let cf = Term::Call("list".to_owned(), vec![int(3), int(7), int(15), int(1)]);
+        assert_eq!(nthnumer_command(&[cf.clone(), int(1)]), Some(int(22)));
+        assert_eq!(nthnumer_command(&[cf, int(3)]), Some(int(355)));
     }
 }

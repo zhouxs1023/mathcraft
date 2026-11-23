@@ -2802,6 +2802,7 @@ fn number_theory_extended_commands() {
         "PDEXPAND(1, 0, [], [1, 4, 2, 8, 5, 7])"
     );
     assert_eq!(eval("nthconver([3,7,15,1],3)"), "355/113");
+    assert_eq!(eval("nthnumer([3,7,15,1],3)"), "355");
 }
 
 #[test]
