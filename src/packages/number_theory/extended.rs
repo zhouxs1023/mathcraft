@@ -26,6 +26,7 @@ pub(super) fn command(name: &str, children: &[Term]) -> Option<Term> {
         "mersenne" => mersenne_command(children),
         "fermat" => fermat_command(children),
         "pprimroot" => pprimroot_command(children),
+        "rootsunity" => rootsunity_command(children),
         _ => None,
     }
 }
@@ -466,6 +467,30 @@ fn pprimroot_command(children: &[Term]) -> Option<Term> {
     None
 }
 
+/// `rootsunity(p, r)` — all `p`-th roots of unity modulo `r`, where `p` is
+/// prime. The modulus search is bounded so the answer stays deterministic.
+fn rootsunity_command(children: &[Term]) -> Option<Term> {
+    let [p, r] = children else {
+        return None;
+    };
+    let p = integer_argument(p)?;
+    let r = integer_argument(r)?;
+    if p < 2 || r < 2 || r > 100_000 {
+        return None;
+    }
+    let (p, r) = (p as u128, r as u128);
+    if !is_prime_u128(p) {
+        return None;
+    }
+    let mut roots = Vec::new();
+    for candidate in 1..r {
+        if pow_mod(candidate, p, r) == 1 {
+            roots.push(integer_term(candidate)?);
+        }
+    }
+    Some(Term::Call("list".to_owned(), roots))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -635,5 +660,18 @@ mod tests {
         assert_eq!(pprimroot_command(&[int(1), int(41)]), Some(int(6)));
         assert_eq!(pprimroot_command(&[int(2), int(8)]), Some(int(3)));
         assert_eq!(pprimroot_command(&[int(24)]), Some(int(5)));
+    }
+
+    #[test]
+    fn rootsunity_lists_prime_order_roots_modulo_r() {
+        let fifth = Term::Call(
+            "list".to_owned(),
+            vec![int(1), int(3), int(4), int(5), int(9)],
+        );
+        assert_eq!(rootsunity_command(&[int(5), int(11)]), Some(fifth));
+        assert_eq!(
+            rootsunity_command(&[int(3), int(11)]),
+            Some(Term::Call("list".to_owned(), vec![int(1)]))
+        );
     }
 }

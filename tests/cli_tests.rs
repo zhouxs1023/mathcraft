@@ -2793,6 +2793,8 @@ fn number_theory_extended_commands() {
     assert_eq!(eval("pprimroot(1,41)"), "6");
     assert_eq!(eval("pprimroot(2,8)"), "3");
     assert_eq!(eval("pprimroot(24)"), "5");
+    assert_eq!(eval("rootsunity(5,11)"), "[1, 3, 4, 5, 9]");
+    assert_eq!(eval("rootsunity(3,11)"), "[1]");
 }
 
 #[test]

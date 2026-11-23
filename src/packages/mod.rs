@@ -136,6 +136,7 @@ pub(crate) const PACKAGES: &[Package] = &[
             "pprimroot",
             "pi",
             "quadres",
+            "rootsunity",
             "safeprime",
             "isprime",
             "ithprime",
