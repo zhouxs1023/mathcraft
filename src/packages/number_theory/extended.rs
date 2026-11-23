@@ -27,6 +27,7 @@ pub(super) fn command(name: &str, children: &[Term]) -> Option<Term> {
         "fermat" => fermat_command(children),
         "pprimroot" => pprimroot_command(children),
         "rootsunity" => rootsunity_command(children),
+        "sum2sqr" => sum2sqr_command(children),
         _ => None,
     }
 }
@@ -491,6 +492,56 @@ fn rootsunity_command(children: &[Term]) -> Option<Term> {
     Some(Term::Call("list".to_owned(), roots))
 }
 
+fn integer_sqrt(value: u128) -> u128 {
+    let mut low = 0u128;
+    let mut high = 1u128;
+    while high <= value / high {
+        high <<= 1;
+    }
+    while low + 1 < high {
+        let mid = low + (high - low) / 2;
+        if mid <= value / mid {
+            low = mid;
+        } else {
+            high = mid;
+        }
+    }
+    low
+}
+
+fn is_square(value: u128) -> Option<u128> {
+    let root = integer_sqrt(value);
+    (root.checked_mul(root) == Some(value)).then_some(root)
+}
+
+/// `sum2sqr(n)` — every pair of non-negative integers `(a, b)` with
+/// `a <= b` and `a^2 + b^2 = n`, in increasing order of `a`.
+fn sum2sqr_command(children: &[Term]) -> Option<Term> {
+    let [n] = children else {
+        return None;
+    };
+    let n = integer_argument(n)?;
+    if n < 0 {
+        return None;
+    }
+    let n = u128::try_from(n).ok()?;
+    let limit = integer_sqrt(n);
+    let mut pairs = Vec::new();
+    for a in 0..=limit {
+        let a_squared = a.checked_mul(a)?;
+        let remainder = n.checked_sub(a_squared)?;
+        if let Some(b) = is_square(remainder)
+            && a <= b
+        {
+            pairs.push(Term::Call(
+                "list".to_owned(),
+                vec![integer_term(a)?, integer_term(b)?],
+            ));
+        }
+    }
+    Some(Term::Call("list".to_owned(), pairs))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -672,6 +723,26 @@ mod tests {
         assert_eq!(
             rootsunity_command(&[int(3), int(11)]),
             Some(Term::Call("list".to_owned(), vec![int(1)]))
+        );
+    }
+
+    #[test]
+    fn sum2sqr_returns_all_nonnegative_pairs() {
+        let pair = |a, b| Term::Call("list".to_owned(), vec![int(a), int(b)]);
+        assert_eq!(
+            sum2sqr_command(&[int(17)]),
+            Some(Term::Call("list".to_owned(), vec![pair(1, 4)]))
+        );
+        assert_eq!(
+            sum2sqr_command(&[int(25)]),
+            Some(Term::Call(
+                "list".to_owned(),
+                vec![pair(0, 5), pair(3, 4)]
+            ))
+        );
+        assert_eq!(
+            sum2sqr_command(&[int(3)]),
+            Some(Term::Call("list".to_owned(), vec![]))
         );
     }
 }
