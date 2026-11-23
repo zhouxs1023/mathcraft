@@ -42,6 +42,7 @@ pub(super) fn command(name: &str, children: &[Term]) -> Option<Term> {
         "migcdex" => migcdex_command(children),
         "sq2factor" => sq2factor_command(children),
         "thue" => thue_command(children),
+        "kronecker" => kronecker_command(children),
         _ => None,
     }
 }
@@ -1192,6 +1193,137 @@ fn thue_command(children: &[Term]) -> Option<Term> {
     Some(Term::Call("exprseq".to_owned(), solutions))
 }
 
+fn rational_vector(term: &Term) -> Option<Vec<Rat>> {
+    let Term::Call(name, terms) = term else {
+        return None;
+    };
+    if name != "list" {
+        return None;
+    }
+    terms.iter().map(rational_argument).collect()
+}
+
+fn rational_matrix(term: &Term) -> Option<Vec<Vec<Rat>>> {
+    let Term::Call(name, rows) = term else {
+        return None;
+    };
+    if name != "list" {
+        return None;
+    }
+    rows.iter().map(rational_vector).collect()
+}
+
+fn rational_or_repeated(term: &Term, length: usize) -> Option<Vec<Rat>> {
+    if let Some(value) = rational_argument(term) {
+        return Some(vec![value; length]);
+    }
+    let values = rational_vector(term)?;
+    (values.len() == length).then_some(values)
+}
+
+fn rational_dot(row: &[Rat], values: &[i128]) -> Option<Rat> {
+    row.iter()
+        .zip(values)
+        .try_fold(Rat::from_int(0), |sum, (coefficient, value)| {
+            sum.add(coefficient.mul(Rat::from_int(*value))?)
+        })
+}
+
+fn nearest_integer(value: Rat) -> Option<i128> {
+    let floor = value.num.div_euclid(value.den);
+    let remainder = value.num.rem_euclid(value.den);
+    if remainder.checked_mul(2)? >= value.den {
+        floor.checked_add(1)
+    } else {
+        Some(floor)
+    }
+}
+
+fn integer_list_term(values: &[i128]) -> Term {
+    Term::Call(
+        "list".to_owned(),
+        values.iter().copied().map(integer_term_unchecked).collect(),
+    )
+}
+
+fn bounded_integer_vectors(dimension: usize, bound: i128) -> Vec<Vec<i128>> {
+    let mut vectors = Vec::new();
+    let mut prefix = Vec::new();
+    fill_integer_vectors(&mut prefix, dimension, bound, &mut vectors);
+    vectors.sort_by(|left, right| {
+        let left_norm: i128 = left.iter().map(|value| value * value).sum();
+        let right_norm: i128 = right.iter().map(|value| value * value).sum();
+        left_norm.cmp(&right_norm).then_with(|| left.cmp(right))
+    });
+    vectors
+}
+
+fn fill_integer_vectors(
+    prefix: &mut Vec<i128>,
+    remaining: usize,
+    bound: i128,
+    out: &mut Vec<Vec<i128>>,
+) {
+    if remaining == 0 {
+        out.push(prefix.clone());
+        return;
+    }
+    for value in -bound..=bound {
+        prefix.push(value);
+        fill_integer_vectors(prefix, remaining - 1, bound, out);
+        prefix.pop();
+    }
+}
+
+/// `kronecker(form, alpha, err)` — the implicit inhomogeneous Diophantine
+/// approximation form. Rational data is searched deterministically; the
+/// explicit inequality calling form stays unevaluated.
+fn kronecker_command(children: &[Term]) -> Option<Term> {
+    let [form, alpha, err] = children else {
+        return None;
+    };
+    let matrix = rational_matrix(form)?;
+    if matrix.is_empty() {
+        return None;
+    }
+    let dimension = matrix[0].len();
+    if dimension == 0 || matrix.iter().any(|row| row.len() != dimension) {
+        return None;
+    }
+    let alpha = rational_or_repeated(alpha, matrix.len())?;
+    let errors = rational_or_repeated(err, matrix.len())?;
+    if errors.iter().any(|value| value.num < 0) {
+        return None;
+    }
+    let bound = if dimension <= 2 { 40 } else { 8 };
+    for candidate in bounded_integer_vectors(dimension, bound) {
+        let mut ys = Vec::with_capacity(matrix.len());
+        let mut fits = true;
+        for (row, (offset, tolerance)) in matrix.iter().zip(alpha.iter().zip(&errors)) {
+            let value = rational_dot(row, &candidate)?.sub(*offset)?;
+            let y = nearest_integer(value)?;
+            let residual = value.sub(Rat::from_int(y))?;
+            let residual = if residual.num < 0 {
+                residual.neg()?
+            } else {
+                residual
+            };
+            if residual.num * tolerance.den > tolerance.num * residual.den {
+                fits = false;
+                break;
+            }
+            ys.push(y);
+        }
+        if fits {
+            return Some(Term::Call(
+                "exprseq".to_owned(),
+                vec![integer_list_term(&candidate), integer_list_term(&ys)],
+            ));
+        }
+    }
+    None
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1637,5 +1769,25 @@ mod tests {
             ]),
             Some(solutions)
         );
+    }
+
+    #[test]
+    fn kronecker_finds_rational_inhomogeneous_solutions() {
+        let rational = |num, den| Term::Num(Value::Exact(Rat::new(num, den).unwrap()));
+        let list = |terms| Term::Call("list".to_owned(), terms);
+        let form = list(vec![
+            list(vec![rational(1, 2), rational(1, 3)]),
+            list(vec![rational(1, 2), rational(1, 5)]),
+        ]);
+        let alpha = list(vec![rational(1, 6), rational(1, 10)]);
+        let errors = list(vec![rational(1, 1000), rational(1, 1000)]);
+        let expected = Term::Call(
+            "exprseq".to_owned(),
+            vec![
+                list(vec![int(-1), int(-7)]),
+                list(vec![int(-3), int(-2)]),
+            ],
+        );
+        assert_eq!(kronecker_command(&[form, alpha, errors]), Some(expected));
     }
 }

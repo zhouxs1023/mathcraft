@@ -134,6 +134,7 @@ pub(crate) const PACKAGES: &[Package] = &[
             "iscyclotomic",
             "issqrfree",
             "imagunit",
+            "kronecker",
             "mcombine",
             "migcdex",
             "nthconver",
