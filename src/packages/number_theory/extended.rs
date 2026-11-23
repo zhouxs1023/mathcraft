@@ -6,6 +6,7 @@
 use super::residues::{jacobi, square_root};
 use super::{integer_argument, integer_term, integer_term_unchecked};
 use super::factorization::{MAX_EXACT, factorize, gcd_u128, is_prime_u128, mul_mod, pow_mod};
+use crate::symbolic::factor::{poly_divmod, poly_to_term, trim};
 use crate::symbolic::pipeline::{Term, collapse};
 use crate::symbolic::value::{Rat, Value};
 
@@ -32,6 +33,7 @@ pub(super) fn command(name: &str, children: &[Term]) -> Option<Term> {
         "nthconver" => nthconver_command(children),
         "nthnumer" => nthnumer_command(children),
         "nthdenom" => nthdenom_command(children),
+        "cyclotomic" => cyclotomic_command(children),
         _ => None,
     }
 }
@@ -665,6 +667,49 @@ fn nthdenom_command(children: &[Term]) -> Option<Term> {
     Some(integer_term_unchecked(denominator))
 }
 
+fn divisors(n: u32) -> Vec<u32> {
+    let mut result = Vec::new();
+    for candidate in 1..=n {
+        if n % candidate == 0 {
+            result.push(candidate);
+        }
+    }
+    result
+}
+
+/// The `n`-th cyclotomic polynomial as dense coefficients, lowest degree
+/// first. The recursion divides `x^n - 1` by the cyclotomic polynomials of
+/// the proper divisors of `n`.
+fn cyclotomic_polynomial(n: u32) -> Option<Vec<Rat>> {
+    if n == 0 || n > 500 {
+        return None;
+    }
+    let mut polynomial = vec![Rat::from_int(0); n as usize + 1];
+    polynomial[0] = Rat::from_int(-1);
+    polynomial[n as usize] = Rat::from_int(1);
+    for divisor in divisors(n).into_iter().filter(|d| *d < n) {
+        let factor = cyclotomic_polynomial(divisor)?;
+        let (quotient, remainder) = poly_divmod(&polynomial, &factor)?;
+        if trim(remainder).iter().any(|coefficient| coefficient.num != 0) {
+            return None;
+        }
+        polynomial = quotient;
+    }
+    Some(trim(polynomial))
+}
+
+/// `cyclotomic(n, x)` — the `n`-th cyclotomic polynomial in `x`.
+fn cyclotomic_command(children: &[Term]) -> Option<Term> {
+    let [n, variable] = children else {
+        return None;
+    };
+    let Term::Var(name) = variable else {
+        return None;
+    };
+    let n = u32::try_from(integer_argument(n)?).ok()?;
+    Some(poly_to_term(&cyclotomic_polynomial(n)?, name))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -929,5 +974,31 @@ mod tests {
         let cf = Term::Call("list".to_owned(), vec![int(3), int(7), int(15), int(1)]);
         assert_eq!(nthdenom_command(&[cf.clone(), int(1)]), Some(int(7)));
         assert_eq!(nthdenom_command(&[cf, int(3)]), Some(int(113)));
+    }
+
+    #[test]
+    fn cyclotomic_uses_divisor_recursion() {
+        let coefficient = |value| Rat::from_int(value);
+        assert_eq!(
+            cyclotomic_polynomial(1),
+            Some(vec![coefficient(-1), coefficient(1)])
+        );
+        assert_eq!(
+            cyclotomic_polynomial(4),
+            Some(vec![coefficient(1), coefficient(0), coefficient(1)])
+        );
+        assert_eq!(
+            cyclotomic_polynomial(20),
+            Some(
+                [1i128, 0, -1, 0, 1, 0, -1, 0, 1]
+                    .into_iter()
+                    .map(coefficient)
+                    .collect()
+            )
+        );
+        assert_eq!(
+            cyclotomic_command(&[int(1), Term::Var("x".to_owned())]),
+            Some(poly_to_term(&[coefficient(-1), coefficient(1)], "x"))
+        );
     }
 }

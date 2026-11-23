@@ -2804,6 +2804,8 @@ fn number_theory_extended_commands() {
     assert_eq!(eval("nthconver([3,7,15,1],3)"), "355/113");
     assert_eq!(eval("nthnumer([3,7,15,1],3)"), "355");
     assert_eq!(eval("nthdenom([3,7,15,1],3)"), "113");
+    assert_eq!(eval("cyclotomic(1,x)"), "x-1");
+    assert_eq!(eval("cyclotomic(20,z)"), "-z^2+z^4-z^6+z^8+1");
 }
 
 #[test]
