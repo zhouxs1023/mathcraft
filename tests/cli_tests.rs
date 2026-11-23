@@ -2760,6 +2760,8 @@ fn number_theory_bigomega_command() {
     assert_eq!(eval("bigomega(-12)"), "3");
     assert_eq!(eval("NumberTheory[bigomega](12)"), "3");
     assert_eq!(eval("bigomega(0)"), "bigomega(0)");
+    assert_eq!(eval("factorset(96)"), "{2, 3}");
+    assert_eq!(eval("factorset(1)"), "{}");
 }
 
 #[test]

@@ -3,7 +3,7 @@
 //! Each command stays unevaluated when its arguments are outside the range the
 //! implementation can answer exactly, matching the rest of this package.
 
-use super::{integer_argument, integer_term};
+use super::{integer_argument, integer_term, integer_term_unchecked};
 use super::factorization::{MAX_EXACT, factorize};
 use crate::symbolic::pipeline::Term;
 
@@ -11,6 +11,7 @@ use crate::symbolic::pipeline::Term;
 pub(super) fn command(name: &str, children: &[Term]) -> Option<Term> {
     match name {
         "bigomega" => bigomega_command(children),
+        "factorset" => factorset_command(children),
         _ => None,
     }
 }
@@ -34,12 +35,30 @@ fn bigomega_command(children: &[Term]) -> Option<Term> {
     integer_term(u128::from(count))
 }
 
+/// `factorset(n)` — the set of distinct prime factors of `n`. The sign is
+/// ignored, `factorset(1)` is the empty set, and zero stays unevaluated.
+fn factorset_command(children: &[Term]) -> Option<Term> {
+    let [n] = children else {
+        return None;
+    };
+    let n = integer_argument(n)?;
+    if n == 0 {
+        return None;
+    }
+    let factors = factorize(n.unsigned_abs())?;
+    let terms: Option<Vec<Term>> = factors
+        .into_iter()
+        .map(|(prime, _)| integer_term(prime))
+        .collect();
+    Some(Term::Call("set".to_owned(), terms?))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
     fn int(value: i128) -> Term {
-        super::super::integer_term_unchecked(value)
+        integer_term_unchecked(value)
     }
 
     #[test]
@@ -50,5 +69,18 @@ mod tests {
         assert_eq!(bigomega_command(&[int(962_500)]), Some(int(9)));
         assert_eq!(bigomega_command(&[int(-12)]), Some(int(3)));
         assert_eq!(bigomega_command(&[int(0)]), None);
+    }
+
+    #[test]
+    fn factorset_returns_distinct_prime_factors() {
+        assert_eq!(
+            factorset_command(&[int(96)]),
+            Some(Term::Call("set".to_owned(), vec![int(2), int(3)]))
+        );
+        assert_eq!(
+            factorset_command(&[int(1)]),
+            Some(Term::Call("set".to_owned(), vec![]))
+        );
+        assert_eq!(factorset_command(&[int(0)]), None);
     }
 }
