@@ -3,7 +3,7 @@
 //! Each command stays unevaluated when its arguments are outside the range the
 //! implementation can answer exactly, matching the rest of this package.
 
-use super::residues::jacobi;
+use super::residues::{jacobi, square_root};
 use super::{integer_argument, integer_term, integer_term_unchecked};
 use super::factorization::{MAX_EXACT, factorize, is_prime_u128, pow_mod};
 use crate::symbolic::pipeline::Term;
@@ -19,6 +19,7 @@ pub(super) fn command(name: &str, children: &[Term]) -> Option<Term> {
         "mcombine" => mcombine_command(children),
         "quadres" => quadres_command(children),
         "nthpow" => nthpow_command(children),
+        "imagunit" => imagunit_command(children),
         _ => None,
     }
 }
@@ -233,6 +234,23 @@ fn nthpow_command(children: &[Term]) -> Option<Term> {
     integer_term(base.checked_pow(exponent)?)
 }
 
+/// `imagunit(n)` — a square root of `-1` modulo `n`, or `FAIL` when there is
+/// none. Moduli larger than the deterministic square-root search stay open.
+fn imagunit_command(children: &[Term]) -> Option<Term> {
+    let [n] = children else {
+        return None;
+    };
+    let n = integer_argument(n)?;
+    if n < 2 {
+        return None;
+    }
+    let modulus = u128::try_from(n).ok()?;
+    match square_root(modulus - 1, modulus)? {
+        Some(root) => integer_term(root),
+        None => Some(Term::Var("FAIL".to_owned())),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -317,5 +335,15 @@ mod tests {
         assert_eq!(nthpow_command(&[int(250), int(3)]), Some(int(125)));
         assert_eq!(nthpow_command(&[int(72), int(2)]), Some(int(36)));
         assert_eq!(nthpow_command(&[int(0), int(2)]), None);
+    }
+
+    #[test]
+    fn imagunit_finds_square_roots_of_minus_one() {
+        assert_eq!(imagunit_command(&[int(5)]), Some(int(2)));
+        assert_eq!(
+            imagunit_command(&[int(7)]),
+            Some(Term::Var("FAIL".to_owned()))
+        );
+        assert_eq!(imagunit_command(&[int(1)]), None);
     }
 }

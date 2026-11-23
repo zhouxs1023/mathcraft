@@ -249,7 +249,7 @@ fn msqrt_command(children: &[Term]) -> Option<Term> {
 ///
 /// The outer `Option` is `None` when the modulus is too large for the
 /// deterministic search; the inner `Option` is `None` when no root exists.
-fn square_root(a: u128, n: u128) -> Option<Option<u128>> {
+pub(super) fn square_root(a: u128, n: u128) -> Option<Option<u128>> {
     if n == 1 {
         return Some(Some(0));
     }

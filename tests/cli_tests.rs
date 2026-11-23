@@ -2775,6 +2775,8 @@ fn number_theory_bigomega_command() {
     assert_eq!(eval("quadres(5,256)"), "-1");
     assert_eq!(eval("nthpow(4,2)"), "4");
     assert_eq!(eval("nthpow(250,3)"), "125");
+    assert_eq!(eval("imagunit(5)"), "2");
+    assert_eq!(eval("imagunit(7)"), "FAIL");
 }
 
 #[test]
