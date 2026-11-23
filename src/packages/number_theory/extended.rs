@@ -18,6 +18,7 @@ pub(super) fn command(name: &str, children: &[Term]) -> Option<Term> {
         "safeprime" => safeprime_command(children),
         "mcombine" => mcombine_command(children),
         "quadres" => quadres_command(children),
+        "nthpow" => nthpow_command(children),
         _ => None,
     }
 }
@@ -213,6 +214,25 @@ fn quadres_command(children: &[Term]) -> Option<Term> {
     Some(integer_term_unchecked(result))
 }
 
+/// `nthpow(m, n)` — `b^n` where `b` is the largest integer whose `n`-th power
+/// divides `m`. The sign of `m` is ignored and zero stays unevaluated.
+fn nthpow_command(children: &[Term]) -> Option<Term> {
+    let [m, n] = children else {
+        return None;
+    };
+    let m = integer_argument(m)?;
+    let n = integer_argument(n)?;
+    if m == 0 || n < 1 {
+        return None;
+    }
+    let exponent = u32::try_from(n).ok()?;
+    let mut base = 1u128;
+    for (prime, power) in factorize(m.unsigned_abs())? {
+        base = base.checked_mul(prime.checked_pow(power / exponent)?)?;
+    }
+    integer_term(base.checked_pow(exponent)?)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -289,5 +309,13 @@ mod tests {
         assert_eq!(quadres_command(&[int(0), int(73)]), Some(int(1)));
         assert_eq!(quadres_command(&[int(22), int(11)]), Some(int(1)));
         assert_eq!(quadres_command(&[int(5), int(256)]), Some(int(-1)));
+    }
+
+    #[test]
+    fn nthpow_returns_largest_exact_power_divisor() {
+        assert_eq!(nthpow_command(&[int(4), int(2)]), Some(int(4)));
+        assert_eq!(nthpow_command(&[int(250), int(3)]), Some(int(125)));
+        assert_eq!(nthpow_command(&[int(72), int(2)]), Some(int(36)));
+        assert_eq!(nthpow_command(&[int(0), int(2)]), None);
     }
 }

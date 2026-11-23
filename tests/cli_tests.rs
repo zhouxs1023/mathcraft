@@ -2773,6 +2773,8 @@ fn number_theory_bigomega_command() {
     assert_eq!(eval("quadres(74,101)"), "-1");
     assert_eq!(eval("quadres(3,7)"), "-1");
     assert_eq!(eval("quadres(5,256)"), "-1");
+    assert_eq!(eval("nthpow(4,2)"), "4");
+    assert_eq!(eval("nthpow(250,3)"), "125");
 }
 
 #[test]
