@@ -2823,6 +2823,14 @@ fn number_theory_extended_commands() {
     assert_eq!(eval("migcdex(150,9,75,25)"), "[1, 1]");
     assert_eq!(eval("sq2factor(3)"), "3");
     assert_eq!(eval("sq2factor(7)"), "7");
+    assert_eq!(
+        eval("thue(x^2+x*y+y^2=19,[x,y])"),
+        concat!(
+            "[x=-5, y=2], [x=-5, y=3], [x=-3, y=-2], [x=-3, y=5], ",
+            "[x=-2, y=-3], [x=-2, y=5], [x=2, y=-5], [x=2, y=3], ",
+            "[x=3, y=-5], [x=3, y=2], [x=5, y=-3], [x=5, y=-2]"
+        )
+    );
 }
 
 #[test]

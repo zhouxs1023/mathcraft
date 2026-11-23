@@ -9,6 +9,7 @@ use super::factorization::{MAX_EXACT, factorize, gcd_u128, is_prime_u128, mul_mo
 use crate::dag::symbol::OpKind;
 use crate::symbolic::factor::{coefficients, poly_divmod, poly_to_term, trim};
 use crate::symbolic::pipeline::{Term, collapse};
+use crate::symbolic::poly::SparsePoly;
 use crate::symbolic::value::{Algebraic, Rat, Value};
 
 /// Routes the additional names accepted by this module.
@@ -40,6 +41,7 @@ pub(super) fn command(name: &str, children: &[Term]) -> Option<Term> {
         "GIgcd" => gi_gcd_command(children),
         "migcdex" => migcdex_command(children),
         "sq2factor" => sq2factor_command(children),
+        "thue" => thue_command(children),
         _ => None,
     }
 }
@@ -998,6 +1000,198 @@ fn sq2factor_command(children: &[Term]) -> Option<Term> {
     Some(product_term(factors))
 }
 
+/// Reads an exact integer rational coefficient.
+fn rational_integer(value: Rat) -> Option<i128> {
+    (value.den == 1).then_some(value.num)
+}
+
+/// Evaluates a polynomial expression at an integer pair. Only the arithmetic
+/// used by Thue forms is accepted; anything else stays unevaluated.
+fn evaluate_binary_form(term: &Term, x: &str, y: &str, x_value: i128, y_value: i128) -> Option<i128> {
+    match term {
+        Term::Num(Value::Exact(value)) => rational_integer(*value),
+        Term::Var(name) if name == x => Some(x_value),
+        Term::Var(name) if name == y => Some(y_value),
+        Term::Op(OpKind::Neg, args) => evaluate_binary_form(&args[0], x, y, x_value, y_value)?.checked_neg(),
+        Term::Op(OpKind::Add, args) => args.iter().try_fold(0i128, |sum, term| {
+            sum.checked_add(evaluate_binary_form(term, x, y, x_value, y_value)?)
+        }),
+        Term::Op(OpKind::Mul, args) => args.iter().try_fold(1i128, |product, term| {
+            product.checked_mul(evaluate_binary_form(term, x, y, x_value, y_value)?)
+        }),
+        Term::Op(kind, args) if args.len() == 2 => {
+            let left = evaluate_binary_form(&args[0], x, y, x_value, y_value)?;
+            let right = evaluate_binary_form(&args[1], x, y, x_value, y_value)?;
+            match kind {
+                OpKind::Sub => left.checked_sub(right),
+                OpKind::Div if right != 0 && left % right == 0 => Some(left / right),
+                OpKind::Pow if right >= 0 && right <= u32::MAX as i128 => {
+                    left.checked_pow(u32::try_from(right).ok()?)
+                }
+                _ => None,
+            }
+        }
+        _ => None,
+    }
+}
+
+/// Recognizes `a*x^2 + b*x*y + c*y^2` and returns `(a, b, c)`.
+fn positive_definite_coefficients(term: &Term, x: &str, y: &str) -> Option<(i128, i128, i128)> {
+    let polynomial = SparsePoly::from_term(term)?;
+    let mut coefficients = (0i128, 0i128, 0i128);
+    for (x_power, y_power, coefficient) in polynomial.bivariate_terms(x, y)? {
+        let value = rational_integer(coefficient)?;
+        match (x_power, y_power) {
+            (2, 0) => coefficients.0 = value,
+            (1, 1) => coefficients.1 = value,
+            (0, 2) => coefficients.2 = value,
+            _ => return None,
+        }
+    }
+    let (a, b, c) = coefficients;
+    let discriminant = a.checked_mul(c)?.checked_mul(4)?.checked_sub(b.checked_mul(b)?)?;
+    (a > 0 && c > 0 && discriminant > 0).then_some(coefficients)
+}
+
+/// For a positive definite quadratic form, every solution of `|f| <= m` has
+/// `x^2 + y^2` bounded by this value. The bound comes from the smallest
+/// eigenvalue being at least `det/trace`.
+fn positive_definite_bound(a: i128, b: i128, c: i128, magnitude: u128) -> Option<u128> {
+    let discriminant = a.checked_mul(c)?.checked_mul(4)?.checked_sub(b.checked_mul(b)?)?;
+    let numerator = (a.checked_add(c)? as u128)
+        .checked_mul(4)?
+        .checked_mul(magnitude)?;
+    let quotient = numerator / u128::try_from(discriminant).ok()?;
+    Some(integer_sqrt(quotient))
+}
+
+struct ThueProblem<'a> {
+    form: &'a Term,
+    target: i128,
+    inequality: bool,
+    x: String,
+    y: String,
+    diagnostic: Option<String>,
+}
+
+fn thue_problem(children: &[Term]) -> Option<ThueProblem<'_>> {
+    let [condition, variables, options @ ..] = children else {
+        return None;
+    };
+    let Term::Call(kind, relation) = condition else {
+        return None;
+    };
+    let (form, target, inequality) = match (kind.as_str(), relation.as_slice()) {
+        ("eq", [left, right]) => {
+            if matches!(right, Term::Num(_)) {
+                (left, right, false)
+            } else if matches!(left, Term::Num(_)) {
+                (right, left, false)
+            } else {
+                return None;
+            }
+        }
+        ("le", [Term::Call(name, absolute), right]) if name == "abs" && absolute.len() == 1 => {
+            (&absolute[0], right, true)
+        }
+        ("ge", [left, Term::Call(name, absolute)]) if name == "abs" && absolute.len() == 1 => {
+            (&absolute[0], left, true)
+        }
+        _ => return None,
+    };
+    let target = integer_argument(target)?;
+    let Term::Call(list, names) = variables else {
+        return None;
+    };
+    if list != "list" || names.len() != 2 {
+        return None;
+    }
+    let (Term::Var(x), Term::Var(y)) = (&names[0], &names[1]) else {
+        return None;
+    };
+    let mut diagnostic = None;
+    for option in options {
+        if let Some(k) = integer_argument(option) {
+            let k = u32::try_from(k).ok()?;
+            if k > 2 {
+                return None;
+            }
+        } else {
+            match option {
+                Term::Var(name) => diagnostic = Some(name.clone()),
+                Term::Call(name, args) if name == "uneval" => {
+                    let Term::Var(name) = args.first()? else {
+                        return None;
+                    };
+                    diagnostic = Some(name.clone());
+                }
+                _ => return None,
+            }
+        }
+    }
+    Some(ThueProblem {
+        form,
+        target,
+        inequality,
+        x: x.clone(),
+        y: y.clone(),
+        diagnostic,
+    })
+}
+
+/// `thue(ex, [x,y], k)` — integer solutions of a Thue equation or of
+/// `abs(form) <= m`, with `|y| <= 10^k`. Positive definite quadratic forms get
+/// an exact finite bound from their coefficients; other forms are searched
+/// only when a small explicit `k` is supplied.
+fn thue_command(children: &[Term]) -> Option<Term> {
+    let problem = thue_problem(children)?;
+    let magnitude = problem.target.unsigned_abs();
+    let bound = if let Some((a, b, c)) =
+        positive_definite_coefficients(problem.form, &problem.x, &problem.y)
+    {
+        positive_definite_bound(a, b, c, magnitude)?
+    } else {
+        match children.get(2).and_then(integer_argument) {
+            Some(k) => 10u128.checked_pow(u32::try_from(k).ok()?)?,
+            None => return None,
+        }
+    };
+    if bound > 500 {
+        return None;
+    }
+    let mut solutions = Vec::new();
+    let signed_bound = bound as i128;
+    for x in -signed_bound..=signed_bound {
+        for y in -signed_bound..=signed_bound {
+            let value = evaluate_binary_form(problem.form, &problem.x, &problem.y, x, y)?;
+            let matches = if problem.inequality {
+                value.unsigned_abs() <= magnitude
+            } else {
+                value == problem.target
+            };
+            if matches {
+                solutions.push(Term::Call(
+                    "list".to_owned(),
+                    vec![
+                        Term::Call(
+                            "eq".to_owned(),
+                            vec![Term::Var(problem.x.clone()), integer_term_unchecked(x)],
+                        ),
+                        Term::Call(
+                            "eq".to_owned(),
+                            vec![Term::Var(problem.y.clone()), integer_term_unchecked(y)],
+                        ),
+                    ],
+                ));
+            }
+        }
+    }
+    if solutions.is_empty() {
+        return problem.diagnostic.map(Term::Var);
+    }
+    Some(Term::Call("exprseq".to_owned(), solutions))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1386,6 +1580,62 @@ mod tests {
         assert_eq!(
             sq2factor_command(&[int(2)]),
             Some(power_term(surd_term(0, 1).unwrap(), 2))
+        );
+    }
+
+    #[test]
+    fn thue_solves_positive_definite_quadratic_equations() {
+        let x = Term::Var("x".to_owned());
+        let y = Term::Var("y".to_owned());
+        let form = Term::Op(
+            OpKind::Add,
+            vec![
+                power_term(x.clone(), 2),
+                Term::Op(OpKind::Mul, vec![x.clone(), y.clone()]),
+                power_term(y.clone(), 2),
+            ],
+        );
+        let variables = Term::Call("list".to_owned(), vec![x, y]);
+        let solutions = Term::Call(
+            "exprseq".to_owned(),
+            [
+                (-5, 2),
+                (-5, 3),
+                (-3, -2),
+                (-3, 5),
+                (-2, -3),
+                (-2, 5),
+                (2, -5),
+                (2, 3),
+                (3, -5),
+                (3, 2),
+                (5, -3),
+                (5, -2),
+            ]
+            .into_iter()
+            .map(|(x, y)| {
+                Term::Call(
+                    "list".to_owned(),
+                    vec![
+                        Term::Call(
+                            "eq".to_owned(),
+                            vec![Term::Var("x".to_owned()), int(x as i128)],
+                        ),
+                        Term::Call(
+                            "eq".to_owned(),
+                            vec![Term::Var("y".to_owned()), int(y as i128)],
+                        ),
+                    ],
+                )
+            })
+            .collect(),
+        );
+        assert_eq!(
+            thue_command(&[
+                Term::Call("eq".to_owned(), vec![form, int(19)]),
+                variables
+            ]),
+            Some(solutions)
         );
     }
 }
