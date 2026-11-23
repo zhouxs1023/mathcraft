@@ -2754,7 +2754,7 @@ fn number_theory_totient_and_divisor_functions() {
 }
 
 #[test]
-fn number_theory_bigomega_command() {
+fn number_theory_extended_commands() {
     assert_eq!(eval("bigomega(1)"), "0");
     assert_eq!(eval("bigomega(962500)"), "9");
     assert_eq!(eval("bigomega(-12)"), "3");
@@ -2784,6 +2784,12 @@ fn number_theory_bigomega_command() {
     assert_eq!(eval("mersenne(3)"), "7");
     assert_eq!(eval("mersenne(4)"), "false");
     assert_eq!(eval("mersenne([3])"), "31");
+    assert_eq!(eval("fermat(0)"), "3");
+    assert_eq!(eval("fermat(3)"), "257");
+    assert_eq!(
+        eval("fermat()"),
+        "[3, 5, 17, 257, 65537, 4294967297, 18446744073709551617]"
+    );
 }
 
 #[test]

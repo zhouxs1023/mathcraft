@@ -126,6 +126,7 @@ pub(crate) const PACKAGES: &[Package] = &[
         commands: &[
             "bigomega",
             "factorset",
+            "fermat",
             "ifactor",
             "ifactors",
             "issqrfree",

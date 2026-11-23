@@ -24,6 +24,7 @@ pub(super) fn command(name: &str, children: &[Term]) -> Option<Term> {
         "mlog" | "index" => discrete_log_command(children),
         "invphi" => invphi_command(children),
         "mersenne" => mersenne_command(children),
+        "fermat" => fermat_command(children),
         _ => None,
     }
 }
@@ -353,6 +354,33 @@ fn mersenne_command(children: &[Term]) -> Option<Term> {
     }
 }
 
+/// `fermat(n)` — `2^(2^n) + 1`, and `fermat()` — the representable Fermat
+/// numbers. The optional second argument (a name receiving primality
+/// information in Maple) is accepted but cannot be assigned here.
+fn fermat_command(children: &[Term]) -> Option<Term> {
+    if children.is_empty() {
+        let terms: Option<Vec<Term>> = (0..=6).map(fermat_number).collect();
+        return Some(Term::Call("list".to_owned(), terms?));
+    }
+    let ([n] | [n, _]) = children else {
+        return None;
+    };
+    let n = integer_argument(n)?;
+    if n < 0 {
+        return None;
+    }
+    fermat_number(u32::try_from(n).ok()?)
+}
+
+/// A Fermat number small enough for the exact integer representation.
+fn fermat_number(n: u32) -> Option<Term> {
+    if n > 6 {
+        return None;
+    }
+    let exponent = u32::try_from(1u128.checked_shl(n)?).ok()?;
+    integer_term(2u128.checked_pow(exponent)?.checked_add(1)?)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -496,5 +524,24 @@ mod tests {
         );
         let third = Term::Call("list".to_owned(), vec![int(3)]);
         assert_eq!(mersenne_command(&[third]), Some(int(31)));
+    }
+
+    #[test]
+    fn fermat_returns_representable_fermat_numbers() {
+        assert_eq!(fermat_command(&[int(0)]), Some(int(3)));
+        assert_eq!(fermat_command(&[int(3)]), Some(int(257)));
+        assert_eq!(
+            fermat_command(&[int(3), int(0)]),
+            Some(int(257))
+        );
+        assert_eq!(fermat_command(&[int(7)]), None);
+        let all = fermat_command(&[]).unwrap();
+        let Term::Call(name, terms) = all else {
+            panic!("expected a list");
+        };
+        assert_eq!(name, "list");
+        assert_eq!(terms.len(), 7);
+        assert_eq!(terms[0], int(3));
+        assert_eq!(terms[6], int(18_446_744_073_709_551_617i128));
     }
 }
