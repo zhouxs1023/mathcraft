@@ -2781,6 +2781,9 @@ fn number_theory_bigomega_command() {
     assert_eq!(eval("index(9,4,11)"), "3");
     assert_eq!(eval("mlog(5,2,7)"), "FAIL");
     assert_eq!(eval("invphi(4)"), "{5, 8, 10, 12}");
+    assert_eq!(eval("mersenne(3)"), "7");
+    assert_eq!(eval("mersenne(4)"), "false");
+    assert_eq!(eval("mersenne([3])"), "31");
 }
 
 #[test]

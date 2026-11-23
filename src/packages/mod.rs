@@ -146,6 +146,7 @@ pub(crate) const PACKAGES: &[Package] = &[
             "invphi",
             "index",
             "mlog",
+            "mersenne",
             "phi",
             "Totient",
             "tau",

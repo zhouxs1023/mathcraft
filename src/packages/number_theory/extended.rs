@@ -7,6 +7,7 @@ use super::residues::{jacobi, square_root};
 use super::{integer_argument, integer_term, integer_term_unchecked};
 use super::factorization::{MAX_EXACT, factorize, is_prime_u128, mul_mod};
 use crate::symbolic::pipeline::Term;
+use crate::symbolic::value::Value;
 
 /// Routes the additional names accepted by this module.
 pub(super) fn command(name: &str, children: &[Term]) -> Option<Term> {
@@ -22,6 +23,7 @@ pub(super) fn command(name: &str, children: &[Term]) -> Option<Term> {
         "imagunit" => imagunit_command(children),
         "mlog" | "index" => discrete_log_command(children),
         "invphi" => invphi_command(children),
+        "mersenne" => mersenne_command(children),
         _ => None,
     }
 }
@@ -312,6 +314,45 @@ fn invphi_command(children: &[Term]) -> Option<Term> {
     Some(Term::Call("set".to_owned(), terms?))
 }
 
+/// Exponents of the Mersenne primes representable in `i128`.
+const MERSENNE_EXPONENTS: [u32; 12] = [2, 3, 5, 7, 13, 17, 19, 31, 61, 89, 107, 127];
+
+/// `mersenne(n)` — `2^n - 1` when that number is known prime, `false` for a
+/// composite exponent and `FAIL` when primality is not decided here.
+/// `mersenne([i])` returns the `i`-th Mersenne prime.
+fn mersenne_command(children: &[Term]) -> Option<Term> {
+    let [argument] = children else {
+        return None;
+    };
+    if let Term::Call(name, terms) = argument
+        && name == "list"
+        && let [Term::Num(Value::Exact(index))] = terms.as_slice()
+        && index.den == 1
+    {
+        let position = usize::try_from(index.num.checked_sub(1)?).ok()?;
+        let exponent = *MERSENNE_EXPONENTS.get(position)?;
+        return integer_term(2u128.checked_pow(exponent)?.checked_sub(1)?);
+    }
+
+    let n = integer_argument(argument)?;
+    if n < 1 {
+        return None;
+    }
+    let exponent = u32::try_from(n).ok()?;
+    if exponent < 2 || !is_prime_u128(u128::from(exponent)) {
+        return Some(boolean(false));
+    }
+    if exponent > 127 {
+        return Some(Term::Var("FAIL".to_owned()));
+    }
+    let value = 2u128.checked_pow(exponent)?.checked_sub(1)?;
+    if is_prime_u128(value) {
+        integer_term(value)
+    } else {
+        Some(Term::Var("FAIL".to_owned()))
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -443,5 +484,17 @@ mod tests {
                 vec![int(5), int(8), int(10), int(12)]
             ))
         );
+    }
+
+    #[test]
+    fn mersenne_returns_prime_mersenne_numbers() {
+        assert_eq!(mersenne_command(&[int(3)]), Some(int(7)));
+        assert_eq!(mersenne_command(&[int(4)]), Some(boolean(false)));
+        assert_eq!(
+            mersenne_command(&[int(11)]),
+            Some(Term::Var("FAIL".to_owned()))
+        );
+        let third = Term::Call("list".to_owned(), vec![int(3)]);
+        assert_eq!(mersenne_command(&[third]), Some(int(31)));
     }
 }
