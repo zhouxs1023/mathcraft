@@ -6,7 +6,7 @@
 use super::residues::{jacobi, square_root};
 use super::{integer_argument, integer_term, integer_term_unchecked};
 use super::factorization::{MAX_EXACT, factorize, gcd_u128, is_prime_u128, mul_mod, pow_mod};
-use crate::symbolic::factor::{poly_divmod, poly_to_term, trim};
+use crate::symbolic::factor::{coefficients, poly_divmod, poly_to_term, trim};
 use crate::symbolic::pipeline::{Term, collapse};
 use crate::symbolic::value::{Rat, Value};
 
@@ -34,6 +34,7 @@ pub(super) fn command(name: &str, children: &[Term]) -> Option<Term> {
         "nthnumer" => nthnumer_command(children),
         "nthdenom" => nthdenom_command(children),
         "cyclotomic" => cyclotomic_command(children),
+        "iscyclotomic" => iscyclotomic_command(children),
         _ => None,
     }
 }
@@ -710,6 +711,28 @@ fn cyclotomic_command(children: &[Term]) -> Option<Term> {
     Some(poly_to_term(&cyclotomic_polynomial(n)?, name))
 }
 
+/// `iscyclotomic(m, x)` — whether `m` is a cyclotomic polynomial in `x`.
+/// An optional third argument (the Maple output name for the order) is
+/// accepted but not assigned here.
+fn iscyclotomic_command(children: &[Term]) -> Option<Term> {
+    let (polynomial, variable) = match children {
+        [polynomial, Term::Var(name)] => (polynomial, name.as_str()),
+        [polynomial, Term::Var(name), _] => (polynomial, name.as_str()),
+        _ => return None,
+    };
+    let actual = trim(coefficients(polynomial, variable)?);
+    if actual.len() < 2 {
+        return Some(boolean(false));
+    }
+    for order in 1..=500 {
+        let expected = cyclotomic_polynomial(order)?;
+        if trim(expected) == actual {
+            return Some(boolean(true));
+        }
+    }
+    Some(boolean(false))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -999,6 +1022,27 @@ mod tests {
         assert_eq!(
             cyclotomic_command(&[int(1), Term::Var("x".to_owned())]),
             Some(poly_to_term(&[coefficient(-1), coefficient(1)], "x"))
+        );
+    }
+
+    #[test]
+    fn iscyclotomic_compares_against_generated_polynomials() {
+        let x = Term::Var("x".to_owned());
+        let tenth = poly_to_term(&cyclotomic_polynomial(10).unwrap(), "x");
+        assert_eq!(
+            iscyclotomic_command(&[tenth, x.clone()]),
+            Some(boolean(true))
+        );
+        let not_cyclotomic = poly_to_term(
+            &[1i128, 1, 1, 1, 1, 1]
+                .into_iter()
+                .map(Rat::from_int)
+                .collect::<Vec<_>>(),
+            "x",
+        );
+        assert_eq!(
+            iscyclotomic_command(&[not_cyclotomic, x]),
+            Some(boolean(false))
         );
     }
 }

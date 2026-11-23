@@ -130,6 +130,7 @@ pub(crate) const PACKAGES: &[Package] = &[
             "fermat",
             "ifactor",
             "ifactors",
+            "iscyclotomic",
             "issqrfree",
             "imagunit",
             "mcombine",
