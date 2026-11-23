@@ -2790,6 +2790,9 @@ fn number_theory_extended_commands() {
         eval("fermat()"),
         "[3, 5, 17, 257, 65537, 4294967297, 18446744073709551617]"
     );
+    assert_eq!(eval("pprimroot(1,41)"), "6");
+    assert_eq!(eval("pprimroot(2,8)"), "3");
+    assert_eq!(eval("pprimroot(24)"), "5");
 }
 
 #[test]

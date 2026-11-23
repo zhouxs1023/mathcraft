@@ -5,7 +5,7 @@
 
 use super::residues::{jacobi, square_root};
 use super::{integer_argument, integer_term, integer_term_unchecked};
-use super::factorization::{MAX_EXACT, factorize, is_prime_u128, mul_mod};
+use super::factorization::{MAX_EXACT, factorize, gcd_u128, is_prime_u128, mul_mod, pow_mod};
 use crate::symbolic::pipeline::Term;
 use crate::symbolic::value::Value;
 
@@ -25,6 +25,7 @@ pub(super) fn command(name: &str, children: &[Term]) -> Option<Term> {
         "invphi" => invphi_command(children),
         "mersenne" => mersenne_command(children),
         "fermat" => fermat_command(children),
+        "pprimroot" => pprimroot_command(children),
         _ => None,
     }
 }
@@ -381,6 +382,90 @@ fn fermat_number(n: u32) -> Option<Term> {
     integer_term(2u128.checked_pow(exponent)?.checked_add(1)?)
 }
 
+/// Euler's totient from a prime factorization.
+fn totient(factors: &[(u128, u32)]) -> Option<u128> {
+    let mut result = factors.first()?.0.checked_sub(1)?;
+    for (prime, _) in &factors[1..] {
+        result = result.checked_mul(prime.checked_sub(1)?)?;
+    }
+    Some(result)
+}
+
+fn multiplicative_order(a: u128, n: u128, phi: u128, phi_factors: &[(u128, u32)]) -> Option<u128> {
+    let mut order = phi;
+    for &(prime, _) in phi_factors {
+        while order % prime == 0 && pow_mod(a, order / prime, n) == 1 {
+            order /= prime;
+        }
+    }
+    (order >= 1).then_some(order)
+}
+
+fn has_primitive_root(n: u128, factors: &[(u128, u32)]) -> bool {
+    if n == 2 || n == 4 {
+        return true;
+    }
+    match factors {
+        [(prime, _)] => *prime != 2,
+        [(2, 1), (prime, _)] => *prime != 2,
+        _ => false,
+    }
+}
+
+/// Whether no `x` satisfies `x^r = y (mod n)` for a prime divisor `r` of
+/// `phi(n)`. This is Maple's fallback when `n` has no primitive roots.
+fn is_pseudo_root(y: u128, n: u128, phi_factors: &[(u128, u32)]) -> bool {
+    if gcd_u128(y, n) != 1 {
+        return false;
+    }
+    for &(prime, _) in phi_factors {
+        for x in 0..n {
+            if pow_mod(x, prime, n) == y {
+                return false;
+            }
+        }
+    }
+    true
+}
+
+/// `pprimroot(n)` and `pprimroot(g, n)` — the least primitive root of `n`, or
+/// the first one after `g`. When `n` has no primitive roots, Maple returns a
+/// pseudo-root: a unit that is not a power of any prime order divisor.
+fn pprimroot_command(children: &[Term]) -> Option<Term> {
+    let (start, n_term) = match children {
+        [n] => (1i128, n),
+        [g, n] => (integer_argument(g)?.checked_add(1)?, n),
+        _ => return None,
+    };
+    if start < 1 {
+        return None;
+    }
+    let n = integer_argument(n_term)?;
+    if n < 2 || n > 10_000 {
+        return None;
+    }
+    let n = n as u128;
+    let factors = factorize(n)?;
+    let phi = totient(&factors)?;
+    let phi_factors = factorize(phi)?;
+    let primitive = has_primitive_root(n, &factors);
+    let start = (start as u128).max(1);
+    for candidate in start..start.checked_add(n)? {
+        let y = candidate % n;
+        if y == 0 || gcd_u128(y, n) != 1 {
+            continue;
+        }
+        if primitive {
+            if multiplicative_order(y, n, phi, &phi_factors) == Some(phi) {
+                return integer_term(y);
+            }
+        } else if is_pseudo_root(y, n, &phi_factors) {
+            return integer_term(y);
+        }
+    }
+    None
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -543,5 +628,12 @@ mod tests {
         assert_eq!(terms.len(), 7);
         assert_eq!(terms[0], int(3));
         assert_eq!(terms[6], int(18_446_744_073_709_551_617i128));
+    }
+
+    #[test]
+    fn pprimroot_finds_primitive_roots_and_pseudo_roots() {
+        assert_eq!(pprimroot_command(&[int(1), int(41)]), Some(int(6)));
+        assert_eq!(pprimroot_command(&[int(2), int(8)]), Some(int(3)));
+        assert_eq!(pprimroot_command(&[int(24)]), Some(int(5)));
     }
 }
