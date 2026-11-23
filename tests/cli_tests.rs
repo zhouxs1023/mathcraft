@@ -2764,6 +2764,8 @@ fn number_theory_bigomega_command() {
     assert_eq!(eval("factorset(1)"), "{}");
     assert_eq!(eval("issqrfree(20)"), "false");
     assert_eq!(eval("issqrfree(21)"), "true");
+    assert_eq!(eval("pi(10)"), "4");
+    assert_eq!(eval("pi(100)"), "25");
 }
 
 #[test]

@@ -4,7 +4,7 @@
 //! implementation can answer exactly, matching the rest of this package.
 
 use super::{integer_argument, integer_term, integer_term_unchecked};
-use super::factorization::{MAX_EXACT, factorize};
+use super::factorization::{MAX_EXACT, factorize, is_prime_u128, pow_mod};
 use crate::symbolic::pipeline::Term;
 
 /// Routes the additional names accepted by this module.
@@ -13,6 +13,7 @@ pub(super) fn command(name: &str, children: &[Term]) -> Option<Term> {
         "bigomega" => bigomega_command(children),
         "factorset" => factorset_command(children),
         "issqrfree" => issqrfree_command(children),
+        "pi" => prime_counting_command(children),
         _ => None,
     }
 }
@@ -73,6 +74,38 @@ fn issqrfree_command(children: &[Term]) -> Option<Term> {
     Some(boolean(factors.iter().all(|(_, exponent)| *exponent == 1)))
 }
 
+/// `pi(n)` — the number of primes at most `n`, by sieve of Eratosthenes.
+const SIEVE_LIMIT: u128 = 10_000_000;
+
+fn prime_counting_command(children: &[Term]) -> Option<Term> {
+    let [n] = children else {
+        return None;
+    };
+    let n = integer_argument(n)?;
+    if n < 2 {
+        return Some(integer_term_unchecked(0));
+    }
+    let n = u128::try_from(n).ok()?;
+    if n > SIEVE_LIMIT {
+        return None;
+    }
+    let mut composite = vec![false; (n + 1) as usize];
+    let mut count = 0u128;
+    for candidate in 2..=n {
+        if !composite[candidate as usize] {
+            count += 1;
+            if candidate <= n / candidate {
+                let mut multiple = candidate * candidate;
+                while multiple <= n {
+                    composite[multiple as usize] = true;
+                    multiple += candidate;
+                }
+            }
+        }
+    }
+    integer_term(count)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -110,5 +143,13 @@ mod tests {
         assert_eq!(issqrfree_command(&[int(20)]), Some(boolean(false)));
         assert_eq!(issqrfree_command(&[int(21)]), Some(boolean(true)));
         assert_eq!(issqrfree_command(&[int(0)]), None);
+    }
+
+    #[test]
+    fn prime_counting_matches_known_values() {
+        assert_eq!(prime_counting_command(&[int(1)]), Some(int(0)));
+        assert_eq!(prime_counting_command(&[int(10)]), Some(int(4)));
+        assert_eq!(prime_counting_command(&[int(100)]), Some(int(25)));
+        assert_eq!(prime_counting_command(&[int(1000)]), Some(int(168)));
     }
 }
