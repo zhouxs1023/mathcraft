@@ -138,6 +138,7 @@ pub(crate) const PACKAGES: &[Package] = &[
             "mcombine",
             "migcdex",
             "minkowski",
+            "nearestp",
             "nthconver",
             "nthdenom",
             "nthnumer",

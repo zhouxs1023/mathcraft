@@ -2839,6 +2839,7 @@ fn number_theory_extended_commands() {
         eval("minkowski([[1/2,1/3],[1/2,1/5]],[1/1000,1/1000])"),
         "[-2, 0], [-1, -1]"
     );
+    assert_eq!(eval("nearestp([[1,0],[1/2,1]],[3/4,1])"), "[0, 1]");
 }
 
 #[test]
