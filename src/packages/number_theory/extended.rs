@@ -47,6 +47,7 @@ pub(super) fn command(name: &str, children: &[Term]) -> Option<Term> {
         "nearestp" => nearestp_command(children),
         "cfracpol" => cfracpol_command(children),
         "factorEQ" => factor_eq_command(children),
+        "integral_basis" => integral_basis_command(children),
         _ => None,
     }
 }
@@ -1748,6 +1749,153 @@ fn factor_eq_command(children: &[Term]) -> Option<Term> {
     Some(Term::Call("list".to_owned(), factors))
 }
 
+fn affine_fraction(alpha: Term, coefficient: i128, constant: i128, denominator: i128) -> Option<Term> {
+    if denominator == 0 {
+        return None;
+    }
+    let gcd = Rat::gcd(
+        coefficient.unsigned_abs(),
+        Rat::gcd(constant.unsigned_abs(), denominator.unsigned_abs()),
+    );
+    let gcd = if gcd == 0 { 1 } else { gcd };
+    let coefficient = coefficient / i128::try_from(gcd).ok()?;
+    let constant = constant / i128::try_from(gcd).ok()?;
+    let denominator = denominator / i128::try_from(gcd).ok()?;
+    let scaled = match coefficient {
+        0 => None,
+        1 => Some(alpha),
+        -1 => Some(Term::Op(OpKind::Neg, vec![alpha])),
+        value => Some(Term::Op(
+            OpKind::Mul,
+            vec![integer_term_unchecked(value), alpha],
+        )),
+    };
+    let numerator = match (scaled, constant) {
+        (None, value) => integer_term_unchecked(value),
+        (Some(value), 0) => value,
+        (Some(value), offset) => Term::Op(
+            OpKind::Add,
+            vec![value, integer_term_unchecked(offset)],
+        ),
+    };
+    if denominator == 1 {
+        Some(numerator)
+    } else {
+        Some(Term::Op(
+            OpKind::Div,
+            vec![numerator, integer_term_unchecked(denominator)],
+        ))
+    }
+}
+
+/// Splits an integer discriminant as `f^2 * squarefree`.
+fn squarefree_discriminant(discriminant: i128) -> Option<(i128, i128)> {
+    if discriminant == 0 {
+        return None;
+    }
+    let mut square = 1u128;
+    let mut squarefree = 1u128;
+    for (prime, exponent) in factorize(discriminant.unsigned_abs())? {
+        let pairs = exponent / 2;
+        if pairs > 0 {
+            square = square.checked_mul(prime.checked_pow(pairs)?)?;
+        }
+        if exponent % 2 == 1 {
+            squarefree = squarefree.checked_mul(prime)?;
+        }
+    }
+    let squarefree = i128::try_from(squarefree).ok()?;
+    let squarefree = if discriminant < 0 {
+        squarefree.checked_neg()?
+    } else {
+        squarefree
+    };
+    Some((i128::try_from(square).ok()?, squarefree))
+}
+
+fn integral_basis_from_discriminant(
+    discriminant: i128,
+    linear: i128,
+    alpha: Term,
+) -> Option<Term> {
+    let (square, squarefree) = squarefree_discriminant(discriminant)?;
+    let one = integer_term_unchecked(1);
+    if squarefree == 1 {
+        return Some(Term::Call("list".to_owned(), vec![one]));
+    }
+    let basis = if squarefree.rem_euclid(4) == 1 {
+        affine_fraction(alpha, 2, linear + square, 2 * square)?
+    } else {
+        affine_fraction(alpha, 2, linear, square)?
+    };
+    Some(Term::Call("list".to_owned(), vec![one, basis]))
+}
+
+fn radical_input(term: &Term) -> Option<(i128, Term)> {
+    match term {
+        Term::Call(name, args) if name == "set" || name == "list" => {
+            let [inner] = args.as_slice() else {
+                return None;
+            };
+            radical_input(inner)
+        }
+        Term::Call(name, args) if name == "sqrt" => {
+            let [argument] = args.as_slice() else {
+                return None;
+            };
+            Some((integer_argument(argument)?, term.clone()))
+        }
+        Term::Op(OpKind::Pow, args) if args.len() == 2 => {
+            let exponent = rational_argument(&args[1])?;
+            if exponent != Rat::new(1, 2)? {
+                return None;
+            }
+            Some((integer_argument(&args[0])?, term.clone()))
+        }
+        Term::Const("I") | Term::Num(Value::I) => Some((-1, Term::Num(Value::I))),
+        Term::Num(Value::Radical(value))
+            if value.rational_part().num == 0
+                && value.surd_coefficient().num == 1
+                && value.surd_coefficient().den == 1 =>
+        {
+            let radicand = i128::try_from(value.radicand()).ok()?;
+            let alpha = Term::Num(Value::algebraic(*value));
+            Some((radicand, alpha))
+        }
+        _ => None,
+    }
+}
+
+/// `integral_basis(f)` — the integral basis of a quadratic field, given by a
+/// square-root generator or by a monic quadratic polynomial. Options and
+/// higher-degree inputs stay unevaluated.
+fn integral_basis_command(children: &[Term]) -> Option<Term> {
+    let input = children.first()?;
+    if let Some((radicand, alpha)) = radical_input(input) {
+        if radicand == 0 || radicand == 1 {
+            return Some(Term::Call(
+                "list".to_owned(),
+                vec![integer_term_unchecked(1)],
+            ));
+        }
+        let discriminant = 4i128.checked_mul(radicand)?;
+        return integral_basis_from_discriminant(discriminant, 0, alpha);
+    }
+    let variable = first_variable(input)?;
+    let raw = trim(coefficients(input, &variable)?);
+    let [constant, linear, leading] = raw.as_slice() else {
+        return None;
+    };
+    if leading.den != 1 || leading.num != 1 {
+        return None;
+    }
+    let (constant, linear) = (rational_integer(*constant)?, rational_integer(*linear)?);
+    let discriminant = linear
+        .checked_mul(linear)?
+        .checked_sub(4i128.checked_mul(constant)?)?;
+    integral_basis_from_discriminant(discriminant, linear, Term::Var(variable))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -2284,6 +2432,40 @@ mod tests {
                     quadratic_integer_term(3, -1, 2).unwrap(),
                 ]
             ))
+        );
+    }
+
+    #[test]
+    fn integral_basis_handles_quadratic_fields() {
+        let x = Term::Var("x".to_owned());
+        let polynomial = Term::Op(
+            OpKind::Sub,
+            vec![
+                Term::Op(
+                    OpKind::Sub,
+                    vec![power_term(x.clone(), 2), x.clone()],
+                ),
+                int(1),
+            ],
+        );
+        assert_eq!(
+            integral_basis_command(&[polynomial]),
+            Some(Term::Call("list".to_owned(), vec![int(1), x.clone()]))
+        );
+        let polynomial = Term::Op(
+            OpKind::Sub,
+            vec![power_term(x.clone(), 2), int(5)],
+        );
+        let half = Term::Op(
+            OpKind::Div,
+            vec![
+                Term::Op(OpKind::Add, vec![x, int(1)]),
+                int(2),
+            ],
+        );
+        assert_eq!(
+            integral_basis_command(&[polynomial]),
+            Some(Term::Call("list".to_owned(), vec![int(1), half]))
         );
     }
 }

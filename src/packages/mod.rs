@@ -133,6 +133,7 @@ pub(crate) const PACKAGES: &[Package] = &[
             "GIgcd",
             "ifactor",
             "ifactors",
+            "integral_basis",
             "iscyclotomic",
             "issqrfree",
             "imagunit",

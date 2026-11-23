@@ -2850,6 +2850,9 @@ fn number_theory_extended_commands() {
         "[2+I, 2-I, 3+2*I, 3-2*I]"
     );
     assert_eq!(eval("factorEQ(7,2)"), "[3+sqrt(2), 3-sqrt(2)]");
+    assert_eq!(eval("integral_basis(x^2-x-1)"), "[1, x]");
+    assert_eq!(eval("integral_basis(x^2-5)"), "[1, (x+1)/2]");
+    assert_eq!(eval("integral_basis(sqrt(5))"), "[1, (sqrt(5)+1)/2]");
 }
 
 #[test]
