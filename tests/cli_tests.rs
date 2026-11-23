@@ -2845,6 +2845,11 @@ fn number_theory_extended_commands() {
         "[[-2, 1, 1, 2, ...], [1, 2, 2, 2, ...]]"
     );
     assert_eq!(eval("cfracpol(x^2-5*x+6)"), "[[2], [3]]");
+    assert_eq!(
+        eval("factorEQ(65,-1)"),
+        "[2+I, 2-I, 3+2*I, 3-2*I]"
+    );
+    assert_eq!(eval("factorEQ(7,2)"), "[3+sqrt(2), 3-sqrt(2)]");
 }
 
 #[test]

@@ -46,6 +46,7 @@ pub(super) fn command(name: &str, children: &[Term]) -> Option<Term> {
         "minkowski" => minkowski_command(children),
         "nearestp" => nearestp_command(children),
         "cfracpol" => cfracpol_command(children),
+        "factorEQ" => factor_eq_command(children),
         _ => None,
     }
 }
@@ -1656,6 +1657,97 @@ fn cfracpol_command(children: &[Term]) -> Option<Term> {
     ))
 }
 
+/// The square-free `d` for which `Z[sqrt(d)]` is Euclidean.
+const FACTOR_EQ_D: &[i128] = &[
+    -1, -2, -3, -7, -11, 2, 3, 5, 6, 7, 11, 13, 17, 19, 21, 29, 33, 37, 41, 57, 73,
+];
+
+fn quadratic_integer_term(a: i128, b: i128, d: i128) -> Option<Term> {
+    let a = Algebraic::rational(Rat::from_int(a));
+    let b = Algebraic::surd(Rat::from_int(b), d.unsigned_abs() as u64);
+    let value = if d > 0 {
+        Value::algebraic(a.add(b)?)
+    } else {
+        Value::complex(a, b)
+    };
+    Some(Term::Num(value))
+}
+
+/// Finds small `a, b` with `a^2 - d*b^2 = +-p` for a rational prime `p`.
+fn find_quadratic_norm_factor(prime: u128, d: i128) -> Option<(i128, i128, i8)> {
+    if prime == 0 || prime > 10_000_000 {
+        return None;
+    }
+    let p = i128::try_from(prime).ok()?;
+    if d < 0 {
+        let magnitude_u = d.unsigned_abs();
+        let b_bound = integer_sqrt(prime / magnitude_u) + 1;
+        let magnitude = i128::try_from(magnitude_u).ok()?;
+        for b in 0..=b_bound {
+            let b = i128::try_from(b).ok()?;
+            let a_bound = integer_sqrt(prime) + 1;
+            for a in 0..=i128::try_from(a_bound).ok()? {
+                let a_squared = a.checked_mul(a)?;
+                let d_squared = magnitude.checked_mul(b.checked_mul(b)?)?;
+                if a_squared.checked_add(d_squared)? == p && a >= 0 {
+                    return Some((a, b, 1));
+                }
+            }
+        }
+        return None;
+    }
+    let d = u128::try_from(d).ok()?;
+    let b_bound = integer_sqrt(prime / d) + 1;
+    for b in 0..=b_bound {
+        let b_u = b;
+        let b = i128::try_from(b).ok()?;
+        let limit = prime.saturating_add(d.saturating_mul(b_u.saturating_mul(b_u))) + 1;
+        let a_bound = integer_sqrt(limit) + 1;
+        for a in 0..=i128::try_from(a_bound).ok()? {
+            let norm = a
+                .checked_mul(a)?
+                .checked_sub(i128::try_from(d).ok()?.checked_mul(b.checked_mul(b)?)?)?;
+            if norm == p {
+                return Some((a, b, 1));
+            }
+            if norm.checked_add(p) == Some(0) {
+                return Some((a, b, -1));
+            }
+        }
+    }
+    None
+}
+
+/// `factorEQ(n, d)` — factorization of an integer in `Z[sqrt(d)]`, returned
+/// as a list of factors. Only exact integer inputs and Euclidean `d` values
+/// are supported.
+fn factor_eq_command(children: &[Term]) -> Option<Term> {
+    let [value, d] = children else {
+        return None;
+    };
+    let n = integer_argument(value)?;
+    let d = integer_argument(d)?;
+    if !FACTOR_EQ_D.contains(&d) || n == 0 {
+        return None;
+    }
+    let mut factors = Vec::new();
+    if n < 0 {
+        factors.push(integer_term_unchecked(-1));
+    }
+    for (prime, exponent) in factorize(n.unsigned_abs())? {
+        if let Some((a, b, sign)) = find_quadratic_norm_factor(prime, d) {
+            factors.push(power_term(quadratic_integer_term(a, b, d)?, exponent));
+            factors.push(power_term(quadratic_integer_term(a, -b, d)?, exponent));
+            if sign < 0 && exponent % 2 == 1 {
+                factors.push(integer_term_unchecked(-1));
+            }
+        } else {
+            factors.push(power_term(integer_term(prime)?, exponent));
+        }
+    }
+    Some(Term::Call("list".to_owned(), factors))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -2169,5 +2261,29 @@ mod tests {
             ],
         );
         assert_eq!(cfracpol_command(&[polynomial, int(3)]), Some(expected));
+    }
+
+    #[test]
+    fn factor_eq_splits_primes_in_quadratic_rings() {
+        let factors = Term::Call(
+            "list".to_owned(),
+            vec![
+                quadratic_integer_term(2, 1, -1).unwrap(),
+                quadratic_integer_term(2, -1, -1).unwrap(),
+                quadratic_integer_term(3, 2, -1).unwrap(),
+                quadratic_integer_term(3, -2, -1).unwrap(),
+            ],
+        );
+        assert_eq!(factor_eq_command(&[int(65), int(-1)]), Some(factors));
+        assert_eq!(
+            factor_eq_command(&[int(7), int(2)]),
+            Some(Term::Call(
+                "list".to_owned(),
+                vec![
+                    quadratic_integer_term(3, 1, 2).unwrap(),
+                    quadratic_integer_term(3, -1, 2).unwrap(),
+                ]
+            ))
+        );
     }
 }
