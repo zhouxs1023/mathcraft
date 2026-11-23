@@ -12,6 +12,7 @@ pub(super) fn command(name: &str, children: &[Term]) -> Option<Term> {
     match name {
         "bigomega" => bigomega_command(children),
         "factorset" => factorset_command(children),
+        "issqrfree" => issqrfree_command(children),
         _ => None,
     }
 }
@@ -53,6 +54,25 @@ fn factorset_command(children: &[Term]) -> Option<Term> {
     Some(Term::Call("set".to_owned(), terms?))
 }
 
+/// Maple's `true`/`false` answers.
+fn boolean(value: bool) -> Term {
+    Term::Var(if value { "true" } else { "false" }.to_owned())
+}
+
+/// `issqrfree(n)` — whether `n` is squarefree. `1` is squarefree; zero and
+/// inputs outside the deterministic factorization range stay unevaluated.
+fn issqrfree_command(children: &[Term]) -> Option<Term> {
+    let [n] = children else {
+        return None;
+    };
+    let n = integer_argument(n)?;
+    if n == 0 {
+        return None;
+    }
+    let factors = factorize(n.unsigned_abs())?;
+    Some(boolean(factors.iter().all(|(_, exponent)| *exponent == 1)))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -82,5 +102,13 @@ mod tests {
             Some(Term::Call("set".to_owned(), vec![]))
         );
         assert_eq!(factorset_command(&[int(0)]), None);
+    }
+
+    #[test]
+    fn issqrfree_detects_squared_prime_factors() {
+        assert_eq!(issqrfree_command(&[int(1)]), Some(boolean(true)));
+        assert_eq!(issqrfree_command(&[int(20)]), Some(boolean(false)));
+        assert_eq!(issqrfree_command(&[int(21)]), Some(boolean(true)));
+        assert_eq!(issqrfree_command(&[int(0)]), None);
     }
 }

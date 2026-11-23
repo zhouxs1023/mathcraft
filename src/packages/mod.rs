@@ -128,6 +128,7 @@ pub(crate) const PACKAGES: &[Package] = &[
             "factorset",
             "ifactor",
             "ifactors",
+            "issqrfree",
             "isprime",
             "ithprime",
             "isqrt",
