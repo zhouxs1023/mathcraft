@@ -39,6 +39,7 @@ use crate::symbolic::value::{Algebraic, Rat, Value};
 pub fn convert(term: &Term, form: &str, variable: Option<&str>) -> Term {
     match form {
         "exp" => pin(to_exp(term)),
+        "RootOf" => pin(to_root_of(term)),
         "trig" => pin(to_trig(term)),
         "tan" => pin(to_tan(term)),
         "parfrac" => pin(to_parfrac(term, variable)),
@@ -1035,6 +1036,162 @@ fn call(name: &str, argument: Term) -> Term {
 // ---------------------------------------------------------------------------
 // M4: Extended convert forms matching Maple help content
 // ---------------------------------------------------------------------------
+
+// ---------------------------------------------------------------------------
+// RootOf: radicals and I to indexed RootOf notation
+// ---------------------------------------------------------------------------
+
+fn indexed_root(polynomial: Term, index: i128) -> Term {
+    Term::Call(
+        "RootOf".to_owned(),
+        vec![polynomial, Term::Var(format!("index={index}"))],
+    )
+}
+
+fn exact_rational_term(term: &Term) -> Option<Rat> {
+    match term {
+        Term::Num(Value::Exact(value)) => Some(*value),
+        Term::Op(OpKind::Div, args)
+            if args.len() == 2
+                && let Term::Num(Value::Exact(a)) = &args[0]
+                && let Term::Num(Value::Exact(b)) = &args[1] =>
+        {
+            a.div(*b)
+        }
+        _ => None,
+    }
+}
+
+/// `z^m - base`, with the power built structurally so a symbolic base keeps
+/// working (`RootOf(_Z^2-x, index=1)`).
+fn binomial_polynomial(base: &Term, degree: u32) -> Term {
+    let variable = Term::Var("_Z".to_owned());
+    let power = if degree == 1 {
+        variable
+    } else {
+        Term::Op(
+            OpKind::Pow,
+            vec![variable, num(i128::from(degree))],
+        )
+    };
+    if let Term::Num(Value::Exact(value)) = base
+        && value.num < 0
+    {
+        let positive = Rat {
+            num: value.num.checked_neg().unwrap_or(value.num),
+            den: value.den,
+        };
+        return Term::Op(OpKind::Add, vec![power, Term::Num(Value::Exact(positive))]);
+    }
+    Term::Op(OpKind::Sub, vec![power, base.clone()])
+}
+
+fn radical_to_root_of(value: Algebraic) -> Option<Term> {
+    let radicand = value.radicand();
+    if radicand <= 1 {
+        return None;
+    }
+    let coefficient = value.surd_coefficient();
+    let index = if coefficient.num < 0 { 2 } else { 1 };
+    let radicand = i128::try_from(radicand).ok()?;
+    let mut term = indexed_root(binomial_polynomial(&num(radicand), 2), index);
+    if coefficient.num != 1 || coefficient.den != 1 {
+        let magnitude = Rat {
+            num: coefficient.num.unsigned_abs() as i128,
+            den: coefficient.den,
+        };
+        term = Term::Op(
+            OpKind::Mul,
+            vec![Term::Num(Value::Exact(magnitude)), term],
+        );
+    }
+    let rational = value.rational_part();
+    if rational.num != 0 {
+        Some(Term::Op(
+            OpKind::Add,
+            vec![Term::Num(Value::Exact(rational)), term],
+        ))
+    } else {
+        Some(term)
+    }
+}
+
+/// `convert(e, RootOf)` — replaces `I`, radicals and rational powers by
+/// indexed `RootOf` objects, recursively.
+fn to_root_of(term: &Term) -> Term {
+    match term {
+        Term::Num(value) if *value == Value::I => {
+            indexed_root(binomial_polynomial(&num(-1), 2), 1)
+        }
+        Term::Num(Value::Radical(algebraic)) => {
+            radical_to_root_of(*algebraic).unwrap_or_else(|| term.clone())
+        }
+        Term::Const(name) if *name == "I" => {
+            indexed_root(binomial_polynomial(&num(-1), 2), 1)
+        }
+        Term::Var(name) if name == "I" => {
+            indexed_root(binomial_polynomial(&num(-1), 2), 1)
+        }
+        Term::Call(name, args) if name == "sqrt" && args.len() == 1 => {
+            indexed_root(binomial_polynomial(&to_root_of(&args[0]), 2), 1)
+        }
+        Term::Op(OpKind::Pow, args) if args.len() == 2 => {
+            if let Some(exponent) = exact_rational_term(&args[1])
+                && exponent.num != 0
+                && exponent.den > 1
+                && let Ok(degree) = u32::try_from(exponent.den)
+            {
+                let root = indexed_root(binomial_polynomial(&to_root_of(&args[0]), degree), 1);
+                let powered = if exponent.num == 1 {
+                    root
+                } else {
+                    Term::Op(OpKind::Pow, vec![root, num(exponent.num)])
+                };
+                return if exponent.num > 0 {
+                    powered
+                } else {
+                    div(num(1), powered)
+                };
+            }
+            Term::Op(OpKind::Pow, args.iter().map(to_root_of).collect())
+        }
+        Term::Op(op, args) => Term::Op(*op, args.iter().map(to_root_of).collect()),
+        Term::Call(name, args) if name != "RootOf" => {
+            Term::Call(name.clone(), args.iter().map(to_root_of).collect())
+        }
+        _ => term.clone(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::symbolic::render::render;
+
+    #[test]
+    fn convert_root_of_rewrites_radicals_and_i() {
+        let cases = [
+            (
+                Term::Call("sqrt".to_owned(), vec![num(2)]),
+                "RootOf(_Z^2-2, index=1)",
+            ),
+            (Term::Num(Value::I), "RootOf(_Z^2+1, index=1)"),
+            (
+                Term::Op(
+                    OpKind::Pow,
+                    vec![
+                        Term::Var("x".to_owned()),
+                        Term::Op(OpKind::Div, vec![num(1), num(3)]),
+                    ],
+                ),
+                "RootOf(_Z^3-x, index=1)",
+            ),
+        ];
+        for (input, expected) in cases {
+            assert_eq!(render(&to_root_of(&input), 10), expected);
+        }
+    }
+}
 
 /// `MeijerG` form descriptor (simplified approximation).
 pub fn to_meijer_g(term: &Term) -> Term {

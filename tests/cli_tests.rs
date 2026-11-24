@@ -2533,6 +2533,17 @@ fn normal_puts_rational_expressions_in_lowest_terms() {
 }
 
 #[test]
+fn convert_root_of_rewrites_radicals_and_i() {
+    assert_eq!(eval("convert(sqrt(2), RootOf)"), "RootOf(_Z^2-2, index=1)");
+    assert_eq!(eval("convert(I, RootOf)"), "RootOf(_Z^2+1, index=1)");
+    assert_eq!(
+        eval("convert(1+sqrt(2), RootOf)"),
+        "1+RootOf(_Z^2-2, index=1)"
+    );
+    assert_eq!(eval("convert(x^(1/3), RootOf)"), "RootOf(_Z^3-x, index=1)");
+}
+
+#[test]
 fn convert_rewrites_expressions_the_way_maple_does() {
     // exp: trigonometric and hyperbolic functions through exp.
     assert_eq!(eval("convert(sin(x),exp)"), "(exp(I*x)-exp(-(I*x)))/(2*I)");
