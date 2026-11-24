@@ -219,6 +219,10 @@ pub fn raw_render(term: &Term, digits: usize) -> String {
             if name == "uneval" && args.len() == 1 && matches!(args.first(), Some(Term::Var(_))) {
                 return format!("'{}'", raw_at(&args[0], PREC_ATOM, digits));
             }
+            // A string literal prints the way it was typed.
+            if name == "__string" && let [Term::Var(text)] = args.as_slice() {
+                return format!("\"{text}\"");
+            }
             // `=` is a function node but reads as an infix operator.
             if name == "eq" && args.len() == 2 {
                 format!(

@@ -19,6 +19,8 @@
 //! convert([2, 2, 1], base, 3, 10)      -> [7, 1]
 //! convert(123, binary)                 -> 1111011
 //! convert(12.34, binary)               -> 1100.010101
+//! convert("1A.C", decimal, hex)         -> 26.75000000
+//! convert("1A.C", decimal, 16)          -> 26.75000000
 //! ```
 //!
 //! The answer is wrapped in the `collect` marker the printer reads
@@ -61,6 +63,10 @@ pub fn convert(term: &Term, form: &str, variable: Option<&str>) -> Term {
             .and_then(|beta| convert_base(term, &[num(beta)]))
             .unwrap_or_else(|| term.clone()),
         "binary" => convert_binary(term, variable.and_then(|name| name.parse::<usize>().ok())),
+        "decimal" => variable.map_or_else(
+            || term.clone(),
+            |base| convert_decimal(term, &Term::Var(base.to_owned())),
+        ),
         "MeijerG" => pin(to_meijer_g(term)),
         "ModifiedMeijerG" => pin(to_modified_meijer_g(term)),
         "Degrees" => pin(to_degrees(term)),
@@ -1256,6 +1262,240 @@ fn radix_digit(value: u32) -> char {
     char::from_digit(value, 16).unwrap_or('0')
 }
 
+/// Maple's default `Digits` setting, used when a conversion has no explicit
+/// precision argument.
+const MAPLE_DIGITS: usize = 10;
+
+/// Writes `numerator / denominator` the way Maple prints a software float.
+///
+/// `digits` significant digits are kept, including trailing zeros. Maple switches
+/// to a `* 10^e` suffix once the decimal exponent reaches six, as in
+/// `5.023690538 * 10^6`. Integers are handled by the caller so they stay exact.
+fn format_scaled_decimal(
+    numerator: &BigInt,
+    denominator: &BigInt,
+    digits: usize,
+) -> Option<String> {
+    if numerator.is_zero() {
+        return Some("0".to_owned());
+    }
+    let denominator = denominator.abs();
+    if denominator.is_zero() {
+        return None;
+    }
+    let negative = numerator.sign() == Sign::Minus;
+    let magnitude = numerator.abs();
+    let mut exponent = decimal_exponent(&magnitude, &denominator)?;
+    let shift = i64::try_from(digits).ok()?.saturating_sub(1).saturating_sub(exponent);
+    let scaled = if shift >= 0 {
+        let factor = pow10(shift)?;
+        round_div(&(&magnitude * factor), &denominator)
+    } else {
+        let factor = pow10(-shift)?;
+        round_div(&magnitude, &(&denominator * factor))
+    };
+    if scaled.is_zero() {
+        return Some("0".to_owned());
+    }
+    let mut text = scaled.abs().to_str_radix(10);
+    if text.len() > digits {
+        text.truncate(digits);
+        exponent = exponent.saturating_add(1);
+    }
+    let mut out = String::new();
+    if negative {
+        out.push('-');
+    }
+    if exponent >= 6 {
+        let mut chars = text.chars();
+        out.push(chars.next()?);
+        if text.len() > 1 {
+            out.push('.');
+            out.extend(chars);
+        }
+        out.push_str(" * 10^");
+        out.push_str(&exponent.to_string());
+        return Some(out);
+    }
+    let point = exponent.saturating_add(1);
+    if point <= 0 {
+        out.push_str("0.");
+        for _ in 0..(-point) {
+            out.push('0');
+        }
+        out.push_str(&text);
+    } else if usize::try_from(point).ok()? >= text.len() {
+        out.push_str(&text);
+        for _ in text.len()..usize::try_from(point).ok()? {
+            out.push('0');
+        }
+    } else {
+        let split = usize::try_from(point).ok()?;
+        for ch in text.chars().take(split) {
+            out.push(ch);
+        }
+        out.push('.');
+        for ch in text.chars().skip(split) {
+            out.push(ch);
+        }
+    }
+    Some(out)
+}
+
+/// Renders a high-precision decimal with Maple's float conventions.
+#[must_use]
+pub fn format_decimal_value(value: &BigDecimal, digits: usize) -> Option<String> {
+    let (mantissa, scale) = value.as_bigint_and_exponent();
+    if scale >= 0 {
+        format_scaled_decimal(&mantissa, &pow10(scale)?, digits)
+    } else {
+        let numerator = &mantissa * pow10(-scale)?;
+        format_scaled_decimal(&numerator, &BigInt::one(), digits)
+    }
+}
+
+/// The decimal exponent of `numerator / denominator`: the `e` in
+/// `10^e <= value < 10^(e+1)`.
+fn decimal_exponent(numerator: &BigInt, denominator: &BigInt) -> Option<i64> {
+    let mut exponent = i64::try_from(numerator.to_str_radix(10).len()).ok()?
+        - i64::try_from(denominator.to_str_radix(10).len()).ok()?;
+    while at_least_power(numerator, denominator, exponent.saturating_add(1))? {
+        exponent = exponent.saturating_add(1);
+    }
+    while !at_least_power(numerator, denominator, exponent)? {
+        exponent = exponent.saturating_sub(1);
+    }
+    Some(exponent)
+}
+
+/// Whether `numerator / denominator >= 10^exponent`.
+fn at_least_power(numerator: &BigInt, denominator: &BigInt, exponent: i64) -> Option<bool> {
+    if exponent >= 0 {
+        Some(numerator >= &(denominator * pow10(exponent)?))
+    } else {
+        Some(&(numerator * pow10(-exponent)?) >= denominator)
+    }
+}
+
+fn pow10(exponent: i64) -> Option<BigInt> {
+    Some(BigInt::from(10).pow(u32::try_from(exponent).ok()?))
+}
+
+/// Divides, rounding the last digit half-up the way Maple's floats do.
+fn round_div(numerator: &BigInt, denominator: &BigInt) -> BigInt {
+    let quotient = numerator / denominator;
+    let remainder = numerator % denominator;
+    if &remainder * 2 >= *denominator {
+        quotient + 1
+    } else {
+        quotient
+    }
+}
+
+// ---------------------------------------------------------------------------
+// decimal: a numeral in another base read back into base ten
+// ---------------------------------------------------------------------------
+
+/// `convert(n, decimal, b)`.
+///
+/// `n` can be a literal number, a name, or a double-quoted string. Letters stand
+/// for digit values 10 through 35; a digit is not required to be smaller than
+/// the base, matching Maple's positional reading (`38B` in base 4 is 91).
+#[must_use]
+pub fn convert_decimal(term: &Term, base: &Term) -> Term {
+    let parsed = (|| {
+        let radix = base_of_term(base)?;
+        let digits = digit_text(term)?;
+        let radix_big = BigInt::from(radix);
+        let mut whole = BigInt::zero();
+        let mut part = BigInt::zero();
+        let mut scale = BigInt::one();
+        let mut after_point = false;
+        let mut negative = false;
+        let mut seen = false;
+        for (index, character) in digits.chars().enumerate() {
+            match character {
+                '-' if index == 0 => negative = true,
+                '+' if index == 0 => {}
+                '.' if !after_point => after_point = true,
+                _ => {
+                    let digit = character.to_digit(36)?;
+                    seen = true;
+                    if after_point {
+                        part = part * &radix_big + BigInt::from(digit);
+                        scale *= &radix_big;
+                    } else {
+                        whole = whole * &radix_big + BigInt::from(digit);
+                    }
+                }
+            }
+        }
+        if !seen {
+            return None;
+        }
+        if part.is_zero() {
+            let integer = if negative { -whole } else { whole };
+            return Some(
+                i128::try_from(integer.clone())
+                    .map(Value::from_int)
+                    .map_or_else(|_| Term::Var(integer.to_string()), Term::Num),
+            );
+        }
+        let numerator = whole * &scale + part;
+        let numerator = if negative { -numerator } else { numerator };
+        format_scaled_decimal(&numerator, &scale, MAPLE_DIGITS).map(Term::Var)
+    })();
+    parsed.unwrap_or_else(|| term.clone())
+}
+
+/// Reads a radix from a number, a name, or a quoted name.
+fn base_of_term(term: &Term) -> Option<u32> {
+    let name = match term {
+        Term::Num(Value::Exact(rational)) if rational.den == 1 => {
+            return u32::try_from(rational.num)
+                .ok()
+                .filter(|base| (2..=36).contains(base));
+        }
+        Term::Var(name) => name.as_str(),
+        Term::Call(marker, args)
+            if matches!(marker.as_str(), "uneval" | "__string")
+                && let [Term::Var(name)] = args.as_slice() =>
+        {
+            name.as_str()
+        }
+        _ => return None,
+    };
+    match name.to_ascii_lowercase().as_str() {
+        "binary" => Some(2),
+        "octal" => Some(8),
+        "hex" | "hexadecimal" => Some(16),
+        other => other
+            .parse::<u32>()
+            .ok()
+            .filter(|base| (2..=36).contains(base)),
+    }
+}
+
+/// The source digits of a `convert(..., decimal, ...)` call.
+fn digit_text(term: &Term) -> Option<String> {
+    match term {
+        // The parser lowers a leading `-` as an operator, while a caller using
+        // the Rust API can pass a signed number directly.
+        Term::Op(OpKind::Neg, args) if args.len() == 1 => {
+            digit_text(&args[0]).map(|text| format!("-{text}"))
+        }
+        Term::Num(Value::Exact(rational)) if rational.den == 1 => Some(rational.num.to_string()),
+        Term::Var(name) => Some(name.clone()),
+        Term::Call(marker, args)
+            if matches!(marker.as_str(), "uneval" | "__string")
+                && let [Term::Var(name)] = args.as_slice() =>
+        {
+            Some(name.clone())
+        }
+        _ => None,
+    }
+}
+
 // ---------------------------------------------------------------------------
 // M4: Extended convert forms matching Maple help content
 // ---------------------------------------------------------------------------
@@ -1476,6 +1716,49 @@ mod tests {
         assert_eq!(
             render(&convert_binary(&Term::Var("x".to_owned()), None), 10),
             "x"
+        );
+    }
+
+    #[test]
+    fn convert_decimal_reads_digits_in_another_base() {
+        let string = |text: &str| Term::Call("__string".to_owned(), vec![Term::Var(text.to_owned())]);
+        let cases = [
+            (num(101), Term::Var("binary".to_owned()), "5"),
+            (num(-23), Term::Var("octal".to_owned()), "-19"),
+            (
+                string("1A.C"),
+                Term::Var("hex".to_owned()),
+                "26.75000000",
+            ),
+            (
+                string("1A.C"),
+                Term::Var("hexadecimal".to_owned()),
+                "26.75000000",
+            ),
+            (string("38B"), num(4), "91"),
+            (string("HELLO"), num(36), "29234652"),
+            (
+                string("F39GA.CLH"),
+                num(24),
+                "5.023690538 * 10^6",
+            ),
+            (
+                string("HELLO.WORLD"),
+                num(36),
+                "2.923465291 * 10^7",
+            ),
+        ];
+        for (input, base, expected) in cases {
+            assert_eq!(
+                render(&convert_decimal(&input, &base), 10),
+                expected,
+                "input {input:?}, base {base:?}"
+            );
+        }
+        assert_eq!(
+            render(&convert_decimal(&num(12), &num(1)), 10),
+            "12",
+            "an unusable base leaves the call alone"
         );
     }
 

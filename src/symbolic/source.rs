@@ -51,6 +51,8 @@ pub enum Kind {
     Number,
     /// An identifier: a symbol or a function name.
     Ident,
+    /// A double-quoted string literal, with the quotes removed from `text`.
+    String,
     /// A single-character operator: `+ - * / ^ % !`.
     Op,
     /// An opening parenthesis.
@@ -95,6 +97,25 @@ pub fn tokenize(src: &str) -> Vec<Token> {
                 text: name.to_owned(),
             });
             i += 1;
+            continue;
+        }
+
+        // A double-quoted string is one token: its contents must not be split
+        // into numbers, identifiers or implicit products.
+        if c == '"' {
+            let start = i + 1;
+            i += 1;
+            while i < chars.len() && chars[i] != '"' {
+                i += 1;
+            }
+            let text: String = chars[start..i].iter().collect();
+            if i < chars.len() {
+                i += 1;
+            }
+            tokens.push(Token {
+                kind: Kind::String,
+                text,
+            });
             continue;
         }
 
@@ -187,6 +208,21 @@ pub fn to_source(src: &str) -> String {
     while i < tokens.len() {
         let token = &tokens[i];
         if skip[i] {
+            i += 1;
+            continue;
+        }
+
+        // A string is already a complete parser atom: keep its text verbatim
+        // and do not wrap decimal-looking pieces in the inexact-number marker.
+        if token.kind == Kind::String {
+            if needs_star(previous, Kind::String) {
+                out.push('*');
+            }
+            out.push('"');
+            out.push_str(&token.text);
+            out.push('"');
+            previous = Some(Kind::String);
+            after_keyword = false;
             i += 1;
             continue;
         }
@@ -338,12 +374,15 @@ pub const fn needs_star(previous: Option<Kind>, current: Kind) -> bool {
     let Some(previous) = previous else {
         return false;
     };
-    let ends_value = matches!(previous, Kind::Number | Kind::Ident | Kind::RParen);
+    let ends_value = matches!(
+        previous,
+        Kind::Number | Kind::Ident | Kind::String | Kind::RParen
+    );
     if !ends_value {
         return false;
     }
     match current {
-        Kind::Number | Kind::Ident => true,
+        Kind::Number | Kind::Ident | Kind::String => true,
         Kind::LParen => !matches!(previous, Kind::Ident),
         _ => false,
     }

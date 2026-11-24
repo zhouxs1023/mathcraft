@@ -219,6 +219,17 @@ where
             {
                 return Term::Call("uneval".to_owned(), vec![Term::Var(raw.to_owned())]);
             }
+            // A string literal keeps its text verbatim. Read it from the DAG
+            // so a word such as `pi` is not resolved into a constant.
+            if name == "__string"
+                && children.len() == 1
+                && let Some(&child) = node.children.as_slice().first()
+                && let Some(child_node) = builder.arena().get(child)
+                && let SymbolKind::Variable(symbol) = child_node.kind
+                && let Some(raw) = builder.registry().name(symbol)
+            {
+                return Term::Call("__string".to_owned(), vec![Term::Var(raw.to_owned())]);
+            }
             // `eval`, `limit`, `solve` and `simplify` read the tree itself —
             // their answers are still symbolic — so they run here too, while
             // the equations and free symbols they need are still in place.
@@ -352,6 +363,7 @@ pub fn collapse(term: &Term) -> Result<Option<Value>, String> {
                         | "degree"
                         | "ldegree"
                         | "uneval"
+                        | "__string"
                         | "subs"
                         | "collect"
                         | "combine"

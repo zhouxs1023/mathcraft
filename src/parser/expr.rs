@@ -12,7 +12,7 @@ use nom::IResult;
 use super::error::{
     ParseError, Span, cold_parse_error_unexpected_eof, cold_parse_error_unexpected_token,
 };
-use super::lexer::{parse_char, parse_constant, parse_identifier, ws};
+use super::lexer::{parse_char, parse_constant, parse_identifier, parse_string, ws};
 use crate::dag::builder::DagBuilder;
 use crate::dag::node::DagNodeId;
 use crate::dag::symbol::SymbolKind;
@@ -202,6 +202,16 @@ fn too_deep(input: &str) -> nom::Err<nom::error::Error<&str>> {
     ))
 }
 
+/// Lowers a string literal to a `__string(...)` call holding its text.
+///
+/// The DAG has no string node, so the text is interned as a variable name and
+/// the call marker lets the symbolic layer recover the original literal.
+fn string_node(content: &str, builder: &mut DagBuilder) -> DagNodeId {
+    let text = builder.variable(content);
+    let marker = builder.intern_function("__string");
+    builder.function_call(marker, &[text])
+}
+
 fn parse_atom<'a>(
     input: &'a str,
     builder: &mut DagBuilder,
@@ -222,6 +232,11 @@ fn parse_atom<'a>(
         let (rem, atom) = parse_expr_climbing(rem, builder, 3, depth)?;
         let neg = builder.neg(atom);
         return Ok((rem, neg));
+    }
+
+    // 2c. A double-quoted string literal: `"1A.C"`.
+    if let Ok((rem, content)) = ws(parse_string)(input) {
+        return Ok((rem, string_node(content, builder)));
     }
 
     // 2b. Maple's unevaluated name: `'t'`. Only a bare name is quoted; the
@@ -534,6 +549,11 @@ fn parse_atom_with_table<'a>(
         )?;
         let neg = builder.neg(atom);
         return Ok((rem, neg));
+    }
+
+    // 2c. A double-quoted string literal: `"1A.C"`.
+    if let Ok((rem, content)) = ws(parse_string)(input) {
+        return Ok((rem, string_node(content, builder)));
     }
 
     // 2a. Maple's unevaluated name: `'t'`. Only a bare name is quoted; the

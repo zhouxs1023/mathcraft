@@ -2694,6 +2694,23 @@ fn convert_binary_writes_decimal_numbers_in_base_two() {
     assert_eq!(eval("convert(x, binary)"), "x");
 }
 
+#[test]
+fn convert_decimal_reads_numerals_in_other_bases() {
+    assert_eq!(eval("convert(101, decimal, binary)"), "5");
+    assert_eq!(eval("convert(-23, decimal, octal)"), "-19");
+    assert_eq!(eval(r#"convert("1A.C", decimal, hex)"#), "26.75000000");
+    assert_eq!(
+        eval(r#"convert("F39GA.CLH", decimal, 24)"#),
+        "5.023690538 * 10^6"
+    );
+    assert_eq!(
+        eval(r#"convert("HELLO.WORLD", decimal, 36)"#),
+        "2.923465291 * 10^7"
+    );
+    assert_eq!(eval(r#"convert("38B", decimal, 4)"#), "91");
+    assert_eq!(eval(r#"convert("abc", decimal, 16)"#), "2748");
+}
+
 // ---------------------------------------------------------------------------
 // Containers, relations and the assumption system
 // ---------------------------------------------------------------------------

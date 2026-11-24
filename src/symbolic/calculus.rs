@@ -4459,6 +4459,15 @@ fn convert_command(children: &[Term]) -> Option<Term> {
     }
     // `binary` takes an optional digit count rather than a variable, so its
     // third argument is numeric (or a numeric string) instead of a name.
+    if form == "decimal" {
+        if children.len() != 3 {
+            return None;
+        }
+        return Some(crate::symbolic::convert::convert_decimal(
+            &children[0],
+            &children[2],
+        ));
+    }
     if form == "binary" {
         if !(2..=3).contains(&children.len()) {
             return None;

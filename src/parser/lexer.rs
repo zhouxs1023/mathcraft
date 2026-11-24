@@ -53,6 +53,25 @@ pub fn parse_identifier(input: &str) -> IResult<&str, &str, nom::error::Error<&s
     .parse(input)
 }
 
+/// Parses a double-quoted string literal and returns its contents.
+///
+/// The closing quote is required; an unterminated string is reported at the
+/// opening quote so the caller sees a clean parse error.
+///
+/// # Errors
+///
+/// Returns `nom::Err::Error` when no closing quote follows the opening one.
+pub fn parse_string(input: &str) -> IResult<&str, &str, nom::error::Error<&str>> {
+    let (rem, _) = ws(parse_char('"'))(input)?;
+    match rem.find('"') {
+        Some(end) => Ok((&rem[end + 1..], &rem[..end])),
+        None => Err(nom::Err::Error(nom::error::Error::new(
+            input,
+            nom::error::ErrorKind::TakeUntil,
+        ))),
+    }
+}
+
 /// Parses a variable node.
 ///
 /// # Errors

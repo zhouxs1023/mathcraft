@@ -448,6 +448,8 @@ Symbols
     convert([2,2,1], base, 3, 10) -> [7, 1]
     convert(123, binary) -> 1111011
     convert(12.34, binary) -> 1100.010101   (optional third arg: digit count)
+    convert(101, decimal, binary) -> 5
+    convert(\"1A.C\", decimal, hex) -> 26.75000000
   `x=2` on its own is an equation (`5=2` stays `5=2`), while a lone name
   on the left assigns, just like `:=`.
 
