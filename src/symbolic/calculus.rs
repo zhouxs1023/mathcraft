@@ -4472,6 +4472,13 @@ fn convert_command(children: &[Term]) -> Option<Term> {
             digits,
         ));
     }
+    // `hex` only accepts the number and the form name.
+    if form == "hex" || form == "hexadecimal" {
+        if children.len() != 2 {
+            return None;
+        }
+        return Some(crate::symbolic::convert::convert_hex(&children[0]));
+    }
     // `binary` takes an optional digit count rather than a variable, so its
     // third argument is numeric (or a numeric string) instead of a name.
     if form == "decimal" {

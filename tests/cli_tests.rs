@@ -2712,6 +2712,15 @@ fn convert_decimal_reads_numerals_in_other_bases() {
 }
 
 #[test]
+fn convert_hex_writes_non_negative_integers() {
+    assert_eq!(eval("convert(123456, hex)"), "1E240");
+    assert_eq!(eval("convert(100, hexadecimal)"), "64");
+    assert_eq!(eval("convert(0, hex)"), "0");
+    assert_eq!(eval("convert(-1, hex)"), "-1");
+    assert_eq!(eval("convert(x, hex)"), "x");
+}
+
+#[test]
 fn convert_float_uses_maple_significant_digits() {
     assert_eq!(eval("convert(1/2, float)"), "0.5000000000");
     assert_eq!(eval("convert(Pi, float)"), "3.141592654");

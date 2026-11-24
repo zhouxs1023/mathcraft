@@ -452,6 +452,7 @@ Symbols
     convert(\"1A.C\", decimal, hex) -> 26.75000000
     convert(1/2, float) -> 0.5000000000
     convert(Pi, float, 3) -> 3.14
+    convert(123456, hex) -> 1E240
   `x=2` on its own is an equation (`5=2` stays `5=2`), while a lone name
   on the left assigns, just like `:=`.
 

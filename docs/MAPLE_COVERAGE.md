@@ -53,7 +53,7 @@ Anything exported only from `src/symbolic/mod.rs` and not referenced by those th
 | `normal` | ⚠️ | Common denominator, simple cancellation, numeric content in lowest terms | Rational-function normalization only; no algebraic extensions |
 | `collect` | ⚠️ | Collects coefficients of like powers of one or more indeterminates (names or unevaluated function calls), supports `recursive`/`distributed` forms, set indeterminates with `distributed`, rational/fractional powers, coefficient function application (`normal`/`simplify`/`factor`/`expand`), and `collect(expr, f)` shorthand for functions named `f` | Order is deterministic and may differ from Maple's internal ordering in some cases; set+recursive is rejected per Maple semantics |
 | `combine` | ⚠️ | Log sums, exp products, simple trig products | No full `combine` option set |
-| `convert` | ⚠️ | `exp`, `trig`, `tan`, `parfrac`, `horner`, `rational`, `base`, `binary`, `decimal`, `float`/`sfloat`, `polar` | Many Maple forms remain; unknown forms are returned unchanged |
+| `convert` | ⚠️ | `exp`, `trig`, `tan`, `parfrac`, `horner`, `rational`, `base`, `binary`, `decimal`, `float`/`sfloat`, `hex`/`hexadecimal`, `polar` | Many Maple forms remain; unknown forms are returned unchanged |
 | `numer` | ✅ | Numerator of a rational expression | Does not normalize arbitrary expressions first |
 | `denom` | ✅ | Denominator of a rational expression | Same |
 | `coeff` | ⚠️ | `coeff(p, x)`, `coeff(p, x, n)`, and `coeff(p, x^n)`, with unexpanded products and non-negative integer powers multiplied out | Non-polynomial first arguments, a number or product as the second argument, and fractional exponents stay unevaluated |
@@ -451,7 +451,7 @@ These are the most important compatibility issues to fix or document.
 - [x] **Inert `Gcd`**: `mod`/`modp1` GCDs over `GF(p)` or a single `RootOf` extension, `evala` GCDs over a quadratic algebraic/radical extension, and `s`/`t` cofactor assignment only on success (§1.1, §1.7).
 - [x] **`modp1` data-structure API**: conversion, construction, queries, arithmetic, division/GCD, roots and factorization over `Z_n[x]`, plus `Det`/`Smith`/`Chrem` over matrix and list literals, with field-dependent commands refusing composite moduli (§1.7).
 - [ ] **Simplification**: `radnormal`, `rationalize`, `evalc`.
-- [ ] **`convert`**: `sincos`, `expln`, `phase`, `fullparfrac`, `Laplace`, `Fourier`, `list`, `set`, `bytes`, `Matrix`, `Vector`. (`base`, `binary`, `decimal`, `float`, `polar` and several other forms are already wired.)
+- [ ] **`convert`**: `sincos`, `expln`, `phase`, `fullparfrac`, `Laplace`, `Fourier`, `list`, `set`, `bytes`, `Matrix`, `Vector`. (`base`, `binary`, `decimal`, `float`, `hex`, `polar` and several other forms are already wired.)
 - [ ] **Linear algebra**: canonical `Rank`, `RowSpace`, `ColumnSpace`, `Adjoint`, `HermitianTranspose`, `JordanForm`, `LUDecomposition`, `QRDecomposition`, `SingularValues`, `LeastSquares`, `MatrixExponential`, symbolic matrices.
 - [ ] **`LinearAlgebra` package**: `with(LinearAlgebra)`, package-qualified calls, matrix indexing/slicing.
 - [ ] **Number theory package**: divisor/factorization subset done (`phi`, `tau`, `sigma`, `SumOfDivisors`, `mobius`, `divisors`, `ifactors`); quadratic symbols, `primroot`, `order`, `lambda`, `msqrt`, `mroot`, `bernoulli`, `euler`, `fibonacci`, and `numbpart` are also wired; `catalan` and `combinat` partition construction are still missing.

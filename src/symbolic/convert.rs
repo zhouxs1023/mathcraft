@@ -23,6 +23,8 @@
 //! convert("1A.C", decimal, 16)          -> 26.75000000
 //! convert(1/2, float)                   -> 0.5000000000
 //! convert(Pi, float, 3)                 -> 3.14
+//! convert(123456, hex)                  -> 1E240
+//! convert(100, hexadecimal)             -> 64
 //! ```
 //!
 //! The answer is wrapped in the `collect` marker the printer reads
@@ -70,6 +72,7 @@ pub fn convert(term: &Term, form: &str, variable: Option<&str>) -> Term {
             |base| convert_decimal(term, &Term::Var(base.to_owned())),
         ),
         "float" | "sfloat" => convert_float(term, variable.and_then(|name| name.parse().ok())),
+        "hex" | "hexadecimal" => convert_hex(term),
         "MeijerG" => pin(to_meijer_g(term)),
         "ModifiedMeijerG" => pin(to_modified_meijer_g(term)),
         "Degrees" => pin(to_degrees(term)),
@@ -1262,7 +1265,9 @@ fn integer_digits(value: &BigInt, base: u32) -> String {
 }
 
 fn radix_digit(value: u32) -> char {
-    char::from_digit(value, 16).unwrap_or('0')
+    char::from_digit(value, 16)
+        .unwrap_or('0')
+        .to_ascii_uppercase()
 }
 
 /// Maple's default `Digits` setting, used when a conversion has no explicit
@@ -1410,6 +1415,30 @@ pub fn convert_float(term: &Term, digits: Option<usize>) -> Term {
     crate::symbolic::bigfloat::to_decimal(term, digits)
         .and_then(|value| format_decimal_value(&value, digits))
         .map_or_else(|| term.clone(), Term::Var)
+}
+
+// ---------------------------------------------------------------------------
+// hex: non-negative integers written with hexadecimal digits
+// ---------------------------------------------------------------------------
+
+/// `convert(n, hex)` and the identical `hexadecimal` spelling.
+///
+/// Maple returns a symbol made of `0` through `9` and `A` through `F`, so the
+/// whole numeral is produced from the exact integer. Non-integers, negative
+/// values, and non-numeric terms are left alone.
+#[must_use]
+pub fn convert_hex(term: &Term) -> Term {
+    integer_radix_text(term, 16).map_or_else(|| term.clone(), Term::Var)
+}
+
+/// Exact non-negative integer `term` written with the digits of `base`.
+fn integer_radix_text(term: &Term, base: u32) -> Option<String> {
+    match term {
+        Term::Num(Value::Exact(rational)) if rational.den == 1 && rational.num >= 0 => {
+            Some(integer_digits(&BigInt::from(rational.num), base))
+        }
+        _ => None,
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -1735,6 +1764,22 @@ mod tests {
         );
         assert_eq!(
             render(&convert_binary(&Term::Var("x".to_owned()), None), 10),
+            "x"
+        );
+    }
+
+    #[test]
+    fn convert_hex_writes_non_negative_integers() {
+        assert_eq!(render(&convert_hex(&num(123456)), 10), "1E240");
+        assert_eq!(render(&convert_hex(&num(100)), 10), "64");
+        assert_eq!(render(&convert_hex(&num(0)), 10), "0");
+        assert_eq!(
+            render(&convert(&num(100), "hexadecimal", None), 10),
+            "64"
+        );
+        assert_eq!(render(&convert_hex(&num(-1)), 10), "-1");
+        assert_eq!(
+            render(&convert_hex(&Term::Var("x".to_owned())), 10),
             "x"
         );
     }
