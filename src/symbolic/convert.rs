@@ -29,7 +29,7 @@ use crate::symbolic::collect::NAME as COLLECT;
 use crate::symbolic::factor::{
     self, coefficients, free_variables, poly_divmod, poly_pow, poly_scale, poly_to_term,
 };
-use crate::symbolic::pipeline::Term;
+use crate::symbolic::pipeline::{collapse, Term};
 use crate::symbolic::value::{Algebraic, Rat, Value};
 
 /// `convert(expr, form[, var])` — rewrites `expr` into `form`. An unknown
@@ -1169,6 +1169,22 @@ mod tests {
     use crate::symbolic::render::render;
 
     #[test]
+    fn polar_builds_radius_and_argument() {
+        let z = Value::complex(
+            Algebraic::rational(Rat::from_int(3)),
+            Algebraic::rational(Rat::from_int(4)),
+        );
+        assert_eq!(
+            render(&to_polar(&Term::Num(z)), 10),
+            "polar(5, arctan(4/3))"
+        );
+        assert_eq!(
+            render(&to_polar(&Term::Var("x".to_owned())), 10),
+            "polar(x, arg(x))"
+        );
+    }
+
+    #[test]
     fn convert_root_of_rewrites_radicals_and_i() {
         let cases = [
             (
@@ -1208,9 +1224,78 @@ pub fn to_degrees(term: &Term) -> Term {
     Term::Call("Degrees".to_owned(), vec![term.clone()])
 }
 
-/// `polar` form descriptor (simplified).
+// ---------------------------------------------------------------------------
+// polar: rectangular form to polar(r, theta)
+// ---------------------------------------------------------------------------
+
+fn rational_term(value: Rat) -> Term {
+    Term::Num(Value::Exact(value))
+}
+
+fn pi_term() -> Term {
+    Term::Const("pi")
+}
+
+fn arctan_term(value: Rat) -> Term {
+    Term::Call("arctan".to_owned(), vec![rational_term(value)])
+}
+
+fn half_pi(positive: bool) -> Term {
+    let half = Term::Op(OpKind::Div, vec![pi_term(), num(2)]);
+    if positive { half } else { Term::Op(OpKind::Neg, vec![half]) }
+}
+
+/// Exact argument of an exact complex value, using Maple's `arctan` notation
+/// instead of a decimal whenever both coordinates are rational.
+fn exact_argument(value: Value) -> Option<Term> {
+    let (re, im) = match value {
+        Value::Complex(re, im) => (re.to_rational()?, im.to_rational()?),
+        Value::Exact(r) => {
+            return if r.num < 0 {
+                Some(pi_term())
+            } else {
+                Some(num(0))
+            };
+        }
+        _ => return None,
+    };
+    if re.num == 0 {
+        return Some(if im.num > 0 { half_pi(true) } else { half_pi(false) });
+    }
+    if im.num == 0 {
+        return Some(if re.num < 0 { pi_term() } else { num(0) });
+    }
+    let ratio = im.div(re)?;
+    if re.num > 0 {
+        return Some(arctan_term(ratio));
+    }
+    if im.num > 0 {
+        Some(Term::Op(
+            OpKind::Sub,
+            vec![pi_term(), arctan_term(ratio)],
+        ))
+    } else {
+        Some(Term::Op(
+            OpKind::Add,
+            vec![arctan_term(ratio), pi_term()],
+        ))
+    }
+}
+
+/// `polar(expr)` and `convert(expr, polar)` — `polar(r, theta)` where `r` is
+/// the modulus and `theta` the principal argument. Symbolic values keep
+/// `arg` unevaluated, just as Maple does.
 pub fn to_polar(term: &Term) -> Term {
-    Term::Call("polar".to_owned(), vec![term.clone()])
+    let radius = collapse(term).ok().flatten().map(|value| Term::Num(value.abs()));
+    if let Some(radius) = radius {
+        let value = collapse(term).ok().flatten().unwrap();
+        let angle = exact_argument(value).unwrap_or_else(|| Term::Num(value.arg()));
+        return Term::Call("polar".to_owned(), vec![radius, angle]);
+    }
+    Term::Call(
+        "polar".to_owned(),
+        vec![term.clone(), Term::Call("arg".to_owned(), vec![term.clone()])],
+    )
 }
 
 /// `radians` form descriptor.

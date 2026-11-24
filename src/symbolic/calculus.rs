@@ -66,6 +66,7 @@ pub fn command(name: &str, children: &[Term]) -> Option<Term> {
         "Gcd" => crate::symbolic::gcd::command(children),
         "normal" => normal_command(children),
         "convert" => convert_command(children),
+        "polar" => polar_command(children),
         "discont" => discont_command(children),
         "fdiscont" => fdiscont_command(children),
         "iscont" => iscont_command(children),
@@ -4451,6 +4452,14 @@ fn convert_command(children: &[Term]) -> Option<Term> {
         form,
         variable,
     ))
+}
+
+/// `polar(expr)` — the two-argument polar representation.
+fn polar_command(children: &[Term]) -> Option<Term> {
+    let [term] = children else {
+        return None;
+    };
+    Some(crate::symbolic::convert::to_polar(term))
 }
 
 // ---------------------------------------------------------------------------

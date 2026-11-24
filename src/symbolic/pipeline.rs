@@ -358,6 +358,7 @@ pub fn collapse(term: &Term) -> Result<Option<Value>, String> {
                         | "factor"
                         | "normal"
                         | "convert"
+                         | "polar"
                         | "diff"
                         | "int"
                         | "series"

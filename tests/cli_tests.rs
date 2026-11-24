@@ -2544,6 +2544,14 @@ fn convert_root_of_rewrites_radicals_and_i() {
 }
 
 #[test]
+fn polar_command_reports_radius_and_argument() {
+    assert_eq!(eval("polar(3+4*I)"), "polar(5, arctan(4/3))");
+    assert_eq!(eval("convert(3+4*I,polar)"), "polar(5, arctan(4/3))");
+    assert_eq!(eval("convert(3*I,polar)"), "polar(3, pi/2)");
+    assert_eq!(eval("polar(a+b*I)"), "polar(a+b*I, arg(a+b*I))");
+}
+
+#[test]
 fn convert_rewrites_expressions_the_way_maple_does() {
     // exp: trigonometric and hyperbolic functions through exp.
     assert_eq!(eval("convert(sin(x),exp)"), "(exp(I*x)-exp(-(I*x)))/(2*I)");
