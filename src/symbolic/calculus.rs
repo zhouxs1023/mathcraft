@@ -4479,6 +4479,21 @@ fn convert_command(children: &[Term]) -> Option<Term> {
         }
         return Some(crate::symbolic::convert::convert_hex(&children[0]));
     }
+    // `octal` takes an optional digit count rather than a variable.
+    if form == "octal" {
+        if !(2..=3).contains(&children.len()) {
+            return None;
+        }
+        let digits = match children.get(2) {
+            Some(Term::Num(value)) => requested_digits(value),
+            Some(Term::Var(name)) => name.parse::<usize>().ok(),
+            _ => None,
+        };
+        return Some(crate::symbolic::convert::convert_octal(
+            &children[0],
+            digits,
+        ));
+    }
     // `binary` takes an optional digit count rather than a variable, so its
     // third argument is numeric (or a numeric string) instead of a name.
     if form == "decimal" {

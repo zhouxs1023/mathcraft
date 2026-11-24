@@ -2721,6 +2721,15 @@ fn convert_hex_writes_non_negative_integers() {
 }
 
 #[test]
+fn convert_octal_writes_non_negative_numbers() {
+    assert_eq!(eval("convert(12345, octal)"), "30071");
+    assert_eq!(eval("convert(100, octal)"), "144");
+    assert_eq!(eval("convert(12.34, octal, 8)"), "14.256050");
+    assert_eq!(eval("convert(-5, octal)"), "-5");
+    assert_eq!(eval("convert(x, octal)"), "x");
+}
+
+#[test]
 fn convert_float_uses_maple_significant_digits() {
     assert_eq!(eval("convert(1/2, float)"), "0.5000000000");
     assert_eq!(eval("convert(Pi, float)"), "3.141592654");

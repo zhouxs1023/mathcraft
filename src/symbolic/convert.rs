@@ -25,6 +25,8 @@
 //! convert(Pi, float, 3)                 -> 3.14
 //! convert(123456, hex)                  -> 1E240
 //! convert(100, hexadecimal)             -> 64
+//! convert(12345, octal)                 -> 30071
+//! convert(12.34, octal, 8)              -> 14.256050
 //! ```
 //!
 //! The answer is wrapped in the `collect` marker the printer reads
@@ -73,6 +75,7 @@ pub fn convert(term: &Term, form: &str, variable: Option<&str>) -> Term {
         ),
         "float" | "sfloat" => convert_float(term, variable.and_then(|name| name.parse().ok())),
         "hex" | "hexadecimal" => convert_hex(term),
+        "octal" => convert_octal(term, variable.and_then(|name| name.parse().ok())),
         "MeijerG" => pin(to_meijer_g(term)),
         "ModifiedMeijerG" => pin(to_modified_meijer_g(term)),
         "Degrees" => pin(to_degrees(term)),
@@ -1192,14 +1195,39 @@ pub fn convert_binary(term: &Term, digits: Option<usize>) -> Term {
 /// number of radix digits, so constants such as `pi` do not run out of bits
 /// halfway through the answer. Integer literals use their exact value.
 fn radix_text(term: &Term, base: u32, digits: usize) -> Option<String> {
-    let value = match term {
-        Term::Num(Value::Exact(rational)) if rational.den == 1 => BigDecimal::from(rational.num),
-        _ => crate::symbolic::bigfloat::to_decimal(term, decimal_digits(digits)?)?,
-    };
+    let value = radix_value(term, digits)?;
+    radix_text_from_value(&value, base, digits, true)
+}
+
+/// Writes `term` in base `base`, refusing a negative value.
+fn nonnegative_radix_text(term: &Term, base: u32, digits: usize) -> Option<String> {
+    let value = radix_value(term, digits)?;
+    radix_text_from_value(&value, base, digits, false)
+}
+
+/// The decimal value used as the source of a radix conversion.
+fn radix_value(term: &Term, digits: usize) -> Option<BigDecimal> {
+    match term {
+        Term::Num(Value::Exact(rational)) if rational.den == 1 => {
+            Some(BigDecimal::from(rational.num))
+        }
+        _ => crate::symbolic::bigfloat::to_decimal(term, decimal_digits(digits)?),
+    }
+}
+
+fn radix_text_from_value(
+    value: &BigDecimal,
+    base: u32,
+    digits: usize,
+    allow_negative: bool,
+) -> Option<String> {
     // `bigdecimal` reports a positive scale for digits after the point: the
     // value is `mantissa / 10^scale`. A negative scale means trailing zeros.
     let (parts, scale) = value.as_bigint_and_exponent();
     let negative = parts.sign() == Sign::Minus;
+    if negative && !allow_negative {
+        return None;
+    }
     let mantissa = parts.abs();
     let (integer, fraction, divisor) = if scale >= 0 {
         let divisor = BigInt::from(10).pow(u32::try_from(scale).ok()?);
@@ -1439,6 +1467,20 @@ fn integer_radix_text(term: &Term, base: u32) -> Option<String> {
         }
         _ => None,
     }
+}
+
+// ---------------------------------------------------------------------------
+// octal: non-negative numbers written with base-8 digits
+// ---------------------------------------------------------------------------
+
+/// `convert(n, octal[, digits])`.
+///
+/// Unlike `hex`, Maple's octal form also accepts floating-point numbers, with
+/// an optional total digit count. Negative inputs are left unchanged.
+#[must_use]
+pub fn convert_octal(term: &Term, digits: Option<usize>) -> Term {
+    nonnegative_radix_text(term, 8, digits.unwrap_or(MAPLE_DIGITS))
+        .map_or_else(|| term.clone(), Term::Var)
 }
 
 // ---------------------------------------------------------------------------
@@ -1780,6 +1822,20 @@ mod tests {
         assert_eq!(render(&convert_hex(&num(-1)), 10), "-1");
         assert_eq!(
             render(&convert_hex(&Term::Var("x".to_owned())), 10),
+            "x"
+        );
+    }
+
+    #[test]
+    fn convert_octal_writes_non_negative_numbers() {
+        assert_eq!(render(&convert_octal(&num(12345), None), 10), "30071");
+        assert_eq!(render(&convert_octal(&num(100), None), 10), "144");
+        assert_eq!(render(&convert(&num(12345), "octal", None), 10), "30071");
+        let decimal = Term::Num(Value::from_f64(12.34));
+        assert_eq!(render(&convert_octal(&decimal, Some(8)), 10), "14.256050");
+        assert_eq!(render(&convert_octal(&num(-5), None), 10), "-5");
+        assert_eq!(
+            render(&convert_octal(&Term::Var("x".to_owned()), None), 10),
             "x"
         );
     }
