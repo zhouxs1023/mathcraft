@@ -2544,6 +2544,14 @@ fn convert_root_of_rewrites_radicals_and_i() {
 }
 
 #[test]
+fn convert_radical_handles_rootof_and_trig_constants() {
+    assert_eq!(eval("convert(RootOf(_Z^2-2,index=1), radical)"), "sqrt(2)");
+    assert_eq!(eval("convert(RootOf(_Z^2+1,index=1), radical)"), "I");
+    assert_eq!(eval("convert(sin(pi/12), radical)"), "(sqrt(6)-sqrt(2))/4");
+    assert_eq!(eval("convert(cos(pi/8), radical)"), "sqrt(2+sqrt(2))/2");
+}
+
+#[test]
 fn polar_command_reports_radius_and_argument() {
     assert_eq!(eval("polar(3+4*I)"), "polar(5, arctan(4/3))");
     assert_eq!(eval("convert(3+4*I,polar)"), "polar(5, arctan(4/3))");

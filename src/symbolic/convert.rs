@@ -29,7 +29,7 @@ use crate::symbolic::collect::NAME as COLLECT;
 use crate::symbolic::factor::{
     self, coefficients, free_variables, poly_divmod, poly_pow, poly_scale, poly_to_term,
 };
-use crate::symbolic::pipeline::{collapse, Term};
+use crate::symbolic::pipeline::{collapse, pi_multiple, Term};
 use crate::symbolic::value::{Algebraic, Rat, Value};
 
 /// `convert(expr, form[, var])` — rewrites `expr` into `form`. An unknown
@@ -40,6 +40,7 @@ pub fn convert(term: &Term, form: &str, variable: Option<&str>) -> Term {
     match form {
         "exp" => pin(to_exp(term)),
         "RootOf" => pin(to_root_of(term)),
+        "radical" => pin(to_radical(term)),
         "trig" => pin(to_trig(term)),
         "tan" => pin(to_tan(term)),
         "parfrac" => pin(to_parfrac(term, variable)),
@@ -1185,6 +1186,29 @@ mod tests {
     }
 
     #[test]
+    fn convert_radical_handles_indexed_rootof_and_trig() {
+        let root = Term::Call(
+            "RootOf".to_owned(),
+            vec![
+                Term::Op(
+                    OpKind::Sub,
+                    vec![
+                        Term::Op(OpKind::Pow, vec![Term::Var("_Z".to_owned()), num(2)]),
+                        num(2),
+                    ],
+                ),
+                Term::Var("index=1".to_owned()),
+            ],
+        );
+        assert_eq!(render(&to_radical(&root), 10), "sqrt(2)");
+        let sin = Term::Call(
+            "sin".to_owned(),
+            vec![Term::Op(OpKind::Div, vec![Term::Const("pi"), num(12)])],
+        );
+        assert_eq!(render(&to_radical(&sin), 10), "(-sqrt(2)+sqrt(6))/4");
+    }
+
+    #[test]
     fn convert_root_of_rewrites_radicals_and_i() {
         let cases = [
             (
@@ -1206,6 +1230,291 @@ mod tests {
         for (input, expected) in cases {
             assert_eq!(render(&to_root_of(&input), 10), expected);
         }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// radical: indexed RootOf and selected trig constants to radicals
+// ---------------------------------------------------------------------------
+
+fn root_of_radical(args: &[Term]) -> Option<Term> {
+    let polynomial = args.first()?;
+    let index = args.get(1).and_then(root_of_index).unwrap_or(1);
+    let variable = match args {
+        [_, Term::Var(name)] if name == "index" || name.starts_with("index=") || name == "_Z" => "_Z",
+        [_, Term::Var(name)] => name.as_str(),
+        [_, Term::Call(name, _)] if name == "eq" => "_Z",
+        [_, _] | [_] => "_Z",
+        _ => return None,
+    };
+    let mut coefficients = factor::coefficients(polynomial, variable)?;
+    while coefficients.last().is_some_and(|c| c.num == 0) {
+        coefficients.pop();
+    }
+    if coefficients.is_empty() {
+        coefficients.push(Rat::from_int(0));
+    }
+    if coefficients.len() != 3 || coefficients[1].num != 0 {
+        return None;
+    }
+    let radicand = coefficients[0].neg()?.div(coefficients[2])?;
+    if radicand.num == 0 {
+        return Some(num(0));
+    }
+    let magnitude = sqrt_rational(if radicand.num < 0 { radicand.neg()? } else { radicand })?;
+    if radicand.num > 0 {
+        Some(if index == 2 { neg(magnitude) } else { magnitude })
+    } else if index == 1 {
+        Some(imaginary_term(magnitude))
+    } else if index == 2 {
+        Some(neg(imaginary_term(magnitude)))
+    } else {
+        None
+    }
+}
+
+fn root_of_index(term: &Term) -> Option<i128> {
+    match term {
+        Term::Num(Value::Exact(value)) if value.den == 1 => Some(value.num),
+        Term::Var(name) => name.strip_prefix("index=").and_then(|n| n.parse().ok()),
+        Term::Call(name, args) if name == "eq" && args.len() == 2 => {
+            if matches!(&args[0], Term::Var(name) if name == "index") {
+                exact_rational_term(&args[1]).filter(|r| r.den == 1).map(|r| r.num)
+            } else {
+                None
+            }
+        }
+        _ => None,
+    }
+}
+
+fn imaginary_term(magnitude: Term) -> Term {
+    if matches!(magnitude, Term::Num(Value::Exact(r)) if r.num == 1 && r.den == 1) {
+        imaginary()
+    } else {
+        Term::Op(OpKind::Mul, vec![magnitude, imaginary()])
+    }
+}
+
+fn sqrt_rational(value: Rat) -> Option<Term> {
+    if value.num == 0 {
+        return Some(num(0));
+    }
+    let numerator = exact_nonnegative_sqrt(value.num.unsigned_abs())?;
+    let denominator = exact_nonnegative_sqrt(u128::try_from(value.den).ok()?)?;
+    let mut term = numerator;
+    if !matches!(denominator, Term::Num(Value::Exact(r)) if r.num == 1 && r.den == 1) {
+        term = div(term, denominator);
+    }
+    Some(term)
+}
+
+fn exact_nonnegative_sqrt(value: u128) -> Option<Term> {
+    let root = integer_sqrt_u128(value);
+    if root.saturating_mul(root) == value {
+        return Some(num(i128::try_from(root).ok()?));
+    }
+    let factor = squarefree_factor(value);
+    let rest = value / (factor * factor);
+    let root = Term::Call("sqrt".to_owned(), vec![num(i128::try_from(rest).ok()?)]);
+    if factor == 1 {
+        Some(root)
+    } else {
+        Some(Term::Op(
+            OpKind::Mul,
+            vec![num(i128::try_from(factor).ok()?), root],
+        ))
+    }
+}
+
+fn integer_sqrt_u128(value: u128) -> u128 {
+    let mut root = (value as f64).sqrt() as u128;
+    while (root + 1).saturating_mul(root + 1) <= value {
+        root += 1;
+    }
+    while root.saturating_mul(root) > value {
+        root -= 1;
+    }
+    root
+}
+
+fn squarefree_factor(mut value: u128) -> u128 {
+    let mut factor = 1u128;
+    let mut p = 2u128;
+    while p.saturating_mul(p) <= value {
+        let square = p * p;
+        while value % square == 0 {
+            value /= square;
+            factor *= p;
+        }
+        p += if p == 2 { 1 } else { 2 };
+    }
+    factor
+}
+
+fn radical_trig(name: &str, arg: &Term) -> Option<Term> {
+    let multiple = pi_multiple(arg)?;
+    let sign = multiple.num < 0;
+    let abs = Rat {
+        num: multiple.num.unsigned_abs() as i128,
+        den: multiple.den,
+    };
+    let reduced = reduce_pi_multiple(abs)?;
+    let value = match name {
+        "sin" => {
+            let mut value = sin_pi_multiple(reduced)?;
+            if sign {
+                value = neg(value);
+            }
+            value
+        }
+        "cos" => cos_pi_multiple(reduced)?,
+        "tan" => {
+            let mut value = tan_pi_multiple(reduced)?;
+            if sign {
+                value = neg(value);
+            }
+            value
+        }
+        "csc" => {
+            let mut value = div(num(1), sin_pi_multiple(reduced)?);
+            if sign {
+                value = neg(value);
+            }
+            value
+        }
+        "sec" => div(num(1), cos_pi_multiple(reduced)?),
+        "cot" => {
+            let mut value = div(num(1), tan_pi_multiple(reduced)?);
+            if sign {
+                value = neg(value);
+            }
+            value
+        }
+        _ => return None,
+    };
+    Some(value)
+}
+
+fn reduce_pi_multiple(multiple: Rat) -> Option<Rat> {
+    let rem = multiple.num.checked_rem_euclid(multiple.den.checked_mul(2)?)?;
+    Rat::new(rem, multiple.den)
+}
+
+fn sin_pi_multiple(multiple: Rat) -> Option<Term> {
+    let (numr, denr) = (multiple.num, multiple.den);
+    match (numr, denr) {
+        (0, 1) | (1, 1) => Some(num(0)),
+        (1, 2) => Some(num(1)),
+        (1, 6) | (5, 6) => Some(div(num(1), num(2))),
+        (1, 4) | (3, 4) => Some(div(Term::Call("sqrt".to_owned(), vec![num(2)]), num(2))),
+        (1, 3) | (2, 3) => Some(div(Term::Call("sqrt".to_owned(), vec![num(3)]), num(2))),
+        (1, 12) | (11, 12) => Some(div(
+            sub(Term::Call("sqrt".to_owned(), vec![num(6)]), Term::Call("sqrt".to_owned(), vec![num(2)])),
+            num(4),
+        )),
+        (5, 12) | (7, 12) => Some(div(
+            add(Term::Call("sqrt".to_owned(), vec![num(6)]), Term::Call("sqrt".to_owned(), vec![num(2)])),
+            num(4),
+        )),
+        _ if denr == 12 => sin_pi_multiple(Rat::new(numr.rem_euclid(24), 12)?),
+        _ if denr == 8 => sin_pi_eighth(numr),
+        _ => None,
+    }
+}
+
+fn cos_pi_multiple(multiple: Rat) -> Option<Term> {
+    let (numr, denr) = (multiple.num, multiple.den);
+    match (numr, denr) {
+        (0, 1) => Some(num(1)),
+        (1, 1) => Some(num(-1)),
+        (1, 2) | (3, 2) => Some(num(0)),
+        (1, 3) | (5, 3) => Some(div(num(1), num(2))),
+        (2, 3) | (4, 3) => Some(div(num(-1), num(2))),
+        (1, 4) | (7, 4) => Some(div(Term::Call("sqrt".to_owned(), vec![num(2)]), num(2))),
+        (3, 4) | (5, 4) => Some(neg(div(Term::Call("sqrt".to_owned(), vec![num(2)]), num(2)))),
+        (1, 6) | (11, 6) => Some(div(Term::Call("sqrt".to_owned(), vec![num(3)]), num(2))),
+        (5, 6) | (7, 6) => Some(neg(div(Term::Call("sqrt".to_owned(), vec![num(3)]), num(2)))),
+        (1, 12) | (23, 12) => Some(div(
+            add(Term::Call("sqrt".to_owned(), vec![num(6)]), Term::Call("sqrt".to_owned(), vec![num(2)])),
+            num(4),
+        )),
+        (11, 12) | (13, 12) => Some(neg(div(
+            add(Term::Call("sqrt".to_owned(), vec![num(6)]), Term::Call("sqrt".to_owned(), vec![num(2)])),
+            num(4),
+        ))),
+        (5, 12) | (19, 12) => Some(div(
+            sub(Term::Call("sqrt".to_owned(), vec![num(6)]), Term::Call("sqrt".to_owned(), vec![num(2)])),
+            num(4),
+        )),
+        (7, 12) | (17, 12) => Some(neg(div(
+            sub(Term::Call("sqrt".to_owned(), vec![num(6)]), Term::Call("sqrt".to_owned(), vec![num(2)])),
+            num(4),
+        ))),
+        _ if denr == 8 => cos_pi_eighth(numr),
+        _ => None,
+    }
+}
+
+fn sin_pi_eighth(numr: i128) -> Option<Term> {
+    let inner = Term::Call("sqrt".to_owned(), vec![num(2)]);
+    let value = match numr.rem_euclid(16) {
+        1 | 7 => div(Term::Call("sqrt".to_owned(), vec![sub(num(2), inner)]), num(2)),
+        3 | 5 => div(Term::Call("sqrt".to_owned(), vec![add(num(2), inner.clone())]), num(2)),
+        9 | 15 => neg(div(Term::Call("sqrt".to_owned(), vec![sub(num(2), inner)]), num(2))),
+        11 | 13 => neg(div(Term::Call("sqrt".to_owned(), vec![add(num(2), inner)]), num(2))),
+        0 | 8 => num(0),
+        2 | 6 => num(1),
+        4 | 12 => num(0),
+        10 | 14 => num(-1),
+        _ => return None,
+    };
+    Some(value)
+}
+
+fn cos_pi_eighth(numr: i128) -> Option<Term> {
+    let inner = Term::Call("sqrt".to_owned(), vec![num(2)]);
+    let value = match numr.rem_euclid(16) {
+        1 | 15 => div(Term::Call("sqrt".to_owned(), vec![add(num(2), inner.clone())]), num(2)),
+        3 | 13 => div(Term::Call("sqrt".to_owned(), vec![sub(num(2), inner.clone())]), num(2)),
+        5 | 11 => neg(div(Term::Call("sqrt".to_owned(), vec![sub(num(2), inner.clone())]), num(2))),
+        7 | 9 => neg(div(Term::Call("sqrt".to_owned(), vec![add(num(2), inner)]), num(2))),
+        0 => num(1),
+        4 | 12 => num(-1),
+        2 | 14 => div(Term::Call("sqrt".to_owned(), vec![num(2)]), num(2)),
+        6 | 10 => neg(div(Term::Call("sqrt".to_owned(), vec![num(2)]), num(2))),
+        8 => num(-1),
+        _ => return None,
+    };
+    Some(value)
+}
+
+fn tan_pi_multiple(multiple: Rat) -> Option<Term> {
+    let sin = sin_pi_multiple(multiple)?;
+    let cos = cos_pi_multiple(multiple)?;
+    if matches!(cos, Term::Num(Value::Exact(r)) if r.num == 0) {
+        return None;
+    }
+    Some(div(sin, cos))
+}
+
+/// `convert(e, radical)` — replace indexed quadratic `RootOf` and selected
+/// `sin/cos/tan` constants by radical expressions.
+fn to_radical(term: &Term) -> Term {
+    match term {
+        Term::Call(name, args) if name == "RootOf" => {
+            root_of_radical(args).unwrap_or_else(|| Term::Call(name.clone(), args.iter().map(to_radical).collect()))
+        }
+        Term::Call(name, args) if args.len() == 1 => {
+            let arg = to_radical(&args[0]);
+            if let Some(value) = radical_trig(name, &arg) {
+                return value;
+            }
+            Term::Call(name.clone(), vec![arg])
+        }
+        Term::Op(op, args) => Term::Op(*op, args.iter().map(to_radical).collect()),
+        Term::Call(name, args) => Term::Call(name.clone(), args.iter().map(to_radical).collect()),
+        _ => term.clone(),
     }
 }
 
