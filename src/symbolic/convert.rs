@@ -15,6 +15,10 @@
 //! convert(x^3/(x^2-1), parfrac, x)     -> x+1/(2*(x-1))-1/(2*(x+1))
 //! convert(x^3-3*x^2+7*x+9, horner, x)  -> 9+(7+(-3+x)*x)*x
 //! convert(1.25, rational)              -> 5/4
+//! convert(32, base, 16)                -> [0, 2]
+//! convert([2, 2, 1], base, 3, 10)      -> [7, 1]
+//! convert(123, binary)                 -> 1111011
+//! convert(12.34, binary)               -> 1100.010101
 //! ```
 //!
 //! The answer is wrapped in the `collect` marker the printer reads
@@ -23,6 +27,10 @@
 //! `cos(x)*(tan(x)+1)`.
 
 use std::collections::BTreeSet;
+
+use bigdecimal::num_bigint::{BigInt, Sign};
+use bigdecimal::num_traits::{One, Signed, ToPrimitive, Zero};
+use bigdecimal::BigDecimal;
 
 use crate::dag::symbol::OpKind;
 use crate::symbolic::collect::NAME as COLLECT;
@@ -46,6 +54,13 @@ pub fn convert(term: &Term, form: &str, variable: Option<&str>) -> Term {
         "parfrac" => pin(to_parfrac(term, variable)),
         "horner" => pin(to_horner(term, variable)),
         "rational" => to_rational(term),
+        // The string-based API has room for one extra argument only; a numeric
+        // string is read as the output base (e.g. `convert(n, "base", "16")`).
+        "base" => variable
+            .and_then(|name| name.parse::<i128>().ok())
+            .and_then(|beta| convert_base(term, &[num(beta)]))
+            .unwrap_or_else(|| term.clone()),
+        "binary" => convert_binary(term, variable.and_then(|name| name.parse::<usize>().ok())),
         "MeijerG" => pin(to_meijer_g(term)),
         "ModifiedMeijerG" => pin(to_modified_meijer_g(term)),
         "Degrees" => pin(to_degrees(term)),
@@ -1035,6 +1050,213 @@ fn call(name: &str, argument: Term) -> Term {
 }
 
 // ---------------------------------------------------------------------------
+// base: integers and digit lists between radices
+// ---------------------------------------------------------------------------
+
+/// `convert(n, 'base', beta)` and `convert(L, 'base', alpha, beta)`.
+///
+/// `bases` holds the arguments after the `base` marker: one output base for an
+/// integer, or an input base followed by an output base for a digit list.
+/// Digits come back least significant first. Unsupported inputs (non-integral
+/// values, bad bases, or digits outside the input base) return `None`, so the
+/// caller can leave the `convert` call unevaluated like Maple does.
+#[must_use]
+pub fn convert_base(input: &Term, bases: &[Term]) -> Option<Term> {
+    let beta = base_of(bases.last()?)?;
+    match input {
+        Term::Num(Value::Exact(rational)) if rational.den == 1 => {
+            let digits = digits_of_integer(rational.num, beta)?;
+            digit_list(&digits, rational.num < 0)
+        }
+        Term::Call(name, terms) if name == "list" => {
+            let alpha = base_of(bases.first()?)?;
+            if bases.len() != 2 {
+                return None;
+            }
+            let source = source_digits(terms, alpha)?;
+            digit_list(&convert_digits(&source, alpha, beta)?, false)
+        }
+        _ => None,
+    }
+}
+
+/// A usable radix: an exact integer greater than one.
+fn base_of(term: &Term) -> Option<u128> {
+    match term {
+        Term::Num(Value::Exact(rational)) if rational.den == 1 && rational.num > 1 => {
+            u128::try_from(rational.num).ok()
+        }
+        _ => None,
+    }
+}
+
+/// Repeated division by `beta`, so the first digit is the least significant.
+/// Negative integers keep their sign in every digit, the way Maple's `irem`
+/// does for a negative dividend.
+fn digits_of_integer(value: i128, beta: u128) -> Option<Vec<u128>> {
+    let mut magnitude = value.unsigned_abs();
+    if magnitude == 0 {
+        return Some(vec![0]);
+    }
+    let mut digits = Vec::new();
+    while magnitude > 0 {
+        digits.push(magnitude % beta);
+        magnitude /= beta;
+    }
+    Some(digits)
+}
+
+/// Validates base-`alpha` digits (including the leading zeros Maple accepts).
+fn source_digits(terms: &[Term], alpha: u128) -> Option<Vec<u128>> {
+    terms
+        .iter()
+        .map(|term| match term {
+            Term::Num(Value::Exact(rational))
+                if rational.den == 1 && rational.num >= 0 =>
+            {
+                let digit = u128::try_from(rational.num).ok()?;
+                (digit < alpha).then_some(digit)
+            }
+            _ => None,
+        })
+        .collect()
+}
+
+/// Divides the little-endian base-`alpha` number by `beta` until nothing is
+/// left, collecting the remainders as the base-`beta` digits. Working on the
+/// digit vector rather than one `i128` means long inputs do not overflow.
+fn convert_digits(source: &[u128], alpha: u128, beta: u128) -> Option<Vec<u128>> {
+    let mut work = source.to_vec();
+    trim_zeros(&mut work);
+    let mut digits = Vec::new();
+    while !work.is_empty() {
+        let mut remainder = 0u128;
+        for digit in work.iter_mut().rev() {
+            let current = remainder.checked_mul(alpha)?.checked_add(*digit)?;
+            *digit = current / beta;
+            remainder = current % beta;
+        }
+        digits.push(remainder);
+        trim_zeros(&mut work);
+    }
+    Some(if digits.is_empty() { vec![0] } else { digits })
+}
+
+fn trim_zeros(digits: &mut Vec<u128>) {
+    while digits.last() == Some(&0) {
+        digits.pop();
+    }
+}
+
+fn digit_list(digits: &[u128], negative: bool) -> Option<Term> {
+    let terms = digits
+        .iter()
+        .map(|digit| {
+            let value = i128::try_from(*digit).ok()?;
+            Some(num(if negative { -value } else { value }))
+        })
+        .collect::<Option<Vec<_>>>()?;
+    Some(Term::Call("list".to_owned(), terms))
+}
+
+// ---------------------------------------------------------------------------
+// binary: decimal numbers written with base-2 digits
+// ---------------------------------------------------------------------------
+
+/// `convert(n, binary)` and `convert(n, binary, digits)`.
+///
+/// The answer is the binary numeral written with decimal digits, the way Maple
+/// prints it: `1111011`, `-101`, `1100.010101`. `digits` counts all the digits
+/// on both sides of the point; Maple's default is `Digits`, ten here. A term
+/// that has no real decimal value is left alone.
+#[must_use]
+pub fn convert_binary(term: &Term, digits: Option<usize>) -> Term {
+    radix_text(term, 2, digits.unwrap_or(10)).map_or_else(|| term.clone(), Term::Var)
+}
+
+/// Writes `term` in base `base`, keeping `digits` digits in total.
+///
+/// The source is obtained at a higher decimal precision than the requested
+/// number of radix digits, so constants such as `pi` do not run out of bits
+/// halfway through the answer. Integer literals use their exact value.
+fn radix_text(term: &Term, base: u32, digits: usize) -> Option<String> {
+    let value = match term {
+        Term::Num(Value::Exact(rational)) if rational.den == 1 => BigDecimal::from(rational.num),
+        _ => crate::symbolic::bigfloat::to_decimal(term, decimal_digits(digits)?)?,
+    };
+    // `bigdecimal` reports a positive scale for digits after the point: the
+    // value is `mantissa / 10^scale`. A negative scale means trailing zeros.
+    let (parts, scale) = value.as_bigint_and_exponent();
+    let negative = parts.sign() == Sign::Minus;
+    let mantissa = parts.abs();
+    let (integer, fraction, divisor) = if scale >= 0 {
+        let divisor = BigInt::from(10).pow(u32::try_from(scale).ok()?);
+        let whole = &mantissa / &divisor;
+        let rest = &mantissa % &divisor;
+        (whole, rest, divisor)
+    } else {
+        (
+            mantissa * BigInt::from(10).pow(u32::try_from(-scale).ok()?),
+            BigInt::zero(),
+            BigInt::one(),
+        )
+    };
+
+    let whole = integer_digits(&integer, base);
+    let mut text = String::new();
+    if negative {
+        text.push('-');
+    }
+    text.push_str(&whole);
+    if !fraction.is_zero() {
+        let places = digits.saturating_sub(whole.chars().count().max(1));
+        let mut rest = fraction;
+        let mut tail = String::new();
+        for _ in 0..places {
+            if rest.is_zero() {
+                break;
+            }
+            rest *= BigInt::from(base);
+            let digit = &rest / &divisor;
+            rest %= &divisor;
+            tail.push(radix_digit(digit.to_u32().unwrap_or(0)));
+        }
+        if !tail.is_empty() {
+            text.push('.');
+            text.push_str(&tail);
+        }
+    }
+    Some(text)
+}
+
+/// Decimal digits needed to determine `bits` correct binary digits, with a
+/// few extra digits so the last bit is not decided by a rounded decimal.
+fn decimal_digits(bits: usize) -> Option<usize> {
+    let significant = (f64::from(u32::try_from(bits).ok()?) * 0.30103).ceil() as usize;
+    significant.checked_add(10)
+}
+
+/// Repeated division, least significant digit first.
+fn integer_digits(value: &BigInt, base: u32) -> String {
+    if value.is_zero() {
+        return "0".to_owned();
+    }
+    let radix = BigInt::from(base);
+    let mut work = value.clone();
+    let mut reversed = Vec::new();
+    while !work.is_zero() {
+        let digit = (&work % &radix).to_u32().unwrap_or(0);
+        work /= &radix;
+        reversed.push(radix_digit(digit));
+    }
+    reversed.iter().rev().collect()
+}
+
+fn radix_digit(value: u32) -> char {
+    char::from_digit(value, 16).unwrap_or('0')
+}
+
+// ---------------------------------------------------------------------------
 // M4: Extended convert forms matching Maple help content
 // ---------------------------------------------------------------------------
 
@@ -1206,6 +1428,67 @@ mod tests {
             vec![Term::Op(OpKind::Div, vec![Term::Const("pi"), num(12)])],
         );
         assert_eq!(render(&to_radical(&sin), 10), "(-sqrt(2)+sqrt(6))/4");
+    }
+
+    #[test]
+    fn convert_base_rewrites_integers_and_digit_lists() {
+        let list = |digits: &[i128]| {
+            Term::Call("list".to_owned(), digits.iter().copied().map(num).collect())
+        };
+        let cases = [
+            (num(32), vec![num(16)], "[0, 2]"),
+            (num(17), vec![num(3)], "[2, 2, 1]"),
+            (num(0), vec![num(2)], "[0]"),
+            (num(-17), vec![num(3)], "[-2, -2, -1]"),
+            (list(&[2, 2, 1]), vec![num(3), num(10)], "[7, 1]"),
+            (list(&[0, 0, 0, 1]), vec![num(2), num(8)], "[0, 1]"),
+            (list(&[0, 1]), vec![num(8), num(16)], "[8]"),
+            (
+                list(&[0, 2]),
+                vec![num(16), num(2)],
+                "[0, 0, 0, 0, 0, 1]",
+            ),
+            (list(&[0, 2]), vec![num(16), num(32)], "[0, 1]"),
+        ];
+        for (input, bases, expected) in cases {
+            assert_eq!(
+                render(
+                    &convert_base(&input, &bases).expect("valid base conversion"),
+                    10
+                ),
+                expected
+            );
+        }
+        assert_eq!(render(&convert(&num(32), "base", Some("16")), 10), "[0, 2]");
+    }
+
+    #[test]
+    fn convert_binary_writes_numbers_with_binary_digits() {
+        assert_eq!(render(&convert_binary(&num(123), None), 10), "1111011");
+        assert_eq!(render(&convert_binary(&num(-5), None), 10), "-101");
+        assert_eq!(render(&convert(&num(123), "binary", None), 10), "1111011");
+        let decimal = Term::Num(Value::from_f64(12.34));
+        assert_eq!(render(&convert_binary(&decimal, None), 10), "1100.010101");
+        assert_eq!(
+            render(&convert_binary(&Term::Const("pi"), Some(53)), 10),
+            "11.001001000011111101101010100010001000010110100011000"
+        );
+        assert_eq!(
+            render(&convert_binary(&Term::Var("x".to_owned()), None), 10),
+            "x"
+        );
+    }
+
+    #[test]
+    fn convert_base_leaves_invalid_arguments_unevaluated() {
+        assert!(convert_base(&num(17), &[num(1)]).is_none());
+        assert!(convert_base(&Term::Var("x".to_owned()), &[num(2)]).is_none());
+        assert!(convert_base(
+            &Term::Call("list".to_owned(), vec![num(3)]),
+            &[num(3), num(10)]
+        )
+        .is_none());
+        assert!(convert_base(&num(17), &[num(10), num(2)]).is_some());
     }
 
     #[test]

@@ -4441,12 +4441,41 @@ fn normal_command(children: &[Term]) -> Option<Term> {
 /// `convert(expr, form[, var])` — rewrites `expr` into `form`, the way
 /// Maple's `convert` does.
 fn convert_command(children: &[Term]) -> Option<Term> {
+    // Maple quotes the form name in its help (`convert(n, 'base', beta)`);
+    // both the bare and quoted spellings select a conversion.
+    let form = match children.get(1) {
+        Some(Term::Var(name)) => name.as_str(),
+        Some(Term::Call(name, args)) if name == "uneval" => match args.as_slice() {
+            [Term::Var(name)] => name.as_str(),
+            _ => return None,
+        },
+        _ => return None,
+    };
+    if form == "base" {
+        if !(3..=4).contains(&children.len()) {
+            return None;
+        }
+        return crate::symbolic::convert::convert_base(&children[0], &children[2..]);
+    }
+    // `binary` takes an optional digit count rather than a variable, so its
+    // third argument is numeric (or a numeric string) instead of a name.
+    if form == "binary" {
+        if !(2..=3).contains(&children.len()) {
+            return None;
+        }
+        let digits = match children.get(2) {
+            Some(Term::Num(value)) => requested_digits(value),
+            Some(Term::Var(name)) => name.parse::<usize>().ok(),
+            _ => None,
+        };
+        return Some(crate::symbolic::convert::convert_binary(
+            &children[0],
+            digits,
+        ));
+    }
     if !(2..=3).contains(&children.len()) {
         return None;
     }
-    let Term::Var(form) = &children[1] else {
-        return None;
-    };
     let variable = match children.get(2) {
         Some(Term::Var(name)) => Some(name.as_str()),
         _ => None,
@@ -4456,6 +4485,17 @@ fn convert_command(children: &[Term]) -> Option<Term> {
         form,
         variable,
     ))
+}
+
+/// A positive integer passed as a `convert` precision argument.
+fn requested_digits(value: &Value) -> Option<usize> {
+    match value {
+        Value::Exact(rational) if rational.den == 1 && rational.num > 0 => {
+            usize::try_from(rational.num).ok()
+        }
+        Value::Float(number) if number.is_finite() && *number > 0.0 => Some(*number as usize),
+        _ => None,
+    }
 }
 
 fn charfcn_command(children: &[Term]) -> Option<Term> {

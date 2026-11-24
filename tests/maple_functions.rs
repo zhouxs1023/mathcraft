@@ -178,6 +178,8 @@ fn convert_partial_fractions_and_more() {
         "9+(7+(-3+x)*x)*x"
     );
     assert_eq!(symbolic("convert(1.25, rational)"), "5/4");
+    assert_eq!(symbolic("convert(32, base, 16)"), "[0, 2]");
+    assert_eq!(symbolic("convert([2,2,1], base, 3, 10)"), "[7, 1]");
 }
 
 #[test]

@@ -451,7 +451,7 @@ These are the most important compatibility issues to fix or document.
 - [x] **Inert `Gcd`**: `mod`/`modp1` GCDs over `GF(p)` or a single `RootOf` extension, `evala` GCDs over a quadratic algebraic/radical extension, and `s`/`t` cofactor assignment only on success (§1.1, §1.7).
 - [x] **`modp1` data-structure API**: conversion, construction, queries, arithmetic, division/GCD, roots and factorization over `Z_n[x]`, plus `Det`/`Smith`/`Chrem` over matrix and list literals, with field-dependent commands refusing composite moduli (§1.7).
 - [ ] **Simplification**: `radnormal`, `rationalize`, `evalc`.
-- [ ] **`convert`**: `sincos`, `expln`, `phase`, `polar`, `fullparfrac`, `Laplace`, `Fourier`, `list`, `set`, `base`, `binary`, `decimal`, `bytes`, `Matrix`, `Vector`.
+- [ ] **`convert`**: `sincos`, `expln`, `phase`, `fullparfrac`, `Laplace`, `Fourier`, `list`, `set`, `decimal`, `bytes`, `Matrix`, `Vector`. (`base`, `binary`, `polar` and several other forms are already wired.)
 - [ ] **Linear algebra**: canonical `Rank`, `RowSpace`, `ColumnSpace`, `Adjoint`, `HermitianTranspose`, `JordanForm`, `LUDecomposition`, `QRDecomposition`, `SingularValues`, `LeastSquares`, `MatrixExponential`, symbolic matrices.
 - [ ] **`LinearAlgebra` package**: `with(LinearAlgebra)`, package-qualified calls, matrix indexing/slicing.
 - [ ] **Number theory package**: divisor/factorization subset done (`phi`, `tau`, `sigma`, `SumOfDivisors`, `mobius`, `divisors`, `ifactors`); quadratic symbols, `primroot`, `order`, `lambda`, `msqrt`, `mroot`, `bernoulli`, `euler`, `fibonacci`, and `numbpart` are also wired; `catalan` and `combinat` partition construction are still missing.

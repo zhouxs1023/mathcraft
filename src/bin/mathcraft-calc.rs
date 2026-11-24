@@ -444,6 +444,10 @@ Symbols
     convert(x^3-3*x^2+7*x+9, horner, x) -> 9+(7+(-3+x)*x)*x
     convert(x*y+x+3, horner, x) -> 3+(1+y)*x
     convert(1.25, rational) -> 5/4
+    convert(17, base, 3) -> [2, 2, 1]      (least significant digit first)
+    convert([2,2,1], base, 3, 10) -> [7, 1]
+    convert(123, binary) -> 1111011
+    convert(12.34, binary) -> 1100.010101   (optional third arg: digit count)
   `x=2` on its own is an equation (`5=2` stays `5=2`), while a lone name
   on the left assigns, just like `:=`.
 

@@ -2659,6 +2659,41 @@ fn convert_rewrites_expressions_the_way_maple_does() {
     assert_eq!(eval("convert(x,frobnicate)"), "x");
 }
 
+#[test]
+fn convert_base_converts_between_radices() {
+    // Decimal integers to any base; the answer is least significant first.
+    assert_eq!(eval("convert(32, base, 16)"), "[0, 2]");
+    assert_eq!(eval("convert(17, base, 3)"), "[2, 2, 1]");
+    assert_eq!(eval("convert(0, base, 2)"), "[0]");
+    assert_eq!(eval("convert(17, 'base', 3)"), "[2, 2, 1]");
+    // A digit list starts in the base named right after `base`.
+    assert_eq!(eval("convert([2,2,1], base, 3, 10)"), "[7, 1]");
+    assert_eq!(eval("convert([0,0,0,1], base, 2, 8)"), "[0, 1]");
+    assert_eq!(eval("convert([0,1], base, 8, 16)"), "[8]");
+    assert_eq!(eval("convert([0,2], base, 16, 2)"), "[0, 0, 0, 0, 0, 1]");
+    assert_eq!(eval("convert([0,2], base, 16, 32)"), "[0, 1]");
+    // Unsupported bases and digits leave the call unevaluated.
+    assert_eq!(eval("convert(17, base, 1)"), "convert(17, base, 1)");
+    assert_eq!(
+        eval("convert([3], base, 3, 10)"),
+        "convert([3], base, 3, 10)"
+    );
+}
+
+#[test]
+fn convert_binary_writes_decimal_numbers_in_base_two() {
+    assert_eq!(eval("convert(123, binary)"), "1111011");
+    assert_eq!(eval("convert(-5, binary)"), "-101");
+    assert_eq!(eval("convert(12.34, binary)"), "1100.010101");
+    assert_eq!(eval("convert(123, 'binary')"), "1111011");
+    assert_eq!(eval("convert(5, binary, 8)"), "101");
+    assert_eq!(
+        eval("convert(pi, binary, 53)"),
+        "11.001001000011111101101010100010001000010110100011000"
+    );
+    assert_eq!(eval("convert(x, binary)"), "x");
+}
+
 // ---------------------------------------------------------------------------
 // Containers, relations and the assumption system
 // ---------------------------------------------------------------------------

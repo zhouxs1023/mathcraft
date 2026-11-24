@@ -103,6 +103,24 @@ pub fn render(term: &Term, default_digits: usize) -> Option<String> {
     }
 }
 
+/// Evaluates `term` to a real decimal carrying `digits` significant digits.
+///
+/// The radix conversions need more digits than an `f64` can carry — for example
+/// `convert(pi, binary, 53)` asks for 53 binary places. The term is wrapped in
+/// `evalf` so the same high-precision evaluator the calculator uses is reached,
+/// including constants and functions. A free symbol or a complex result has no
+/// real decimal and answers `None`.
+#[must_use]
+pub fn to_decimal(term: &Term, digits: usize) -> Option<BigDecimal> {
+    let request = Term::Num(Value::from_int(i128::try_from(digits).unwrap_or(i128::MAX)));
+    let value = evaluate(
+        &Term::Call("evalf".to_owned(), vec![term.clone(), request]),
+        digits,
+    )
+    .ok()?;
+    value.im.is_zero().then_some(value.re)
+}
+
 /// The significant digits `term` asks `evalf` for, or `default` when it never
 /// mentions `evalf`.
 ///
