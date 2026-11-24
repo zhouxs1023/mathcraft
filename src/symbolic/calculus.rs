@@ -4396,13 +4396,16 @@ fn full_simplify(term: Term) -> Term {
 // combine
 // ---------------------------------------------------------------------------
 
-/// `combine(f)` — folds sums of logarithms, products of exponentials, and
-/// products of sines and cosines back together.
+/// `combine(f[, opt])` — folds trig/log/exp products and, with the
+/// `conjugate` option, pushes `conjugate` over products/sums/powers.
 fn combine(children: &[Term]) -> Option<Term> {
-    if children.len() != 1 {
-        return None;
+    match children {
+        [expr] => Some(crate::symbolic::combine::combine(expr)),
+        [expr, Term::Var(option)] if option == "conjugate" => {
+            Some(crate::symbolic::combine::combine_conjugate(expr))
+        }
+        _ => None,
     }
-    Some(crate::symbolic::combine::combine(&children[0]))
 }
 
 // ---------------------------------------------------------------------------

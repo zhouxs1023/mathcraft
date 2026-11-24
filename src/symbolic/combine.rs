@@ -437,3 +437,66 @@ fn term_eq(left: &Term, right: &Term) -> bool {
 fn terms_eq(left: &[Term], right: &[Term]) -> bool {
     left.len() == right.len() && left.iter().zip(right).all(|(a, b)| term_eq(a, b))
 }
+
+// ---------------------------------------------------------------------------
+// combine(expr, conjugate)
+// ---------------------------------------------------------------------------
+
+/// `combine(expr, conjugate)` — folds products, sums and powers of conjugates
+/// into a single conjugate where the argument is real-free in the obvious way.
+/// This is a structural rewrite: `conjugate(x)*conjugate(y)` -> `conjugate(x*y)`.
+pub fn combine_conjugate(term: &Term) -> Term {
+    let term = match term {
+        Term::Op(op, args) => Term::Op(*op, args.iter().map(combine_conjugate).collect()),
+        Term::Call(func, args) => Term::Call(func.clone(), args.iter().map(combine_conjugate).collect()),
+        _ => term.clone(),
+    };
+    fold_conjugate(&term).unwrap_or(term)
+}
+
+fn fold_conjugate(term: &Term) -> Option<Term> {
+    match term {
+        Term::Op(OpKind::Mul, args) => {
+            let mut inner = Vec::with_capacity(args.len());
+            for arg in args {
+                let Term::Call(name, conj_args) = arg else { return None; };
+                if name != "conjugate" || conj_args.len() != 1 {
+                    return None;
+                }
+                inner.push(conj_args[0].clone());
+            }
+            Some(Term::Call(
+                "conjugate".to_owned(),
+                vec![Term::Op(OpKind::Mul, inner)],
+            ))
+        }
+        Term::Op(OpKind::Add, args) => {
+            let mut inner = Vec::with_capacity(args.len());
+            for arg in args {
+                let Term::Call(name, conj_args) = arg else { return None; };
+                if name != "conjugate" || conj_args.len() != 1 {
+                    return None;
+                }
+                inner.push(conj_args[0].clone());
+            }
+            Some(Term::Call(
+                "conjugate".to_owned(),
+                vec![Term::Op(OpKind::Add, inner)],
+            ))
+        }
+        Term::Op(OpKind::Pow, args) if args.len() == 2 => {
+            let Term::Call(name, conj_args) = &args[0] else { return None; };
+            if name != "conjugate" || conj_args.len() != 1 {
+                return None;
+            }
+            Some(Term::Call(
+                "conjugate".to_owned(),
+                vec![Term::Op(
+                    OpKind::Pow,
+                    vec![conj_args[0].clone(), args[1].clone()],
+                )],
+            ))
+        }
+        _ => None,
+    }
+}

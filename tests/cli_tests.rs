@@ -2544,6 +2544,18 @@ fn convert_root_of_rewrites_radicals_and_i() {
 }
 
 #[test]
+fn combine_conjugate_folds_products_and_sums() {
+    assert_eq!(
+        eval("combine(conjugate(x)*conjugate(y), conjugate)"),
+        "conjugate(x*y)"
+    );
+    assert_eq!(
+        eval("combine(conjugate(x)+conjugate(y), conjugate)"),
+        "conjugate(x+y)"
+    );
+}
+
+#[test]
 fn charfcn_reports_membership_for_sets_and_ranges() {
     assert_eq!(eval("charfcn({1,2,3},2)"), "1");
     assert_eq!(eval("charfcn({1,2,3},4)"), "0");
