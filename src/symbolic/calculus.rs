@@ -4457,6 +4457,9 @@ fn convert_command(children: &[Term]) -> Option<Term> {
         }
         return crate::symbolic::convert::convert_base(&children[0], &children[2..]);
     }
+    if form == "units" {
+        return crate::symbolic::convert::convert_units(children);
+    }
     // `float` takes an optional digit count rather than a variable.
     if form == "float" || form == "sfloat" {
         if !(2..=3).contains(&children.len()) {

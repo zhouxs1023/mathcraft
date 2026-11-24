@@ -2730,6 +2730,34 @@ fn convert_octal_writes_non_negative_numbers() {
 }
 
 #[test]
+fn convert_units_multiplies_by_exact_factors() {
+    assert_eq!(
+        eval("convert(100.0, 'units', 'ft', 'm')"),
+        "30.48000000"
+    );
+    assert_eq!(
+        eval("convert(46145, units, yards, kilometers)"),
+        "10548747/250000"
+    );
+    assert_eq!(
+        eval("convert(120, units, W, hp)"),
+        "2000000000000000/12428331193037837"
+    );
+    assert_eq!(
+        eval("convert(1, units, permittivityAtomic, 1, 'energy'=true)"),
+        "1"
+    );
+    assert_eq!(
+        eval("convert(5*Unit(N*m/radius), units, N*m, 'symbolic'=true)"),
+        "5*Unit(N*m)"
+    );
+    assert_eq!(
+        eval("convert(1, units, m, s)"),
+        "convert(1, units, m, s)"
+    );
+}
+
+#[test]
 fn convert_float_uses_maple_significant_digits() {
     assert_eq!(eval("convert(1/2, float)"), "0.5000000000");
     assert_eq!(eval("convert(Pi, float)"), "3.141592654");

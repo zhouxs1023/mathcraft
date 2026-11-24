@@ -454,6 +454,7 @@ Symbols
     convert(Pi, float, 3) -> 3.14
     convert(123456, hex) -> 1E240
     convert(12345, octal) -> 30071
+    convert(100.0, 'units', 'ft', 'm') -> 30.48000000
   `x=2` on its own is an equation (`5=2` stays `5=2`), while a lone name
   on the left assigns, just like `:=`.
 

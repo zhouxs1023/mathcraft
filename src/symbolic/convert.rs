@@ -27,6 +27,8 @@
 //! convert(100, hexadecimal)             -> 64
 //! convert(12345, octal)                 -> 30071
 //! convert(12.34, octal, 8)              -> 14.256050
+//! convert(100.0, units, ft, m)           -> 30.48000000
+//! convert(46145, units, yards, km)       -> 10548747/250000
 //! ```
 //!
 //! The answer is wrapped in the `collect` marker the printer reads
@@ -34,7 +36,7 @@
 //! printer would factor `cos(x)*tan(x)+cos(x)` straight back into
 //! `cos(x)*(tan(x)+1)`.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use bigdecimal::num_bigint::{BigInt, Sign};
 use bigdecimal::num_traits::{One, Signed, ToPrimitive, Zero};
@@ -1484,6 +1486,367 @@ pub fn convert_octal(term: &Term, digits: Option<usize>) -> Term {
 }
 
 // ---------------------------------------------------------------------------
+// units: multiplication by an exact conversion factor
+// ---------------------------------------------------------------------------
+
+/// A unit expressed as rational factors of base dimensions.
+#[derive(Clone, Debug)]
+struct UnitFactor {
+    dimensions: BTreeMap<String, i32>,
+    factor: Rat,
+}
+
+impl UnitFactor {
+    fn plain() -> Self {
+        Self {
+            dimensions: BTreeMap::new(),
+            factor: Rat::from_int(1),
+        }
+    }
+}
+
+fn unit_rat(numerator: i128, denominator: i128) -> Rat {
+    Rat::new(numerator, denominator).expect("literal unit factor")
+}
+
+fn base_unit(dimension: &str, factor: Rat) -> UnitFactor {
+    let mut dimensions = BTreeMap::new();
+    dimensions.insert(dimension.to_owned(), 1);
+    UnitFactor {
+        dimensions,
+        factor,
+    }
+}
+
+fn derived_unit(parts: &[(&str, i32)], factor: Rat) -> UnitFactor {
+    let mut dimensions = BTreeMap::new();
+    for (name, exponent) in parts {
+        dimensions.insert((*name).to_owned(), *exponent);
+    }
+    UnitFactor {
+        dimensions,
+        factor,
+    }
+}
+
+fn merge_dimensions(
+    left: &BTreeMap<String, i32>,
+    right: &BTreeMap<String, i32>,
+    sign: i32,
+) -> Option<BTreeMap<String, i32>> {
+    let mut out = left.clone();
+    for (name, exponent) in right {
+        let step = exponent.checked_mul(sign)?;
+        let combined = out.get(name).copied().unwrap_or(0).checked_add(step)?;
+        if combined == 0 {
+            out.remove(name);
+        } else {
+            out.insert(name.clone(), combined);
+        }
+    }
+    Some(out)
+}
+
+fn multiply_units(left: &UnitFactor, right: &UnitFactor) -> Option<UnitFactor> {
+    Some(UnitFactor {
+        dimensions: merge_dimensions(&left.dimensions, &right.dimensions, 1)?,
+        factor: left.factor.mul(right.factor)?,
+    })
+}
+
+fn divide_units(left: &UnitFactor, right: &UnitFactor) -> Option<UnitFactor> {
+    Some(UnitFactor {
+        dimensions: merge_dimensions(&left.dimensions, &right.dimensions, -1)?,
+        factor: left.factor.div(right.factor)?,
+    })
+}
+
+fn power_unit(unit: &UnitFactor, exponent: i128) -> Option<UnitFactor> {
+    let exponent = i32::try_from(exponent).ok()?;
+    let mut dimensions = BTreeMap::new();
+    for (name, power) in &unit.dimensions {
+        let powered = power.checked_mul(exponent)?;
+        if powered != 0 {
+            dimensions.insert(name.clone(), powered);
+        }
+    }
+    Some(UnitFactor {
+        dimensions,
+        factor: unit.factor.pow_int(i64::from(exponent))?,
+    })
+}
+
+fn energy_dimensions() -> BTreeMap<String, i32> {
+    derived_unit(&[("length", 2), ("mass", 1), ("time", -2)], Rat::from_int(1)).dimensions
+}
+
+/// Looks up a unit by name, abbreviation, or symbol.
+fn lookup_unit(name: &str, symbolic: bool) -> Option<UnitFactor> {
+    let known = match name {
+        "m" | "meter" | "metre" | "meters" | "metres" => {
+            Some(base_unit("length", Rat::from_int(1)))
+        }
+        "cm" | "centimeter" | "centimetre" | "centimeters" | "centimetres" => {
+            Some(base_unit("length", unit_rat(1, 100)))
+        }
+        "mm" | "millimeter" | "millimetre" | "millimeters" | "millimetres" => {
+            Some(base_unit("length", unit_rat(1, 1000)))
+        }
+        "km" | "kilometer" | "kilometre" | "kilometers" | "kilometres" => {
+            Some(base_unit("length", Rat::from_int(1000)))
+        }
+        "ft" | "foot" | "feet" => Some(base_unit("length", unit_rat(381, 1250))),
+        "in" | "inch" | "inches" => Some(base_unit("length", unit_rat(127, 5000))),
+        "yd" | "yard" | "yards" => Some(base_unit("length", unit_rat(1143, 1250))),
+        "mi" | "mile" | "miles" => Some(base_unit("length", unit_rat(201168, 125))),
+        "kg" | "kilogram" | "kilograms" => Some(base_unit("mass", Rat::from_int(1))),
+        "g" | "gram" | "grams" => Some(base_unit("mass", unit_rat(1, 1000))),
+        "lb" | "pound" | "pounds" => Some(base_unit("mass", unit_rat(45359237, 100000000))),
+        "s" | "sec" | "second" | "seconds" => Some(base_unit("time", Rat::from_int(1))),
+        "min" | "minute" | "minutes" => Some(base_unit("time", Rat::from_int(60))),
+        "h" | "hr" | "hour" | "hours" => Some(base_unit("time", Rat::from_int(3600))),
+        "N" | "n" | "newton" | "newtons" => Some(derived_unit(
+            &[("length", 1), ("mass", 1), ("time", -2)],
+            Rat::from_int(1),
+        )),
+        "J" | "j" | "joule" | "joules" => Some(derived_unit(
+            &[("length", 2), ("mass", 1), ("time", -2)],
+            Rat::from_int(1),
+        )),
+        "W" | "w" | "watt" | "watts" => Some(derived_unit(
+            &[("length", 2), ("mass", 1), ("time", -3)],
+            Rat::from_int(1),
+        )),
+        "hp" | "horsepower" => Some(derived_unit(
+            &[("length", 2), ("mass", 1), ("time", -3)],
+            // Maple's mechanical horsepower: 745.69987158227022 watts.
+            unit_rat(74569987158227022, 100000000000000),
+        )),
+        "K" | "k" | "kelvin" | "degC" | "celsius" => {
+            Some(base_unit("temperature", Rat::from_int(1)))
+        }
+        "permittivityAtomic" | "permittivityatomic" => Some(UnitFactor {
+            dimensions: energy_dimensions()
+                .into_iter()
+                .map(|(name, exponent)| (name, -exponent))
+                .collect(),
+            factor: Rat::from_int(1),
+        }),
+        _ => None,
+    };
+    known.or_else(|| {
+        if symbolic {
+            // `symbolic=true` drops annotations such as `radius`.
+            Some(UnitFactor::plain())
+        } else {
+            None
+        }
+    })
+}
+
+fn unit_name(term: &Term) -> Option<String> {
+    match term {
+        Term::Var(name) => Some(name.clone()),
+        Term::Call(marker, args) if marker == "uneval" || marker == "__string" => {
+            match args.first() {
+                Some(Term::Var(name)) => Some(name.clone()),
+                _ => None,
+            }
+        }
+        _ => None,
+    }
+}
+
+fn exact_integer(term: &Term) -> Option<i128> {
+    match collapse(term).ok().flatten()? {
+        Value::Exact(rational) if rational.den == 1 => Some(rational.num),
+        _ => None,
+    }
+}
+
+fn is_numeric_term(term: &Term) -> bool {
+    matches!(collapse(term), Ok(Some(_)))
+}
+
+fn unit_expr(term: &Term, symbolic: bool) -> Option<UnitFactor> {
+    match term {
+        Term::Num(_) if exact_integer(term) == Some(1) => Some(UnitFactor::plain()),
+        Term::Var(_) => lookup_unit(&unit_name(term)?, symbolic),
+        Term::Call(name, _) if name == "uneval" || name == "__string" => {
+            lookup_unit(&unit_name(term)?, symbolic)
+        }
+        Term::Call(name, args) if name == "Unit" && args.len() == 1 => {
+            unit_expr(&args[0], symbolic)
+        }
+        Term::Op(OpKind::Mul, args) => args
+            .iter()
+            .try_fold(UnitFactor::plain(), |acc, arg| {
+                let next = unit_expr(arg, symbolic)?;
+                multiply_units(&acc, &next)
+            }),
+        Term::Op(OpKind::Div, args) if args.len() == 2 => {
+            let numerator = unit_expr(&args[0], symbolic)?;
+            let denominator = unit_expr(&args[1], symbolic)?;
+            divide_units(&numerator, &denominator)
+        }
+        Term::Op(OpKind::Pow, args) if args.len() == 2 => {
+            let base = unit_expr(&args[0], symbolic)?;
+            power_unit(&base, exact_integer(&args[1])?)
+        }
+        _ => None,
+    }
+}
+
+fn collect_unit_mul(
+    term: &Term,
+    symbolic: bool,
+    numbers: &mut Vec<Term>,
+    units: &mut Vec<Term>,
+) {
+    match term {
+        Term::Op(OpKind::Mul, args) => {
+            for arg in args {
+                collect_unit_mul(arg, symbolic, numbers, units);
+            }
+        }
+        _ if is_numeric_term(term) => numbers.push(term.clone()),
+        _ => units.push(term.clone()),
+    }
+}
+
+/// Splits `5*Unit('cm')` into its numeric value and its unit.
+fn split_unitized(term: &Term, symbolic: bool) -> Option<(Term, UnitFactor)> {
+    let mut numbers = Vec::new();
+    let mut units = Vec::new();
+    collect_unit_mul(term, symbolic, &mut numbers, &mut units);
+    if units.is_empty() {
+        return None;
+    }
+    let value = match numbers.as_slice() {
+        [] => num(1),
+        [only] => only.clone(),
+        many => Term::Op(OpKind::Mul, many.to_vec()),
+    };
+    let unit = units.iter().try_fold(UnitFactor::plain(), |acc, item| {
+        let next = unit_expr(item, symbolic)?;
+        multiply_units(&acc, &next)
+    })?;
+    Some((value, unit))
+}
+
+fn contains_unit(term: &Term) -> bool {
+    match term {
+        Term::Call(name, _) if name == "Unit" => true,
+        Term::Op(_, args) | Term::Call(_, args) => args.iter().any(contains_unit),
+        _ => false,
+    }
+}
+
+fn option_bool(term: &Term, key: &str) -> Option<bool> {
+    let Term::Call(name, args) = term else {
+        return None;
+    };
+    if name != "eq" || args.len() != 2 || unit_name(&args[0])?.as_str() != key {
+        return None;
+    }
+    match &args[1] {
+        Term::Var(value) if value == "true" => Some(true),
+        Term::Var(value) if value == "false" => Some(false),
+        _ => None,
+    }
+}
+
+fn energy_convertible(dimensions: &BTreeMap<String, i32>) -> bool {
+    let energy = energy_dimensions();
+    let inverse: BTreeMap<_, _> = energy
+        .iter()
+        .map(|(name, exponent)| (name.clone(), -exponent))
+        .collect();
+    *dimensions == energy || *dimensions == inverse
+}
+
+fn scaled_value(value: &Term, factor: &Rat) -> Option<Term> {
+    match collapse(value).ok().flatten()? {
+        Value::Exact(rational) => rational
+            .mul(*factor)
+            .map(|exact| Term::Num(Value::Exact(exact))),
+        Value::Float(number) => {
+            let product = number * factor.to_f64();
+            if !product.is_finite() {
+                return None;
+            }
+            let decimal =
+                crate::symbolic::bigfloat::to_decimal(&Term::Num(Value::from_f64(product)), MAPLE_DIGITS)?;
+            format_decimal_value(&decimal, MAPLE_DIGITS).map(Term::Var)
+        }
+        _ => None,
+    }
+}
+
+fn attach_unit(value: Term, target: &Term) -> Term {
+    let unit = match target {
+        Term::Call(name, _) if name == "Unit" => target.clone(),
+        _ => Term::Call("Unit".to_owned(), vec![target.clone()]),
+    };
+    if value == num(1) {
+        unit
+    } else {
+        Term::Op(OpKind::Mul, vec![value, unit])
+    }
+}
+
+/// `convert(expr, 'units', from, to[, options])` and the shorter form where
+/// `expr` already carries a `Unit(...)`.
+///
+/// The factor table is exact, so integer inputs keep Maple's rational answers;
+/// decimal inputs are printed with Maple's ten significant digits. `energy=true`
+/// permits conversion to `1`, and `symbolic=true` ignores annotations such as
+/// `radius` inside a compound unit. Unsupported units or dimensions leave the
+/// call unevaluated.
+#[must_use]
+pub fn convert_units(args: &[Term]) -> Option<Term> {
+    if args.len() < 4 || unit_name(&args[1])?.as_str() != "units" {
+        return None;
+    }
+    let symbolic = args
+        .iter()
+        .filter_map(|arg| option_bool(arg, "symbolic"))
+        .last()
+        .unwrap_or(false);
+    let energy = args
+        .iter()
+        .filter_map(|arg| option_bool(arg, "energy"))
+        .last()
+        .unwrap_or(false);
+
+    let attached = contains_unit(&args[0]);
+    let (value, from, target) = if attached {
+        let (value, from) = split_unitized(&args[0], symbolic)?;
+        (value, from, args.get(2)?)
+    } else {
+        (
+            args[0].clone(),
+            unit_expr(&args[2], symbolic)?,
+            args.get(3)?,
+        )
+    };
+    let to = unit_expr(target, symbolic)?;
+    let factor = if from.dimensions == to.dimensions {
+        from.factor.div(to.factor)?
+    } else if energy && exact_integer(target) == Some(1) && energy_convertible(&from.dimensions) {
+        from.factor
+    } else {
+        return None;
+    };
+    let scaled = scaled_value(&value, &factor)?;
+    Some(if attached {
+        attach_unit(scaled, target)
+    } else {
+        scaled
+    })
+}
+
+// ---------------------------------------------------------------------------
 // decimal: a numeral in another base read back into base ten
 // ---------------------------------------------------------------------------
 
@@ -1903,6 +2266,76 @@ mod tests {
             "12",
             "an unusable base leaves the call alone"
         );
+    }
+
+    #[test]
+    fn convert_units_multiplies_exact_factors() {
+        let quoted = |text: &str| {
+            Term::Call("uneval".to_owned(), vec![Term::Var(text.to_owned())])
+        };
+        let name = |text: &str| Term::Var(text.to_owned());
+        let option = |key: &str, value: &str| {
+            Term::Call(
+                "eq".to_owned(),
+                vec![quoted(key), Term::Var(value.to_owned())],
+            )
+        };
+        let float = |value: f64| Term::Num(Value::from_f64(value));
+
+        let feet_to_metres = convert_units(&[
+            float(100.0),
+            quoted("units"),
+            quoted("ft"),
+            quoted("m"),
+        ])
+        .expect("feet to metres");
+        assert_eq!(render(&feet_to_metres, 10), "30.48000000");
+
+        let yards_to_km = convert_units(&[
+            num(46145),
+            name("units"),
+            name("yards"),
+            name("kilometers"),
+        ])
+        .expect("yards to kilometres");
+        assert_eq!(render(&yards_to_km, 10), "10548747/250000");
+
+        let watts_to_horsepower = convert_units(&[
+            num(120),
+            name("units"),
+            name("W"),
+            name("hp"),
+        ])
+        .expect("watts to horsepower");
+        assert_eq!(
+            render(&watts_to_horsepower, 10),
+            "2000000000000000/12428331193037837"
+        );
+
+        let atomic = convert_units(&[
+            num(1),
+            name("units"),
+            name("permittivityAtomic"),
+            num(1),
+            option("energy", "true"),
+        ])
+        .expect("energy option");
+        assert_eq!(render(&atomic, 10), "1");
+
+        let annotated = Term::Call(
+            "Unit".to_owned(),
+            vec![div(mul(name("N"), name("m")), name("radius"))],
+        );
+        let symbolic = convert_units(&[
+            mul(num(5), annotated),
+            name("units"),
+            mul(name("N"), name("m")),
+            option("symbolic", "true"),
+        ])
+        .expect("symbolic option");
+        assert_eq!(render(&symbolic, 10), "5*Unit(N*m)");
+
+        assert!(convert_units(&[num(1), name("units"), name("m"), name("s")]).is_none());
     }
 
     #[test]
