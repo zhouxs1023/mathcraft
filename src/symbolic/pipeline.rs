@@ -359,6 +359,7 @@ pub fn collapse(term: &Term) -> Result<Option<Value>, String> {
                         | "normal"
                         | "convert"
                          | "polar"
+                         | "charfcn"
                         | "diff"
                         | "int"
                         | "series"

@@ -67,6 +67,7 @@ pub fn command(name: &str, children: &[Term]) -> Option<Term> {
         "normal" => normal_command(children),
         "convert" => convert_command(children),
         "polar" => polar_command(children),
+        "charfcn" => charfcn_command(children),
         "discont" => discont_command(children),
         "fdiscont" => fdiscont_command(children),
         "iscont" => iscont_command(children),
@@ -4452,6 +4453,44 @@ fn convert_command(children: &[Term]) -> Option<Term> {
         form,
         variable,
     ))
+}
+
+fn charfcn_command(children: &[Term]) -> Option<Term> {
+    let [set, point] = children else {
+        return None;
+    };
+    if let Term::Call(name, bounds) = set
+        && name == ".."
+        && bounds.len() == 2
+    {
+        let Some(value) = value_of(point) else {
+            return Some(Term::Call("charfcn".to_owned(), children.to_vec()));
+        };
+        let Some(lo) = value_of(&bounds[0]) else {
+            return Some(Term::Call("charfcn".to_owned(), children.to_vec()));
+        };
+        let Some(hi) = value_of(&bounds[1]) else {
+            return Some(Term::Call("charfcn".to_owned(), children.to_vec()));
+        };
+        let inside = lo.to_f64() <= value.to_f64() && value.to_f64() <= hi.to_f64();
+        return Some(Term::Num(Value::from_int(i128::from(inside))));
+    }
+    let elements = match set {
+        Term::Call(name, items) if name == "set" || name == "list" => items.as_slice(),
+        _ => return Some(Term::Call("charfcn".to_owned(), children.to_vec())),
+    };
+    let Some(point_value) = value_of(point) else {
+        return Some(Term::Call("charfcn".to_owned(), children.to_vec()));
+    };
+    for element in elements {
+        let Some(element_value) = value_of(element) else {
+            return Some(Term::Call("charfcn".to_owned(), children.to_vec()));
+        };
+        if element_value == point_value {
+            return Some(Term::Num(Value::from_int(1)));
+        }
+    }
+    Some(Term::Num(Value::from_int(0)))
 }
 
 /// `polar(expr)` — the two-argument polar representation.

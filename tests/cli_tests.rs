@@ -2544,6 +2544,15 @@ fn convert_root_of_rewrites_radicals_and_i() {
 }
 
 #[test]
+fn charfcn_reports_membership_for_sets_and_ranges() {
+    assert_eq!(eval("charfcn({1,2,3},2)"), "1");
+    assert_eq!(eval("charfcn({1,2,3},4)"), "0");
+    assert_eq!(eval("charfcn(1..3,2)"), "1");
+    assert_eq!(eval("charfcn(1..3,5)"), "0");
+    assert_eq!(eval("charfcn({1,2,3},x)"), "charfcn({1, 2, 3}, x)");
+}
+
+#[test]
 fn convert_radical_handles_rootof_and_trig_constants() {
     assert_eq!(eval("convert(RootOf(_Z^2-2,index=1), radical)"), "sqrt(2)");
     assert_eq!(eval("convert(RootOf(_Z^2+1,index=1), radical)"), "I");
