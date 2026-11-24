@@ -2711,6 +2711,16 @@ fn convert_decimal_reads_numerals_in_other_bases() {
     assert_eq!(eval(r#"convert("abc", decimal, 16)"#), "2748");
 }
 
+#[test]
+fn convert_float_uses_maple_significant_digits() {
+    assert_eq!(eval("convert(1/2, float)"), "0.5000000000");
+    assert_eq!(eval("convert(Pi, float)"), "3.141592654");
+    assert_eq!(eval("convert(Pi, float, 3)"), "3.14");
+    assert_eq!(eval("convert(sin(1), float)"), "0.8414709848");
+    assert_eq!(eval("convert(Pi, sfloat)"), "3.141592654");
+    assert_eq!(eval("convert(x, float)"), "x");
+}
+
 // ---------------------------------------------------------------------------
 // Containers, relations and the assumption system
 // ---------------------------------------------------------------------------

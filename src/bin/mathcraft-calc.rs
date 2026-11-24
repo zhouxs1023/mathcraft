@@ -450,6 +450,8 @@ Symbols
     convert(12.34, binary) -> 1100.010101   (optional third arg: digit count)
     convert(101, decimal, binary) -> 5
     convert(\"1A.C\", decimal, hex) -> 26.75000000
+    convert(1/2, float) -> 0.5000000000
+    convert(Pi, float, 3) -> 3.14
   `x=2` on its own is an equation (`5=2` stays `5=2`), while a lone name
   on the left assigns, just like `:=`.
 

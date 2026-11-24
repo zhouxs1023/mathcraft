@@ -21,6 +21,8 @@
 //! convert(12.34, binary)               -> 1100.010101
 //! convert("1A.C", decimal, hex)         -> 26.75000000
 //! convert("1A.C", decimal, 16)          -> 26.75000000
+//! convert(1/2, float)                   -> 0.5000000000
+//! convert(Pi, float, 3)                 -> 3.14
 //! ```
 //!
 //! The answer is wrapped in the `collect` marker the printer reads
@@ -67,6 +69,7 @@ pub fn convert(term: &Term, form: &str, variable: Option<&str>) -> Term {
             || term.clone(),
             |base| convert_decimal(term, &Term::Var(base.to_owned())),
         ),
+        "float" | "sfloat" => convert_float(term, variable.and_then(|name| name.parse().ok())),
         "MeijerG" => pin(to_meijer_g(term)),
         "ModifiedMeijerG" => pin(to_modified_meijer_g(term)),
         "Degrees" => pin(to_degrees(term)),
@@ -1393,6 +1396,23 @@ fn round_div(numerator: &BigInt, denominator: &BigInt) -> BigInt {
 }
 
 // ---------------------------------------------------------------------------
+// float: the arbitrary-precision value written as a Maple software float
+// ---------------------------------------------------------------------------
+
+/// `convert(expr, float[, digits])` and the identical `sfloat` spelling.
+///
+/// The value is evaluated through the same high-precision path as `evalf`, then
+/// printed with Maple's significant-digit rules. Keeping the text as a variable
+/// preserves the trailing zeros a software float carries (`0.5000000000`).
+#[must_use]
+pub fn convert_float(term: &Term, digits: Option<usize>) -> Term {
+    let digits = digits.unwrap_or(MAPLE_DIGITS);
+    crate::symbolic::bigfloat::to_decimal(term, digits)
+        .and_then(|value| format_decimal_value(&value, digits))
+        .map_or_else(|| term.clone(), Term::Var)
+}
+
+// ---------------------------------------------------------------------------
 // decimal: a numeral in another base read back into base ten
 // ---------------------------------------------------------------------------
 
@@ -1715,6 +1735,28 @@ mod tests {
         );
         assert_eq!(
             render(&convert_binary(&Term::Var("x".to_owned()), None), 10),
+            "x"
+        );
+    }
+
+    #[test]
+    fn convert_float_uses_the_requested_precision() {
+        let half = div(num(1), num(2));
+        assert_eq!(render(&convert_float(&half, None), 10), "0.5000000000");
+        assert_eq!(
+            render(&convert_float(&Term::Const("pi"), None), 10),
+            "3.141592654"
+        );
+        assert_eq!(
+            render(&convert_float(&Term::Const("pi"), Some(3)), 10),
+            "3.14"
+        );
+        assert_eq!(
+            render(&convert_float(&Term::Call("sin".to_owned(), vec![num(1)]), None), 10),
+            "0.8414709848"
+        );
+        assert_eq!(
+            render(&convert_float(&Term::Var("x".to_owned()), None), 10),
             "x"
         );
     }
