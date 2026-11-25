@@ -3,9 +3,9 @@
 //! Each command stays unevaluated when its arguments are outside the range the
 //! implementation can answer exactly, matching the rest of this package.
 
+use super::factorization::{MAX_EXACT, factorize, gcd_u128, is_prime_u128, mul_mod, pow_mod};
 use super::residues::{jacobi, square_root};
 use super::{integer_argument, integer_term, integer_term_unchecked};
-use super::factorization::{MAX_EXACT, factorize, gcd_u128, is_prime_u128, mul_mod, pow_mod};
 use crate::dag::symbol::OpKind;
 use crate::symbolic::factor::{coefficients, poly_divmod, poly_to_term, trim};
 use crate::symbolic::pipeline::{Term, collapse};

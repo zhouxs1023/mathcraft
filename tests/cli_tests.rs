@@ -2973,6 +2973,12 @@ fn number_theory_totient_and_divisor_functions() {
     assert_eq!(eval("ifactors(-12)"), "[-1, [[2, 2], [3, 1]]]");
     assert_eq!(eval("ifactors(1)"), "[1, []]");
     assert_eq!(eval("ifactors(97)"), "[1, [[97, 1]]]");
+    assert_eq!(eval("ifactors(0)"), "[0, []]");
+    assert_eq!(eval("ifactors(3/4)"), "[1, [[2, -2], [3, 1]]]");
+    assert_eq!(
+        eval("ifactors(4*17^2*1212323432232323, easy)"),
+        "[1, [[2, 2], [17, 2], [6353, 1], [_c12_1, 1]]]"
+    );
 }
 
 #[test]
@@ -3155,7 +3161,7 @@ fn number_theory_leaves_unsupported_arguments_unevaluated() {
     assert_eq!(eval("sigma(0)"), "sigma(0)");
     assert_eq!(eval("tau(0)"), "tau(0)");
     assert_eq!(eval("mobius(0)"), "mobius(0)");
-    assert_eq!(eval("ifactors(0)"), "ifactors(0)");
+    assert_eq!(eval("ifactors(0)"), "[0, []]");
     assert_eq!(eval("phi(x)"), "phi(x)");
     // Composite/even moduli, non-units, and missing primitive roots stay open.
     assert_eq!(eval("legendre(2,9)"), "legendre(2, 9)");

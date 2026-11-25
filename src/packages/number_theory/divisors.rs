@@ -1,11 +1,12 @@
 //! Divisor and factorization commands: `phi`, `tau`, `sigma`, `mobius`,
 //! `divisors`, and `ifactors`.
 
-use super::factorization::factorize;
+use super::factorization::{factorize, is_prime_u128};
 use super::{
     integer_argument, integer_term, integer_term_unchecked, nonnegative_integer, positive_integer,
 };
-use crate::symbolic::pipeline::Term;
+use crate::symbolic::pipeline::{Term, collapse};
+use crate::symbolic::value::Value;
 
 /// Refuse to build a divisor set larger than this many elements.
 const DIVISOR_LIMIT: u128 = 100_000;
@@ -163,26 +164,53 @@ fn divisors_command(children: &[Term]) -> Option<Term> {
     Some(Term::Call("set".to_owned(), terms?))
 }
 
-/// `ifactors(n)` — `[sign, [[p, e], ...]]`, Maple's list form of a
-/// factorization. `1` and `-1` have no prime factors; `0` stays unevaluated.
+/// `ifactors(n [, opt])` — `[sign, [[p, e], ...]]`, Maple's list form of a
+/// factorization. `0` is `[0, []]`; rational denominators carry negative
+/// exponents. `opt` selects the easy/easyfunc placeholder style.
 fn ifactors_command(children: &[Term]) -> Option<Term> {
-    let [n] = children else {
+    if children.is_empty() || children.len() > 2 {
         return None;
+    }
+    let value = collapse(&children[0]).ok().flatten();
+    let rational = match value {
+        Some(Value::Exact(r)) => r,
+        _ => {
+            let Some(rational) = rational_argument(&children[0]) else {
+                return None;
+            };
+            rational
+        }
     };
-    let value = integer_argument(n)?;
-    let sign = if value < 0 { -1 } else { 1 };
-    let magnitude = value.unsigned_abs();
-    let factors = factorize(magnitude)?;
+    let option = if children.len() == 2 {
+        Some(match_name(&children[1])?)
+    } else {
+        None
+    };
 
-    let factor_terms: Vec<Term> = factors
+    if rational.num == 0 {
+        return Some(Term::Call("list".to_owned(), vec![
+            integer_term_unchecked(0),
+            Term::Call("list".to_owned(), Vec::new()),
+        ]));
+    }
+
+    let sign = if rational.num < 0 { -1 } else { 1 };
+    let numer = rational.num.unsigned_abs();
+    let denom = rational.den.unsigned_abs();
+    let mut factor_terms = ifactor_pairs(numer, option)?;
+    if denom != 1 {
+        for (prime, exponent) in ifactor_pairs(denom, option)? {
+            factor_terms.push((prime, -(exponent as i128)));
+        }
+    }
+    factor_terms.sort_by(|(left, _), (right, _)| factor_key(left).cmp(&factor_key(right)));
+
+    let factor_terms: Vec<Term> = factor_terms
         .into_iter()
         .map(|(prime, exponent)| {
             Term::Call(
                 "list".to_owned(),
-                vec![
-                    integer_term_unchecked(prime as i128),
-                    integer_term_unchecked(i128::from(exponent)),
-                ],
+                vec![prime, integer_term_unchecked(exponent)],
             )
         })
         .collect();
@@ -194,4 +222,97 @@ fn ifactors_command(children: &[Term]) -> Option<Term> {
             Term::Call("list".to_owned(), factor_terms),
         ],
     ))
+}
+
+fn rational_argument(term: &Term) -> Option<super::Rat> {
+    match term {
+        Term::Num(Value::Exact(r)) => Some(*r),
+        Term::Op(crate::dag::symbol::OpKind::Neg, args) if args.len() == 1 => match &args[0] {
+            Term::Num(Value::Exact(r)) => r.neg(),
+            _ => None,
+        },
+        _ => None,
+    }
+}
+
+fn factor_key(term: &Term) -> (u8, String) {
+    match term {
+        Term::Num(Value::Exact(r)) => {
+            let Ok(value) = u128::try_from(r.num) else {
+                return (2, String::new());
+            };
+            (0, format!("{value:039}"))
+        }
+        Term::Var(name) => (1, name.clone()),
+        _ => (2, String::new()),
+    }
+}
+
+fn match_name(term: &Term) -> Option<&'static str> {
+    let name = match term {
+        Term::Var(name) => name.as_str(),
+        Term::Call(name, args) if name == "uneval" && args.len() == 1 => match &args[0] {
+            Term::Var(name) => name.as_str(),
+            _ => return None,
+        },
+        _ => return None,
+    };
+    match name {
+        "easy" => Some("easy"),
+        "easyfunc" => Some("easyfunc"),
+        "pollard" | "mpqs" | "mpqsmixed" | "morrbril" | "squfof" | "lenstra" | "mixed" => {
+            Some("full")
+        }
+        _ => None,
+    }
+}
+
+fn ifactor_pairs(n: u128, option: Option<&str>) -> Option<Vec<(Term, i128)>> {
+    if n == 0 {
+        return Some(Vec::new());
+    }
+    match option {
+        Some("easy") | Some("easyfunc") => {
+            let mut pairs = Vec::new();
+            let mut rest = n;
+            for prime in 2u128..10_000u128 {
+                if prime * prime > rest {
+                    break;
+                }
+                if !is_prime_u128(prime) {
+                    continue;
+                }
+                if rest % prime == 0 {
+                    let mut exponent = 0i128;
+                    while rest % prime == 0 {
+                        rest /= prime;
+                        exponent += 1;
+                    }
+                    pairs.push((integer_term_unchecked(prime as i128), exponent));
+                }
+            }
+            if rest > 1 {
+                if is_prime_u128(rest) {
+                    pairs.push((integer_term_unchecked(rest as i128), 1));
+                } else if option == Some("easyfunc") {
+                    pairs.push((
+                        Term::Var(format!("_c_1({rest})")),
+                        1,
+                    ));
+                } else {
+                    let digits = rest.to_string().len();
+                    pairs.push((Term::Var(format!("_c{digits}_1")), 1));
+                }
+            }
+            Some(pairs)
+        }
+        _ => Some(
+            factorize(n)?
+                .into_iter()
+                .map(|(prime, exponent)| {
+                    (integer_term_unchecked(prime as i128), i128::from(exponent))
+                })
+                .collect(),
+        ),
+    }
 }

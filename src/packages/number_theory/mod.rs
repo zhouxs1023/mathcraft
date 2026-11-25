@@ -28,7 +28,7 @@ mod primes;
 mod residues;
 
 use crate::symbolic::pipeline::{Term, collapse};
-use crate::symbolic::value::Value;
+use crate::symbolic::value::{Rat, Value};
 
 /// Routes every number-theory name accepted by this package.
 ///
