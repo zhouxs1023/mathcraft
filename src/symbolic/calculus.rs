@@ -1876,7 +1876,7 @@ fn solve_diophantine(v1: &str, v2: &str, a1: Rat, a2: Rat, c: Rat) -> Option<Ter
 }
 
 /// Extended Euclidean algorithm: returns `(s, t)` with `s*a + t*b = gcd(a, b)`.
-fn extended_gcd(a: i128, b: i128) -> Option<(i128, i128)> {
+pub(crate) fn extended_gcd(a: i128, b: i128) -> Option<(i128, i128)> {
     if a == 0 && b == 0 {
         return None;
     }

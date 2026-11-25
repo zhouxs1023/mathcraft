@@ -39,6 +39,7 @@ pub(super) fn command(name: &str, children: &[Term]) -> Option<Term> {
         "iscyclotomic" => iscyclotomic_command(children),
         "ithrational" => ithrational_command(children),
         "GIgcd" => gi_gcd_command(children),
+        "igcdex" => igcdex_command(children),
         "migcdex" => migcdex_command(children),
         "sq2factor" => sq2factor_command(children),
         "thue" => thue_command(children),
@@ -897,6 +898,36 @@ fn search_mod_extended_gcd(
         }
     }
     None
+}
+
+/// `igcdex(a, b, 's', 't')` — the extended Euclidean algorithm for integers.
+/// Returns `g = igcd(a, b)` and optionally assigns `s`, `t` such that
+/// `a*s + b*t = g`.
+fn igcdex_command(children: &[Term]) -> Option<Term> {
+    if children.len() < 2 || children.len() > 4 {
+        return None;
+    }
+    let a = integer_argument(&children[0])?;
+    let b = integer_argument(&children[1])?;
+    let s_name = children
+        .get(2)
+        .and_then(crate::symbolic::calculus::assignment_name);
+    let t_name = children
+        .get(3)
+        .and_then(crate::symbolic::calculus::assignment_name);
+    if (children.len() >= 3 && s_name.is_none()) || (children.len() >= 4 && t_name.is_none()) {
+        return None;
+    }
+
+    let (s, t) = crate::symbolic::calculus::extended_gcd(a, b)?;
+    let g = a.checked_mul(s)?.checked_add(b.checked_mul(t)?)?;
+    if let Some(name) = s_name {
+        crate::symbolic::calculus::queue_assignment(name, Term::Num(Value::from_int(s)));
+    }
+    if let Some(name) = t_name {
+        crate::symbolic::calculus::queue_assignment(name, Term::Num(Value::from_int(t)));
+    }
+    Some(Term::Num(Value::from_int(g)))
 }
 
 /// `migcdex(N, a, b1, ..., bk)` — the lexicographically minimal non-negative

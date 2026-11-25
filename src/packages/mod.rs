@@ -131,6 +131,7 @@ pub(crate) const PACKAGES: &[Package] = &[
             "factorEQ",
             "fermat",
             "GIgcd",
+            "igcdex",
             "ifactor",
             "ifactors",
             "integral_basis",
