@@ -108,6 +108,30 @@ pub fn call_builtin(name: &str, args: &[Value]) -> Result<Value, String> {
         return Ok(value);
     }
 
+    // Factorial and Gamma are defined on the complex plane through the same
+    // Lanczos series as their real counterparts. Without this branch a complex
+    // argument would be viewed as `NaN` and printed as `undefined`.
+    if a.is_complex() {
+        let z = a.float_parts();
+        match name {
+            "fact" | "factorial" => {
+                arity(1)?;
+                let (re, im) = gamma_complex(cx::add(z, cx::ONE));
+                return Ok(Value::FloatComplex(re, im));
+            }
+            "GAMMA" | "gamma" => {
+                arity(1)?;
+                let (re, im) = gamma_complex(z);
+                return Ok(Value::FloatComplex(re, im));
+            }
+            "doublefactorial" | "dfact" => {
+                arity(1)?;
+                return Ok(a.doublefactorial());
+            }
+            _ => {}
+        }
+    }
+
     Ok(match name {
         // Internal marker for decimal literals: always inexact.
         "__dec" => {
@@ -436,7 +460,7 @@ pub fn call_builtin(name: &str, args: &[Value]) -> Result<Value, String> {
             }
             a.factorial()
         }
-        "doublefactorial" => {
+        "doublefactorial" | "dfact" => {
             arity(1)?;
             a.doublefactorial()
         }
@@ -603,8 +627,26 @@ mod cx {
 
     pub const ONE: Z = (1.0, 0.0);
 
+    pub const fn add(a: Z, b: Z) -> Z {
+        (a.0 + b.0, a.1 + b.1)
+    }
+
     pub const fn sub(a: Z, b: Z) -> Z {
         (a.0 - b.0, a.1 - b.1)
+    }
+
+    pub const fn mul(a: Z, b: Z) -> Z {
+        (a.0 * b.0 - a.1 * b.1, a.0 * b.1 + a.1 * b.0)
+    }
+
+    /// The principal logarithm, matching [`complex_log`] for a single value.
+    pub fn log(a: Z) -> Z {
+        (a.0.hypot(a.1).ln(), a.1.atan2(a.0))
+    }
+
+    /// `a^b`, on the principal branch, through `exp(b * log(a))`.
+    pub fn pow(a: Z, b: Z) -> Z {
+        exp(mul(b, log(a)))
     }
 
     pub fn div(a: Z, b: Z) -> Z {
@@ -616,29 +658,9 @@ mod cx {
         )
     }
 
-    pub const fn add(a: Z, b: Z) -> Z {
-        (a.0 + b.0, a.1 + b.1)
-    }
-
-    pub const fn mul(a: Z, b: Z) -> Z {
-        (a.0 * b.0 - a.1 * b.1, a.0 * b.1 + a.1 * b.0)
-    }
-
     pub fn exp(a: Z) -> Z {
         let magnitude = a.0.exp();
         (magnitude * a.1.cos(), magnitude * a.1.sin())
-    }
-
-    /// Principal complex logarithm, used by the Lanczos power below.
-    pub fn ln(a: Z) -> Z {
-        (a.0.hypot(a.1).ln(), a.1.atan2(a.0))
-    }
-
-    /// `a^b` through the principal branch; the Lanczos base has positive real
-    /// part, so no branch cut is crossed there.
-    pub fn pow(a: Z, b: Z) -> Z {
-        let log = ln(a);
-        exp(mul(log, b))
     }
 
     pub fn sin(a: Z) -> Z {
@@ -730,8 +752,6 @@ const LANCZOS: [f64; 9] = [
 ///
 /// `f64::tgamma` is still unstable in `std`, so the calculator ships its own.
 pub fn gamma(x: f64) -> f64 {
-    const COEFFS: [f64; 9] = LANCZOS;
-
     if x.is_nan() {
         return f64::NAN;
     }
@@ -748,8 +768,8 @@ pub fn gamma(x: f64) -> f64 {
         return std::f64::consts::PI / (s * gamma(1.0 - x));
     }
     let z = x - 1.0;
-    let mut series = COEFFS[0];
-    for (i, c) in COEFFS.iter().enumerate().skip(1) {
+    let mut series = LANCZOS[0];
+    for (i, c) in LANCZOS.iter().enumerate().skip(1) {
         series += c / (z + i as f64);
     }
     let t = z + 7.5;

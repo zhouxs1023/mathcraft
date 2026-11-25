@@ -190,6 +190,11 @@ fn implicit_multiplication_and_factorial() {
     assert_eq!(eval("a!"), "a!");
     assert_eq!(eval("(a+b)!"), "(a+b)!");
     assert_eq!(eval("fact(a)"), "a!");
+    // doublefactorial is a separate Maple function, not the `!!` operator.
+    assert_eq!(eval("doublefactorial(5)"), "15");
+    assert_eq!(eval("doublefactorial(10)"), "3840");
+    assert_eq!(eval("doublefactorial(-7)"), "-1/15");
+    assert_eq!(eval("doublefactorial(a)"), "doublefactorial(a)");
 }
 
 #[test]
@@ -395,6 +400,9 @@ fn special_functions() {
     assert!(
         run("(-5)!\n:quit\n")[0].starts_with("error: factorial of negative integer -5")
     );
+    // Complex factorial and Gamma follow Maple onto the complex plane.
+    assert_eq!(eval("GAMMA(1+2*I)"), "0.1519040027+0.01980488016*I");
+    assert_eq!(eval("factorial(-3.*I)"), "0.01929275896-0.03389601054*I");
     // Bare `gamma` is Maple's Euler–Mascheroni constant, not the function.
     assert_eq!(eval("gamma"), "0.5772156649");
 }
@@ -3217,6 +3225,8 @@ fn number_theory_bernoulli_fibonacci_partitions() {
     assert_eq!(eval("fibonacci(0)"), "0");
     assert_eq!(eval("fibonacci(10)"), "55");
     assert_eq!(eval("fibonacci(50)"), "12586269025");
+    assert_eq!(eval("combinat[fibonacci](10)"), "55");
+    assert_eq!(eval("NumberTheory[fibonacci](10)"), "55");
     assert_eq!(eval("fibonacci(3,x)"), "x^2+1");
     assert_eq!(eval("fibonacci(6,x)"), "x^5+4*x^3+3*x");
     // F(n) = F(n,1), and negative indices follow F(-n) = (-1)^(n+1) F(n).

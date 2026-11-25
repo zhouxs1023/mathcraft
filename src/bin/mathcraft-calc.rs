@@ -463,7 +463,7 @@ Constants
   (also Pi, PI, E, Tau, Phi, Infinity)
 
 Functions
-  sqrt cbrt abs sign signum floor ceil round trunc frac
+  sqrt cbrt abs sign signum floor ceil round trunc frac doublefactorial
   sin cos tan sec csc cot sinh cosh tanh coth sech csch
   arcsin arccos arctan arccot arcsec arccsc asin acos atan
   arcsinh arccosh arctanh arccoth arcsech arccsch asinh acosh atanh
