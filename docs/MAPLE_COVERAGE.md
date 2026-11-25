@@ -104,8 +104,8 @@ Anything exported only from `src/symbolic/mod.rs` and not referenced by those th
 | `prevprime` | ✅ | Previous prime | Limited by search cost |
 | `isqrt` | ✅ | Exact integer square root | Nonnegative integers |
 | `iroot` | ✅ | Exact integer root when possible, float otherwise | Limited argument shapes |
-| `igcd` | ✅ | Integer GCD | Integers only |
-| `ilcm` | ✅ | Integer LCM | Integers only |
+| `igcd` | ✅ | Integer GCD; empty call returns `0` | Exact integer arguments; symbolic arguments stay unevaluated |
+| `ilcm` | ✅ | Integer LCM; empty call returns `1` | Exact integer arguments; symbolic arguments stay unevaluated |
 | `phi` / `Totient` | ✅ | Euler's totient | Positive integers only; symbolic and non-positive arguments stay unevaluated |
 | `tau`, `sigma`, `SumOfDivisors` | ✅ | Divisor count and divisor-power sums, including `sigma[k](n)` and `SumOfDivisors(n, k)` | Nonnegative `k` only; an overflowing result stays unevaluated |
 | `mobius` | ✅ | Möbius function | Positive integers only |

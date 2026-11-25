@@ -59,6 +59,52 @@ fn ifactor_command(children: &[Term]) -> Option<Term> {
     Some(Term::Var(factored))
 }
 
+/// `igcd(...)` — greatest common divisor of any number of integers. With no
+/// arguments Maple returns `0`; symbolic arguments stay unevaluated.
+fn integer_gcd_command(args: &[Value]) -> Option<Term> {
+    let mut result = 0i128;
+    for value in args {
+        let Value::Exact(rational) = value else {
+            return None;
+        };
+        if rational.den != 1 {
+            return None;
+        }
+        result = crate::symbolic::builtins::integer_gcd(
+            result.unsigned_abs(),
+            rational.num.unsigned_abs(),
+        )
+        .try_into()
+        .ok()?;
+    }
+    Some(Term::Num(Value::from_int(result)))
+}
+
+/// `ilcm(...)` — least common multiple of any number of integers. With no
+/// arguments Maple returns `1`; symbolic arguments stay unevaluated.
+fn integer_lcm_command(args: &[Value]) -> Option<Term> {
+    let mut result = 1u128;
+    for value in args {
+        let Value::Exact(rational) = value else {
+            return None;
+        };
+        if rational.den != 1 {
+            return None;
+        }
+        if rational.num == 0 {
+            return Some(Term::Num(Value::from_int(0)));
+        }
+        result = result
+            .checked_div(crate::symbolic::builtins::integer_gcd(
+                result,
+                rational.num.unsigned_abs(),
+            ))?
+            .checked_mul(rational.num.unsigned_abs())?;
+    }
+    let result = i128::try_from(result).ok()?;
+    Some(Term::Num(Value::from_int(result)))
+}
+
 /// `isprime(n)`, `ithprime(n)`, `isqrt(n)`, `iroot(n,k)`, `nextprime(n)`,
 /// `prevprime(n)`, `igcd(a,b)`, `ilcm(a,b)` — number-theoretic commands that
 /// work on exact integer arguments and return exact integer results.
@@ -151,32 +197,8 @@ fn number_theory_command(name: &str, children: &[Term]) -> Option<Term> {
                 None
             }
         }
-        "igcd" => {
-            let [Value::Exact(a), Value::Exact(b)] = args.as_slice() else {
-                return None;
-            };
-            if a.den == 1 && b.den == 1 {
-                Some(Term::Num(crate::symbolic::builtins::gcd_value(
-                    Value::Exact(*a),
-                    Value::Exact(*b),
-                )))
-            } else {
-                None
-            }
-        }
-        "ilcm" => {
-            let [Value::Exact(a), Value::Exact(b)] = args.as_slice() else {
-                return None;
-            };
-            if a.den == 1 && b.den == 1 {
-                Some(Term::Num(crate::symbolic::builtins::lcm_value(
-                    Value::Exact(*a),
-                    Value::Exact(*b),
-                )))
-            } else {
-                None
-            }
-        }
+        "igcd" => integer_gcd_command(&args),
+        "ilcm" => integer_lcm_command(&args),
         _ => None,
     }
 }

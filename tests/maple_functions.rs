@@ -624,9 +624,14 @@ fn number_theory_functions() {
     assert_eq!(symbolic("prevprime(3)"), "2");
 
     // igcd / ilcm aliases
+    assert_eq!(symbolic("igcd()"), "0");
+    assert_eq!(symbolic("ilcm()"), "1");
     assert_eq!(symbolic("igcd(48, 60)"), "12");
     assert_eq!(symbolic("ilcm(48, 60)"), "240");
     assert_eq!(symbolic("igcd(-12, 18)"), "6");
+    assert_eq!(symbolic("igcd(-10, 6, -8)"), "2");
+    assert_eq!(symbolic("ilcm(-10, 6, -8)"), "120");
+    assert_eq!(symbolic("igcd(a, a*b)"), "igcd(a, a*b)");
 }
 
 #[test]
