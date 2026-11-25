@@ -192,6 +192,11 @@ pub(crate) const PACKAGES: &[Package] = &[
         eval: number_theory::command,
     },
     Package {
+        name: "combinat",
+        commands: &["fibonacci", "numbpart", "bernoulli", "euler", "mipolys"],
+        eval: number_theory::command,
+    },
+    Package {
         name: "algcurves",
         commands: &[
             "AbelMap",
