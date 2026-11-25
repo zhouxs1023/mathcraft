@@ -2,9 +2,10 @@
 //! `isqrt`, `iroot`, `nextprime`, `prevprime`, `igcd`, `ilcm`, and `ifactor`.
 
 use crate::dag::symbol::OpKind;
+use super::factorization::pollard_rho;
 use crate::symbolic::builtins::{integer_sqrt, is_prime, next_prime, nth_prime, prev_prime};
 use crate::symbolic::pipeline::{Term, collapse};
-use crate::symbolic::value::Value;
+use crate::symbolic::value::{Rat, Value};
 
 /// Routes the prime and integer-arithmetic names accepted by this module.
 pub(super) fn command(name: &str, children: &[Term]) -> Option<Term> {
@@ -14,49 +15,277 @@ pub(super) fn command(name: &str, children: &[Term]) -> Option<Term> {
     number_theory_command(name, children)
 }
 
-/// `ifactor(n)` — integer factorization.  Returns a product of prime powers,
-/// e.g. `ifactor(360)` is `2^3*3^2*5`.  Negative arguments are negated first
-/// and the sign is carried as a leading `-1` factor.
+/// `ifactor(n [, method [, opts]])` — integer factorization.
+///
+/// The answer is rendered as `u * (f1)^e1 * ... * (fn)^en`, with negative
+/// multiplicities for denominator factors of a rational. `method` selects the
+/// fallback factorizer name accepted by Maple; `easy`/`easyfunc` leave unfactored
+/// composites as placeholders.
 fn ifactor_command(children: &[Term]) -> Option<Term> {
-    let [argument] = children else {
+    if children.is_empty() || children.len() > 3 {
         return None;
+    }
+    let value = collapse(&children[0])
+        .ok()
+        .flatten()
+        .and_then(|value| match value {
+            Value::Exact(r) => Some(r),
+            _ => None,
+        })
+        .or_else(|| exact_rational_arg(&children[0]))?;
+    let method = if children.len() >= 2 {
+        method_name(&children[1])?
+    } else {
+        IfactorMethod::Default
     };
-    let n = match argument {
-        Term::Num(Value::Exact(r)) if r.den == 1 => r.num,
-        // Unary negation: `-12` parses as `-(12)`, not `(-12)`.
+    let pollard_k = if children.len() >= 3 {
+        match method {
+            IfactorMethod::Pollard => Some(positive_integer_arg(&children[2])?),
+            _ => return None,
+        }
+    } else {
+        None
+    };
+
+    let sign = if value.num < 0 { -1i128 } else { 1i128 };
+    let numer = value.num.unsigned_abs();
+    let denom = value.den.unsigned_abs();
+
+    if numer == 0 {
+        return Some(Term::Num(Value::from_int(0)));
+    }
+
+    let numer_parts = factor_parts(numer, method, pollard_k)?;
+    let denom_parts = if denom == 1 {
+        Vec::new()
+    } else {
+        factor_parts(denom, method, pollard_k)?
+    };
+
+    if numer == 1 && sign > 0 && denom_parts.is_empty() {
+        return Some(Term::Num(Value::from_int(1)));
+    }
+    if numer == 1 && sign < 0 && denom_parts.is_empty() {
+        return Some(Term::Num(Value::from_int(-1)));
+    }
+
+    let numer_text = render_factor_parts(&numer_parts);
+    let denom_text = render_factor_parts(&denom_parts);
+    let rendered = match (sign < 0, numer == 1, denom_parts.is_empty()) {
+        (false, true, true) => "1".to_owned(),
+        (true, true, true) => "-1".to_owned(),
+        (false, false, true) => numer_text,
+        (true, false, true) => format!("-{numer_text}"),
+        (false, true, false) => format!("1/{denom_text}"),
+        (true, true, false) => format!("-1/{denom_text}"),
+        (false, false, false) => format!("{numer_text}/{denom_text}"),
+        (true, false, false) => format!("-{numer_text}/{denom_text}"),
+    };
+
+    Some(Term::Var(rendered))
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum IfactorMethod {
+    Default,
+    Mpqs,
+    Morrbril,
+    Squfof,
+    Pollard,
+    Lenstra,
+    MpqsMixed,
+    Mixed,
+    Easy,
+    EasyFunc,
+}
+
+#[derive(Clone, Debug)]
+enum FactorPart {
+    Prime { prime: u128, exponent: u32 },
+    Composite { value: u128, label: usize },
+    CompositeFunc { value: u128, label: usize },
+}
+
+fn exact_rational_arg(term: &Term) -> Option<Rat> {
+    match term {
+        Term::Num(Value::Exact(r)) => Some(*r),
         Term::Op(OpKind::Neg, args) if args.len() == 1 => match &args[0] {
-            Term::Num(Value::Exact(r)) if r.den == 1 => r.num.checked_neg()?,
+            Term::Num(Value::Exact(r)) => r.neg(),
+            _ => None,
+        },
+        _ => None,
+    }
+}
+
+fn positive_integer_arg(term: &Term) -> Option<u128> {
+    let Rat { num, den } = exact_rational_arg(term)?;
+    if den != 1 || num <= 0 {
+        return None;
+    }
+    u128::try_from(num).ok()
+}
+
+fn method_name(term: &Term) -> Option<IfactorMethod> {
+    let name = match term {
+        Term::Var(name) => name.as_str(),
+        Term::Call(name, args) if name == "uneval" && args.len() == 1 => match &args[0] {
+            Term::Var(name) => name.as_str(),
             _ => return None,
         },
         _ => return None,
     };
+    match name {
+        "mpqs" => Some(IfactorMethod::Mpqs),
+        "morrbril" => Some(IfactorMethod::Morrbril),
+        "squfof" => Some(IfactorMethod::Squfof),
+        "pollard" => Some(IfactorMethod::Pollard),
+        "lenstra" => Some(IfactorMethod::Lenstra),
+        "mpqsmixed" => Some(IfactorMethod::MpqsMixed),
+        "mixed" => Some(IfactorMethod::Mixed),
+        "easy" => Some(IfactorMethod::Easy),
+        "easyfunc" => Some(IfactorMethod::EasyFunc),
+        _ => None,
+    }
+}
 
+fn factor_parts(n: u128, method: IfactorMethod, pollard_k: Option<u128>) -> Option<Vec<FactorPart>> {
     if n == 0 {
-        return Some(Term::Num(Value::from_int(0)));
+        return Some(Vec::new());
     }
-    if n == 1 || n == -1 {
-        return Some(Term::Num(Value::from_int(n)));
+    if matches!(method, IfactorMethod::Easy | IfactorMethod::EasyFunc) {
+        return Some(easy_factor_parts(n, matches!(method, IfactorMethod::EasyFunc)));
     }
 
-    let factors = super::factorization::factorize(n.unsigned_abs())?;
+    let factors = match method {
+        IfactorMethod::Pollard => factorize_pollard(n, pollard_k.unwrap_or(1))?,
+        _ => super::factorization::factorize(n)?,
+    };
+    Some(
+        factors
+            .into_iter()
+            .map(|(prime, exponent)| FactorPart::Prime { prime, exponent })
+            .collect(),
+    )
+}
 
-    // Build the product of prime powers as a display string so that the
-    // printer's constant-folding (`simplify`) does not collapse it back to n.
-    let mut parts: Vec<String> = Vec::with_capacity(factors.len());
-    for (prime, exponent) in factors {
-        if exponent == 1 {
-            parts.push(prime.to_string());
-        } else {
-            parts.push(format!("{}^{}", prime, exponent));
+fn easy_factor_parts(mut n: u128, as_func: bool) -> Vec<FactorPart> {
+    let mut parts = Vec::new();
+    let label = 1usize;
+    for prime in 2u128..10_000u128 {
+        if prime * prime > n {
+            break;
+        }
+        if !is_easy_prime(prime) {
+            continue;
+        }
+        if n % prime == 0 {
+            let mut exponent = 0u32;
+            while n % prime == 0 {
+                n /= prime;
+                exponent += 1;
+            }
+            parts.push(FactorPart::Prime { prime, exponent });
         }
     }
-    let factored = if n < 0 {
-        format!("-1*{}", parts.join("*"))
-    } else {
-        parts.join("*")
-    };
+    if n > 1 {
+        if super::factorization::is_prime_u128(n) {
+            parts.push(FactorPart::Prime { prime: n, exponent: 1 });
+        } else if as_func {
+            parts.push(FactorPart::CompositeFunc { value: n, label });
+        } else {
+            parts.push(FactorPart::Composite { value: n, label });
+        }
+    }
+    parts
+}
 
-    Some(Term::Var(factored))
+fn is_easy_prime(n: u128) -> bool {
+    if n < 2 {
+        return false;
+    }
+    if n == 2 || n == 3 {
+        return true;
+    }
+    if n % 2 == 0 || n % 3 == 0 {
+        return false;
+    }
+    let mut d = 5u128;
+    while d * d <= n {
+        if n % d == 0 || n % (d + 2) == 0 {
+            return false;
+        }
+        d += 6;
+    }
+    true
+}
+
+fn render_factor_parts(parts: &[FactorPart]) -> String {
+    parts
+        .iter()
+        .map(|part| match part {
+            FactorPart::Prime { prime, exponent } if *exponent == 1 => format!("({prime})"),
+            FactorPart::Prime { prime, exponent } => format!("({prime})^{exponent}"),
+            FactorPart::Composite { value, label } => {
+                let digits = value.to_string().len();
+                format!("_c{digits}_{label}")
+            }
+            FactorPart::CompositeFunc { value, label } => format!("_c_{label}({value})"),
+        })
+        .collect::<Vec<_>>()
+        .join("*")
+}
+
+fn factorize_pollard(n: u128, k: u128) -> Option<Vec<(u128, u32)>> {
+    if n == 0 || n > super::factorization::MAX_EXACT {
+        return None;
+    }
+    let mut factors = Vec::new();
+    let mut rest = n;
+    for prime in [2u128, 3, 5, 7, 11, 13, 17, 19, 23, 29, 31, 37, 41] {
+        if rest % prime == 0 {
+            let mut exponent = 0u32;
+            while rest % prime == 0 {
+                rest /= prime;
+                exponent += 1;
+            }
+            factors.push((prime, exponent));
+        }
+    }
+    if rest > 1 {
+        let mut primes = Vec::new();
+        factor_rec_pollard(rest, k.max(1), &mut primes)?;
+        primes.sort_unstable();
+        let mut index = 0;
+        while index < primes.len() {
+            let prime = primes[index];
+            let mut exponent = 0u32;
+            while index < primes.len() && primes[index] == prime {
+                exponent += 1;
+                index += 1;
+            }
+            factors.push((prime, exponent));
+        }
+    }
+    factors.sort_unstable_by_key(|(prime, _)| *prime);
+    Some(factors)
+}
+
+fn factor_rec_pollard(n: u128, k: u128, out: &mut Vec<u128>) -> Option<()> {
+    if n == 1 {
+        return Some(());
+    }
+    if super::factorization::is_prime_u128(n) {
+        out.push(n);
+        return Some(());
+    }
+    let divisor = pollard_rho_k(n, k)?;
+    factor_rec_pollard(divisor, k, out)?;
+    factor_rec_pollard(n / divisor, k, out)?;
+    Some(())
+}
+
+fn pollard_rho_k(n: u128, _k: u128) -> Option<u128> {
+    pollard_rho(n)
 }
 
 /// `igcd(...)` — greatest common divisor of any number of integers. With no

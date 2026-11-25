@@ -97,7 +97,7 @@ Anything exported only from `src/symbolic/mod.rs` and not referenced by those th
 
 | Maple command | Status | What actually works | Main limitation |
 |---|---|---|---|
-| `ifactor` | ✅ | Integer factorization with sign handling | Deterministic factorization range only |
+| `ifactor` | ✅ | Integer/rational factorization; method names and `easy`/`easyfunc` placeholders supported | Deterministic factorization range for full factorization; `easy` leaves large composites as `_c||m_n`/`_c_n(m)` |
 | `isprime` | ✅ | Integer primality test | No probabilistic/large-integer options |
 | `ithprime` | ✅ | nth prime | Limited by search cost |
 | `nextprime` | ✅ | Next prime | Limited by search cost |
@@ -111,7 +111,7 @@ Anything exported only from `src/symbolic/mod.rs` and not referenced by those th
 | `tau`, `sigma`, `SumOfDivisors` | ✅ | Divisor count and divisor-power sums, including `sigma[k](n)` and `SumOfDivisors(n, k)` | Nonnegative `k` only; an overflowing result stays unevaluated |
 | `mobius` | ✅ | Möbius function | Positive integers only |
 | `divisors` / `Divisors` | ✅ | Sorted set of positive divisors; `divisors(0)` is `{}` | Symbolic arguments stay unevaluated |
-| `ifactors` | ✅ | `[sign, [[p, e], ...]]` factorization | Deterministic Miller–Rabin/Pollard-rho range only |
+| `ifactors` | ✅ | `[sign, [[p, e], ...]]` factorization; accepts rationals, `ifactors(0)=[0,[]]` | Deterministic Miller–Rabin/Pollard-rho range only |
 | `legendre`, `jacobi` | ✅ | Legendre and Jacobi quadratic symbols | `legendre` accepts `p = 2` via Maple's Kronecker extension (`0` for even `a`, `1` for `a = ±1 (mod 8)`, `-1` otherwise); odd prime moduli otherwise; `jacobi` requires an odd modulus |
 | `LegendreP` / `LegendreQ` | ✅ | Legendre and associated Legendre functions of the first and second kinds, 2- and 3-argument forms | Exact rational coefficients; degree and order must be nonnegative integers (non-integers stay unevaluated, like Maple); higher associated orders of `LegendreQ` stay unevaluated when they cannot be differentiated |
 | `order`, `primroot` | ✅ | Multiplicative order and smallest primitive root | `order` requires a unit; `primroot` only exists for moduli with a cyclic unit group |

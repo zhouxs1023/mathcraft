@@ -3099,11 +3099,27 @@ fn number_theory_prime_and_integer_commands() {
     assert_eq!(eval("ilcm(4,6)"), "12");
     assert_eq!(eval("igcd(a, a*b)"), "igcd(a, a*b)");
     assert_eq!(eval("igcd(a, b)"), "igcd(a, b)");
-    assert_eq!(eval("ifactor(360)"), "2^3*3^2*5");
-    assert_eq!(eval("ifactor(-12)"), "-1*2^2*3");
-    assert_eq!(eval("ifactor(97)"), "97");
+    assert_eq!(eval("ifactor(360)"), "(2)^3*(3)^2*(5)");
+    assert_eq!(eval("ifactor(-12)"), "-(2)^2*(3)");
+    assert_eq!(eval("ifactor(97)"), "(97)");
+    assert_eq!(eval("ifactor(4/11)"), "(2)^2/(11)");
     assert_eq!(eval("ifactor(1)"), "1");
     assert_eq!(eval("ifactor(0)"), "0");
+
+    // Method names are accepted; easy/easyfunc leave composite placeholders.
+    assert_eq!(eval("ifactor(61, mpqs)"), "(61)");
+    assert_eq!(eval("ifactor(60, easy)"), "(2)^2*(3)*(5)");
+    // Large integer literal exceeds f64 integer precision in the parser; use
+    // an equivalent product so the value is exact.
+    assert_eq!(
+        eval("ifactor(13*457*676278653*458498009, easy)"),
+        "(13)*(457)*_c18_1"
+    );
+    assert_eq!(
+        eval("ifactor(13*457*676278653*458498009, easyfunc)"),
+        "(13)*(457)*_c_1(310072415929701877)"
+    );
+    assert_eq!(eval("ifactor(8051, pollard, 2)"), "(83)*(97)");
 }
 
 #[test]

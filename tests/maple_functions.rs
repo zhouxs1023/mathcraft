@@ -636,27 +636,12 @@ fn number_theory_functions() {
 
 #[test]
 fn ifactor_factorization() {
-    // ifactor(360) = 2^3 * 3^2 * 5
-    let result = symbolic("ifactor(360)");
-    assert!(
-        result.contains("2") && result.contains("3") && result.contains("5"),
-        "unexpected ifactor: {result}"
-    );
-    assert!(
-        result.contains("^3") || result.contains("^2"),
-        "ifactor should have powers: {result}"
-    );
-
-    // ifactor(1) = 1, ifactor(0) = 0
+    assert_eq!(symbolic("ifactor(360)"), "(2)^3*(3)^2*(5)");
     assert_eq!(symbolic("ifactor(1)"), "1");
     assert_eq!(symbolic("ifactor(0)"), "0");
-
-    // Negative argument: -12 = -1 * 2^2 * 3
-    let result = symbolic("ifactor(-12)");
-    assert!(
-        result.contains("-1") && result.contains("2") && result.contains("3"),
-        "unexpected ifactor(-12): {result}"
-    );
+    assert_eq!(symbolic("ifactor(-12)"), "-(2)^2*(3)");
+    assert_eq!(symbolic("ifactor(4/11)"), "(2)^2/(11)");
+    assert_eq!(symbolic("ifactor(60, easy)"), "(2)^2*(3)*(5)");
 }
 
 #[test]

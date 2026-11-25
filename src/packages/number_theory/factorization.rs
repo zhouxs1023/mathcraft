@@ -110,7 +110,7 @@ pub(super) fn is_prime_u128(n: u128) -> bool {
 }
 
 /// Pollard's rho with Floyd cycle detection. Returns a non-trivial factor.
-fn pollard_rho(n: u128) -> Option<u128> {
+pub(super) fn pollard_rho(n: u128) -> Option<u128> {
     if n % 2 == 0 {
         return Some(2);
     }
