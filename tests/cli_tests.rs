@@ -494,7 +494,9 @@ fn diff_takes_derivatives_like_maple() {
     assert_eq!(eval("diff(ln(x), x)"), "1/x");
     assert_eq!(eval("diff(log10(x), x)"), "1/(x*ln(10))");
     assert_eq!(eval("diff(exp(x), x)"), "exp(x)");
-    assert_eq!(eval("diff(abs(x), x)"), "signum(x)");
+    assert_eq!(eval("diff(abs(x), x)"), "abs(1, x)");
+    assert_eq!(eval("abs(2, x)"), "signum(1, x)");
+    assert_eq!(eval("diff(signum(x), x)"), "signum(1, x)");
     assert_eq!(eval("diff(atan(x), x)"), "1/(x^2+1)");
     assert_eq!(eval("diff(arcsin(x), x)"), "1/sqrt(1-x^2)");
     assert_eq!(eval("diff(tan(x), x)"), "sec(x)^2");
@@ -511,7 +513,16 @@ fn diff_takes_derivatives_like_maple() {
     assert_eq!(eval("diff(a, x)"), "0");
     // A non-differentiable or unknown function is echoed back instead.
     assert_eq!(eval("diff(BesselJ(1, x), x)"), "diff(BesselJ(1, x), x)");
-    assert_eq!(eval("diff(floor(x), x)"), "diff(floor(x), x)");
+    // Maple's rounding functions differentiate into their f(n, x) form; the
+    // derivative is zero away from the discontinuities.
+    assert_eq!(eval("diff(trunc(x), x)"), "trunc(1, x)");
+    assert_eq!(eval("diff(round(x), x)"), "round(1, x)");
+    assert_eq!(eval("diff(frac(x), x)"), "-trunc(1, x)+1");
+    assert_eq!(eval("diff(floor(x), x)"), "floor(1, x)");
+    assert_eq!(eval("diff(ceil(x), x)"), "ceil(1, x)");
+    assert_eq!(eval("floor(1, 3.5)"), "0");
+    assert_eq!(eval("trunc(1, 243.422)"), "0");
+    assert_eq!(eval("frac(1, 3.5)"), "1");
     assert_eq!(eval("diff(x^2, 2)"), "diff(x^2, 2)");
     // The result is an ordinary expression, so eval() still reads it.
     assert_eq!(eval("eval(diff(x^2, x), x=3)"), "6");

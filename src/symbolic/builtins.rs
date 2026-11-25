@@ -301,11 +301,20 @@ pub fn call_builtin(name: &str, args: &[Value]) -> Result<Value, String> {
             power_checked(a, Value::from_int(1).div(b))?
         }
         // --- rounding / misc ----------------------------------------------
+        // The two-argument forms are Maple's `f(n, x)`: the nth derivative of
+        // `f` at `x`. Away from the discontinuities those derivatives are known
+        // (all zero except `frac(1, x)` and `abs(1, x)`).
         "abs" => {
+            if n == 2 {
+                return rounding_derivative("abs", a, b);
+            }
             arity(1)?;
             a.abs()
         }
         "sign" | "sgn" | "signum" => {
+            if n == 2 {
+                return rounding_derivative("signum", a, b);
+            }
             arity(1)?;
             sign_value(a)
         }
@@ -314,22 +323,37 @@ pub fn call_builtin(name: &str, args: &[Value]) -> Result<Value, String> {
             csgn_value(a)
         }
         "floor" => {
+            if n == 2 {
+                return rounding_derivative("floor", a, b);
+            }
             arity(1)?;
             Value::literal(x.floor())
         }
         "ceil" => {
+            if n == 2 {
+                return rounding_derivative("ceil", a, b);
+            }
             arity(1)?;
             Value::literal(x.ceil())
         }
         "round" => {
+            if n == 2 {
+                return rounding_derivative("round", a, b);
+            }
             arity(1)?;
             Value::literal(x.round())
         }
         "trunc" => {
+            if n == 2 {
+                return rounding_derivative("trunc", a, b);
+            }
             arity(1)?;
             Value::literal(x.trunc())
         }
         "frac" => {
+            if n == 2 {
+                return rounding_derivative("frac", a, b);
+            }
             arity(1)?;
             Value::from_f64(x.fract())
         }
@@ -1327,6 +1351,35 @@ pub fn cmp_values(a: Value, b: Value) -> Ordering {
     a.to_f64()
         .partial_cmp(&b.to_f64())
         .unwrap_or(Ordering::Equal)
+}
+
+/// The Maple derivative form `f(n, x)` for the rounding/sign functions.
+///
+/// `n` must be a non-negative integer. The discontinuity points are left
+/// undefined (`NaN`), while the derivative is zero everywhere else, except
+/// that `abs(1, x)` is `signum(x)` and `frac(1, x)` is `1`.
+fn rounding_derivative(name: &str, order: Value, x: Value) -> Result<Value, String> {
+    let Value::Exact(rational) = order else {
+        return Err(format!("`{name}` expects an integer derivative order"));
+    };
+    if rational.den != 1 || rational.num < 0 {
+        return Err(format!(
+            "`{name}` expects a non-negative integer derivative order"
+        ));
+    }
+    if x.is_complex() {
+        return Ok(Value::Float(f64::NAN));
+    }
+    let value = x.to_f64();
+    if !value.is_finite() || value.fract() == 0.0 {
+        // None of these functions is differentiable at a discontinuity.
+        return Ok(Value::Float(f64::NAN));
+    }
+    Ok(match name {
+        "abs" if rational.num == 1 => sign_value(x),
+        "frac" if rational.num == 1 => Value::from_int(1),
+        _ => Value::from_int(0),
+    })
 }
 
 /// `-1`, `0` or `1`, staying exact. `sign(0)` is `0`, as in Maple.

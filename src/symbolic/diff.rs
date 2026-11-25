@@ -188,6 +188,20 @@ fn call_rule(name: &str, args: &[Term], variable: &str) -> Option<Term> {
             let bottom = add(vec![pow(x.clone(), num(2)), pow(y.clone(), num(2))]);
             Some(div(top, bottom))
         }
+        // Maple's f(n, x) derivatives: n is a constant order, x the argument.
+        (
+            "abs" | "sign" | "sgn" | "signum" | "trunc" | "round" | "frac" | "floor" | "ceil",
+            [order, u],
+        ) => {
+            if mentions(order, variable) {
+                return None;
+            }
+            let outer = match name {
+                "abs" | "sign" | "sgn" | "signum" => call2("signum", one(), u.clone()),
+                _ => zero(),
+            };
+            Some(mul(vec![outer, derivative(u, variable)?]))
+        }
         _ => None,
     }
 }
@@ -249,7 +263,13 @@ fn outer_derivative(name: &str, argument: &Term) -> Option<Term> {
                 call("sqrt", add(vec![pow(u.clone(), two()), one()])),
             ]),
         )),
-        "abs" => call("signum", u.clone()),
+        "abs" => call2("abs", one(), u.clone()),
+        "sign" | "sgn" | "signum" => call2("signum", one(), u.clone()),
+        "trunc" => call2("trunc", one(), u.clone()),
+        "round" => call2("round", one(), u.clone()),
+        "frac" => sub(one(), call2("trunc", one(), u.clone())),
+        "floor" => call2("floor", one(), u.clone()),
+        "ceil" => call2("ceil", one(), u.clone()),
         "erf" => div(
             mul(vec![two(), call("exp", negate(pow(u.clone(), two())))]),
             call("sqrt", Term::Const("pi")),
@@ -498,4 +518,9 @@ pub(crate) fn pow(base: Term, exponent: Term) -> Term {
 /// A function call on one argument.
 pub(crate) fn call(name: &str, argument: Term) -> Term {
     Term::Call(name.to_owned(), vec![argument])
+}
+
+/// A function call on two arguments, for Maple's `f(n, x)` notation.
+fn call2(name: &str, first: Term, second: Term) -> Term {
+    Term::Call(name.to_owned(), vec![first, second])
 }

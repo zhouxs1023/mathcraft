@@ -72,6 +72,11 @@ pub fn command(name: &str, children: &[Term]) -> Option<Term> {
         "fdiscont" => fdiscont_command(children),
         "iscont" => iscont_command(children),
         "diff" => diff_command(children),
+        // Maple's `f(n, x)` differentiation forms. The one-argument calls fall
+        // through to the ordinary built-ins.
+        "abs" | "sign" | "sgn" | "signum" | "trunc" | "round" | "frac" | "floor" | "ceil" => {
+            derivative_form_command(name, children)
+        }
         "int" => int_command(children)
             .map(|t| crate::symbolic::identity::simplify(&t))
             .map(keep),
@@ -2791,6 +2796,33 @@ fn power_inert(children: &[Term]) -> Option<Term> {
         return None;
     }
     Some(Term::Call("Power".to_owned(), children.to_vec()))
+}
+
+/// Simplifies Maple's higher-derivative notation for `abs` and `signum`.
+///
+/// `abs(2, x)` is the derivative of `signum(x)`, which Maple prints as
+/// `signum(1, x)`; every higher `signum(n, x)` is the same as `signum(1, x)`.
+/// The remaining rounding forms are left for the built-ins, which evaluate
+/// them at numeric discontinuities and print them unevaluated otherwise.
+fn derivative_form_command(name: &str, children: &[Term]) -> Option<Term> {
+    let [order, argument] = children else {
+        return None;
+    };
+    let Value::Exact(rational) = collapse(order).ok().flatten()? else {
+        return None;
+    };
+    if rational.den != 1 || rational.num < 1 {
+        return None;
+    }
+    let simplified = match name {
+        "abs" if rational.num > 1 => Some(("signum", rational.num - 1)),
+        "sign" | "sgn" | "signum" if rational.num > 1 => Some(("signum", 1)),
+        _ => None,
+    }?;
+    Some(Term::Call(
+        simplified.0.to_owned(),
+        vec![Term::Num(Value::from_int(simplified.1)), argument.clone()],
+    ))
 }
 
 /// `Power(a, n) mod m` (and `modp1`): the inert power meets an integer
