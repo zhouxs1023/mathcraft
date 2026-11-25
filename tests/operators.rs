@@ -199,8 +199,10 @@ fn factorial_over_integers_fractions_decimals_and_symbols() {
     check("0.5!", "0.8862269255");
     check("(1/2)!", "0.8862269255");
     check("1.5!", "1.329340388");
-    // A negative integer sits on a pole of Gamma.
-    check("(-5)!", "undefined");
+    // Maple reports an error for a negative-integer factorial instead of a value.
+    assert!(
+        run("(-5)!\n:quit\n")[0].starts_with("error: factorial of negative integer -5")
+    );
     // A symbolic factorial survives and prints the way it was typed.
     check("a!", "a!");
     check("(a+b)!", "(a+b)!");

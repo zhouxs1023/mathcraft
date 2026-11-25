@@ -265,7 +265,7 @@ pub fn to_source(src: &str) -> String {
         {
             out.push(' ');
         }
-        if pre[i] {
+        for _ in 0..pre[i] {
             out.push_str("fact(");
         }
         // `1.` and `1e3` are inexact by construction; the DAG only stores f64,
@@ -279,8 +279,10 @@ pub fn to_source(src: &str) -> String {
         if decimal {
             out.push(')');
         }
-        previous = Some(if post[i] {
-            out.push(')');
+        previous = Some(if post[i] > 0 {
+            for _ in 0..post[i] {
+                out.push(')');
+            }
             Kind::RParen
         } else {
             token.kind
@@ -313,24 +315,24 @@ pub const fn is_word_operator(text: &str) -> bool {
 
 /// Locates postfix factorials and plans how to wrap them in `fact(...)`.
 ///
-/// `pre[i]` emits `fact(` before token `i`, `post[i]` emits `)` after it, and
-/// `skip[i]` drops a consumed `!`. `(1+2)!` wraps the matching `(` token, not
-/// the `)` token, so the whole group survives.
-pub fn mark_factorials(tokens: &[Token]) -> (Vec<bool>, Vec<bool>, Vec<bool>) {
-    let mut pre = vec![false; tokens.len()];
-    let mut post = vec![false; tokens.len()];
+/// `pre[i]` emits that many `fact(` before token `i`, `post[i]` emits that
+/// many `)` after it, and `skip[i]` drops a consumed `!`. Counts rather than
+/// flags let `5!!` become the repeated factorial `fact(fact(5))`, which Maple
+/// explicitly distinguishes from `doublefactorial(5)`. `(1+2)!` wraps the
+/// matching `(` token, not the `)` token, so the whole group survives.
+pub fn mark_factorials(tokens: &[Token]) -> (Vec<usize>, Vec<usize>, Vec<bool>) {
+    let mut pre = vec![0; tokens.len()];
+    let mut post = vec![0; tokens.len()];
     let mut skip = vec![false; tokens.len()];
 
     // Match every `(` with its `)` so a factorial can wrap the opening one.
     let mut opens: Vec<usize> = Vec::new();
-    let mut close_of = vec![usize::MAX; tokens.len()];
     let mut open_of = vec![usize::MAX; tokens.len()];
     for (i, token) in tokens.iter().enumerate() {
         match token.kind {
             Kind::LParen => opens.push(i),
             Kind::RParen => {
                 if let Some(open) = opens.pop() {
-                    close_of[open] = i;
                     open_of[i] = open;
                 }
             }
@@ -339,33 +341,78 @@ pub fn mark_factorials(tokens: &[Token]) -> (Vec<bool>, Vec<bool>, Vec<bool>) {
     }
 
     for i in 0..tokens.len() {
-        let bang = tokens
-            .get(i + 1)
-            .is_some_and(|t| t.kind == Kind::Op && t.text == "!");
-        if !bang {
+        // A run of bangs is a run of factorials: `5!!` is `(5!)!`, not `5!!`
+        // in the double-factorial sense.
+        let mut count = 0;
+        let mut next = i + 1;
+        while tokens
+            .get(next)
+            .is_some_and(|t| t.kind == Kind::Op && t.text == "!")
+        {
+            count += 1;
+            skip[next] = true;
+            next += 1;
+        }
+        if count == 0 {
             continue;
         }
-        match tokens[i].kind {
-            // `a!` is a symbolic factorial: it must survive to the renderer
-            // instead of collapsing to a number.
-            Kind::Number | Kind::Ident => {
-                pre[i] = true;
-                post[i] = true;
-                skip[i + 1] = true;
-            }
+        let end = match tokens[i].kind {
+            Kind::Number | Kind::Ident => i,
             Kind::RParen => {
                 let open = open_of[i];
-                if open != usize::MAX {
-                    pre[open] = true;
-                    post[i] = true;
-                    skip[i + 1] = true;
+                if open == usize::MAX {
+                    continue;
                 }
+                open
             }
-            _ => {}
+            _ => continue,
+        };
+
+        // Maple binds `!` tighter than a leading unary minus: `-2!` is
+        // `(-2)!`, an error, and `-3.*I!` is `(-3.*I)!`. Walk back over a
+        // multiplication chain only when it actually starts with such a minus,
+        // leaving ordinary `5*x!` as `5*(x!)`.
+        let mut candidate = end;
+        while candidate >= 2
+            && tokens[candidate - 1].kind == Kind::Op
+            && tokens[candidate - 1].text == "*"
+            && matches!(tokens[candidate - 2].kind, Kind::Number | Kind::Ident | Kind::RParen)
+        {
+            candidate -= 2;
+            if tokens[candidate].kind == Kind::RParen {
+                let open = open_of[candidate];
+                if open == usize::MAX {
+                    break;
+                }
+                candidate = open;
+            }
         }
+        let start = if candidate > 0 && is_unary_minus(&tokens, candidate - 1) {
+            candidate - 1
+        } else {
+            end
+        };
+        pre[start] += count;
+        post[i] += count;
     }
 
     (pre, post, skip)
+}
+
+/// Whether token `i` is a minus sign applied to the expression that follows
+/// it rather than a binary subtraction.
+fn is_unary_minus(tokens: &[Token], i: usize) -> bool {
+    if tokens[i].kind != Kind::Op || tokens[i].text != "-" {
+        return false;
+    }
+    match i.checked_sub(1).map(|j| &tokens[j]) {
+        None => true,
+        Some(prev) => match prev.kind {
+            Kind::LParen | Kind::Comma => true,
+            Kind::Op => !matches!(prev.text.as_str(), ")" | "]"),
+            _ => false,
+        },
+    }
 }
 
 /// True when two adjacent tokens must be joined by `*` (`2pi`, `3(4)`, `(a)(b)`).

@@ -193,7 +193,7 @@ The implementation lives in `src/packages/algcurves/`: `curves.rs` holds the fou
 | Rounding | ✅ | `floor`, `ceil`, `round`, `trunc`, `frac` | Numeric |
 | Error/gamma | ⚠️ | `erf`, `erfc`, `GAMMA`/`gamma`, `Beta`/`beta` | Numeric only; no symbolic identities. `erfc` uses a stable series/continued-fraction split with reflection |
 | Bessel | ⚠️ | `BesselJ`, `BesselY`, `BesselI`, `BesselK`, plus `J`, `Y`, `I`, `K` aliases | Real order, arbitrary precision; aliases are non-Maple and bare `I` is the imaginary unit |
-| Combinatorial | ✅ | `fact`/`factorial`, `binomial` | `fact` is non-Maple; integer/exact scope |
+| Combinatorial | ✅ | `fact`/`factorial`, `doublefactorial`, `binomial` | `fact` is non-Maple; integer answers stay exact while they fit in `i128` (larger ones fall back to float), non-integer/complex factorials use the Gamma/Lanczos continuation; `n!!` is a repeated factorial, not the double factorial |
 | Numeric aggregation | ✅ | `min`, `max`, `hypot` | Numeric argument lists, not general Maple sequences/lists |
 | Integer arithmetic | ⚠️ | `mod`, `rem`, `prem`, `sprem`, `iquo`, `irem` | `rem`/`prem`/`sprem` are polynomial (pseudo-)remainders in one variable; the 2-argument numeric `rem` form keeps the float-remainder fallback |
 | Inert `Power` / `modp1` | ✅ | `Power(a, n)` placeholder, infix `&^`, `Power(a, n) mod m`, `modp1(Power(a, n), m)`, plus the `modp1` data-structure API (§1.7) | Exact multivariate rational coefficients; `RootOf(f, t)` acts as a finite-field coefficient when `m` is prime and `f` is irreducible mod `m` |

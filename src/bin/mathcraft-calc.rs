@@ -257,7 +257,7 @@ Operators (highest precedence first)
   -x                    negation
   x mod y               word operator (same as mod(x, y))
   f(x, ...)             function call
-  n!                    factorial (postfix)
+  n!                    factorial (postfix); n!! is a repeated factorial
 
 Implicit multiplication is supported: 2pi, 3(4+5), (1+2)(3+4), 2sin(pi/4).
 
@@ -471,7 +471,7 @@ Functions
   atan2 arctan2 min max mod rem quo divide pow nroot surd hypot gcd lcm psqrt proot realroot roots
   binomial euler bernoulli fibonacci numbpart mipolys irem iquo evalf expand eval Eval value limit diff solve simplify
   numer denom coeff coeffs lcoeff tcoeff degree ldegree maxnorm subs collect combine factor AFactor Factors evala Berlekamp Divide Gcd normal convert
-  sum product mul Product GAMMA fact factorial erf erfc Beta radians degrees
+  sum product mul Product GAMMA fact factorial doublefactorial erf erfc Beta radians degrees
   re Re im Im arg argument conjugate csgn (complex parts)
   BesselJ BesselY BesselI BesselK (real order, arbitrary precision)
       also spelled J Y I K; a bare I is still the imaginary unit

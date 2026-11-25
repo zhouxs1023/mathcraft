@@ -401,7 +401,20 @@ pub fn call_builtin(name: &str, args: &[Value]) -> Result<Value, String> {
         }
         "fact" | "factorial" => {
             arity(1)?;
+            if let Value::Exact(r) = a
+                && r.den == 1
+                && r.num < 0
+            {
+                return Err(format!(
+                    "factorial of negative integer {} — numeric exception: division by zero",
+                    r.num
+                ));
+            }
             a.factorial()
+        }
+        "doublefactorial" => {
+            arity(1)?;
+            a.doublefactorial()
         }
         "binomial" => {
             arity(2)?;
@@ -579,9 +592,29 @@ mod cx {
         )
     }
 
+    pub const fn add(a: Z, b: Z) -> Z {
+        (a.0 + b.0, a.1 + b.1)
+    }
+
+    pub const fn mul(a: Z, b: Z) -> Z {
+        (a.0 * b.0 - a.1 * b.1, a.0 * b.1 + a.1 * b.0)
+    }
+
     pub fn exp(a: Z) -> Z {
         let magnitude = a.0.exp();
         (magnitude * a.1.cos(), magnitude * a.1.sin())
+    }
+
+    /// Principal complex logarithm, used by the Lanczos power below.
+    pub fn ln(a: Z) -> Z {
+        (a.0.hypot(a.1).ln(), a.1.atan2(a.0))
+    }
+
+    /// `a^b` through the principal branch; the Lanczos base has positive real
+    /// part, so no branch cut is crossed there.
+    pub fn pow(a: Z, b: Z) -> Z {
+        let log = ln(a);
+        exp(mul(log, b))
     }
 
     pub fn sin(a: Z) -> Z {
@@ -656,21 +689,24 @@ fn complex_transcendental(name: &str, a: Value) -> Option<Value> {
     Some(Value::FloatComplex(real, imaginary))
 }
 
+/// Lanczos coefficients (g = 7, n = 9); accurate to ~1e-15 for `Re(z) > 0`.
+const LANCZOS: [f64; 9] = [
+    0.999_999_999_999_809_9,
+    676.520_368_121_885_1,
+    -1_259.139_216_722_402_8,
+    771.323_428_777_653_1,
+    -176.615_029_162_140_6,
+    12.507_343_278_686_905,
+    -0.138_571_095_265_720_12,
+    9.984_369_578_019_572e-6,
+    1.505_632_735_149_311_6e-7,
+];
+
 /// Lanczos approximation (g = 7, n = 9); accurate to ~1e-15 for `x > 0`.
 ///
 /// `f64::tgamma` is still unstable in `std`, so the calculator ships its own.
 pub fn gamma(x: f64) -> f64 {
-    const COEFFS: [f64; 9] = [
-        0.999_999_999_999_809_9,
-        676.520_368_121_885_1,
-        -1_259.139_216_722_402_8,
-        771.323_428_777_653_1,
-        -176.615_029_162_140_6,
-        12.507_343_278_686_905,
-        -0.138_571_095_265_720_12,
-        9.984_369_578_019_572e-6,
-        1.505_632_735_149_311_6e-7,
-    ];
+    const COEFFS: [f64; 9] = LANCZOS;
 
     if x.is_nan() {
         return f64::NAN;
@@ -695,6 +731,59 @@ pub fn gamma(x: f64) -> f64 {
     let t = z + 7.5;
     // Gamma(x) = sqrt(2*pi) * t^(x-1/2) * e^-t * A(x-1)
     (2.0 * std::f64::consts::PI).sqrt() * t.powf(z + 0.5) * series * (-t).exp()
+}
+
+/// The Gamma function on the complex plane, via the same Lanczos series plus
+/// the reflection formula for `Re(z) < 1/2`. This is what makes Maple's
+/// `(-3.*I)!` and the non-integer `doublefactorial` land in `C`.
+pub fn gamma_complex(x: (f64, f64)) -> (f64, f64) {
+    use cx::Z;
+
+    if x.1 == 0.0 && x.0 <= 0.0 && x.0.fract() == 0.0 {
+        // Poles of Gamma: Maple reports division by zero for these.
+        return (f64::NAN, 0.0);
+    }
+    if x.0 < 0.5 {
+        let pi = std::f64::consts::PI;
+        let sine = cx::sin((pi * x.0, pi * x.1));
+        let reflected = gamma_complex((1.0 - x.0, -x.1));
+        return cx::div((pi, 0.0), cx::mul(sine, reflected));
+    }
+
+    // The Lanczos series is in `z = x - 1`, as in the real `gamma` above.
+    let z: Z = (x.0 - 1.0, x.1);
+    let mut series: Z = (LANCZOS[0], 0.0);
+    for (i, coefficient) in LANCZOS.iter().enumerate().skip(1) {
+        let denominator: Z = (z.0 + i as f64, z.1);
+        series = cx::add(series, cx::div((*coefficient, 0.0), denominator));
+    }
+    // `t = z + 7.5` has Re(t) > 7.5 here, so `pow` stays on the principal branch.
+    let t: Z = (z.0 + 7.5, z.1);
+    let power = cx::pow(t, (z.0 + 0.5, z.1));
+    let decay = cx::exp((-t.0, -t.1));
+    let prefactor = (2.0 * std::f64::consts::PI).sqrt();
+    cx::mul((prefactor, 0.0), cx::mul(cx::mul(power, decay), series))
+}
+
+/// Maple's analytic continuation of `n!!`, which agrees with the integer
+/// product on both parities:
+/// `2^((1+2z-cos(pi*z))/4) * pi^((cos(pi*z)-1)/4) * Gamma(1+z/2)`.
+pub fn doublefactorial_complex(z: (f64, f64)) -> (f64, f64) {
+    let pi = std::f64::consts::PI;
+    let cosine = cx::cos((pi * z.0, pi * z.1));
+    let two_power = cx::pow(
+        (2.0, 0.0),
+        (
+            (1.0 + 2.0 * z.0 - cosine.0) / 4.0,
+            (2.0 * z.1 - cosine.1) / 4.0,
+        ),
+    );
+    let pi_power = cx::pow(
+        (pi, 0.0),
+        ((cosine.0 - 1.0) / 4.0, cosine.1 / 4.0),
+    );
+    let gamma = gamma_complex((1.0 + z.0 / 2.0, z.1 / 2.0));
+    cx::mul(two_power, cx::mul(pi_power, gamma))
 }
 
 /// `ln Γ(1/2) = ln(√π)`, the constant both incomplete-gamma helpers need.

@@ -193,6 +193,29 @@ fn implicit_multiplication_and_factorial() {
 }
 
 #[test]
+fn factorial_and_doublefactorial_match_maple() {
+    assert_eq!(eval("factorial(5)"), "120");
+    assert_eq!(eval("factorial(3.5)"), "11.6317284");
+    assert_eq!(eval("factorial(m)"), "m!");
+    // Maple binds `!` inside the leading minus, so an integer lands on a pole.
+    assert!(
+        run("-2!\n:quit\n")[0].starts_with("error: factorial of negative integer -2")
+    );
+    assert_eq!(eval("-2.1!"), "9.714806383");
+    assert_eq!(eval("-3.*I!"), "0.01929275896-0.03389601054*I");
+
+    assert_eq!(eval("doublefactorial(5)"), "15");
+    assert_eq!(eval("doublefactorial(10)"), "3840");
+    assert_eq!(eval("doublefactorial(-7)"), "-1/15");
+    // `!!` is a repeated factorial, not `doublefactorial`.
+    assert_eq!(eval("5!!"), "6.689502913e198");
+    assert_eq!(
+        eval("doublefactorial(1.+2.*I)"),
+        "3.636406167e-14+4.100313151e-14*I"
+    );
+}
+
+#[test]
 fn digits_command_controls_precision() {
     let lines = run(":digits 15\n1./3\n1/3\n:quit\n");
     assert_eq!(lines[1], "0.333333333333333");
@@ -368,7 +391,10 @@ fn special_functions() {
     assert_eq!(eval("hypot(3,4)"), "5");
     assert_eq!(eval("gcd(48,18)"), "6");
     assert_eq!(eval("nroot(-27,3)"), "-3");
-    assert_eq!(eval("(-5)!"), "undefined");
+    // Maple reports an error for a negative-integer factorial.
+    assert!(
+        run("(-5)!\n:quit\n")[0].starts_with("error: factorial of negative integer -5")
+    );
     // Bare `gamma` is Maple's Euler–Mascheroni constant, not the function.
     assert_eq!(eval("gamma"), "0.5772156649");
 }

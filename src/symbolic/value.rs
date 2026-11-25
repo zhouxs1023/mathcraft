@@ -19,7 +19,7 @@
 //! This module is the leaf of the calculator: it depends on nothing else
 //! except the `gamma` approximation used by `factorial`.
 
-use crate::symbolic::builtins::gamma;
+use crate::symbolic::builtins::{doublefactorial_complex, gamma, gamma_complex};
 
 /// A value produced by evaluating the DAG.
 ///
@@ -392,6 +392,19 @@ impl Value {
         }
     }
 
+    /// Builds a floating result from a complex pair, dropping numerical noise
+    /// on either axis the way Maple's display does.
+    fn from_float_parts(re: f64, im: f64) -> Self {
+        let epsilon = 1e-12 * re.hypot(im);
+        let real = if re.abs() < epsilon { 0.0 } else { re };
+        let imaginary = if im.abs() < epsilon { 0.0 } else { im };
+        if imaginary == 0.0 {
+            Self::Float(real)
+        } else {
+            Self::FloatComplex(real, imaginary)
+        }
+    }
+
     /// Factorial that stays exact while it fits in `i128` (`20!` is printed in
     /// full, like Maple), then degrades to `f64` — or to Gamma for a
     /// non-integer argument, which is how Maple reads `0.5!` as `√π/2`.
@@ -415,12 +428,67 @@ impl Value {
             }
             return Self::Exact(acc);
         }
+        if self.is_complex() {
+            let (re, im) = self.float_parts();
+            let (re, im) = gamma_complex((re + 1.0, im));
+            return Self::from_float_parts(re, im);
+        }
         let x = self.to_f64();
         if x < 0.0 && x.fract() == 0.0 {
             // `(-5)!` sits on a pole of the Gamma function.
             return Self::Float(f64::NAN);
         }
         Self::Float(gamma(x + 1.0))
+    }
+
+    /// The exact double factorial of a non-negative integer, or `None` once
+    /// the product outgrows `i128`.
+    fn exact_doublefactorial(n: i128) -> Option<Rat> {
+        let mut acc = Rat::from_int(1);
+        let mut k = if n % 2 == 0 { 2 } else { 1 };
+        while k <= n {
+            acc = acc.mul(Rat::from_int(k))?;
+            k += 2;
+        }
+        Some(acc)
+    }
+
+    /// Maple's `doublefactorial`, distinct from the postfix `!!` (which is a
+    /// repeated factorial). Integer answers stay exact, including negative
+    /// odd integers such as `(-7)!! = -1/15`; everything else follows Maple's
+    /// analytic continuation through the Gamma function.
+    #[must_use]
+    pub fn doublefactorial(self) -> Self {
+        if let Self::Exact(r) = self
+            && r.den == 1
+        {
+            if r.num >= 0
+                && let Some(acc) = Self::exact_doublefactorial(r.num)
+            {
+                return Self::Exact(acc);
+            }
+            if r.num < 0 && r.num % 2 != 0 {
+                // (-m)!! = (-1)^((m-1)/2) / (m-2)!! for positive odd m.
+                let m = -r.num;
+                let denominator = Self::exact_doublefactorial(m - 2)
+                    .unwrap_or_else(|| Rat::from_int(1));
+                if let Some(reciprocal) = Rat::from_int(1).div(denominator) {
+                    let negative = ((m - 1) / 2) % 2 == 1;
+                    let signed = if negative {
+                        Rat {
+                            num: -reciprocal.num,
+                            den: reciprocal.den,
+                        }
+                    } else {
+                        reciprocal
+                    };
+                    return Self::Exact(signed);
+                }
+            }
+        }
+        let (re, im) = self.float_parts();
+        let (re, im) = doublefactorial_complex((re, im));
+        Self::from_float_parts(re, im)
     }
 
     /// Shared tail of the four arithmetic operations.
