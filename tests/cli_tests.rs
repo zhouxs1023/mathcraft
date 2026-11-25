@@ -2928,6 +2928,8 @@ fn number_theory_totient_and_divisor_functions() {
     // Divisors come back as a sorted set.
     assert_eq!(eval("divisors(12)"), "{1, 2, 3, 4, 6, 12}");
     assert_eq!(eval("Divisors(1)"), "{1}");
+    assert_eq!(eval("divisors(0)"), "{}");
+    assert_eq!(eval("Divisors(0)"), "{}");
     // `ifactors` is Maple's `[sign, [[prime, exponent], ...]]` list form.
     assert_eq!(eval("ifactors(360)"), "[1, [[2, 3], [3, 2], [5, 1]]]");
     assert_eq!(eval("ifactors(-12)"), "[-1, [[2, 2], [3, 1]]]");
@@ -3083,8 +3085,8 @@ fn number_theory_residue_and_order_commands() {
 
 #[test]
 fn number_theory_leaves_unsupported_arguments_unevaluated() {
-    // Zero and symbolic arguments have no safe answer, so the call is kept.
-    assert_eq!(eval("divisors(0)"), "divisors(0)");
+    // Zero is special only for `divisors`, whose answer is the empty set.
+    // The other divisor sums have no safe answer and stay unevaluated.
     assert_eq!(eval("sigma(0)"), "sigma(0)");
     assert_eq!(eval("tau(0)"), "tau(0)");
     assert_eq!(eval("mobius(0)"), "mobius(0)");

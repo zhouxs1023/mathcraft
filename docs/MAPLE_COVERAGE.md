@@ -109,7 +109,7 @@ Anything exported only from `src/symbolic/mod.rs` and not referenced by those th
 | `phi` / `Totient` | ✅ | Euler's totient | Positive integers only; symbolic and non-positive arguments stay unevaluated |
 | `tau`, `sigma`, `SumOfDivisors` | ✅ | Divisor count and divisor-power sums, including `sigma[k](n)` and `SumOfDivisors(n, k)` | Nonnegative `k` only; an overflowing result stays unevaluated |
 | `mobius` | ✅ | Möbius function | Positive integers only |
-| `divisors` / `Divisors` | ✅ | Sorted set of positive divisors | `divisors(0)` stays unevaluated |
+| `divisors` / `Divisors` | ✅ | Sorted set of positive divisors; `divisors(0)` is `{}` | Symbolic arguments stay unevaluated |
 | `ifactors` | ✅ | `[sign, [[p, e], ...]]` factorization | Deterministic Miller–Rabin/Pollard-rho range only |
 | `legendre`, `jacobi` | ✅ | Legendre and Jacobi quadratic symbols | `legendre` accepts `p = 2` via Maple's Kronecker extension (`0` for even `a`, `1` for `a = ±1 (mod 8)`, `-1` otherwise); odd prime moduli otherwise; `jacobi` requires an odd modulus |
 | `LegendreP` / `LegendreQ` | ✅ | Legendre and associated Legendre functions of the first and second kinds, 2- and 3-argument forms | Exact rational coefficients; degree and order must be nonnegative integers (non-integers stay unevaluated, like Maple); higher associated orders of `LegendreQ` stay unevaluated when they cannot be differentiated |

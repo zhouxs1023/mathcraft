@@ -144,6 +144,11 @@ fn divisors_command(children: &[Term]) -> Option<Term> {
     let [n] = children else {
         return None;
     };
+    // Maple defines the divisor set of zero as empty. Other non-positive
+    // arguments stay unevaluated.
+    if integer_argument(n)? == 0 {
+        return Some(Term::Call("set".to_owned(), Vec::new()));
+    }
     let n = positive_integer(n)?;
 
     let divisors = positive_divisors(n)?;
