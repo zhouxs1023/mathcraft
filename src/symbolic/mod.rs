@@ -30,6 +30,7 @@ pub mod berlekamp;
 pub mod bigfloat;
 pub mod builtins;
 pub mod calculus;
+pub mod chrem;
 pub mod collect;
 pub mod combine;
 pub mod convert;

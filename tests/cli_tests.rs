@@ -1357,6 +1357,25 @@ modp1(Chrem([0,1],[x,x+1]),5)
 }
 
 #[test]
+fn top_level_chrem_handles_integers_polynomials_and_lists() {
+    assert_eq!(eval("chrem([1,2],[5,7])"), "16");
+    assert_eq!(eval("chrem([3*x+1,x+2*y+2],[5,7])"), "8*x+30*y+16");
+    assert_eq!(eval("chrem([[3,0,1],[1,2,2]],[5,7])"), "[8, 30, 16]");
+    // Non-coprime or non-positive moduli are not a CRT system.
+    assert_eq!(eval("chrem([1,2],[5,10])"), "chrem([1, 2], [5, 10])");
+
+    let lines = run(
+        r#"mod := mods
+chrem([3*x+1,x+2*y+2],[5,7])
+`mod` := modp
+chrem([1,2],[5,7])
+:quit
+"#,
+    );
+    assert_eq!(lines, vec!["mods", "8*x-5*y+16", "modp", "16"]);
+}
+
+#[test]
 fn modp1_field_commands_refuse_a_composite_modulus() {
     // Quotients, gcds, roots, resultants and irreducibility need a field, so a
     // composite modulus leaves the whole call unevaluated.

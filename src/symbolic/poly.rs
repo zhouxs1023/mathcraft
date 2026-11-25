@@ -1414,6 +1414,65 @@ impl SparsePoly {
         Some(out)
     }
 
+    /// Rewrites residues in Maple's symmetric range `-m/2 < a <= m/2`.
+    pub fn symmetric_mod(&self, modulus: i128) -> Option<Self> {
+        if modulus < 2 {
+            return None;
+        }
+        let mut out = Self::zero();
+        for (monomial, coefficient) in &self.terms {
+            let Coeff::Rational(rational) = coefficient else {
+                return None;
+            };
+            let residue = rational.num.rem_euclid(modulus);
+            let signed = if residue * 2 > modulus {
+                residue - modulus
+            } else {
+                residue
+            };
+            if signed != 0 {
+                out.terms
+                    .insert(monomial.clone(), Coeff::Rational(Rat::from_int(signed)));
+            }
+        }
+        Some(out)
+    }
+
+    /// Applies the integer Chinese remainder theorem to each coefficient of a
+    /// family of polynomials. Every modulus reduces its own polynomial first,
+    /// so `chrem([3*x+1, x+2*y+2], [5, 7])` can span two variables.
+    pub fn crt(polynomials: &[Self], moduli: &[i128], symmetric: bool) -> Option<Self> {
+        if polynomials.is_empty() || polynomials.len() != moduli.len() {
+            return None;
+        }
+        let reduced: Vec<Self> = polynomials
+            .iter()
+            .zip(moduli)
+            .map(|(poly, modulus)| poly.reduce_mod(*modulus))
+            .collect::<Option<Vec<_>>>()?;
+        let mut monomials = BTreeSet::new();
+        for poly in &reduced {
+            monomials.extend(poly.terms.keys().cloned());
+        }
+        let mut out = Self::zero();
+        for monomial in monomials {
+            let residues: Option<Vec<i128>> = reduced
+                .iter()
+                .map(|poly| match poly.terms.get(&monomial) {
+                    None => Some(0),
+                    Some(Coeff::Rational(value)) => Some(value.num),
+                    Some(Coeff::Adjunct { .. }) => None,
+                })
+                .collect();
+            let value = crate::symbolic::chrem::crt_ints(&residues?, moduli, symmetric)?;
+            if value != 0 {
+                out.terms
+                    .insert(monomial, Coeff::Rational(Rat::from_int(value)));
+            }
+        }
+        Some(out)
+    }
+
     /// `base^exponent mod modulus`, computed with repeated squaring and
     /// coefficient reduction after every multiplication.
     pub fn pow_mod(base: &Self, exponent: u32, modulus: i128) -> Option<Self> {

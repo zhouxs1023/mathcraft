@@ -125,8 +125,11 @@ pub fn command(name: &str, children: &[Term]) -> Option<Term> {
         "Norm" => linear_algebra::linear_algebra_command("Norm", children),
         "MatrixMultiply" => linear_algebra::linear_algebra_command("MatrixMultiply", children),
         "&^" => power_inert(children),
-        "mod" => mod_command(children),
+        "mod" => mod_command(children, false),
+        "mods" => mod_command(children, true),
+        "modp" => mod_command(children, false),
         "modp1" => crate::symbolic::modp1::command(children),
+        "chrem" => crate::symbolic::chrem::command(children),
         "D" => D_command(children),
         "Limit" => lazy_command("Limit", children),
         "Diff" => lazy_command("Diff", children),
@@ -2797,7 +2800,7 @@ fn power_inert(children: &[Term]) -> Option<Term> {
 /// A plain polynomial reduces coefficient-wise too — Maple's `3*x^2+1 mod 2`
 /// answers `x^2+1`. Anything that is not an exact polynomial stays untouched
 /// for the display layer or the numeric `floor_mod` fallback.
-fn mod_command(children: &[Term]) -> Option<Term> {
+fn mod_command(children: &[Term], symmetric: bool) -> Option<Term> {
     if children.len() != 2 {
         return None;
     }
@@ -2858,6 +2861,11 @@ fn mod_command(children: &[Term]) -> Option<Term> {
 
     let poly = crate::symbolic::poly::SparsePoly::from_term(argument)?;
     let reduced = poly.reduce_mod(modulus)?;
+    let reduced = if symmetric {
+        reduced.symmetric_mod(modulus)?
+    } else {
+        reduced
+    };
     Some(reduced.to_term())
 }
 
@@ -3498,11 +3506,29 @@ fn integer_value(term: &Term) -> Option<i128> {
 }
 
 thread_local! {
+    /// The value Maple's global `mod` name has been assigned. Assigning
+    /// `` `mod` := mods `` switches `chrem` (and `mods`) to the symmetric
+    /// residue range.
+    static MOD_FUNCTION: RefCell<Option<String>> = const { RefCell::new(None) };
+
     /// Names bound by a command while it is evaluated. `coeffs(p, x, 't')`
     /// queues `t` here; the REPL drains the queue after each line. Keeping it
     /// out of the return value leaves the terms and the coefficients separate.
     #[allow(clippy::missing_const_for_thread_local)]
     static PENDING_ASSIGNMENTS: RefCell<Vec<(String, Term)>> = const { RefCell::new(Vec::new()) };
+}
+
+/// Records an assignment to Maple's global modular function (`mod`).
+pub fn set_mod_function(name: Option<&str>) {
+    MOD_FUNCTION.with(|function| {
+        *function.borrow_mut() = name.map(ToOwned::to_owned);
+    });
+}
+
+/// Whether `` `mod` := mods `` is in effect for this session.
+#[must_use]
+pub fn symmetric_mod() -> bool {
+    MOD_FUNCTION.with(|function| function.borrow().as_deref() == Some("mods"))
 }
 
 /// Takes the names queued by commands such as [`coeffs`] while they run.

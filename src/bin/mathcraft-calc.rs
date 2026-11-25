@@ -480,6 +480,13 @@ Functions
 
 Notes
   mod is floored (the result carries the divisor's sign): -10 mod 3 -> 2
+   chrem(u, m) combines integer, polynomial or list residues modulo pairwise
+     coprime integers: chrem([1,2],[5,7]) -> 16,
+     chrem([3*x+1,x+2*y+2],[5,7]) -> 8*x+16+30*y.
+     Assign `mod` := mods for Maple's symmetric residue range.
+   abs(n, x), trunc(n, x), round(n, x), frac(n, x), floor(n, x) and ceil(n, x)
+     are Maple's nth-derivative forms; away from discontinuities the derivative
+     is 0 (frac(1, x) is 1 and abs(1, x) is signum(x)).
   psqrt(p) and proot(p, n) return an exact polynomial root, or _NOSQRT /
     _NOROOT when p is not that power
   rem/quo/divide are polynomial division; rem(a, b, x, 'q') and
@@ -567,6 +574,13 @@ impl Env {
             Some((name, rhs)) => match evaluate(rhs, |name| self.resolve(name)) {
                 Ok(term) => {
                     let text = self.display(&term);
+                    if name == "mod" {
+                        let function = match &term {
+                            Term::Var(function) => Some(function.as_str()),
+                            _ => None,
+                        };
+                        calculus::set_mod_function(function);
+                    }
                     self.vars.insert(name.to_owned(), term);
                     text
                 }
@@ -634,6 +648,14 @@ fn split_assignment(src: &str) -> Option<(&str, &str)> {
         if !matches!(before, None | Some('<' | '>' | '!')) {
             let (name, rest) = src.split_at(pos);
             let name = name.trim();
+            // Maple escapes names that collide with keywords with backticks:
+            // "`mod` := mods" binds the global `mod`, not a name literally
+            // called `` `mod` ``.
+            let name = name
+                .strip_prefix('`')
+                .and_then(|quoted| quoted.strip_suffix('`'))
+                .unwrap_or(name)
+                .trim();
             let mut chars = name.chars();
             let valid = chars
                 .next()
