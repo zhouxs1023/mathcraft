@@ -32,7 +32,7 @@ pub fn constant_name(name: &str) -> Option<&'static str> {
         // separately named `GAMMA` (see [`call_builtin`]).
         "gamma" | "EulerGamma" | "eulergamma" => "gamma",
         "inf" | "Inf" | "infinity" | "Infinity" | "INF" => "infinity",
-        "nan" | "NaN" | "NAN" => "nan",
+        "nan" | "NaN" | "NAN" | "undefined" | "Undefined" => "nan",
         _ => return None,
     })
 }
@@ -276,6 +276,13 @@ pub fn call_builtin(name: &str, args: &[Value]) -> Result<Value, String> {
         "log2" => {
             arity(1)?;
             Value::from_f64(x.log2())
+        }
+        // Maple's integer logarithm: `ilog2(x)` is the integer `r` with
+        // `2^r <= |x| < 2^(r+1)`, or `max(ilog2(Re x), ilog2(Im x))` for a
+        // complex argument.
+        "ilog2" => {
+            arity(1)?;
+            integer_logarithm(Value::from_int(2), a)
         }
         // Dilogarithm (simplified approximation).
         "dilog" => {
@@ -618,6 +625,113 @@ fn complex_log(name: &str, value: Value, base: Value, n: usize) -> Value {
         (nre * dre + nim * dim) / square,
         (nim * dre - nre * dim) / square,
     )
+}
+
+/// Maple's integer logarithm: the integer `r` for which
+/// `base^r <= |value| < base^(r+1)`.
+///
+/// Exact rationals are compared exactly after a floating-point guess, so an
+/// exact power such as `2^8` reports `8` rather than `7`. A complex argument
+/// uses `max` of its real and imaginary parts, as Maple does, and the special
+/// values follow the same rules as the ordinary logarithm.
+fn integer_logarithm(base: Value, value: Value) -> Value {
+    let base_float = base.to_f64();
+    let value_float = value.to_f64();
+    if base_float.is_nan() || value_float.is_nan() || base_float <= 1.0 {
+        return Value::from_f64(f64::NAN);
+    }
+    if value_float.is_infinite() {
+        return Value::from_f64(f64::INFINITY);
+    }
+    if value.is_zero() {
+        return Value::from_f64(f64::NEG_INFINITY);
+    }
+    if value.is_complex() {
+        let re = integer_logarithm(base, value.re());
+        let im = integer_logarithm(base, value.im());
+        return if re.to_f64() >= im.to_f64() { re } else { im };
+    }
+
+    let magnitude = value_float.abs();
+    let guess = if base_float == 2.0 {
+        magnitude.log2()
+    } else if base_float == 10.0 {
+        magnitude.log10()
+    } else {
+        magnitude.ln() / base_float.ln()
+    }
+    .floor();
+
+    if guess.is_finite()
+        && guess.abs() <= i64::MAX as f64
+        && let (Value::Exact(base_rat), Value::Exact(value_rat)) = (base, value)
+        && let Some(magnitude_rat) = absolute_rat(value_rat)
+        && let Some(result) = exact_integer_log(base_rat, magnitude_rat, guess as i64)
+    {
+        return Value::from_int(result);
+    }
+
+    let result = refine_float_integer_log(base_float, magnitude, guess);
+    if result.is_finite() && result.abs() <= i128::MAX as f64 {
+        #[allow(clippy::cast_possible_truncation)]
+        return Value::from_int(result as i128);
+    }
+    Value::from_f64(result)
+}
+
+/// `|r|` without losing the exact rational representation.
+fn absolute_rat(r: Rat) -> Option<Rat> {
+    Some(Rat {
+        num: r.num.checked_abs()?,
+        den: r.den,
+    })
+}
+
+/// Compares positive rationals by cross multiplication, declining to guess
+/// when the products would overflow `i128`.
+fn compare_positive_rat(a: Rat, b: Rat) -> Option<Ordering> {
+    Some(
+        a.num
+            .checked_mul(b.den)?
+            .cmp(&b.num.checked_mul(a.den)?),
+    )
+}
+
+/// Corrects the floating-point guess by comparing exact rational powers.
+fn exact_integer_log(base: Rat, magnitude: Rat, guess: i64) -> Option<i128> {
+    let mut k = guess;
+    for _ in 0..8 {
+        let low = base.pow_int(k)?;
+        if compare_positive_rat(low, magnitude)? == Ordering::Greater {
+            k -= 1;
+            continue;
+        }
+        match base.pow_int(k.checked_add(1)?) {
+            Some(high) if compare_positive_rat(magnitude, high)? == Ordering::Greater => k += 1,
+            // An overflowing next power is certainly above `magnitude`, which
+            // fits in the same rational representation as `base`.
+            _ => return Some(k as i128),
+        }
+    }
+    None
+}
+
+/// The floating-point counterpart of [`exact_integer_log`], used for bases or
+/// arguments that are not exact rationals (`ilog[exp(1)](3)`, for example).
+fn refine_float_integer_log(base: f64, magnitude: f64, guess: f64) -> f64 {
+    let mut k = guess;
+    for _ in 0..4 {
+        if base.powf(k) > magnitude * (1.0 + 1e-12) {
+            k -= 1.0;
+            continue;
+        }
+        if base.powf(k + 1.0) < magnitude * (1.0 - 1e-12) {
+            k += 1.0;
+            continue;
+        }
+        break;
+    }
+    k
 }
 
 /// A complex number as `(real, imaginary)`, for the transcendentals Maple

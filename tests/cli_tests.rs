@@ -1693,6 +1693,18 @@ fn logarithms_follow_maple_onto_the_complex_plane() {
 }
 
 #[test]
+fn integer_logarithms() {
+    // `ilog2` reports the integer exponent, not a real logarithm.
+    assert_eq!(eval("ilog2(50)"), "5");
+    assert_eq!(eval("ilog2(2^8)"), "8");
+    assert_eq!(eval("ilog2(1/8)"), "-3");
+    assert_eq!(eval("ilog2(-9)"), "3");
+    assert_eq!(eval("ilog2(0)"), "-infinity");
+    assert_eq!(eval("ilog2(infinity)"), "infinity");
+    assert_eq!(eval("ilog2(undefined)"), "undefined");
+}
+
+#[test]
 fn direct_transcendentals_follow_maple_onto_the_complex_plane() {
     // `exp(I*Pi)` is `-1`, not undefined.
     assert_eq!(eval("exp(I*pi)"), "-1");
