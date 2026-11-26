@@ -3178,6 +3178,19 @@ fn iperfpow_assigns_the_exponent_of_a_perfect_power() {
 }
 
 #[test]
+fn irem_iquo_assign_the_other_half_of_integer_division() {
+    assert_eq!(
+        run("irem(23, 4, 'q')\nq\niquo(23, 4, 'r')\nr\n:quit\n"),
+        ["3", "5", "5", "3"]
+    );
+    assert_eq!(eval("irem(-23, 4)"), "-3");
+    assert_eq!(eval("iquo(-23, -4)"), "5");
+    assert_eq!(eval("irem(x, 3)"), "irem(x, 3)");
+    assert!(eval("irem(5, 2.3)").contains("expected integers"));
+    assert!(eval("iquo(5, 0)").contains("division by zero"));
+}
+
+#[test]
 fn number_theory_residue_and_order_commands() {
     // Legendre requires an odd prime modulus; composite moduli stay unevaluated.
     assert_eq!(eval("legendre(2,7)"), "1");

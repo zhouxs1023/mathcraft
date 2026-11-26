@@ -512,6 +512,7 @@ Notes
     gcd(1/2, 1/3) -> 1/6             lcm(-2*x, 3*x) -> 6*x
   gcd(a, b, 's', 't') also assigns s = a/g and t = b/g
   irem/iquo are truncated: -7 = iquo(-7,2)*2 + irem(-7,2) -> -3 and -1
+    irem(m,n,'q') also assigns the quotient and iquo(m,n,'r') the remainder
   evalf(x) forces a float (f64 caps the precision at ~15-17 digits)
   logarithms follow Maple's branch onto the complex plane: ln(-1) -> I*pi,
     ln(3+4*I) -> 1.609437912+0.927295218*I, log10(-1) -> 1.364376354*I

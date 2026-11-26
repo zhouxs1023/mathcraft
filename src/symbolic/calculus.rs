@@ -82,6 +82,8 @@ pub fn command(name: &str, children: &[Term]) -> Option<Term> {
             .map(keep),
         "LegendreP" | "LegendreQ" => crate::symbolic::legendre::command(name, children),
         "with" => with_command(children),
+        "irem" => integer_division_command("irem", children),
+        "iquo" => integer_division_command("iquo", children),
         "rem" => polynomial_division_command("rem", children),
         "quo" => polynomial_division_command("quo", children),
         "divide" => polynomial_division_command("divide", children),
@@ -5166,6 +5168,53 @@ fn numeric_builtin(name: &str, children: &[Term]) -> Option<Term> {
     crate::symbolic::builtins::call_builtin(name, &args)
         .ok()
         .map(Term::Num)
+}
+
+/// `irem(m, n, 'q')` and `iquo(m, n, 'r')` — integer division with the other
+/// half assigned to a name. Symbol operands leave the call unevaluated; a
+/// numeric operand that is not an integer is Maple's invalid-input error.
+fn integer_division_command(name: &str, children: &[Term]) -> Option<Term> {
+    if ![2, 3].contains(&children.len()) {
+        return None;
+    }
+    let bound = children
+        .get(2)
+        .and_then(assignment_name)
+        .filter(|_| children.len() == 3);
+    if children.len() == 3 && bound.is_none() {
+        return None;
+    }
+
+    let (Some(a), Some(b)) = (
+        collapse(&children[0]).ok().flatten(),
+        collapse(&children[1]).ok().flatten(),
+    ) else {
+        return None;
+    };
+    let (Value::Exact(x), Value::Exact(y)) = (a, b) else {
+        return Some(integer_division_error(name, "expected integers"));
+    };
+    if x.den != 1 || y.den != 1 {
+        return Some(integer_division_error(name, "expected integers"));
+    }
+    if y.num == 0 {
+        return Some(integer_division_error(name, "division by zero"));
+    }
+    let quotient = x.num.checked_div(y.num)?;
+    let remainder = x.num.checked_sub(quotient.checked_mul(y.num)?)?;
+    if let Some(bound) = bound {
+        let other = if name == "irem" { quotient } else { remainder };
+        queue_assignment(bound, Term::Num(Value::from_int(other)));
+    }
+    let answer = if name == "irem" { remainder } else { quotient };
+    Some(Term::Num(Value::from_int(answer)))
+}
+
+fn integer_division_error(name: &str, message: &str) -> Term {
+    Term::Call(
+        "__error".to_owned(),
+        vec![Term::Var(format!("{name}: {message}"))],
+    )
 }
 
 /// The single free variable shared by all arguments, if there is exactly one.
