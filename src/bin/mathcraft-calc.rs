@@ -469,7 +469,7 @@ Functions
   arcsinh arccosh arctanh arccoth arcsech arccsch asinh acosh atanh
   exp ln log log2 log10 ilog2 ilog10 expm1
   atan2 arctan2 min max mod rem quo divide pow nroot surd hypot gcd lcm iperfpow psqrt proot realroot roots
-  binomial euler bernoulli fibonacci numbpart mipolys irem iquo evalf expand eval Eval value limit diff solve simplify
+  binomial euler bernoulli fibonacci numbpart mipolys isqrt iroot irem iquo evalf expand eval Eval value limit diff solve simplify
   numer denom coeff coeffs lcoeff tcoeff degree ldegree maxnorm subs collect combine factor AFactor Factors evala Berlekamp Divide Gcd normal convert
   sum product mul Product GAMMA fact factorial doublefactorial erf erfc Beta radians degrees
   re Re im Im arg argument conjugate csgn (complex parts)
@@ -513,6 +513,7 @@ Notes
   gcd(a, b, 's', 't') also assigns s = a/g and t = b/g
   irem/iquo are truncated: -7 = iquo(-7,2)*2 + irem(-7,2) -> -3 and -1
     irem(m,n,'q') also assigns the quotient and iquo(m,n,'r') the remainder
+  iroot(n,k,'exact') assigns true when the kth root is exact
   evalf(x) forces a float (f64 caps the precision at ~15-17 digits)
   logarithms follow Maple's branch onto the complex plane: ln(-1) -> I*pi,
     ln(3+4*I) -> 1.609437912+0.927295218*I, log10(-1) -> 1.364376354*I

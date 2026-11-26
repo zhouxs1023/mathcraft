@@ -3191,6 +3191,33 @@ fn irem_iquo_assign_the_other_half_of_integer_division() {
 }
 
 #[test]
+fn isqrt_and_iroot_follow_maple_integer_approximations() {
+    assert_eq!(eval("isqrt(5)"), "2");
+    assert_eq!(eval("isqrt(10)"), "3");
+    assert_eq!(eval("isqrt(-4)"), "0");
+    // Maple rounds to the nearest integer, rather than truncating.
+    assert_eq!(eval("iroot(100, 3)"), "5");
+    assert_eq!(eval("iroot(200, 8)"), "2");
+    assert_eq!(eval("iroot(-16, 4)"), "0");
+    assert_eq!(
+        run("iroot(10, 2, 'exact')\nexact\n:quit\n"),
+        ["3", "false"]
+    );
+    assert_eq!(
+        run("iroot(50653, 3, 'exact')\nexact\n:quit\n"),
+        ["37", "true"]
+    );
+    assert_eq!(
+        run("iroot(-27, 3, 'exact')\nexact\n:quit\n"),
+        ["-3", "true"]
+    );
+    assert_eq!(
+        run("iroot(-500, 5, 'exact')\nexact\n:quit\n"),
+        ["-3", "false"]
+    );
+}
+
+#[test]
 fn number_theory_residue_and_order_commands() {
     // Legendre requires an odd prime modulus; composite moduli stay unevaluated.
     assert_eq!(eval("legendre(2,7)"), "1");

@@ -12,6 +12,12 @@ pub(super) fn command(name: &str, children: &[Term]) -> Option<Term> {
     if name == "ifactor" {
         return ifactor_command(children);
     }
+    if name == "isqrt" {
+        return isqrt_command(children);
+    }
+    if name == "iroot" {
+        return iroot_command(children);
+    }
     number_theory_command(name, children)
 }
 
@@ -334,9 +340,75 @@ fn integer_lcm_command(args: &[Value]) -> Option<Term> {
     Some(Term::Num(Value::from_int(result)))
 }
 
-/// `isprime(n)`, `ithprime(n)`, `isqrt(n)`, `iroot(n,k)`, `nextprime(n)`,
-/// `prevprime(n)`, `igcd(a,b)`, `ilcm(a,b)` — number-theoretic commands that
-/// work on exact integer arguments and return exact integer results.
+/// `isqrt(n)` — the integer square root. Maple answers `0` for negative
+/// inputs instead of leaving the call unevaluated.
+fn isqrt_command(children: &[Term]) -> Option<Term> {
+    let [n] = children else {
+        return None;
+    };
+    let Value::Exact(r) = collapse(n).ok().flatten()? else {
+        return None;
+    };
+    if r.den != 1 {
+        return None;
+    }
+    Some(Term::Num(Value::from_int(integer_sqrt(r.num))))
+}
+
+/// `iroot(n, k, 'exact')` — the nearest integer to the `k`-th root of `n`.
+///
+/// The optional name receives Maple's `true`/`false` exactness flag. Negative
+/// `n` with an even `k` answers `0`; negative odd roots keep the sign.
+fn iroot_command(children: &[Term]) -> Option<Term> {
+    if ![2, 3].contains(&children.len()) {
+        return None;
+    }
+    let bound = children
+        .get(2)
+        .and_then(crate::symbolic::calculus::assignment_name);
+    if children.len() == 3 && bound.is_none() {
+        return None;
+    }
+
+    let (Value::Exact(n), Value::Exact(k)) = (
+        collapse(&children[0]).ok().flatten()?,
+        collapse(&children[1]).ok().flatten()?,
+    ) else {
+        return None;
+    };
+    if n.den != 1 || k.den != 1 || k.num < 1 || k.num > u32::MAX as i128 {
+        return None;
+    }
+    let k = k.num as u32;
+    let negative_even = n.num < 0 && k % 2 == 0;
+    let (root, exact) = if negative_even {
+        (0, false)
+    } else if let Some(root) = n.nth_root(k) {
+        (root.num, true)
+    } else {
+        let magnitude = if n.num < 0 {
+            n.num.unsigned_abs() as f64
+        } else {
+            n.num as f64
+        };
+        let approx = magnitude.powf(1.0 / f64::from(k)).round() as i128;
+        let root = if n.num < 0 { -approx } else { approx };
+        let exact = root.checked_pow(k) == Some(n.num);
+        (root, exact)
+    };
+
+    if let Some(bound) = bound {
+        crate::symbolic::calculus::queue_assignment(
+            bound,
+            Term::Var(if exact { "true" } else { "false" }.to_owned()),
+        );
+    }
+    Some(Term::Num(Value::from_int(root)))
+}
+
+/// `isprime(n)`, `ithprime(n)`, `nextprime(n)`, `prevprime(n)`, `igcd(a,b)`,
+/// `ilcm(a,b)` — number-theoretic commands that work on exact integer
+/// arguments and return exact integer results.
 fn number_theory_command(name: &str, children: &[Term]) -> Option<Term> {
     // Extract all arguments as exact integers.
     let args: Vec<Value> = children
@@ -370,38 +442,6 @@ fn number_theory_command(name: &str, children: &[Term]) -> Option<Term> {
                 Some(Term::Num(
                     Value::from_int(nth_prime(r.num as usize) as i128),
                 ))
-            } else {
-                None
-            }
-        }
-        "isqrt" => {
-            let [Value::Exact(r)] = args.as_slice() else {
-                return None;
-            };
-            if r.den == 1 && r.num >= 0 {
-                Some(Term::Num(Value::from_int(integer_sqrt(r.num) as i128)))
-            } else {
-                None
-            }
-        }
-        "iroot" => {
-            let [Value::Exact(n), Value::Exact(k)] = args.as_slice() else {
-                return None;
-            };
-            if n.den == 1 && k.den == 1 && k.num > 0 {
-                let k = k.num as u32;
-                // Exact integer k-th root if it exists; otherwise floor via
-                // floating-point approximation (correct for small integers).
-                if let Some(root) = n.nth_root(k) {
-                    Some(Term::Num(Value::Exact(root)))
-                } else if n.num >= 0 {
-                    let root = (n.to_f64()).powf(1.0 / k as f64).floor() as i128;
-                    Some(Term::Num(Value::from_int(root)))
-                } else {
-                    // Odd root of negative number: -((-n)^(1/k))
-                    let pos = (n.num.abs() as f64).powf(1.0 / k as f64).floor() as i128;
-                    Some(Term::Num(Value::from_int(-pos)))
-                }
             } else {
                 None
             }
