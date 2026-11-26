@@ -2,8 +2,8 @@
 //! `isqrt`, `iroot`, `nextprime`, `prevprime`, `igcd`, `ilcm`, and `ifactor`.
 
 use crate::dag::symbol::OpKind;
-use super::factorization::pollard_rho;
-use crate::symbolic::builtins::{integer_sqrt, is_prime, next_prime, nth_prime, prev_prime};
+use super::factorization::{MAX_EXACT, is_prime_u128, pollard_rho};
+use crate::symbolic::builtins::{integer_sqrt, next_prime, nth_prime, prev_prime};
 use crate::symbolic::pipeline::{Term, collapse};
 use crate::symbolic::value::{Rat, Value};
 
@@ -424,12 +424,17 @@ fn number_theory_command(name: &str, children: &[Term]) -> Option<Term> {
             let [Value::Exact(r)] = args.as_slice() else {
                 return None;
             };
-            if r.den == 1 {
-                Some(Term::Num(Value::from_int(if is_prime(r.num) {
-                    1
+            if r.den != 1 {
+                return None;
+            }
+            let magnitude = r.num.unsigned_abs();
+            if magnitude <= MAX_EXACT {
+                Some(Term::Var(if is_prime_u128(magnitude) {
+                    "true"
                 } else {
-                    0
-                })))
+                    "false"
+                }
+                .to_owned()))
             } else {
                 None
             }

@@ -597,11 +597,11 @@ fn product_edge_cases() {
 #[test]
 fn number_theory_functions() {
     // isprime: primality test
-    assert_eq!(symbolic("isprime(1000003)"), "1");
-    assert_eq!(symbolic("isprime(1000000)"), "0");
-    assert_eq!(symbolic("isprime(2)"), "1");
-    assert_eq!(symbolic("isprime(1)"), "0");
-    assert_eq!(symbolic("isprime(-7)"), "1");
+    assert_eq!(symbolic("isprime(1000003)"), "true");
+    assert_eq!(symbolic("isprime(1000000)"), "false");
+    assert_eq!(symbolic("isprime(2)"), "true");
+    assert_eq!(symbolic("isprime(1)"), "false");
+    assert_eq!(symbolic("isprime(-7)"), "true");
 
     // ithprime: n-th prime (1-indexed)
     assert_eq!(symbolic("ithprime(1)"), "2");

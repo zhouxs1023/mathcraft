@@ -98,7 +98,7 @@ Anything exported only from `src/symbolic/mod.rs` and not referenced by those th
 | Maple command | Status | What actually works | Main limitation |
 |---|---|---|---|
 | `ifactor` | ✅ | Integer/rational factorization; method names and `easy`/`easyfunc` placeholders supported | Deterministic factorization range for full factorization; `easy` leaves large composites as `_c||m_n`/`_c_n(m)` |
-| `isprime` | ✅ | Integer primality test | No probabilistic/large-integer options |
+| `isprime` | ✅ | `true`/`false` primality test using deterministic Miller–Rabin, including `isprime(2^30*3^30+7)` | Integers above the deterministic range stay unevaluated |
 | `ithprime` | ✅ | nth prime | Limited by search cost |
 | `nextprime` | ✅ | Next prime | Limited by search cost |
 | `prevprime` | ✅ | Previous prime | Limited by search cost |

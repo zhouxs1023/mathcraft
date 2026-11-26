@@ -3151,8 +3151,14 @@ fn number_theory_extended_commands() {
 
 #[test]
 fn number_theory_prime_and_integer_commands() {
-    assert_eq!(eval("isprime(97)"), "1");
-    assert_eq!(eval("isprime(100)"), "0");
+    assert_eq!(eval("isprime(1)"), "false");
+    assert_eq!(eval("isprime(2)"), "true");
+    assert_eq!(eval("isprime(17)"), "true");
+    assert_eq!(eval("isprime(21)"), "false");
+    assert_eq!(eval("isprime(97)"), "true");
+    assert_eq!(eval("isprime(100)"), "false");
+    assert_eq!(eval("isprime(factorial(11)+1)"), "true");
+    assert_eq!(eval("isprime(2^30*3^30+7)"), "true");
     assert_eq!(eval("ithprime(10)"), "29");
     assert_eq!(eval("isqrt(49)"), "7");
     assert_eq!(eval("iroot(27,3)"), "3");
