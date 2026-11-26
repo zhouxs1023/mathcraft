@@ -1720,7 +1720,9 @@ fn integer_logarithms() {
     assert_eq!(eval("ilog[2](50)"), "5");
     assert_eq!(eval("ilog[10](150)"), "2");
     assert_eq!(eval("ilog[2](2^14+I*3^10)"), "15");
-    assert_eq!(eval("ilog(50)"), "5");
+    // A bare `ilog` uses Maple's default base, exp(1).
+    assert_eq!(eval("ilog(3)"), "1");
+    assert_eq!(eval("ilog(50)"), "3");
     assert_eq!(eval("ilog[1](10)"), "undefined");
 }
 
