@@ -9,7 +9,7 @@ use super::{integer_argument, integer_term, integer_term_unchecked};
 use crate::dag::symbol::OpKind;
 use crate::symbolic::factor::{coefficients, poly_divmod, poly_to_term, trim};
 use crate::symbolic::pipeline::{Term, collapse};
-use crate::symbolic::poly::SparsePoly;
+use crate::symbolic::poly::{self, SparsePoly};
 use crate::symbolic::value::{Algebraic, Rat, Value};
 
 /// Routes the additional names accepted by this module.
@@ -17,6 +17,7 @@ pub(super) fn command(name: &str, children: &[Term]) -> Option<Term> {
     match name {
         "bigomega" => bigomega_command(children),
         "iperfpow" => iperfpow_command(children),
+        "iratrecon" => iratrecon_command(children),
         "factorset" => factorset_command(children),
         "issqrfree" => issqrfree_command(children),
         "pi" => prime_counting_command(children),
@@ -131,6 +132,457 @@ fn iperfpow_command(children: &[Term]) -> Option<Term> {
 
 fn error_term(message: &str) -> Term {
     Term::Call("__error".to_owned(), vec![Term::Var(message.to_owned())])
+}
+
+// ---------------------------------------------------------------------------
+// iratrecon — rational reconstruction of numbers and containers
+// ---------------------------------------------------------------------------
+
+#[derive(Clone, Copy)]
+struct ReconstructionOptions {
+    /// Wang numerator and denominator bounds.
+    numerator_bound: i128,
+    denominator_bound: i128,
+    /// Monagan's maximal-quotient algorithm instead of Wang's bounds.
+    maxquo: bool,
+    /// Quotient threshold for `maxquo`.
+    quotient_bound: i128,
+    /// Return all coefficients over a common denominator.
+    scaled: bool,
+}
+
+struct ReconstructionCall {
+    modulus: i128,
+    options: ReconstructionOptions,
+    assignments: Option<(String, String)>,
+}
+
+/// A reconstructed value. Keeping the container shape lets the same code
+/// handle integers, polynomials, lists, vectors, and matrices, and lets the
+/// `scaled`/six-argument forms re-express every leaf over one denominator.
+enum Reconstructed {
+    Scalar(Rat),
+    /// A single entry that could not be reconstructed. Maple's recursive forms
+    /// keep `FAIL` at that position instead of failing the whole container.
+    Failed,
+    List(Vec<Reconstructed>),
+    Vector(Vec<Reconstructed>),
+    Matrix(Vec<Vec<Reconstructed>>),
+    Polynomial(SparsePoly),
+}
+
+impl Reconstructed {
+    fn has_failed(&self) -> bool {
+        match self {
+            Self::Failed => true,
+            Self::Scalar(_) => false,
+            Self::List(items) | Self::Vector(items) => items.iter().any(Self::has_failed),
+            Self::Matrix(rows) => rows.iter().flatten().any(Self::has_failed),
+            Self::Polynomial(_) => false,
+        }
+    }
+
+    fn collect_denominators(&self, out: &mut Vec<i128>) {
+        match self {
+            Self::Failed => {}
+            Self::Scalar(value) => out.push(value.den),
+            Self::List(items) | Self::Vector(items) => {
+                for item in items {
+                    item.collect_denominators(out);
+                }
+            }
+            Self::Matrix(rows) => {
+                for row in rows {
+                    for item in row {
+                        item.collect_denominators(out);
+                    }
+                }
+            }
+            Self::Polynomial(poly) => {
+                let _ = poly.map_rational_coefficients(|value| {
+                    out.push(value.den);
+                    Some(value)
+                });
+            }
+        }
+    }
+
+    /// Rebuild the Maple term, optionally scaling every leaf to `denominator`.
+    fn to_term(&self, denominator: Option<i128>) -> Option<Term> {
+        match self {
+            Self::Failed => Some(Term::Var("FAIL".to_owned())),
+            Self::Scalar(value) => {
+                let value = match denominator {
+                    Some(denominator) => {
+                        let factor = denominator.checked_div(value.den)?;
+                        Rat::from_int(value.num.checked_mul(factor)?)
+                    }
+                    None => *value,
+                };
+                Some(Term::Num(Value::Exact(value)))
+            }
+            Self::List(items) => Some(Term::Call(
+                "list".to_owned(),
+                items
+                    .iter()
+                    .map(|item| item.to_term(denominator))
+                    .collect::<Option<Vec<_>>>()?,
+            )),
+            Self::Vector(items) => Some(Term::Call(
+                "Vector".to_owned(),
+                items
+                    .iter()
+                    .map(|item| item.to_term(denominator))
+                    .collect::<Option<Vec<_>>>()?,
+            )),
+            Self::Matrix(rows) => Some(Term::Call(
+                "Matrix".to_owned(),
+                rows.iter()
+                    .map(|row| {
+                        Some(Term::Call(
+                            "Vector".to_owned(),
+                            row.iter()
+                                .map(|item| item.to_term(denominator))
+                                .collect::<Option<Vec<_>>>()?,
+                        ))
+                    })
+                    .collect::<Option<Vec<_>>>()?,
+            )),
+            Self::Polynomial(poly) => Some(match denominator {
+                Some(denominator) => poly
+                    .map_rational_coefficients(|value| {
+                        let factor = denominator.checked_div(value.den)?;
+                        Rat::new(value.num.checked_mul(factor)?, 1)
+                    })?
+                    .to_term(),
+                None => poly.to_term(),
+            }),
+        }
+    }
+}
+
+/// The literal option words, accepting both bare and quoted names.
+fn option_word(term: &Term) -> Option<&'static str> {
+    let name = match term {
+        Term::Var(name) => name.as_str(),
+        Term::Call(kind, args) if kind == "uneval" && args.len() == 1 => match &args[0] {
+            Term::Var(name) => name.as_str(),
+            _ => return None,
+        },
+        _ => return None,
+    };
+    match name {
+        "maxquo" => Some("maxquo"),
+        "scaled" => Some("scaled"),
+        _ => None,
+    }
+}
+
+/// The largest integer `i` with `2*i^2 < m`, Maple's default for both bounds.
+fn default_reconstruction_bound(modulus: i128) -> Option<i128> {
+    let half = u128::try_from(modulus.checked_sub(1)? / 2).ok()?;
+    i128::try_from(integer_sqrt(half)).ok()
+}
+
+/// Maple's default `maxquo` threshold: `2*ilog2(m)^3`.
+fn default_maxquo_bound(modulus: i128) -> Option<i128> {
+    let modulus = u128::try_from(modulus).ok()?;
+    let bits = u128::BITS - modulus.leading_zeros() - 1;
+    2i128.checked_mul(i128::from(bits).checked_pow(3)?)
+}
+
+fn lcm_i128(left: i128, right: i128) -> Option<i128> {
+    let divisor = Rat::gcd(left.unsigned_abs(), right.unsigned_abs()) as i128;
+    left.checked_div(divisor)?.checked_mul(right)
+}
+
+/// Parses the documented calling sequences. `None` means the call is outside
+/// the supported syntax and stays unevaluated.
+fn reconstruction_call(children: &[Term]) -> Option<ReconstructionCall> {
+    if children.len() < 2 {
+        return None;
+    }
+    let modulus = integer_argument(&children[1])?;
+    if modulus < 2 {
+        return None;
+    }
+
+    let mut rest = &children[2..];
+    let scaled = rest
+        .last()
+        .is_some_and(|term| option_word(term) == Some("scaled"));
+    if scaled {
+        rest = &rest[..rest.len() - 1];
+    }
+    let maxquo = rest
+        .first()
+        .is_some_and(|term| option_word(term) == Some("maxquo"));
+    if maxquo {
+        rest = &rest[1..];
+    }
+    if rest.iter().any(|term| option_word(term).is_some()) {
+        return None;
+    }
+
+    let mut numbers = Vec::new();
+    let mut names = Vec::new();
+    for term in rest {
+        if let Some(number) = integer_argument(term) {
+            numbers.push(number);
+        } else if let Some(name) = crate::symbolic::calculus::assignment_name(term) {
+            names.push(name);
+        } else {
+            return None;
+        }
+    }
+    if scaled && !names.is_empty() {
+        return None;
+    }
+    let assignments = match names.as_slice() {
+        [] => None,
+        [numerator, denominator] => Some((numerator.clone(), denominator.clone())),
+        _ => return None,
+    };
+
+    let bound = default_reconstruction_bound(modulus)?;
+    let quotient_bound = default_maxquo_bound(modulus)?;
+    let (numerator_bound, denominator_bound, quotient_bound) = if maxquo {
+        match numbers.as_slice() {
+            [] => (bound, bound, quotient_bound),
+            [q] => (bound, bound, *q),
+            _ => return None,
+        }
+    } else {
+        match numbers.as_slice() {
+            [] => (bound, bound, quotient_bound),
+            [n, d] => (*n, *d, quotient_bound),
+            _ => return None,
+        }
+    };
+    if numerator_bound < 1 || denominator_bound < 1 || quotient_bound < 1 {
+        return None;
+    }
+
+    Some(ReconstructionCall {
+        modulus,
+        options: ReconstructionOptions {
+            numerator_bound,
+            denominator_bound,
+            maxquo,
+            quotient_bound,
+            scaled,
+        },
+        assignments,
+    })
+}
+
+/// Wang's rational reconstruction: walk the Euclidean remainders until a
+/// denominator is within `D` and the matching numerator is within `N`.
+fn wang_reconstruct(u: i128, m: i128, n_bound: i128, d_bound: i128) -> Option<Rat> {
+    let (mut r0, mut t0) = (m, 0i128);
+    let (mut r1, mut t1) = (u.rem_euclid(m), 1i128);
+    while r1 != 0 {
+        let quotient = r0.checked_div(r1)?;
+        let next_r = r0.checked_sub(quotient.checked_mul(r1)?)?;
+        let next_t = t0.checked_sub(quotient.checked_mul(t1)?)?;
+        (r0, t0) = (r1, t1);
+        (r1, t1) = (next_r, next_t);
+        if t0 == 0 {
+            continue;
+        }
+        if t0.unsigned_abs() <= d_bound.unsigned_abs()
+            && r0.unsigned_abs() <= n_bound.unsigned_abs()
+            && Rat::gcd(r0.unsigned_abs(), t0.unsigned_abs()) == 1
+        {
+            let (numerator, denominator) = if t0 < 0 {
+                (r0.checked_neg()?, t0.checked_neg()?)
+            } else {
+                (r0, t0)
+            };
+            return Rat::new(numerator, denominator);
+        }
+        if t0.unsigned_abs() > d_bound.unsigned_abs() {
+            break;
+        }
+    }
+    None
+}
+
+/// Monagan's maximal-quotient reconstruction. The convergent following the
+/// largest Euclidean quotient is the answer once that quotient exceeds `Q`.
+fn maxquo_reconstruct(u: i128, m: i128, q_bound: i128) -> Option<Rat> {
+    let (mut r0, mut t0) = (m, 0i128);
+    let (mut r1, mut t1) = (u.rem_euclid(m), 1i128);
+    let mut numerator = 0i128;
+    let mut denominator = 0i128;
+    let mut threshold = q_bound;
+    while r1 != 0 && r0 > threshold {
+        let quotient = r0 / r1;
+        if quotient > threshold {
+            numerator = r1;
+            denominator = t1;
+            threshold = quotient;
+        }
+        let next_r = r0.checked_sub(quotient.checked_mul(r1)?)?;
+        let next_t = t0.checked_sub(quotient.checked_mul(t1)?)?;
+        (r0, t0) = (r1, t1);
+        (r1, t1) = (next_r, next_t);
+    }
+    if denominator == 0 || Rat::gcd(numerator.unsigned_abs(), denominator.unsigned_abs()) != 1 {
+        return None;
+    }
+    if denominator < 0 {
+        numerator = numerator.checked_neg()?;
+        denominator = denominator.checked_neg()?;
+    }
+    Rat::new(numerator, denominator)
+}
+
+fn reconstruct_residue(u: i128, options: &ReconstructionOptions, modulus: i128) -> Option<Rat> {
+    let u = u.rem_euclid(modulus);
+    if u == 0 {
+        return Some(Rat::from_int(0));
+    }
+    if options.maxquo {
+        maxquo_reconstruct(u, modulus, options.quotient_bound)
+    } else {
+        wang_reconstruct(
+            u,
+            modulus,
+            options.numerator_bound,
+            options.denominator_bound,
+        )
+    }
+}
+
+/// `None` is an unsupported shape; `Some(None)` is Maple's `FAIL`.
+fn reconstruct_term(
+    term: &Term,
+    modulus: i128,
+    options: &ReconstructionOptions,
+) -> Option<Option<Reconstructed>> {
+    if let Some(value) = collapse(term).ok().flatten() {
+        let Value::Exact(value) = value else {
+            return None;
+        };
+        let residue = poly::reduce_rat_mod(value, modulus)?;
+        return Some(
+            reconstruct_residue(residue.num, options, modulus).map(Reconstructed::Scalar),
+        );
+    }
+
+    match term {
+        Term::Call(name, items) if name == "list" || name == "Vector" => {
+            let mut reconstructed = Vec::with_capacity(items.len());
+            for item in items {
+                match reconstruct_term(item, modulus, options)? {
+                    Some(value) => reconstructed.push(value),
+                    None => reconstructed.push(Reconstructed::Failed),
+                }
+            }
+            let value = if name == "list" {
+                Reconstructed::List(reconstructed)
+            } else {
+                Reconstructed::Vector(reconstructed)
+            };
+            Some(Some(value))
+        }
+        Term::Call(name, rows) if name == "Matrix" => {
+            let mut reconstructed = Vec::with_capacity(rows.len());
+            for row in rows {
+                let Term::Call(row_name, items) = row else {
+                    return None;
+                };
+                if row_name != "Vector" && row_name != "list" {
+                    return None;
+                }
+                let mut values = Vec::with_capacity(items.len());
+                for item in items {
+                    match reconstruct_term(item, modulus, options)? {
+                        Some(value) => values.push(value),
+                        None => values.push(Reconstructed::Failed),
+                    }
+                }
+                reconstructed.push(values);
+            }
+            Some(Some(Reconstructed::Matrix(reconstructed)))
+        }
+        _ => {
+            let reduced = SparsePoly::from_term(term)?.reduce_mod(modulus)?;
+            let mut failed = false;
+            let coefficients = reduced.map_rational_coefficients(|coefficient| {
+                if coefficient.den != 1 {
+                    failed = true;
+                    return Some(Rat::from_int(0));
+                }
+                match reconstruct_residue(coefficient.num, options, modulus) {
+                    Some(value) => Some(value),
+                    None => {
+                        failed = true;
+                        Some(Rat::from_int(0))
+                    }
+                }
+            })?;
+            if failed {
+                Some(None)
+            } else {
+                Some(Some(Reconstructed::Polynomial(coefficients)))
+            }
+        }
+    }
+}
+
+/// `iratrecon(u, m[, N, D | maxquo[, Q] | scaled][, num, den])` — reconstruct
+/// rationals from their images modulo `m`, optionally over a common denominator.
+fn iratrecon_command(children: &[Term]) -> Option<Term> {
+    let call = reconstruction_call(children)?;
+    let reconstructed = match reconstruct_term(&children[0], call.modulus, &call.options)? {
+        Some(value) => value,
+        None => {
+            return Some(if call.assignments.is_some() {
+                boolean(false)
+            } else {
+                Term::Var("FAIL".to_owned())
+            });
+        }
+    };
+
+    if reconstructed.has_failed() {
+        if call.assignments.is_some() {
+            return Some(boolean(false));
+        }
+        if call.options.scaled {
+            return Some(Term::Var("FAIL".to_owned()));
+        }
+        return reconstructed.to_term(None);
+    }
+
+    // `scaled` selects a common-denominator reconstruction algorithm; it does
+    // not change the displayed answer. Only the six-argument syntax exposes
+    // the common denominator as a separate result.
+    if call.assignments.is_none() {
+        return reconstructed.to_term(None);
+    }
+
+    let mut denominators = Vec::new();
+    reconstructed.collect_denominators(&mut denominators);
+    let common_denominator = denominators
+        .into_iter()
+        .try_fold(1i128, lcm_i128)?;
+
+    if let Some((numerator_name, denominator_name)) = call.assignments {
+        crate::symbolic::calculus::queue_assignment(
+            numerator_name,
+            reconstructed.to_term(Some(common_denominator))?,
+        );
+        crate::symbolic::calculus::queue_assignment(
+            denominator_name,
+            Term::Num(Value::from_int(common_denominator)),
+        );
+        Some(boolean(true))
+    } else {
+        reconstructed.to_term(Some(common_denominator))
+    }
 }
 
 /// `factorset(n)` — the set of distinct prime factors of `n`. The sign is

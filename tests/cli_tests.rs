@@ -3218,6 +3218,39 @@ fn isqrt_and_iroot_follow_maple_integer_approximations() {
 }
 
 #[test]
+fn iratrecon_reconstructs_rationals_and_containers() {
+    assert_eq!(eval("iratrecon(7,13)"), "1/2");
+    assert_eq!(eval("iratrecon(9,13)"), "FAIL");
+    assert_eq!(eval("iratrecon(9,13,maxquo)"), "FAIL");
+    assert_eq!(eval("iratrecon(9,13,maxquo,1)"), "1/3");
+    assert_eq!(eval("iratrecon(9,13,3,3)"), "1/3");
+    assert_eq!(eval("iratrecon(9,13,4,4)"), "-4");
+    assert_eq!(
+        eval("iratrecon([0,1,2,3,4,5,6,7,8,9,10,11,12],13)"),
+        "[0, 1, 2, FAIL, FAIL, FAIL, -1/2, 1/2, FAIL, FAIL, FAIL, -2, -1]"
+    );
+    assert_eq!(eval("iratrecon(Vector(7,12),13)"), "Vector(1/2, -1)");
+    assert_eq!(
+        eval("iratrecon(Matrix(Vector(7,12),Vector(11,7)),13)"),
+        "Matrix(Vector(1/2, -1), Vector(-2, 1/2))"
+    );
+    assert_eq!(eval("iratrecon(10*x+12,19)"), "x/2-2/3");
+    assert_eq!(eval("iratrecon(10*x+12,19,scaled)"), "x/2-2/3");
+    assert_eq!(
+        eval("iratrecon(Vector(7,12),13,scaled)"),
+        "Vector(1/2, -1)"
+    );
+    assert_eq!(
+        run("iratrecon(Vector(7,12),13,2,2,num,den)\nnum\nden\n:quit\n"),
+        ["true", "Vector(1, -2)", "2"]
+    );
+    assert_eq!(
+        run("iratrecon(9,13,maxquo,1,n,d)\nn\nd\n:quit\n"),
+        ["true", "1", "3"]
+    );
+}
+
+#[test]
 fn number_theory_residue_and_order_commands() {
     // Legendre requires an odd prime modulus; composite moduli stay unevaluated.
     assert_eq!(eval("legendre(2,7)"), "1");

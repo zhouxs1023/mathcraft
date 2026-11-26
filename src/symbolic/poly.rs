@@ -752,6 +752,25 @@ impl SparsePoly {
         Some(out)
     }
 
+    /// Applies `map` to every rational coefficient, dropping zeros. Adjunct
+    /// coefficients cannot be mapped this way and make the result `None`.
+    pub(crate) fn map_rational_coefficients(
+        &self,
+        mut map: impl FnMut(Rat) -> Option<Rat>,
+    ) -> Option<Self> {
+        let mut out = Self::zero();
+        for (monomial, coefficient) in &self.terms {
+            let Coeff::Rational(value) = coefficient else {
+                return None;
+            };
+            let mapped = map(*value)?;
+            if mapped.num != 0 {
+                out.terms.insert(monomial.clone(), Coeff::Rational(mapped));
+            }
+        }
+        Some(out)
+    }
+
     /// Exact division, or `None` when the remainder is nonzero.
     pub(crate) fn divide_exact(&self, divisor: &Self) -> Option<Self> {
         let (quotient, remainder) = self.divrem(divisor)?;

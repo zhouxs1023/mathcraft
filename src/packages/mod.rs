@@ -136,6 +136,7 @@ pub(crate) const PACKAGES: &[Package] = &[
             "ifactors",
             "integral_basis",
             "iperfpow",
+            "iratrecon",
             "iscyclotomic",
             "issqrfree",
             "imagunit",
