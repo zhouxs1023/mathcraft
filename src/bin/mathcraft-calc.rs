@@ -468,7 +468,7 @@ Functions
   arcsin arccos arctan arccot arcsec arccsc asin acos atan
   arcsinh arccosh arctanh arccoth arcsech arccsch asinh acosh atanh
   exp ln log log2 log10 ilog2 ilog10 expm1
-  atan2 arctan2 min max mod rem quo divide pow nroot surd hypot gcd lcm psqrt proot realroot roots
+  atan2 arctan2 min max mod rem quo divide pow nroot surd hypot gcd lcm iperfpow psqrt proot realroot roots
   binomial euler bernoulli fibonacci numbpart mipolys irem iquo evalf expand eval Eval value limit diff solve simplify
   numer denom coeff coeffs lcoeff tcoeff degree ldegree maxnorm subs collect combine factor AFactor Factors evala Berlekamp Divide Gcd normal convert
   sum product mul Product GAMMA fact factorial doublefactorial erf erfc Beta radians degrees

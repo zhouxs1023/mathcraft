@@ -16,6 +16,7 @@ use crate::symbolic::value::{Algebraic, Rat, Value};
 pub(super) fn command(name: &str, children: &[Term]) -> Option<Term> {
     match name {
         "bigomega" => bigomega_command(children),
+        "iperfpow" => iperfpow_command(children),
         "factorset" => factorset_command(children),
         "issqrfree" => issqrfree_command(children),
         "pi" => prime_counting_command(children),
@@ -70,6 +71,66 @@ fn bigomega_command(children: &[Term]) -> Option<Term> {
     }
     let count: u32 = factorize(magnitude)?.into_iter().map(|(_, e)| e).sum();
     integer_term(u128::from(count))
+}
+
+/// `iperfpow(n, 'p')` — the largest integer whose `p`-th power is `n`.
+///
+/// A number that is not a perfect power answers `FAIL`, as in Maple. A numeric
+/// argument that is not a positive integer is a domain error, while a symbolic
+/// argument stays unevaluated.
+fn iperfpow_command(children: &[Term]) -> Option<Term> {
+    if children.is_empty() || children.len() > 2 {
+        return None;
+    }
+    let name = children
+        .get(1)
+        .and_then(crate::symbolic::calculus::assignment_name);
+    if children.len() == 2 && name.is_none() {
+        return None;
+    }
+
+    let Some(value) = collapse(&children[0]).ok().flatten() else {
+        return None;
+    };
+    let Value::Exact(r) = value else {
+        return Some(error_term("iperfpow: expected a positive integer"));
+    };
+    if r.den != 1 || r.num < 1 {
+        return Some(error_term("iperfpow: expected a positive integer"));
+    }
+    let Ok(n) = u128::try_from(r.num) else {
+        return Some(Term::Var("FAIL".to_owned()));
+    };
+    if n < 2 || n > MAX_EXACT {
+        return Some(Term::Var("FAIL".to_owned()));
+    }
+    let factors = factorize(n)?;
+    let mut power = 0_u32;
+    for (_, exponent) in &factors {
+        power = gcd_u128(u128::from(power), u128::from(*exponent)) as u32;
+    }
+    if power < 2 {
+        return Some(Term::Var("FAIL".to_owned()));
+    }
+    // Maple returns the largest base, so use the smallest admissible exponent
+    // rather than the gcd itself: `256 = 16^2`, not `2^8`.
+    let exponent = (2..=power).find(|candidate| power % candidate == 0)?;
+    power = exponent;
+    let mut base = 1_u128;
+    for (prime, exponent) in factors {
+        base = base.checked_mul(prime.checked_pow(exponent / power)?)?;
+    }
+    if let Some(name) = name {
+        crate::symbolic::calculus::queue_assignment(
+            name,
+            Term::Num(Value::from_int(i128::from(power))),
+        );
+    }
+    integer_term(base)
+}
+
+fn error_term(message: &str) -> Term {
+    Term::Call("__error".to_owned(), vec![Term::Var(message.to_owned())])
 }
 
 /// `factorset(n)` — the set of distinct prime factors of `n`. The sign is

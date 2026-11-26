@@ -3163,6 +3163,21 @@ fn number_theory_prime_and_integer_commands() {
 }
 
 #[test]
+fn iperfpow_assigns_the_exponent_of_a_perfect_power() {
+    assert_eq!(eval("iperfpow(256)"), "16");
+    assert_eq!(
+        run("iperfpow(125, 'p')\np\n:quit\n"),
+        ["5", "3"]
+    );
+    assert_eq!(eval("iperfpow(64)"), "8");
+    assert_eq!(eval("iperfpow(17)"), "FAIL");
+    assert_eq!(eval("iperfpow(1)"), "FAIL");
+    assert_eq!(eval("iperfpow(x)"), "iperfpow(x)");
+    assert!(eval("iperfpow(0)").contains("positive integer"));
+    assert!(eval("iperfpow(2.3)").contains("positive integer"));
+}
+
+#[test]
 fn number_theory_residue_and_order_commands() {
     // Legendre requires an odd prime modulus; composite moduli stay unevaluated.
     assert_eq!(eval("legendre(2,7)"), "1");
