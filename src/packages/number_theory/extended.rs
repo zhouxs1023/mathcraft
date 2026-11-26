@@ -3,6 +3,8 @@
 //! Each command stays unevaluated when its arguments are outside the range the
 //! implementation can answer exactly, matching the rest of this package.
 
+use std::collections::BTreeMap;
+
 use super::factorization::{MAX_EXACT, factorize, gcd_u128, is_prime_u128, mul_mod, pow_mod};
 use super::residues::{jacobi, square_root};
 use super::{integer_argument, integer_term, integer_term_unchecked};
@@ -19,6 +21,7 @@ pub(super) fn command(name: &str, children: &[Term]) -> Option<Term> {
         "iperfpow" => iperfpow_command(children),
         "iratrecon" => iratrecon_command(children),
         "factorset" => factorset_command(children),
+        "isqrfree" => isqrfree_command(children),
         "issqrfree" => issqrfree_command(children),
         "pi" => prime_counting_command(children),
         "safeprime" => safeprime_command(children),
@@ -606,6 +609,51 @@ fn factorset_command(children: &[Term]) -> Option<Term> {
 /// Maple's `true`/`false` answers.
 fn boolean(value: bool) -> Term {
     Term::Var(if value { "true" } else { "false" }.to_owned())
+}
+
+/// `isqrfree(n)` — square-free factorization `[u, [[f1, e1], ...]]`.
+///
+/// Prime factors sharing an exponent are multiplied into one factor, so
+/// `180 = 5 * 6^2` becomes `[1, [[5, 1], [6, 2]]]`. Negative integers keep the
+/// sign in `u`; zero is represented by `[0, []]`.
+fn isqrfree_command(children: &[Term]) -> Option<Term> {
+    let [n] = children else {
+        return None;
+    };
+    let n = integer_argument(n)?;
+    if n == 0 {
+        return Some(square_free_decomposition(0, Vec::new()));
+    }
+    let magnitude = n.unsigned_abs();
+    if magnitude > MAX_EXACT {
+        return None;
+    }
+    let sign = if n < 0 { -1 } else { 1 };
+    let mut by_exponent: BTreeMap<u32, u128> = BTreeMap::new();
+    for (prime, exponent) in factorize(magnitude)? {
+        let factor = by_exponent.entry(exponent).or_insert(1);
+        *factor = factor.checked_mul(prime)?;
+    }
+    let factors = by_exponent
+        .into_iter()
+        .map(|(exponent, factor)| {
+            Some(Term::Call(
+                "list".to_owned(),
+                vec![integer_term(factor)?, integer_term(u128::from(exponent))?],
+            ))
+        })
+        .collect::<Option<Vec<_>>>()?;
+    Some(square_free_decomposition(sign, factors))
+}
+
+fn square_free_decomposition(sign: i128, factors: Vec<Term>) -> Term {
+    Term::Call(
+        "list".to_owned(),
+        vec![
+            integer_term_unchecked(sign),
+            Term::Call("list".to_owned(), factors),
+        ],
+    )
 }
 
 /// `issqrfree(n)` — whether `n` is squarefree. `1` is squarefree; zero and

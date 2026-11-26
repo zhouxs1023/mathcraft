@@ -3051,6 +3051,11 @@ fn number_theory_extended_commands() {
     assert_eq!(eval("bigomega(0)"), "bigomega(0)");
     assert_eq!(eval("factorset(96)"), "{2, 3}");
     assert_eq!(eval("factorset(1)"), "{}");
+    assert_eq!(eval("isqrfree(61)"), "[1, [[61, 1]]]");
+    assert_eq!(eval("isqrfree(180)"), "[1, [[5, 1], [6, 2]]]");
+    assert_eq!(eval("isqrfree(-180)"), "[-1, [[5, 1], [6, 2]]]");
+    assert_eq!(eval("isqrfree(1)"), "[1, []]");
+    assert_eq!(eval("isqrfree(0)"), "[0, []]");
     assert_eq!(eval("issqrfree(20)"), "false");
     assert_eq!(eval("issqrfree(21)"), "true");
     assert_eq!(eval("pi(10)"), "4");

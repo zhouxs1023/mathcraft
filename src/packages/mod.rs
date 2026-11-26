@@ -138,6 +138,7 @@ pub(crate) const PACKAGES: &[Package] = &[
             "iperfpow",
             "iratrecon",
             "iscyclotomic",
+            "isqrfree",
             "issqrfree",
             "imagunit",
             "kronecker",

@@ -99,6 +99,7 @@ Anything exported only from `src/symbolic/mod.rs` and not referenced by those th
 |---|---|---|---|
 | `ifactor` | ✅ | Integer/rational factorization; method names and `easy`/`easyfunc` placeholders supported | Deterministic factorization range for full factorization; `easy` leaves large composites as `_c||m_n`/`_c_n(m)` |
 | `isprime` | ✅ | `true`/`false` primality test using deterministic Miller–Rabin, including `isprime(2^30*3^30+7)` | Integers above the deterministic range stay unevaluated |
+| `isqrfree` | ✅ | Square-free integer decomposition `[u, [[f1, e1], ...]]`; equal exponents are grouped, so `isqrfree(180)` returns `[1, [[5, 1], [6, 2]]]` | Integer arguments within the deterministic factorization range |
 | `ithprime` | ✅ | nth prime | Limited by search cost |
 | `nextprime` | ✅ | Next prime | Limited by search cost |
 | `prevprime` | ✅ | Previous prime | Limited by search cost |
