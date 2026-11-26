@@ -1702,6 +1702,16 @@ fn integer_logarithms() {
     assert_eq!(eval("ilog2(0)"), "-infinity");
     assert_eq!(eval("ilog2(infinity)"), "infinity");
     assert_eq!(eval("ilog2(undefined)"), "undefined");
+
+    // `ilog10` is the base-10 spelling, including negative exponents and
+    // Maple's `max` rule for complex arguments.
+    assert_eq!(eval("ilog10(150)"), "2");
+    assert_eq!(eval("ilog10(10^(-37))"), "-37");
+    assert_eq!(eval("ilog10(2^14+I*3^10)"), "4");
+    assert_eq!(eval("ilog10(1000)"), "3");
+    assert_eq!(eval("ilog10(0)"), "-infinity");
+    assert_eq!(eval("ilog10(infinity)"), "infinity");
+    assert_eq!(eval("ilog10(undefined)"), "undefined");
 }
 
 #[test]

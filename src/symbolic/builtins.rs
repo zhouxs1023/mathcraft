@@ -284,6 +284,11 @@ pub fn call_builtin(name: &str, args: &[Value]) -> Result<Value, String> {
             arity(1)?;
             integer_logarithm(Value::from_int(2), a)
         }
+        // The base-10 spelling uses the same integer logarithm.
+        "ilog10" => {
+            arity(1)?;
+            integer_logarithm(Value::from_int(10), a)
+        }
         // Dilogarithm (simplified approximation).
         "dilog" => {
             arity(1)?;
@@ -636,8 +641,18 @@ fn complex_log(name: &str, value: Value, base: Value, n: usize) -> Value {
 /// values follow the same rules as the ordinary logarithm.
 fn integer_logarithm(base: Value, value: Value) -> Value {
     let base_float = base.to_f64();
+    if base_float.is_nan() || base_float <= 1.0 {
+        return Value::from_f64(f64::NAN);
+    }
+    // A complex value has no real `f64` view; Maple takes the larger integer
+    // logarithm of its two parts instead.
+    if value.is_complex() {
+        let re = integer_logarithm(base, value.re());
+        let im = integer_logarithm(base, value.im());
+        return if re.to_f64() >= im.to_f64() { re } else { im };
+    }
     let value_float = value.to_f64();
-    if base_float.is_nan() || value_float.is_nan() || base_float <= 1.0 {
+    if value_float.is_nan() {
         return Value::from_f64(f64::NAN);
     }
     if value_float.is_infinite() {
@@ -645,11 +660,6 @@ fn integer_logarithm(base: Value, value: Value) -> Value {
     }
     if value.is_zero() {
         return Value::from_f64(f64::NEG_INFINITY);
-    }
-    if value.is_complex() {
-        let re = integer_logarithm(base, value.re());
-        let im = integer_logarithm(base, value.im());
-        return if re.to_f64() >= im.to_f64() { re } else { im };
     }
 
     let magnitude = value_float.abs();

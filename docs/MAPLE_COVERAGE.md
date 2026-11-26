@@ -188,7 +188,7 @@ The implementation lives in `src/packages/algcurves/`: `curves.rs` holds the fou
 | Inverse trigonometric | ✅ | `asin`/`arcsin`, `acos`/`arccos`, `atan`/`arctan`, `atan2`/`arctan2`, `arccot`, `arcsec`, `arccsc` | `asin`, `acos`, `atan` are aliases, not Maple-canonical spellings |
 | Hyperbolic | ✅ | `sinh`, `cosh`, `tanh`, `coth`, `sech`, `csch` | Numeric |
 | Inverse hyperbolic | ✅ | `asinh`/`arcsinh`, `acosh`/`arccosh`, `atanh`/`arctanh`, `arccoth`, `arcsech`, `arccsch` | Alias spellings |
-| Exponential/logarithm | ✅ | `exp`, `expm1`, `ln`, `log`, `log10`/`lg`, `log2`, `ilog2` | Complex branch handling for logs and direct transcendentals; `ilog2` is Maple's integer logarithm |
+| Exponential/logarithm | ✅ | `exp`, `expm1`, `ln`, `log`, `log10`/`lg`, `log2`, `ilog2`, `ilog10` | Complex branch handling for logs and direct transcendentals; `ilog2`/`ilog10` are Maple's integer logarithms |
 | Roots/powers | ⚠️ | `sqrt`, `cbrt`, `pow`, `nroot`, `surd` | Exact rational roots where possible; `pow`/`nroot` are non-Maple names |
 | Absolute/sign | ⚠️ | `abs`, `sign`/`sgn`/`signum`, `csgn` and Maple's `f(n, x)` derivative forms | Numeric; symbolic identities limited |
 | Rounding | ✅ | `floor`, `ceil`, `round`, `trunc`, `frac` and their `f(n, x)` derivative forms | Numeric; derivatives are zero away from discontinuities |
