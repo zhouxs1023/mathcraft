@@ -39,8 +39,8 @@ pub fn command(name: &str, children: &[Term]) -> Option<Term> {
     match name {
         "phi" | "Totient" | "tau" | "sigma" | "SumOfDivisors" | "mobius" | "divisors"
         | "Divisors" | "ifactors" => divisors::command(name, children),
-        "ifactor" | "isprime" | "ithprime" | "isqrt" | "iroot" | "nextprime" | "prevprime"
-        | "igcd" | "ilcm" => primes::command(name, children),
+        "ifactor" | "isprime" | "issqr" | "ithprime" | "isqrt" | "iroot" | "nextprime"
+        | "prevprime" | "igcd" | "ilcm" => primes::command(name, children),
         "legendre" | "jacobi" | "order" | "primroot" | "lambda" | "msqrt" | "mroot" => {
             residues::command(name, children)
         }

@@ -469,7 +469,7 @@ Functions
   arcsinh arccosh arctanh arccoth arcsech arccsch asinh acosh atanh
   exp ln log log2 log10 ilog2 ilog10 expm1
   atan2 arctan2 min max mod rem quo divide pow nroot surd hypot gcd lcm iperfpow iratrecon psqrt proot realroot roots
-  binomial euler bernoulli fibonacci numbpart mipolys isqrfree isqrt iroot irem iquo evalf expand eval Eval value limit diff solve isolve simplify
+  binomial euler bernoulli fibonacci numbpart mipolys isqrfree issqr isqrt iroot irem iquo evalf expand eval Eval value limit diff solve isolve simplify
   numer denom coeff coeffs lcoeff tcoeff degree ldegree maxnorm subs collect combine factor AFactor Factors evala Berlekamp Divide Gcd normal convert
   sum product mul Product GAMMA fact factorial doublefactorial erf erfc Beta radians degrees
   re Re im Im arg argument conjugate csgn (complex parts)
@@ -514,6 +514,7 @@ Notes
   irem/iquo are truncated: -7 = iquo(-7,2)*2 + irem(-7,2) -> -3 and -1
     irem(m,n,'q') also assigns the quotient and iquo(m,n,'r') the remainder
   isqrt(n) rounds sqrt(n) to the nearest integer: isqrt(8) -> 3
+  issqr(n) returns true when n is a perfect square integer
   iroot(n,k,'exact') assigns true when the kth root is exact
   isqrfree(n) gives [u, [[f1,e1],...]] with equal exponents grouped:
     isqrfree(180) -> [1, [[5, 1], [6, 2]]]

@@ -3164,6 +3164,10 @@ fn number_theory_prime_and_integer_commands() {
     assert_eq!(eval("isprime(100)"), "false");
     assert_eq!(eval("isprime(factorial(11)+1)"), "true");
     assert_eq!(eval("isprime(2^30*3^30+7)"), "true");
+    assert_eq!(eval("issqr(9)"), "true");
+    assert_eq!(eval("issqr(10)"), "false");
+    assert_eq!(eval("issqr(0)"), "true");
+    assert_eq!(eval("issqr(-4)"), "false");
     assert_eq!(eval("ithprime(10)"), "29");
     assert_eq!(eval("isqrt(49)"), "7");
     assert_eq!(eval("iroot(27,3)"), "3");

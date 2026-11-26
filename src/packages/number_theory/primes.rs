@@ -1,5 +1,6 @@
-//! Prime, root, and integer-arithmetic commands: `isprime`, `ithprime`,
-//! `isqrt`, `iroot`, `nextprime`, `prevprime`, `igcd`, `ilcm`, and `ifactor`.
+//! Prime, root, and integer-arithmetic commands: `isprime`, `issqr`,
+//! `ithprime`, `isqrt`, `iroot`, `nextprime`, `prevprime`, `igcd`, `ilcm`, and
+//! `ifactor`.
 
 use crate::dag::symbol::OpKind;
 use super::factorization::{MAX_EXACT, is_prime_u128, pollard_rho};
@@ -422,9 +423,10 @@ fn iroot_command(children: &[Term]) -> Option<Term> {
     Some(Term::Num(Value::from_int(root)))
 }
 
-/// `isprime(n)`, `ithprime(n)`, `nextprime(n)`, `prevprime(n)`, `igcd(a,b)`,
-/// `ilcm(a,b)` — number-theoretic commands that work on exact integer
-/// arguments and return exact integer results.
+/// `isprime(n)`, `issqr(n)`, `ithprime(n)`, `nextprime(n)`, `prevprime(n)`,
+/// `igcd(a,b)`, `ilcm(a,b)` — number-theoretic commands on exact integer
+/// arguments. The tests return Maple booleans; the remaining commands return
+/// exact integers.
 fn number_theory_command(name: &str, children: &[Term]) -> Option<Term> {
     // Extract all arguments as exact integers.
     let args: Vec<Value> = children
@@ -454,6 +456,21 @@ fn number_theory_command(name: &str, children: &[Term]) -> Option<Term> {
             } else {
                 None
             }
+        }
+        "issqr" => {
+            let [Value::Exact(r)] = args.as_slice() else {
+                return None;
+            };
+            if r.den != 1 {
+                return None;
+            }
+            let root = integer_sqrt(r.num);
+            Some(Term::Var(if root.checked_mul(root) == Some(r.num) {
+                "true"
+            } else {
+                "false"
+            }
+            .to_owned()))
         }
         "ithprime" => {
             let [Value::Exact(r)] = args.as_slice() else {
