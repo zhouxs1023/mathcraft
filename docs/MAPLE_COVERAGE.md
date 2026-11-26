@@ -103,7 +103,7 @@ Anything exported only from `src/symbolic/mod.rs` and not referenced by those th
 | `ithprime` | ✅ | nth prime | Limited by search cost |
 | `nextprime` | ✅ | Next prime | Limited by search cost |
 | `prevprime` | ✅ | Previous prime | Limited by search cost |
-| `isqrt` | ✅ | Exact integer square root; negative inputs return `0` | Exact integer arguments |
+| `isqrt` | ✅ | Square root rounded to the nearest integer (`isqrt(8) -> 3`); negative inputs return `0` | Exact integer arguments |
 | `iroot` | ✅ | Nearest integer root, exact when possible, with optional `'exact'` assignment | Negative even roots return `0`; odd roots keep the sign |
 | `igcd` | ✅ | Integer GCD; empty call returns `0` | Exact integer arguments; symbolic arguments stay unevaluated |
 | `ilcm` | ✅ | Integer LCM; empty call returns `1` | Exact integer arguments; symbolic arguments stay unevaluated |

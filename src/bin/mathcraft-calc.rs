@@ -513,6 +513,7 @@ Notes
   gcd(a, b, 's', 't') also assigns s = a/g and t = b/g
   irem/iquo are truncated: -7 = iquo(-7,2)*2 + irem(-7,2) -> -3 and -1
     irem(m,n,'q') also assigns the quotient and iquo(m,n,'r') the remainder
+  isqrt(n) rounds sqrt(n) to the nearest integer: isqrt(8) -> 3
   iroot(n,k,'exact') assigns true when the kth root is exact
   isqrfree(n) gives [u, [[f1,e1],...]] with equal exponents grouped:
     isqrfree(180) -> [1, [[5, 1], [6, 2]]]

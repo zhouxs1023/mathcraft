@@ -340,8 +340,8 @@ fn integer_lcm_command(args: &[Value]) -> Option<Term> {
     Some(Term::Num(Value::from_int(result)))
 }
 
-/// `isqrt(n)` — the integer square root. Maple answers `0` for negative
-/// inputs instead of leaving the call unevaluated.
+/// `isqrt(n)` — the square root rounded to the nearest integer. Maple answers
+/// `0` for negative inputs instead of leaving the call unevaluated.
 fn isqrt_command(children: &[Term]) -> Option<Term> {
     let [n] = children else {
         return None;
@@ -352,7 +352,23 @@ fn isqrt_command(children: &[Term]) -> Option<Term> {
     if r.den != 1 {
         return None;
     }
-    Some(Term::Num(Value::from_int(integer_sqrt(r.num))))
+    Some(Term::Num(Value::from_int(nearest_integer_sqrt(r.num))))
+}
+
+/// Rounds `sqrt(n)` to the nearest integer, with halves rounded away from the
+/// smaller integer. For a floor root `s`, the switch happens when the remainder
+/// `n - s^2` exceeds `s`.
+fn nearest_integer_sqrt(n: i128) -> i128 {
+    if n <= 0 {
+        return 0;
+    }
+    let floor = integer_sqrt(n) as u128;
+    let remainder = n as u128 - floor * floor;
+    if remainder > floor {
+        (floor + 1) as i128
+    } else {
+        floor as i128
+    }
 }
 
 /// `iroot(n, k, 'exact')` — the nearest integer to the `k`-th root of `n`.

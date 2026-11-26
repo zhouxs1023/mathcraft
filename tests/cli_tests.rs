@@ -3230,7 +3230,9 @@ fn irem_iquo_assign_the_other_half_of_integer_division() {
 
 #[test]
 fn isqrt_and_iroot_follow_maple_integer_approximations() {
+    assert_eq!(eval("isqrt(4)"), "2");
     assert_eq!(eval("isqrt(5)"), "2");
+    assert_eq!(eval("isqrt(8)"), "3");
     assert_eq!(eval("isqrt(10)"), "3");
     assert_eq!(eval("isqrt(-4)"), "0");
     // Maple rounds to the nearest integer, rather than truncating.
