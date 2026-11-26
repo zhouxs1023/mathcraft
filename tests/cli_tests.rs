@@ -1712,6 +1712,16 @@ fn integer_logarithms() {
     assert_eq!(eval("ilog10(0)"), "-infinity");
     assert_eq!(eval("ilog10(infinity)"), "infinity");
     assert_eq!(eval("ilog10(undefined)"), "undefined");
+
+    // The subscript form passes its base as the first argument.
+    assert_eq!(eval("ilog[2](2^8)"), "8");
+    assert_eq!(eval("ilog[3](10)"), "2");
+    assert_eq!(eval("ilog[exp(1)](3)"), "1");
+    assert_eq!(eval("ilog[2](50)"), "5");
+    assert_eq!(eval("ilog[10](150)"), "2");
+    assert_eq!(eval("ilog[2](2^14+I*3^10)"), "15");
+    assert_eq!(eval("ilog(50)"), "5");
+    assert_eq!(eval("ilog[1](10)"), "undefined");
 }
 
 #[test]

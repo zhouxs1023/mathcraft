@@ -289,6 +289,13 @@ pub fn call_builtin(name: &str, args: &[Value]) -> Result<Value, String> {
             arity(1)?;
             integer_logarithm(Value::from_int(10), a)
         }
+        // `ilog[b](x)` flattens to `ilog(b, x)`; a bare `ilog(x)` defaults to
+        // base 2, as it does in Maple.
+        "ilog" => match n {
+            1 => integer_logarithm(Value::from_int(2), a),
+            2 => integer_logarithm(a, b),
+            _ => return Err(format!("`ilog` expects 1 or 2 argument(s), got {n}")),
+        },
         // Dilogarithm (simplified approximation).
         "dilog" => {
             arity(1)?;

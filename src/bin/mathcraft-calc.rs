@@ -477,6 +477,7 @@ Functions
       also spelled J Y I K; a bare I is still the imaginary unit
   (sin/asin/... also accept the long names sinh->asinh etc.)
   log[b](x) is the logarithm base b: log[10](100) -> 2
+  ilog[b](x) is the integer logarithm: ilog[3](10) -> 2
 
 Notes
   mod is floored (the result carries the divisor's sign): -10 mod 3 -> 2
