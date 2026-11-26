@@ -1686,52 +1686,719 @@ fn add_terms(parts: Vec<Term>) -> Term {
 // isolve
 // ---------------------------------------------------------------------------
 
-/// `isolve(eq)` — integer solutions of a linear Diophantine equation
-/// `a*x + b*y = c` (or a single variable `a*x = c`).  Returns a parametric
-/// solution or `None` when no integer solution exists.
+/// Maple's `NULL`: an empty expression sequence, which prints as no answer.
+fn null_term() -> Term {
+    Term::Call("exprseq".to_owned(), Vec::new())
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum IntRelation {
+    Eq,
+    Le,
+    Lt,
+    Ge,
+    Gt,
+}
+
+/// An integer linear constraint `coeffs·vars <relation> rhs`. Strict bounds are
+/// normalised to inclusive ones because every unknown is an integer.
+#[derive(Clone)]
+struct IntConstraint {
+    coeffs: Vec<i128>,
+    rhs: i128,
+    relation: IntRelation,
+}
+
+/// `isolve(eqns [, vars])` — integer solutions of linear equations and simple
+/// bounded inequalities. Unsupported nonlinear or infinite families return
+/// `NULL`, matching Maple's "unable to find solutions" answer.
 fn isolve(children: &[Term]) -> Option<Term> {
-    if children.len() != 1 {
+    if children.is_empty() || children.len() > 2 {
         return None;
     }
-    let (lhs, rhs) = match &children[0] {
-        Term::Call(name, args) if name == "eq" && args.len() == 2 => (&args[0], &args[1]),
+    let items = constraint_terms(&children[0])?;
+    let parameters = parameter_names(children);
+
+    let mut free: Vec<&str> = Vec::new();
+    for item in &items {
+        collect_vars(item, &mut free);
+    }
+    free.sort_unstable();
+    free.dedup();
+    if free.is_empty() {
+        return None;
+    }
+    let vars: Vec<String> = free.iter().map(|name| (*name).to_owned()).collect();
+
+    let constraints = match items
+        .iter()
+        .map(|item| integer_constraint(item, &vars))
+        .collect::<Option<Vec<_>>>()
+    {
+        Some(constraints) => constraints,
+        None => {
+            return if items.iter().all(|item| relation_parts(item).is_some()) {
+                Some(null_term())
+            } else {
+                None
+            };
+        }
+    };
+    let equalities: Vec<IntConstraint> = constraints
+        .iter()
+        .filter(|constraint| constraint.relation == IntRelation::Eq)
+        .cloned()
+        .collect();
+    let has_inequalities = constraints
+        .iter()
+        .any(|constraint| constraint.relation != IntRelation::Eq);
+
+    if has_inequalities {
+        return solve_integer_inequalities(&vars, &constraints);
+    }
+
+    if vars.len() == 1 && equalities.len() == 1 {
+        let constraint = &equalities[0];
+        let coefficient = constraint.coeffs[0];
+        if coefficient == 0 {
+            return if constraint.rhs == 0 {
+                Some(assignments_set(
+                    &vars,
+                    &[Term::Var(integer_parameter(0, &parameters))],
+                ))
+            } else {
+                Some(null_term())
+            };
+        }
+        return if constraint.rhs % coefficient == 0 {
+            Some(assignments_set(
+                &vars,
+                &[integer_term(constraint.rhs / coefficient)],
+            ))
+        } else {
+            Some(null_term())
+        };
+    }
+
+    if vars.len() == 2 && equalities.len() == 1 {
+        let constraint = &equalities[0];
+        return solve_integer_equation(
+            &vars[0],
+            &vars[1],
+            constraint.coeffs[0],
+            constraint.coeffs[1],
+            constraint.rhs,
+            &parameters,
+        );
+    }
+
+    let matrix: Vec<Vec<Rat>> = equalities
+        .iter()
+        .map(|constraint| {
+            constraint
+                .coeffs
+                .iter()
+                .map(|value| Rat::from_int(*value))
+                .collect()
+        })
+        .collect();
+    let right: Vec<Rat> = equalities
+        .iter()
+        .map(|constraint| Rat::from_int(constraint.rhs))
+        .collect();
+    let Some(reduced) = reduced_system(&matrix, &right, vars.len()) else {
+        return Some(null_term());
+    };
+    let Some(solution) = unique_integer_solution(&reduced, vars.len()) else {
+        return Some(null_term());
+    };
+    Some(assignments_set(
+        &vars,
+        &solution.iter().map(|value| integer_term(*value)).collect::<Vec<_>>(),
+    ))
+}
+
+/// Accepts a single relation or a set/list of them, plus an optional set of
+/// parameter names.
+fn constraint_terms(term: &Term) -> Option<Vec<Term>> {
+    match term {
+        Term::Call(name, items) if name == "set" || name == "list" => {
+            if items.is_empty() {
+                return None;
+            }
+            for item in items {
+                relation_parts(item)?;
+            }
+            Some(items.clone())
+        }
+        term if relation_parts(term).is_some() => Some(vec![term.clone()]),
+        _ => None,
+    }
+}
+
+fn relation_parts(term: &Term) -> Option<(&Term, &Term, IntRelation)> {
+    let Term::Call(name, args) = term else {
+        return None;
+    };
+    if args.len() != 2 {
+        return None;
+    }
+    let relation = match name.as_str() {
+        "eq" => IntRelation::Eq,
+        "le" => IntRelation::Le,
+        "lt" => IntRelation::Lt,
+        "ge" => IntRelation::Ge,
+        "gt" => IntRelation::Gt,
         _ => return None,
     };
+    Some((&args[0], &args[1], relation))
+}
 
-    // Collect variables.
-    let mut vars: Vec<&str> = Vec::new();
-    collect_vars(lhs, &mut vars);
-    collect_vars(rhs, &mut vars);
-    vars.sort();
-    vars.dedup();
-
-    match vars.len() {
-        1 => {
-            let var = vars[0];
-            // a*var = c  →  var = c/a, must be an integer.
-            let (a, c) = linear_in_var(lhs, rhs, var)?;
-            if a.num == 0 {
-                return None;
-            }
-            if c.num % a.num != 0 || c.den != 1 || a.den != 1 {
-                return None;
-            }
-            let value = c.num / a.num;
-            Some(Term::Call(
-                "eq".to_owned(),
-                vec![
-                    Term::Var(var.to_string()),
-                    Term::Num(Value::from_int(value)),
-                ],
-            ))
-        }
-        2 => {
-            let (v1, v2) = (vars[0], vars[1]);
-            // a1*v1 + a2*v2 = c
-            let (a1, a2, c) = linear_in_two(lhs, rhs, v1, v2)?;
-            solve_diophantine(v1, v2, a1, a2, c)
-        }
+fn parameter_names(children: &[Term]) -> Vec<String> {
+    let Some(term) = children.get(1) else {
+        return Vec::new();
+    };
+    let name = |term: &Term| match term {
+        Term::Var(name) => Some(name.clone()),
+        Term::Call(kind, args) if kind == "uneval" && args.len() == 1 => match &args[0] {
+            Term::Var(name) => Some(name.clone()),
+            _ => None,
+        },
         _ => None,
+    };
+    match term {
+        Term::Call(kind, items) if kind == "set" || kind == "list" => {
+            items.iter().filter_map(name).collect()
+        }
+        term => name(term).into_iter().collect(),
+    }
+}
+
+fn integer_parameter(index: usize, explicit: &[String]) -> String {
+    explicit
+        .get(index)
+        .cloned()
+        .unwrap_or_else(|| format!("_Z{}", index + 1))
+}
+
+fn integer_term(value: i128) -> Term {
+    Term::Num(Value::from_int(value))
+}
+
+fn assignments_set(names: &[String], values: &[Term]) -> Term {
+    Term::Call(
+        "set".to_owned(),
+        names
+            .iter()
+            .zip(values)
+            .map(|(name, value)| {
+                Term::Call(
+                    "eq".to_owned(),
+                    vec![Term::Var(name.clone()), value.clone()],
+                )
+            })
+            .collect(),
+    )
+}
+
+/// Samples `expression` to read it as `coeffs·vars + constant`, rejecting
+/// nonlinear expressions by checking the reconstructed form at a grid of
+/// integer points. The returned right-hand side is `-constant`, so the
+/// expression vanishes exactly when `coeffs·vars == rhs`.
+fn integer_linear_form(expression: &Term, vars: &[String]) -> Option<(Vec<i128>, i128)> {
+    let references: Vec<&str> = vars.iter().map(String::as_str).collect();
+    let evaluate = |point: &[i128]| -> Option<Rat> {
+        let values: Vec<Rat> = point.iter().map(|value| Rat::from_int(*value)).collect();
+        eval_at_all(expression, &references, &values)
+    };
+
+    let zero = vec![0i128; vars.len()];
+    let constant = evaluate(&zero)?;
+    let mut coefficients = Vec::with_capacity(vars.len());
+    for index in 0..vars.len() {
+        let mut point = zero.clone();
+        point[index] = 1;
+        coefficients.push(evaluate(&point)?.sub(constant)?);
+    }
+
+    let samples = if vars.len() <= 6 {
+        4usize.pow(vars.len() as u32)
+    } else {
+        0
+    };
+    let grid = [-1i128, 0, 1, 2];
+    for code in 0..samples {
+        let mut rest = code;
+        let mut point = Vec::with_capacity(vars.len());
+        for _ in 0..vars.len() {
+            point.push(grid[rest % 4]);
+            rest /= 4;
+        }
+        let actual = evaluate(&point)?;
+        let mut predicted = constant;
+        for (coefficient, value) in coefficients.iter().zip(&point) {
+            predicted = predicted.add(coefficient.mul(Rat::from_int(*value))?)?;
+        }
+        if actual != predicted {
+            return None;
+        }
+    }
+
+    let mut scale = constant.den;
+    for coefficient in &coefficients {
+        scale = lcm_i128(scale, coefficient.den)?;
+    }
+    let scaled = |value: Rat| Some(value.num.checked_mul(scale / value.den)?);
+    let constant = scaled(constant)?;
+    let coefficients = coefficients
+        .into_iter()
+        .map(scaled)
+        .collect::<Option<Vec<_>>>()?;
+    Some((coefficients, constant.checked_neg()?))
+}
+
+fn lcm_i128(left: i128, right: i128) -> Option<i128> {
+    let divisor = Rat::gcd(left.unsigned_abs(), right.unsigned_abs()) as i128;
+    left.checked_div(divisor)?.checked_mul(right)
+}
+
+fn integer_constraint(term: &Term, vars: &[String]) -> Option<IntConstraint> {
+    let (lhs, rhs, relation) = relation_parts(term)?;
+    let expression = Term::Op(OpKind::Sub, vec![lhs.clone(), rhs.clone()]);
+    let (coeffs, rhs) = integer_linear_form(&expression, vars)?;
+    let rhs = match relation {
+        IntRelation::Lt => rhs.checked_sub(1)?,
+        IntRelation::Gt => rhs.checked_add(1)?,
+        _ => rhs,
+    };
+    Some(IntConstraint {
+        coeffs,
+        rhs,
+        relation,
+    })
+}
+
+/// Solves `a*x + b*y = c` over the integers. The particular solution is
+/// normalised the way Maple presents it, and `_Z1` (or the supplied name)
+/// generates the family.
+fn solve_integer_equation(v1: &str, v2: &str, a1: i128, a2: i128, c: i128, names: &[String]) -> Option<Term> {
+    let first = Term::Var(integer_parameter(0, names));
+    let second = Term::Var(integer_parameter(1, names));
+    if a1 == 0 && a2 == 0 {
+        return if c == 0 {
+            Some(assignments_set(
+                &[v1.to_owned(), v2.to_owned()],
+                &[first, second],
+            ))
+        } else {
+            Some(null_term())
+        };
+    }
+    if a1 == 0 {
+        return if c % a2 == 0 {
+            Some(assignments_set(
+                &[v1.to_owned(), v2.to_owned()],
+                &[first, integer_term(c / a2)],
+            ))
+        } else {
+            Some(null_term())
+        };
+    }
+    if a2 == 0 {
+        return if c % a1 == 0 {
+            Some(assignments_set(
+                &[v1.to_owned(), v2.to_owned()],
+                &[integer_term(c / a1), second],
+            ))
+        } else {
+            Some(null_term())
+        };
+    }
+
+    let (mut s, mut t) = extended_gcd(a1, a2)?;
+    let mut gcd = a1.checked_mul(s)?.checked_add(a2.checked_mul(t)?)?;
+    if gcd < 0 {
+        s = s.checked_neg()?;
+        t = t.checked_neg()?;
+        gcd = gcd.checked_neg()?;
+    }
+    if gcd == 0 || c % gcd != 0 {
+        return Some(null_term());
+    }
+    let factor = c / gcd;
+    let mut x0 = s.checked_mul(factor)?;
+    let mut y0 = t.checked_mul(factor)?;
+    let mut step_x = a2 / gcd;
+    let mut step_y = -(a1 / gcd);
+
+    // Shift the parameter so the second variable is its least non-negative
+    // residue, which is the representative Maple prints.
+    let magnitude = step_y.unsigned_abs() as i128;
+    let shift = if step_y > 0 {
+        -(y0.div_euclid(magnitude))
+    } else {
+        y0.div_euclid(magnitude)
+    };
+    x0 = x0.checked_add(shift.checked_mul(step_x)?)?;
+    y0 = y0.checked_add(shift.checked_mul(step_y)?)?;
+    if step_y < 0 {
+        step_x = step_x.checked_neg()?;
+        step_y = step_y.checked_neg()?;
+    }
+
+    Some(assignments_set(
+        &[v1.to_owned(), v2.to_owned()],
+        &[
+            parameter_expression(x0, step_x, &first),
+            parameter_expression(y0, step_y, &first),
+        ],
+    ))
+}
+
+fn parameter_expression(base: i128, step: i128, parameter: &Term) -> Term {
+    if step == 0 {
+        return integer_term(base);
+    }
+    let offset = match step {
+        1 => parameter.clone(),
+        -1 => Term::Op(OpKind::Sub, vec![integer_term(0), parameter.clone()]),
+        _ => Term::Op(
+            OpKind::Mul,
+            vec![integer_term(step), parameter.clone()],
+        ),
+    };
+    if base == 0 {
+        offset
+    } else {
+        Term::Op(OpKind::Add, vec![integer_term(base), offset])
+    }
+}
+
+/// Row-reduced linear system over the rationals, with the pivot row recorded
+/// for each column. Inconsistent systems return `None`.
+struct ReducedSystem {
+    rows: Vec<Vec<Rat>>,
+    right: Vec<Rat>,
+    pivots: Vec<Option<usize>>,
+    rank: usize,
+}
+
+fn reduced_system(matrix: &[Vec<Rat>], right: &[Rat], width: usize) -> Option<ReducedSystem> {
+    let mut rows: Vec<Vec<Rat>> = matrix
+        .iter()
+        .zip(right)
+        .map(|(row, value)| {
+            let mut row = row.clone();
+            row.resize(width, Rat::from_int(0));
+            row.push(*value);
+            row
+        })
+        .collect();
+    let mut pivots = vec![None; width];
+    let mut rank = 0usize;
+    for column in 0..width {
+        let Some(pivot) = (rank..rows.len()).find(|row| rows[*row][column].num != 0) else {
+            continue;
+        };
+        rows.swap(rank, pivot);
+        let lead = rows[rank][column];
+        for entry in &mut rows[rank] {
+            *entry = entry.div(lead)?;
+        }
+        for row in 0..rows.len() {
+            if row == rank || rows[row][column].num == 0 {
+                continue;
+            }
+            let factor = rows[row][column];
+            let pivot_row = rows[rank].clone();
+            for (entry, value) in rows[row].iter_mut().zip(pivot_row) {
+                *entry = entry.sub(factor.mul(value)?)?;
+            }
+        }
+        pivots[column] = Some(rank);
+        rank += 1;
+    }
+    for row in &rows {
+        if row[..width].iter().all(|entry| entry.num == 0) && row[width].num != 0 {
+            return None;
+        }
+    }
+    let right = rows.iter().map(|row| row[width]).collect();
+    Some(ReducedSystem {
+        rows,
+        right,
+        pivots,
+        rank,
+    })
+}
+
+fn unique_integer_solution(system: &ReducedSystem, width: usize) -> Option<Vec<i128>> {
+    if system.rank != width {
+        return None;
+    }
+    (0..width)
+        .map(|column| {
+            let row = system.pivots[column]?;
+            let value = system.rows[row][width];
+            if value.den == 1 {
+                Some(value.num)
+            } else {
+                None
+            }
+        })
+        .collect()
+}
+
+fn floor_div(numerator: i128, denominator: i128) -> Option<i128> {
+    let quotient = numerator.checked_div(denominator)?;
+    let remainder = numerator.checked_rem(denominator)?;
+    if remainder != 0 && ((remainder > 0) != (denominator > 0)) {
+        quotient.checked_sub(1)
+    } else {
+        Some(quotient)
+    }
+}
+
+fn ceil_div(numerator: i128, denominator: i128) -> Option<i128> {
+    let quotient = numerator.checked_div(denominator)?;
+    let remainder = numerator.checked_rem(denominator)?;
+    if remainder != 0 && ((remainder > 0) == (denominator > 0)) {
+        quotient.checked_add(1)
+    } else {
+        Some(quotient)
+    }
+}
+
+/// Enumerates integer assignments for linearly bounded constraints. Equalities
+/// are reduced first; unbounded variables are left as families, which this
+/// command reports as `NULL` instead of guessing a finite answer.
+fn solve_integer_inequalities(vars: &[String], constraints: &[IntConstraint]) -> Option<Term> {
+    let equalities: Vec<IntConstraint> = constraints
+        .iter()
+        .filter(|constraint| constraint.relation == IntRelation::Eq)
+        .cloned()
+        .collect();
+    let matrix: Vec<Vec<Rat>> = equalities
+        .iter()
+        .map(|constraint| {
+            constraint
+                .coeffs
+                .iter()
+                .map(|value| Rat::from_int(*value))
+                .collect()
+        })
+        .collect();
+    let right: Vec<Rat> = equalities
+        .iter()
+        .map(|constraint| Rat::from_int(constraint.rhs))
+        .collect();
+    let Some(reduced) = reduced_system(&matrix, &right, vars.len()) else {
+        return Some(null_term());
+    };
+    let mut fixed: BTreeMap<String, i128> = BTreeMap::new();
+    for (column, name) in vars.iter().enumerate() {
+        let Some(row) = reduced.pivots[column] else {
+            continue;
+        };
+        if (0..vars.len()).any(|other| other != column && reduced.rows[row][other].num != 0) {
+            continue;
+        }
+        let value = reduced.right[row];
+        if value.den != 1 {
+            return Some(null_term());
+        }
+        fixed.insert(name.clone(), value.num);
+    }
+
+    let remaining: Vec<String> = vars
+        .iter()
+        .filter(|name| !fixed.contains_key(*name))
+        .cloned()
+        .collect();
+    let mut bounds: BTreeMap<String, (Option<i128>, Option<i128>)> = BTreeMap::new();
+    for name in &remaining {
+        bounds.insert(name.clone(), (None, None));
+    }
+
+    for constraint in constraints {
+        let mut rhs = constraint.rhs;
+        let mut active: Vec<(String, i128)> = Vec::new();
+        for (name, coefficient) in vars.iter().zip(&constraint.coeffs) {
+            if *coefficient == 0 {
+                continue;
+            }
+            if let Some(value) = fixed.get(name) {
+                rhs = rhs.checked_sub(coefficient.checked_mul(*value)?)?;
+            } else {
+                active.push((name.clone(), *coefficient));
+            }
+        }
+        if constraint.relation != IntRelation::Eq {
+            if active.len() > 1 {
+                return Some(null_term());
+            }
+            if active.is_empty() {
+                let holds = match constraint.relation {
+                    IntRelation::Ge | IntRelation::Gt => 0 >= rhs,
+                    _ => 0 <= rhs,
+                };
+                if !holds {
+                    return Some(null_term());
+                }
+                continue;
+            }
+        }
+
+        let (name, coefficient, limit) = match constraint.relation {
+            IntRelation::Eq => {
+                if active.len() != 1 {
+                    if active.is_empty() && rhs != 0 {
+                        return Some(null_term());
+                    }
+                    continue;
+                }
+                let (name, coefficient) = active.remove(0);
+                if rhs % coefficient != 0 {
+                    return Some(null_term());
+                }
+                let value = rhs / coefficient;
+                let entry = bounds.get_mut(&name)?;
+                entry.0 = Some(value);
+                entry.1 = Some(value);
+                continue;
+            }
+            IntRelation::Le => {
+                let (name, coefficient) = active[0].clone();
+                (name, coefficient, rhs)
+            }
+            IntRelation::Lt => {
+                let (name, coefficient) = active[0].clone();
+                (name, coefficient, rhs)
+            }
+            IntRelation::Ge => {
+                let (name, coefficient) = active[0].clone();
+                (name, coefficient, rhs.checked_neg()?)
+            }
+            IntRelation::Gt => {
+                let (name, coefficient) = active[0].clone();
+                (name, coefficient, rhs.checked_neg()?)
+            }
+        };
+        let coefficient = if matches!(constraint.relation, IntRelation::Ge | IntRelation::Gt) {
+            coefficient.checked_neg()?
+        } else {
+            coefficient
+        };
+        let entry = bounds.get_mut(&name)?;
+        if coefficient > 0 {
+            let upper = floor_div(limit, coefficient)?;
+            entry.1 = Some(entry.1.map_or(upper, |old| old.min(upper)));
+        } else if coefficient < 0 {
+            let lower = ceil_div(limit, coefficient)?;
+            entry.0 = Some(entry.0.map_or(lower, |old| old.max(lower)));
+        }
+    }
+
+    let mut combinations = 1u128;
+    for name in &remaining {
+        let (lower, upper) = *bounds.get(name)?;
+        let (Some(lower), Some(upper)) = (lower, upper) else {
+            return Some(null_term());
+        };
+        if lower > upper {
+            return Some(null_term());
+        }
+        let count = (upper as i128)
+            .checked_sub(lower)?
+            .checked_add(1)?
+            .unsigned_abs();
+        combinations = combinations.checked_mul(count)?;
+        if combinations > 100_000 {
+            return Some(null_term());
+        }
+    }
+
+    let mut current = fixed;
+    let mut solutions = Vec::new();
+    enumerate_bounded(0, &remaining, &bounds, &mut current, vars, constraints, &mut solutions)?;
+    if solutions.is_empty() {
+        return Some(null_term());
+    }
+    if solutions.len() == 1 {
+        return Some(assignments_set(
+            vars,
+            &solutions[0]
+                .iter()
+                .map(|value| integer_term(*value))
+                .collect::<Vec<_>>(),
+        ));
+    }
+    Some(Term::Call(
+        "set".to_owned(),
+        solutions
+            .iter()
+            .map(|values| {
+                assignments_set(
+                    vars,
+                    &values
+                        .iter()
+                        .map(|value| integer_term(*value))
+                        .collect::<Vec<_>>(),
+                )
+            })
+            .collect(),
+    ))
+}
+
+fn enumerate_bounded(
+    index: usize,
+    names: &[String],
+    bounds: &BTreeMap<String, (Option<i128>, Option<i128>)>,
+    current: &mut BTreeMap<String, i128>,
+    vars: &[String],
+    constraints: &[IntConstraint],
+    solutions: &mut Vec<Vec<i128>>,
+) -> Option<()> {
+    if index == names.len() {
+        if constraints.iter().all(|constraint| constraint_holds(constraint, vars, current)) {
+            let values = vars
+                .iter()
+                .map(|name| current.get(name).copied())
+                .collect::<Option<Vec<_>>>()?;
+            if !solutions.contains(&values) {
+                solutions.push(values);
+            }
+        }
+        return Some(());
+    }
+    let (Some(lower), Some(upper)) = *bounds.get(&names[index])? else {
+        return None;
+    };
+    let mut value = lower;
+    while value <= upper {
+        current.insert(names[index].clone(), value);
+        enumerate_bounded(index + 1, names, bounds, current, vars, constraints, solutions)?;
+        value = value.checked_add(1)?;
+    }
+    current.remove(&names[index]);
+    Some(())
+}
+
+fn constraint_holds(
+    constraint: &IntConstraint,
+    vars: &[String],
+    values: &BTreeMap<String, i128>,
+) -> bool {
+    let mut total = 0i128;
+    for (name, coefficient) in vars.iter().zip(&constraint.coeffs) {
+        if let Some(value) = values.get(name) {
+            total += coefficient * value;
+        }
+    }
+    match constraint.relation {
+        IntRelation::Eq => total == constraint.rhs,
+        IntRelation::Ge | IntRelation::Gt => total >= constraint.rhs,
+        _ => total <= constraint.rhs,
     }
 }
 
@@ -1746,135 +2413,6 @@ fn collect_vars<'a>(term: &'a Term, out: &mut Vec<&'a str>) {
         }
         _ => {}
     }
-}
-
-/// Reads `lhs - rhs = 0` as `a*var + rest = 0`, returning `(a, c)` where
-/// `a*var = c`.  Assumes the equation is linear in `var` and all other
-/// symbols are constants (rationals).
-fn linear_in_var(lhs: &Term, rhs: &Term, var: &str) -> Option<(Rat, Rat)> {
-    // f(var) = lhs - rhs.  f(0) = const, f(1) - f(0) = a.
-    let f = |at: i128| -> Option<Rat> {
-        let mut t = Term::Op(OpKind::Sub, vec![lhs.clone(), rhs.clone()]);
-        t = substitute(&t, var, &Term::Num(Value::Exact(Rat::from_int(at))));
-        match collapse(&t) {
-            Ok(Some(Value::Exact(r))) => Some(r),
-            _ => None,
-        }
-    };
-    let c = f(0)?;
-    let at1 = f(1)?;
-    let a = at1.sub(c)?;
-    Some((a, c.neg()?))
-}
-
-/// Reads `lhs - rhs = 0` as `a1*v1 + a2*v2 = c`, returning `(a1, a2, c)`.
-fn linear_in_two(lhs: &Term, rhs: &Term, v1: &str, v2: &str) -> Option<(Rat, Rat, Rat)> {
-    let f = |a: i128, b: i128| -> Option<Rat> {
-        let mut t = Term::Op(OpKind::Sub, vec![lhs.clone(), rhs.clone()]);
-        t = substitute(&t, v1, &Term::Num(Value::Exact(Rat::from_int(a))));
-        t = substitute(&t, v2, &Term::Num(Value::Exact(Rat::from_int(b))));
-        match collapse(&t) {
-            Ok(Some(Value::Exact(r))) => Some(r),
-            _ => None,
-        }
-    };
-    let c00 = f(0, 0)?; // const term
-    let c10 = f(1, 0)?; // a1 + const
-    let c01 = f(0, 1)?; // a2 + const
-    let a1 = c10.sub(c00)?;
-    let a2 = c01.sub(c00)?;
-    let c = c00.neg()?; // a1*v1 + a2*v2 = -const
-    Some((a1, a2, c))
-}
-
-/// Solves `a1*x + a2*y = c` over the integers.  Returns a particular solution
-/// plus the homogeneous family, rendered as `x = x0 + k*(a2/g), y = y0 - k*(a1/g)`
-/// where `g = gcd(a1, a2)`.  Uses `_K` as the integer parameter.
-fn solve_diophantine(v1: &str, v2: &str, a1: Rat, a2: Rat, c: Rat) -> Option<Term> {
-    // Work with integer numerators (denominators must be 1).
-    if a1.den != 1 || a2.den != 1 || c.den != 1 {
-        return None;
-    }
-    let (a1, a2, c) = (a1.num, a2.num, c.num);
-    if a1 == 0 && a2 == 0 {
-        return if c == 0 {
-            Some(Term::Num(Value::from_int(0)))
-        } else {
-            None
-        };
-    }
-    if a1 == 0 {
-        // a2*y = c
-        if c % a2 != 0 {
-            return None;
-        }
-        let y0 = c / a2;
-        return Some(Term::Call(
-            "set".to_owned(),
-            vec![
-                Term::Call(
-                    "eq".to_owned(),
-                    vec![Term::Var(v1.to_owned()), Term::Num(Value::from_int(0))],
-                ),
-                Term::Call(
-                    "eq".to_owned(),
-                    vec![Term::Var(v2.to_owned()), Term::Num(Value::from_int(y0))],
-                ),
-            ],
-        ));
-    }
-    if a2 == 0 {
-        if c % a1 != 0 {
-            return None;
-        }
-        let x0 = c / a1;
-        return Some(Term::Call(
-            "set".to_owned(),
-            vec![
-                Term::Call(
-                    "eq".to_owned(),
-                    vec![Term::Var(v1.to_owned()), Term::Num(Value::from_int(x0))],
-                ),
-                Term::Call(
-                    "eq".to_owned(),
-                    vec![Term::Var(v2.to_owned()), Term::Num(Value::from_int(0))],
-                ),
-            ],
-        ));
-    }
-    let g = crate::symbolic::builtins::integer_gcd(a1.unsigned_abs(), a2.unsigned_abs()) as i128;
-    if c % g != 0 {
-        return None;
-    }
-    // Extended Euclid: find s, t such that s*a1 + t*a2 = g.
-    let (s, t) = extended_gcd(a1, a2)?;
-    let x0 = s * (c / g);
-    let y0 = t * (c / g);
-    // General solution: x = x0 + k*(a2/g), y = y0 - k*(a1/g).
-    let k = Term::Var("_K".to_string());
-    let step_x = Term::Num(Value::from_int(a2 / g));
-    let step_y = Term::Num(Value::from_int(-(a1 / g)));
-    let x_sol = Term::Op(
-        OpKind::Add,
-        vec![
-            Term::Num(Value::from_int(x0)),
-            Term::Op(OpKind::Mul, vec![step_x, k.clone()]),
-        ],
-    );
-    let y_sol = Term::Op(
-        OpKind::Add,
-        vec![
-            Term::Num(Value::from_int(y0)),
-            Term::Op(OpKind::Mul, vec![step_y, k]),
-        ],
-    );
-    Some(Term::Call(
-        "set".to_string(),
-        vec![
-            Term::Call("eq".to_string(), vec![Term::Var(v1.to_string()), x_sol]),
-            Term::Call("eq".to_string(), vec![Term::Var(v2.to_string()), y_sol]),
-        ],
-    ))
 }
 
 /// Extended Euclidean algorithm: returns `(s, t)` with `s*a + t*b = gcd(a, b)`.

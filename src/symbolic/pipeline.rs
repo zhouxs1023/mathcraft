@@ -352,6 +352,7 @@ pub fn collapse(term: &Term) -> Result<Option<Value>, String> {
                         | "eval"
                         | "limit"
                         | "solve"
+                        | "isolve"
                         | "simplify"
                         | "__hold"
                         | "numer"

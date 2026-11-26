@@ -88,7 +88,7 @@ Anything exported only from `src/symbolic/mod.rs` and not referenced by those th
 | `fsolve` | ⚠️ | Bisection on a supplied interval `a..b` | Requires a bracketing interval; no starting point, multiple roots, complex roots, or option handling |
 | `dsolve` | ⚠️ | `y'=f(x)`, separable `y'=f(x)y`, first-order linear `y'+P(x)y=Q(x)`; simple initial conditions | No numeric solving, no higher-order ODEs, systems, or PDEs |
 | `rsolve` | ⚠️ | First- and second-order constant-coefficient recurrences, repeated roots, constant forcing, initial conditions; Binet's formula keeps its quadratic surd exact | No variable coefficients, order > 2, nonconstant forcing, or general systems; unsupported calls stay unevaluated |
-| `isolve` | ⚠️ | One- and two-variable linear Diophantine equations | No general integer solving, inequalities, or systems |
+| `isolve` | ⚠️ | Linear Diophantine families, unique linear systems, and finitely bounded linear inequalities; uses `_Z1`, `_Z2` or supplied parameter names; `NULL` for no integer solutions | Nonlinear and unbounded families, homogeneous parametrizations, and general systems stay unevaluated |
 | `msolve` | ⚠️ | Linear congruences | No general modular systems or polynomial modular solving |
 | `RootOf` | ❌ | Only treated as a symbolic container in `collapse` | No algebraic-number representation or root isolation |
 | `pdsolve` | ❌ | Not implemented | Entire PDE area missing |

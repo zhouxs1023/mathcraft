@@ -553,6 +553,33 @@ fn solve_reads_degrees_up_to_two() {
 }
 
 #[test]
+fn isolve_handles_families_systems_and_inequalities() {
+    assert_eq!(
+        eval("isolve(3*x-4*y = 7)"),
+        "{x=5+4*_Z1, y=2+3*_Z1}"
+    );
+    assert_eq!(
+        eval("isolve(3*x-4*y = 7, a)"),
+        "{x=5+4*a, y=2+3*a}"
+    );
+    assert_eq!(
+        eval("isolve({x+y = 14, 3*x-4*y = 7})"),
+        "{x=9, y=5}"
+    );
+    assert_eq!(eval("isolve(2*x = 4)"), "{x=2}");
+    assert_eq!(run("isolve(2*x = 5)\n:quit\n"), Vec::<String>::new());
+    assert_eq!(run("isolve(x^2 = 3)\n:quit\n"), Vec::<String>::new());
+    assert_eq!(
+        run("isolve({x+2*y = 8, 4*x-y = 7})\n:quit\n"),
+        Vec::<String>::new()
+    );
+    assert_eq!(
+        eval("isolve({c = d, d = 1, b <= 1, -a <= 0, -b <= 0, a < 1})"),
+        "{{a=0, b=0, c=1, d=1}, {a=0, b=1, c=1, d=1}}"
+    );
+}
+
+#[test]
 fn simplify_folds_what_became_constant() {
     assert_eq!(eval("simplify(1+2*3)"), "7");
     assert_eq!(eval("simplify(2)"), "2");
