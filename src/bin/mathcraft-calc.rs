@@ -486,7 +486,10 @@ Notes
     max[defined](3/2, 1.49, undefined, 2.5) -> 2.5, max() -> -infinity,
     min() -> infinity. convert(max(a, b), piecewise) and
     convert(min(a, b), piecewise) handle two univariate polynomials.
-  mod is floored (the result carries the divisor's sign): -10 mod 3 -> 2.
+  sign is Maple's polynomial leading-coefficient sign (sign(0) -> 1);
+     sign(expr,y,x,'a') also assigns the leading term to a. signum and sgn
+     keep the numeric signum convention (signum(0) -> 0).
+   mod is floored (the result carries the divisor's sign): -10 mod 3 -> 2.
     Its left precedence is lower than +/- so `a+b mod m` reduces the whole
     sum, while the right operand still binds tighter than +/-:
       2 + 10 mod 3 * 4 -> 6

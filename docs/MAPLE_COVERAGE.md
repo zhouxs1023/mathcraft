@@ -194,7 +194,7 @@ The implementation lives in `src/packages/algcurves/`: `curves.rs` holds the fou
 | Inverse hyperbolic | ✅ | `asinh`/`arcsinh`, `acosh`/`arccosh`, `atanh`/`arctanh`, `arccoth`, `arcsech`, `arccsch` | Alias spellings |
 | Exponential/logarithm | ✅ | `exp`, `expm1`, `ln`, `log`, `log10`/`lg`, `log2`, `ilog[b]`, `ilog2`, `ilog10` | Complex branch handling for logs and direct transcendentals; `ilog[b]` (including `ilog2`/`ilog10`) is Maple's integer logarithm |
 | Roots/powers | ⚠️ | `sqrt`, `cbrt`, `pow`, `nroot`, `surd` | Exact rational roots where possible; `pow`/`nroot` are non-Maple names |
-| Absolute/sign | ⚠️ | `abs`, `sign`/`sgn`/`signum`, `csgn` and Maple's `f(n, x)` derivative forms | Numeric; symbolic identities limited |
+| Absolute/sign | ⚠️ | `abs`, `sign`/`sgn`/`signum`, `csgn` and Maple's `f(n, x)` derivative forms | `sign` is Maple's polynomial leading-coefficient sign (`sign(0) = 1`, variable order selectable, optional name binds the leading term); `sgn`/`signum` keep their numeric signum rules including `signum(0) = 0`. Complex signum follows `z/|z|` |
 | Rounding | ✅ | `floor`, `ceil`, `round`, `trunc`, `frac` and their `f(n, x)` derivative forms | Exact rational `frac` stays rational; `frac(pi)` prints `pi-3`; complex arguments follow Maple's component-wise rules, including the carry in complex `floor`/`ceil`; derivatives are zero away from discontinuities |
 | Error/gamma | ⚠️ | `erf`, `erfc`, `GAMMA`/`gamma`, `Beta`/`beta` | Numeric only; no symbolic identities. `erfc` uses a stable series/continued-fraction split with reflection |
 | Bessel | ⚠️ | `BesselJ`, `BesselY`, `BesselI`, `BesselK`, plus `J`, `Y`, `I`, `K` aliases | Real order, arbitrary precision; aliases are non-Maple and bare `I` is the imaginary unit |

@@ -408,13 +408,43 @@ fn special_functions() {
 }
 
 #[test]
-fn sign_is_zero_at_zero() {
-    // `f64::signum` would answer `1` here; Maple answers `0`.
-    assert_eq!(eval("sign(0)"), "0");
-    assert_eq!(eval("sign(-0)"), "0");
-    assert_eq!(eval("sign(0.0)"), "0");
+fn sign_uses_the_leading_coefficient_sign() {
+    // Maple's `sign` is a polynomial command: zero has sign `1`, while
+    // `signum` keeps its `-1/0/1` convention.
+    assert_eq!(eval("sign(0)"), "1");
+    assert_eq!(eval("sign(-0)"), "1");
+    assert_eq!(eval("sign(0.0)"), "1");
     assert_eq!(eval("sign(-3.5)"), "-1");
     assert_eq!(eval("sign(2)"), "1");
+}
+
+#[test]
+fn sign_follows_the_maple_help_examples() {
+    let lines = run(
+        r#"expr := 3*x^2*y^4-2*x*y^5+x
+sign(0)
+sign(-2/3)
+sign(expr)
+sign(expr,x,y)
+sign(expr,y,x)
+sign(expr,y,x,'a')
+a
+:quit
+"#,
+    );
+    assert_eq!(
+        lines,
+        vec![
+            "3*x^2*y^4+x-2*x*y^5",
+            "1",
+            "-1",
+            "1",
+            "1",
+            "-1",
+            "-1",
+            "x*y^5",
+        ]
+    );
 }
 
 #[test]

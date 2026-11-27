@@ -83,7 +83,8 @@ pub fn command(name: &str, children: &[Term]) -> Option<Term> {
         "diff" => diff_command(children),
         // Maple's `f(n, x)` differentiation forms. The one-argument calls fall
         // through to the ordinary built-ins.
-        "abs" | "sign" | "sgn" | "signum" | "trunc" | "round" | "frac" | "floor" | "ceil" => {
+        "sign" => sign_command(children),
+        "abs" | "sgn" | "signum" | "trunc" | "round" | "frac" | "floor" | "ceil" => {
             derivative_form_command(name, children)
                 .or_else(|| rounding_constant_command(name, children))
         }
@@ -3407,6 +3408,72 @@ fn derivative_form_command(name: &str, children: &[Term]) -> Option<Term> {
         simplified.0.to_owned(),
         vec![Term::Num(Value::from_int(simplified.1)), argument.clone()],
     ))
+}
+
+/// Maple's `sign` is the sign of a polynomial's leading coefficient, with
+/// `sign(0) = 1`. The signum aliases keep their own `-1/0/1` rules.
+fn sign_command(children: &[Term]) -> Option<Term> {
+    if let Some(term) = derivative_form_command("sign", children) {
+        return Some(term);
+    }
+    let (polynomial, rest) = children.split_first()?;
+    // Complex numeric values stay with the signum implementation rather than
+    // being read as polynomials with numeric coefficients.
+    if mentions_imaginary_unit(polynomial) {
+        return None;
+    }
+
+    let (variables, target): (&[Term], Option<String>) = match rest {
+        [] => (&[], None),
+        [_, ..] => {
+            let (last, before) = rest.split_last()?;
+            if matches!(last, Term::Call(name, _) if name == "uneval") {
+                (before, assignment_name(last))
+            } else {
+                (rest, None)
+            }
+        }
+    };
+    let mut arguments = vec![polynomial.clone()];
+    if variables.is_empty() && target.is_some() {
+        let free = free_variables(polynomial)
+            .into_iter()
+            .map(Term::Var)
+            .collect::<Vec<_>>();
+        if !free.is_empty() {
+            arguments.push(Term::Call("list".to_owned(), free));
+        }
+    } else if !variables.is_empty() {
+        arguments.push(Term::Call("list".to_owned(), variables.to_vec()));
+    }
+    if let Some(name) = target {
+        arguments.push(Term::Call(
+            "uneval".to_owned(),
+            vec![Term::Var(name)],
+        ));
+    }
+
+    let coefficient = extremal_coefficient(&arguments, true)?;
+    let value = collapse(&coefficient).ok().flatten()?;
+    if value.is_complex() {
+        return None;
+    }
+    let number = value.to_f64();
+    if number.is_nan() {
+        return None;
+    }
+    // Maple treats a zero leading coefficient as a positive sign, which is
+    // why `sign(0)` answers `1` even though `signum(0)` answers `0`.
+    Some(Term::Num(Value::from_int(if number < 0.0 { -1 } else { 1 })))
+}
+
+fn mentions_imaginary_unit(term: &Term) -> bool {
+    match term {
+        Term::Const(name) => *name == "I",
+        Term::Var(name) => name == "I",
+        Term::Op(_, args) | Term::Call(_, args) => args.iter().any(mentions_imaginary_unit),
+        _ => false,
+    }
 }
 
 /// `frac(pi)` is Maple's exact `pi-3` rather than a decimal. The other named
