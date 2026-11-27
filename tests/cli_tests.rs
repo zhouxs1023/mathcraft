@@ -875,6 +875,58 @@ fn inert_power_computes_under_mod_and_modp1() {
 }
 
 #[test]
+fn mod_follows_the_maple_help_examples() {
+    let lines = run(
+        "modp(12,7)\n\
+         12 mod 7\n\
+         mods(12,7)\n\
+         1/3 mod 7\n\
+         5*3 mod 7\n\
+         5 &^ 1000 mod 100\n\
+         a := 15*x^2+4*x-3 mod 11\n\
+         mod := mods\n\
+         b := 3*x^2+8*x+9 mod 11\n\
+         gcd(a,b)\n\
+         g := Gcd(a,b) mod 11\n\
+         Divide(a,g,q) mod 11\n\
+         q\n\
+         factor(x^3+2)\n\
+         Factor(x^3+2) mod 5\n\
+         alias(alpha=RootOf(y^2+2*y-1,y))\n\
+         Normal(1/alpha) mod 5\n\
+         Factor(x^3+2,alpha) mod 5\n\
+         Expand(x^3+2) mod 5\n\
+         :quit\n",
+    );
+    assert_eq!(
+        lines,
+        [
+            "5",
+            "5",
+            "-2",
+            "5",
+            "1",
+            "25",
+            "4*x^2+4*x+8",
+            "mods",
+            "3*x^2-3*x-2",
+            "1",
+            "x+5",
+            "true",
+            "4*x-5",
+            "x^3+2",
+            "(x-2)*(x^2+2*x-1)",
+            "alpha",
+            "alpha+2",
+            "(x-2)*(x+alpha+2)*(x-alpha)",
+            "x^3+2",
+        ]
+    );
+    // Maple keeps mod's right precedence above +/-: this is 2+((10 mod 3)*4).
+    assert_eq!(eval("2 + 10 mod 3 * 4"), "6");
+}
+
+#[test]
 fn factors_is_inert_and_mod_factors_over_finite_fields() {
     // `Factors` alone stays unevaluated, with or without an extension.
     assert_eq!(eval("Factors(2*x^2+6*x+6)"), "Factors(2*x^2+6*x+6)");

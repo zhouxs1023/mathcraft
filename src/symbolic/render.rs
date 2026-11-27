@@ -12,6 +12,7 @@
 use crate::dag::symbol::OpKind;
 
 use crate::symbolic::collect;
+use crate::symbolic::calculus;
 use crate::symbolic::expand;
 use crate::symbolic::pipeline::{Term, collapse};
 use crate::symbolic::simplify::{simplify, simplify_expanded};
@@ -169,6 +170,10 @@ pub fn factor_text(term: &Term, digits: usize) -> String {
 
 /// Structural printer for an already normalised term.
 pub fn raw_render(term: &Term, digits: usize) -> String {
+    // A `alias(name = value)` binding keeps its short name on the way out.
+    if let Some(name) = calculus::alias_display(term) {
+        return name;
+    }
     // A marker prints as the sum it stands for, with nothing factored out.
     if let Some(content) = expand::expanded(term) {
         return simplify_expanded(content, digits);

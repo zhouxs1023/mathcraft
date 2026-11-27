@@ -171,6 +171,34 @@ impl Coeff {
         })
     }
 
+    /// Rewrites residues in Maple's symmetric range `-m/2 < a <= m/2`.
+    ///
+    /// An adjunct coefficient is itself a polynomial over the prime field, so
+    /// each of its coefficients is rewritten independently. This is what lets
+    /// `Factor(x^3+2, RootOf(...)) mod 5` print `-alpha` rather than `4*alpha`.
+    fn symmetric_mod(&self, modulus: i128) -> Option<Self> {
+        let signed = |value: Rat| {
+            let residue = value.num.rem_euclid(modulus);
+            if residue * 2 > modulus {
+                Rat::from_int(residue - modulus)
+            } else {
+                Rat::from_int(residue)
+            }
+        };
+        match self {
+            Self::Rational(value) => Some(Self::Rational(signed(*value))),
+            Self::Adjunct {
+                modulus: defining,
+                variable,
+                poly,
+            } => Some(Self::Adjunct {
+                modulus: defining.clone(),
+                variable: variable.clone(),
+                poly: poly.iter().map(|value| signed(*value)).collect(),
+            }),
+        }
+    }
+
     /// Reduces the coefficient modulo `modulus`. Rational coefficients become
     /// their residues; an adjunct needs `modulus` prime and its modulus
     /// polynomial irreducible mod `modulus`.
@@ -339,7 +367,9 @@ fn poly_inverse_modulus(value: &[Rat], modulus: &[Rat]) -> Option<Vec<Rat>> {
     }
     let mut old_coefficient = vec![Rat::from_int(0)];
     let mut coefficient = vec![Rat::from_int(1)];
-    while !remainder.is_empty() {
+    // `trim` keeps a zero polynomial as `[0]`, so "nonempty" is not the same
+    // as "nonzero"; dividing by `[0]` would fail at the next step.
+    while remainder.iter().any(|value| value.num != 0) {
         let (quotient, next_remainder) = poly_divmod(&old_remainder, &remainder)?;
         let product = poly_mul(&quotient, &coefficient)?;
         let negative = poly_scale(&product, Rat::from_int(-1))?;
@@ -1433,6 +1463,26 @@ impl SparsePoly {
         Some(out)
     }
 
+    /// Inverts a constant polynomial in the field modulo `modulus`.
+    ///
+    /// The constant may be a rational or an algebraic element presented by a
+    /// `RootOf`, which is what `Normal(1/alpha) mod p` needs.
+    pub fn inverse_mod(&self, modulus: i128) -> Option<Self> {
+        let reduced = self.reduce_mod(modulus)?;
+        if !reduced.is_constant() {
+            return None;
+        }
+        let coefficient = match reduced.terms.values().next()? {
+            Coeff::Rational(value) => {
+                Coeff::Rational(Rat::from_int(inverse_mod(value.num, modulus)?))
+            }
+            coefficient => coefficient.inverse()?,
+        };
+        Some(Self {
+            terms: BTreeMap::from([(Monomial::new(), coefficient)]),
+        })
+    }
+
     /// Rewrites residues in Maple's symmetric range `-m/2 < a <= m/2`.
     pub fn symmetric_mod(&self, modulus: i128) -> Option<Self> {
         if modulus < 2 {
@@ -1440,21 +1490,47 @@ impl SparsePoly {
         }
         let mut out = Self::zero();
         for (monomial, coefficient) in &self.terms {
-            let Coeff::Rational(rational) = coefficient else {
-                return None;
-            };
-            let residue = rational.num.rem_euclid(modulus);
-            let signed = if residue * 2 > modulus {
-                residue - modulus
-            } else {
-                residue
-            };
-            if signed != 0 {
-                out.terms
-                    .insert(monomial.clone(), Coeff::Rational(Rat::from_int(signed)));
+            let reduced = coefficient.symmetric_mod(modulus)?;
+            if !reduced.is_zero() {
+                out.terms.insert(monomial.clone(), reduced);
             }
         }
         Some(out)
+    }
+
+    /// Ordering key for the factors printed by ``Factor(a) mod p``: degree
+    /// first, then rational factors before algebraic ones, then a positive
+    /// `RootOf` coefficient before a negative one.
+    pub fn modular_factor_key(&self) -> (u32, u8, u8) {
+        let degree = self
+            .terms
+            .keys()
+            .map(|monomial| monomial.values().sum::<u32>())
+            .max()
+            .unwrap_or(0);
+        let algebraic = u8::from(
+            self.terms
+                .values()
+                .any(|coefficient| matches!(coefficient, Coeff::Adjunct { .. })),
+        );
+        let alpha_sign = self
+            .terms
+            .iter()
+            .find(|(monomial, _)| monomial.values().sum::<u32>() == 1)
+            .and_then(|(_, coefficient)| match coefficient {
+                Coeff::Adjunct { poly, .. } => poly.last().map(|leading| {
+                    if leading.num > 0 {
+                        0
+                    } else if leading.num < 0 {
+                        1
+                    } else {
+                        2
+                    }
+                }),
+                _ => None,
+            })
+            .unwrap_or(2);
+        (degree, algebraic, alpha_sign)
     }
 
     /// Applies the integer Chinese remainder theorem to each coefficient of a

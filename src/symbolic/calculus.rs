@@ -58,6 +58,7 @@ pub fn command(name: &str, children: &[Term]) -> Option<Term> {
         "maxnorm" => maxnorm(children),
         "max" => crate::symbolic::extrema::max_command(children),
         "min" => crate::symbolic::extrema::min_command(children),
+        "alias" => alias_command(children),
         "degree" => degree_command(children, true),
         "ldegree" => degree_command(children, false),
         "subs" => subs(children),
@@ -134,7 +135,7 @@ pub fn command(name: &str, children: &[Term]) -> Option<Term> {
         "Norm" => linear_algebra::linear_algebra_command("Norm", children),
         "MatrixMultiply" => linear_algebra::linear_algebra_command("MatrixMultiply", children),
         "&^" => power_inert(children),
-        "mod" => mod_command(children, false),
+        "mod" => mod_command(children, symmetric_mod()),
         "mods" => mod_command(children, true),
         "modp" => mod_command(children, false),
         "modp1" => crate::symbolic::modp1::command(children),
@@ -3402,11 +3403,64 @@ fn mod_command(children: &[Term], symmetric: bool) -> Option<Term> {
     }
 
     // `Factors(a[, K]) mod p` is a finite-field factorization, not a
-    // coefficient-wise reduction.
+    // coefficient-wise reduction. `Factor` is the inert form of the same call
+    // and prints as the product of the factors instead of the nested list.
     if let Term::Call(name, args) = argument
         && name == "Factors"
     {
         return crate::symbolic::factors::mod_command(args, modulus);
+    }
+    if let Term::Call(name, args) = argument
+        && name == "Factor"
+    {
+        return factor_mod_command(args, modulus);
+    }
+
+    // `Normal(e) mod p` reduces a rational expression over the field, which
+    // includes inverting an algebraic number presented by a `RootOf`.
+    if let Term::Call(name, args) = argument
+        && name == "Normal"
+    {
+        return normal_mod_command(args, modulus, symmetric);
+    }
+
+    // `Expand(e) mod p` expands first, then reduces each coefficient.
+    if let Term::Call(name, args) = argument
+        && name == "Expand"
+        && let [expression] = args.as_slice()
+    {
+        let expanded = crate::symbolic::expand::expand(expression);
+        // `expand` returns a marker that pins the printed form; reduction has
+        // to read the sum it carries, not the marker itself.
+        let content = crate::symbolic::expand::expanded(&expanded).unwrap_or(&expanded);
+        let poly = crate::symbolic::poly::SparsePoly::from_term(content)?.reduce_mod(modulus)?;
+        let poly = if symmetric {
+            poly.symmetric_mod(modulus)?
+        } else {
+            poly
+        };
+        return Some(poly.to_term());
+    }
+
+    // `Power(i, n) mod m` and `i &^ n mod m` must not form `i^n` over the
+    // integers first — that can overflow long before the modulus is applied.
+    if let Term::Call(name, args) = argument
+        && (name == "Power" || name == "&^")
+        && let [base, exponent] = args.as_slice()
+        && let Some(exponent) = collapse(exponent).ok().flatten()
+        && let Value::Exact(exponent) = exponent
+        && exponent.den == 1
+        && exponent.num >= 0
+        && let Ok(exponent) = u32::try_from(exponent.num)
+    {
+        let base = crate::symbolic::poly::SparsePoly::from_term(base)?.reduce_mod(modulus)?;
+        let reduced = crate::symbolic::poly::SparsePoly::pow_mod(&base, exponent, modulus)?;
+        let reduced = if symmetric {
+            reduced.symmetric_mod(modulus)?
+        } else {
+            reduced
+        };
+        return Some(reduced.to_term());
     }
 
     // `Divide(a, b, 'q') mod p` is field division, not a coefficient-wise
@@ -3414,7 +3468,7 @@ fn mod_command(children: &[Term], symmetric: bool) -> Option<Term> {
     if let Term::Call(name, args) = argument
         && name == "Divide"
     {
-        return divide_mod_command(args, modulus);
+        return divide_mod_command(args, modulus, symmetric);
     }
 
     // `Gcd(a, b[, 's', 't']) mod p` is a finite-field GCD, not a
@@ -3443,6 +3497,122 @@ fn mod_command(children: &[Term], symmetric: bool) -> Option<Term> {
     Some(reduced.to_term())
 }
 
+/// `Factor(a[, K]) mod p`: the inert factorization command, rendered as the
+/// product of its irreducible factors in the symmetric residue range.
+fn factor_mod_command(args: &[Term], modulus: i128) -> Option<Term> {
+    let result = crate::symbolic::factors::mod_command(args, modulus)?;
+    let Term::Call(list, outer) = &result else {
+        return None;
+    };
+    let [unit, Term::Call(inner_list, entries)] = outer.as_slice() else {
+        return None;
+    };
+    if list != "list" || inner_list != "list" {
+        return None;
+    }
+    let mut factors: Vec<(crate::symbolic::poly::SparsePoly, i128)> = Vec::new();
+    for entry in entries {
+        let Term::Call(pair, parts) = entry else {
+            return None;
+        };
+        let [factor, Term::Num(Value::Exact(multiplicity))] = parts.as_slice() else {
+            return None;
+        };
+        if pair != "list" || multiplicity.den != 1 || multiplicity.num < 0 {
+            return None;
+        }
+        let polynomial = crate::symbolic::poly::SparsePoly::from_term(factor)?
+            .reduce_mod(modulus)?
+            .symmetric_mod(modulus)?;
+        factors.push((polynomial, multiplicity.num));
+    }
+    // Maple prints rational factors before algebraic ones, lower degrees first,
+    // and within an algebraic degree the positive `RootOf` coefficient first.
+    factors.sort_by_key(|(polynomial, _)| modular_factor_key(polynomial));
+    // Keep the multiplication flat: `render_marked` prints each top-level
+    // factor with its order-preserving sum renderer. A left-nested product
+    // would send most factors through the general simplifier instead, which
+    // reorders sums and can hide a trailing algebraic constant.
+    let mut parts: Vec<Term> = Vec::new();
+    for (polynomial, multiplicity) in factors {
+        for _ in 0..multiplicity {
+            parts.push(flatten_add(polynomial.to_term()));
+        }
+    }
+    let unit = crate::symbolic::poly::SparsePoly::from_term(unit)?
+        .reduce_mod(modulus)?
+        .symmetric_mod(modulus)?
+        .to_term();
+    if !is_one_term(&unit) {
+        parts.insert(0, unit);
+    }
+    let product = if parts.is_empty() {
+        Term::Num(Value::from_int(1))
+    } else {
+        Term::Op(OpKind::Mul, parts)
+    };
+    // Mark the product so the printer keeps the factor order Maple chose
+    // instead of sorting the two sums into its canonical multiplication order.
+    Some(Term::Call(
+        crate::symbolic::absolute_factor::MARKER.to_owned(),
+        vec![product],
+    ))
+}
+
+/// Turns `x+(alpha+2)` into Maple's flat `x+alpha+2` without disturbing any
+/// other term shape. Algebraic coefficients are stored as their own sum, so
+/// `SparsePoly::to_term` otherwise nests that sum inside the polynomial sum.
+fn flatten_add(term: Term) -> Term {
+    match term {
+        Term::Op(OpKind::Add, args) => {
+            let mut flat = Vec::new();
+            for arg in args {
+                match flatten_add(arg) {
+                    Term::Op(OpKind::Add, nested) => flat.extend(nested),
+                    other => flat.push(other),
+                }
+            }
+            Term::Op(OpKind::Add, flat)
+        }
+        other => other,
+    }
+}
+
+/// A stable print key for a modular factor. The polynomial supplies the
+/// mathematical ordering; the term key only breaks exact ties.
+fn modular_factor_key(polynomial: &crate::symbolic::poly::SparsePoly) -> (u32, u8, u8, String) {
+    let (degree, algebraic, alpha_sign) = polynomial.modular_factor_key();
+    (
+        degree,
+        algebraic,
+        alpha_sign,
+        crate::symbolic::simplify::term_key(&polynomial.to_term()),
+    )
+}
+
+/// `Normal(e) mod p`: reduce a rational expression over the field. A quotient
+/// whose denominator is an algebraic element is inverted in its finite field.
+fn normal_mod_command(args: &[Term], modulus: i128, symmetric: bool) -> Option<Term> {
+    let [argument] = args else {
+        return None;
+    };
+    let reduced = match argument {
+        Term::Op(OpKind::Div, parts) if parts.len() == 2 => {
+            let numerator = crate::symbolic::poly::SparsePoly::from_term(&parts[0])?;
+            let denominator = crate::symbolic::poly::SparsePoly::from_term(&parts[1])?;
+            let inverse = denominator.inverse_mod(modulus)?;
+            numerator.mul(&inverse)?.reduce_mod(modulus)?
+        }
+        _ => crate::symbolic::poly::SparsePoly::from_term(argument)?.reduce_mod(modulus)?,
+    };
+    let reduced = if symmetric {
+        reduced.symmetric_mod(modulus)?
+    } else {
+        reduced
+    };
+    Some(reduced.to_term())
+}
+
 /// `Eval(a, x=n, ...) mod p`: evaluate the polynomial over the finite field at
 /// the requested point, then reduce the answer modulo `p`.
 fn eval_mod_command(args: &[Term], modulus: i128) -> Option<Term> {
@@ -3462,7 +3632,7 @@ fn eval_mod_command(args: &[Term], modulus: i128) -> Option<Term> {
 /// `Divide(a, b, 'q') mod p`: exact division in `GF(p)[x1, …, xn]`, or in a
 /// finite extension supplied through `RootOf`. The quotient is queued for `q`
 /// only when the division succeeds.
-fn divide_mod_command(args: &[Term], modulus: i128) -> Option<Term> {
+fn divide_mod_command(args: &[Term], modulus: i128, symmetric: bool) -> Option<Term> {
     let (left, right, target) = match args {
         [left, right] => (left, right, None),
         [left, right, target] => (left, right, Some(assignment_name(target)?)),
@@ -3481,6 +3651,11 @@ fn divide_mod_command(args: &[Term], modulus: i128) -> Option<Term> {
     // division over GF(p) from one that only leaves a multiple of `p`.
     let quotient = quotient.reduce_mod(modulus)?;
     let remainder = remainder.reduce_mod(modulus)?;
+    let quotient = if symmetric {
+        quotient.symmetric_mod(modulus)?
+    } else {
+        quotient
+    };
     if remainder.is_zero() {
         if let Some(name) = target {
             queue_assignment(name, quotient.to_term());
@@ -4081,15 +4256,70 @@ fn integer_value(term: &Term) -> Option<i128> {
 
 thread_local! {
     /// The value Maple's global `mod` name has been assigned. Assigning
-    /// `` `mod` := mods `` switches `chrem` (and `mods`) to the symmetric
+    /// `` `mod` := mods `` switches ordinary `mod` and `chrem` to the symmetric
     /// residue range.
     static MOD_FUNCTION: RefCell<Option<String>> = const { RefCell::new(None) };
+
+    /// Names introduced by `alias(name = value)`. The name is bound to the
+    /// value for evaluation, while the printer shows the short name again.
+    static ALIASES: RefCell<Vec<(String, Term)>> = const { RefCell::new(Vec::new()) };
 
     /// Names bound by a command while it is evaluated. `coeffs(p, x, 't')`
     /// queues `t` here; the REPL drains the queue after each line. Keeping it
     /// out of the return value leaves the terms and the coefficients separate.
     #[allow(clippy::missing_const_for_thread_local)]
     static PENDING_ASSIGNMENTS: RefCell<Vec<(String, Term)>> = const { RefCell::new(Vec::new()) };
+}
+
+/// Records a Maple `alias(name = value)`. The value is queued as an ordinary
+/// binding so later lines resolve the short name to it.
+fn alias_command(children: &[Term]) -> Option<Term> {
+    let [Term::Call(name, pair)] = children else {
+        return None;
+    };
+    if name != "eq" {
+        return None;
+    }
+    let [Term::Var(alias), value] = pair.as_slice() else {
+        return None;
+    };
+    ALIASES.with(|aliases| {
+        let mut aliases = aliases.borrow_mut();
+        aliases.retain(|(existing, _)| existing != alias);
+        aliases.push((alias.clone(), value.clone()));
+    });
+    queue_assignment(alias.clone(), value.clone());
+    Some(Term::Var(alias.clone()))
+}
+
+/// The short name to print for an aliased term, if it has one.
+#[must_use]
+pub fn alias_display(term: &Term) -> Option<String> {
+    ALIASES.with(|aliases| {
+        let aliases = aliases.borrow();
+        if let Some((name, _)) = aliases.iter().find(|(_, value)| value == term) {
+            return Some(name.clone());
+        }
+        // Reducing a `RootOf` modulo p rewrites its defining polynomial, but
+        // keeps the extension variable. That is enough to recognise an alias
+        // again when a finite-field answer prints the reduced representative.
+        if let Term::Call(name, args) = term
+            && name == "RootOf"
+            && let Some(Term::Var(variable)) = args.last()
+        {
+            return aliases.iter().find_map(|(alias, value)| {
+                if let Term::Call(modulus, definition) = value
+                    && modulus == "RootOf"
+                    && definition.last() == Some(&Term::Var(variable.clone()))
+                {
+                    Some(alias.clone())
+                } else {
+                    None
+                }
+            });
+        }
+        None
+    })
 }
 
 /// Records an assignment to Maple's global modular function (`mod`).

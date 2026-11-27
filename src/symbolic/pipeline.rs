@@ -166,7 +166,14 @@ where
         }
         SymbolKind::Operator(op) => keep_expanded(Term::Op(op, children), expanded),
         SymbolKind::Function(fid) => {
-            let name = builder.function_name(fid).unwrap_or("<anonymous>");
+            let raw_name = builder.function_name(fid).unwrap_or("<anonymous>");
+            // The parser marks word-operator `mod` until `+`/`-` have folded its
+            // left operand in; by lowering time it is just `mod`.
+            let name = if raw_name == "__mod_infix" {
+                "mod"
+            } else {
+                raw_name
+            };
             // `expr assuming cond` installs `cond` only while `expr` is
             // lowered, so `is` and `simplify` inside it see the local
             // assumption without touching the session registry afterwards.

@@ -485,11 +485,21 @@ Notes
     max[defined](3/2, 1.49, undefined, 2.5) -> 2.5, max() -> -infinity,
     min() -> infinity. convert(max(a, b), piecewise) and
     convert(min(a, b), piecewise) handle two univariate polynomials.
-  mod is floored (the result carries the divisor's sign): -10 mod 3 -> 2
+  mod is floored (the result carries the divisor's sign): -10 mod 3 -> 2.
+    Its left precedence is lower than +/- so `a+b mod m` reduces the whole
+    sum, while the right operand still binds tighter than +/-:
+      2 + 10 mod 3 * 4 -> 6
+    Integer and polynomial coefficients reduce over Z_m; inert Factor, Normal,
+    Expand, Power, Factors, Divide and Gcd compute under mod:
+      Factor(x^3+2) mod 5 -> (x-2)*(x^2+2*x-1)
+      5 &^ 1000 mod 100 -> 25
+    alias(alpha=RootOf(y^2+2*y-1,y)) keeps alpha short in finite-field
+      answers: Normal(1/alpha) mod 5 -> alpha+2
+    modp uses the positive range, mods the symmetric range, and assigning
+    `mod` := mods switches ordinary mod to the symmetric range too.
    chrem(u, m) combines integer, polynomial or list residues modulo pairwise
      coprime integers: chrem([1,2],[5,7]) -> 16,
      chrem([3*x+1,x+2*y+2],[5,7]) -> 8*x+16+30*y.
-     Assign `mod` := mods for Maple's symmetric residue range.
    abs(n, x), trunc(n, x), round(n, x), frac(n, x), floor(n, x) and ceil(n, x)
      are Maple's nth-derivative forms; away from discontinuities the derivative
      is 0 (frac(1, x) is 1 and abs(1, x) is signum(x)).

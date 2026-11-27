@@ -677,6 +677,45 @@ fn parse_atom_with_table<'a>(
     )))
 }
 
+/// Recognises a `mod` written as the word operator, before the surrounding
+/// `+`/`-` is rebuilt. Explicit `mod(a, b)` calls use the ordinary function
+/// name and are deliberately left alone.
+fn infix_mod_operands(builder: &DagBuilder, id: DagNodeId) -> Option<(DagNodeId, DagNodeId)> {
+    let node = builder.arena().get(id)?;
+    if let SymbolKind::Function(function) = node.kind
+        && builder.function_name(function).as_deref() == Some("__mod_infix")
+        && let [left, right] = node.children.as_slice()
+    {
+        Some((*left, *right))
+    } else {
+        None
+    }
+}
+
+/// Maple gives `mod` a lower left precedence than `+`/`-`, so `a+b mod m`
+/// means `(a+b) mod m`. Its right precedence stays above `+`/`-`, keeping
+/// `2 + 10 mod 3 * 4` as `2 + (10 mod 3)*4`.
+fn add_sub_with_infix_mod(
+    builder: &mut DagBuilder,
+    lhs: DagNodeId,
+    rhs: DagNodeId,
+    add: bool,
+) -> DagNodeId {
+    if let Some((mod_lhs, modulus)) = infix_mod_operands(builder, rhs) {
+        let collected = if add {
+            builder.add(lhs, mod_lhs)
+        } else {
+            builder.sub(lhs, mod_lhs)
+        };
+        let function = builder.intern_function("mod");
+        builder.function_call(function, &[collected, modulus])
+    } else if add {
+        builder.add(lhs, rhs)
+    } else {
+        builder.sub(lhs, rhs)
+    }
+}
+
 fn parse_expr_climbing_with_table<'a>(
     input: &'a str,
     builder: &mut DagBuilder,
@@ -746,7 +785,14 @@ fn parse_expr_climbing_with_table<'a>(
             // with two children. Relational punctuation is spelled with the
             // conventional function name so the rest of the engine sees one
             // shape (`<` and `lt` are the same node).
-            let fn_id = builder.intern_function(canonical_operator(op_name));
+            // The word form of `mod` carries a private name until the
+            // surrounding `+`/`-` has had a chance to pull its left operand in.
+            let name = if op_name == "mod" {
+                "__mod_infix"
+            } else {
+                canonical_operator(op_name)
+            };
+            let fn_id = builder.intern_function(name);
             lhs = builder.function_call(fn_id, &[lhs, rhs]);
             continue;
         }
@@ -783,8 +829,8 @@ fn parse_expr_climbing_with_table<'a>(
         rem = rem_after_rhs;
 
         lhs = match op_char {
-            '+' => builder.add(lhs, rhs),
-            '-' => builder.sub(lhs, rhs),
+            '+' => add_sub_with_infix_mod(builder, lhs, rhs, true),
+            '-' => add_sub_with_infix_mod(builder, lhs, rhs, false),
             '*' => builder.mul(lhs, rhs),
             '/' => builder.div(lhs, rhs),
             '%' => builder.modulo(lhs, rhs),
