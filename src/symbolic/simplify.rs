@@ -743,6 +743,12 @@ pub fn simplify(term: &Term, digits: usize) -> String {
     if let Some(content) = crate::symbolic::simplify_options::held(term) {
         return raw_render(content, digits);
     }
+    // A bivariate polynomial returned from `modp2` keeps its printed term order.
+    if let Term::Call(name, _) = term
+        && name == "__modp2_plain"
+    {
+        return raw_render(term, digits);
+    }
     if let Term::Op(OpKind::Add | OpKind::Sub, _) = term {
         let mut products = Vec::new();
         collect_sum(term, true, false, &mut products);

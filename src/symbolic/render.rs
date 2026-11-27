@@ -67,6 +67,7 @@ pub fn precedence_of(term: &Term) -> u8 {
         // A `modp1` object prints as its polynomial in an atom position; the
         // infix it might print as is already handled inside the marker.
         Term::Call(name, args) if name == "__modp1" && args.len() == 3 => PREC_ATOM,
+        Term::Call(name, args) if name == "__modp2_plain" && args.len() == 4 => PREC_ADD,
         // Truncated power series render as a sum with a trailing order term.
         Term::Call(name, args) if name == "__tpsform" && args.len() == 3 => PREC_ADD,
         // Formal power-series objects render opaquely as atoms.
@@ -198,6 +199,19 @@ pub fn raw_render(term: &Term, digits: usize) -> String {
             // A `modp1` object prints as its reduced polynomial.
             if name == "__modp1" && args.len() == 3 {
                 return render(&args[0], digits);
+            }
+            // A `modp2` object keeps Maple's visible `mod n` suffix.
+            if name == "__modp2" && args.len() == 4 {
+                return format!(
+                    "{} mod {}",
+                    raw_render(&args[0], digits),
+                    raw_render(&args[1], digits)
+                );
+            }
+            // `ConvertOut` and friends return a plain polynomial whose bivariate
+            // term order must survive the printer.
+            if name == "__modp2_plain" && args.len() == 4 {
+                return raw_render(&args[0], digits);
             }
             if let Some((variable, order, coeffs)) = crate::packages::powseries::decode_tpsform(term) {
                 return crate::packages::powseries::render_tpsform(variable, order, coeffs, digits);

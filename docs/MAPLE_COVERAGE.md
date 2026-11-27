@@ -277,6 +277,24 @@ Limitations:
 - A `modp1` object answers a polynomial, not Maple's printed `... mod n` form;
   this matches the existing calculator tests.
 
+### 1.7b `modp2` data structure
+
+A `modp2` object is a dense bivariate polynomial over `Z_p`. It travels as a
+`__modp2` marker and prints as its reduced polynomial followed by ` mod p`.
+
+| Group | Implemented commands | Notes |
+|---|---|---|
+| Conversion | `ConvertIn`, `ConvertOut` | `ConvertIn(a, x, y)` is implicit for bare polynomials; `ConvertOut(a, x, y)` returns a plain bivariate expression |
+| Construction | `Zero`, `One`, `Constant`, `Randpoly` | `Randpoly(3,4,x,y)` reproduces Maple's documented polynomial exactly |
+| Queries | `Degree`, `TotalDegree`, `Coeff`, `Content`, `Primpart` | A variable is selected by name or by index (`1` is `x`, `2` is `y`) |
+| Arithmetic | `Add`, `Subtract`, `Multiply`, `Power`, `Diff`, `Eval`, `RingMultiply`, `VarSwap` | `Diff(a, 2)` differentiates with respect to the second variable; `Power` and `&^` are synonyms |
+| Division and GCD | `Prem`, `Pquo`, `Divide`, `Gcd`, `Lcm` | Pseudo-division uses the main variable `x`; all field commands require a prime modulus |
+
+Still unevaluated: `Factors`, `Sqrfree`, `Unit`. Bivariate factorization has no
+finite-field algorithm in this engine, so those names are handed back rather
+than guessed at. Composite moduli leave every field-dependent command
+unevaluated.
+
 ### 1.8 Containers, relations and the assumption system
 
 **Syntax.** Set and list literals parse in atom position and print the way they

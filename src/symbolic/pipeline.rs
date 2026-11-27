@@ -416,6 +416,8 @@ pub fn collapse(term: &Term) -> Result<Option<Value>, String> {
                         | "Norm"
                         | "MatrixMultiply"
                         | "__modp1"
+                        | "__modp2"
+                        | "__modp2_plain"
                         | "__powseries"
                         | "__tpsform"
                         | "exprseq"

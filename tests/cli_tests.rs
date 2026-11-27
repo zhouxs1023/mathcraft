@@ -1304,6 +1304,41 @@ modp1(UNormal(b),11)
 }
 
 #[test]
+fn modp2_follows_the_maple_help_examples() {
+    let lines = run(
+        r#"p := 11
+a := x^4*y^2-1
+a := modp2(ConvertIn(a,x,y),p)
+modp2(ConvertOut(a,x,y),p)
+b := modp2(Randpoly(3,4,x,y),p)
+modp2(Prem(a,b),p)
+c := modp2(Diff(a),p)
+modp2(ConvertOut(c,x,y),p)
+d := modp2(Diff(a,2),p)
+modp2(ConvertOut(d,x,y),p)
+modp2(Gcd(a,d),p)
+:quit
+"#,
+    );
+    assert_eq!(
+        lines,
+        vec![
+            "11",
+            "x^4*y^2-1",
+            "x^4*y^2+10 mod 11",
+            "x^4*y^2+10",
+            "x^3*y^4+3*x^3*y^3+7*x^2*y^4+7*x^3*y^2+4*x^2*y^3+3*x*y^4+10*x^3*y+9*x^2*y^2+5*x*y^3+6*y^4+2*x^3+10*x^2*y+4*x*y^2+9*y^3+x^2+10*x*y+5*y^2+y+10 mod 11",
+            "2*x^2*y^10+9*x^2*y^9+4*x*y^10+3*x^2*y^8+9*x*y^9+9*y^10+4*x^2*y^7+x*y^8+10*y^9+6*x^2*y^6+3*y^8+2*x^2*y^5+x*y^6+8*y^7+10*x^2*y^4+8*x*y^5+5*y^6+3*x*y^4+2*y^5+x^2*y^2+7*x*y^3+3*y^4+2*x*y^2+4*y^3+3*y^2+4*y+7 mod 11",
+            "4*x^3*y^2 mod 11",
+            "4*x^3*y^2",
+            "2*x^4*y mod 11",
+            "2*x^4*y",
+            "1 mod 11",
+        ]
+    );
+}
+
+#[test]
 fn divide_assigns_the_quotient_when_the_division_succeeds() {
     // Help example: `(x^3+x^2+2*x+3)/(x+2)` is exact modulo 5.
     let lines = run(

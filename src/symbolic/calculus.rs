@@ -140,6 +140,7 @@ pub fn command(name: &str, children: &[Term]) -> Option<Term> {
         "mods" => mod_command(children, true),
         "modp" => mod_command(children, false),
         "modp1" => crate::symbolic::modp1::command(children),
+        "modp2" => crate::symbolic::modp2::command(children),
         "chrem" => crate::symbolic::chrem::command(children),
         "D" => D_command(children),
         "Limit" => lazy_command("Limit", children),
