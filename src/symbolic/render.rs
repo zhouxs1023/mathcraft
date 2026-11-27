@@ -445,6 +445,11 @@ pub fn raw_render(term: &Term, digits: usize) -> String {
                         Some(term) if is_negative_number(term) => {
                             format!("({})", raw_render(term, digits))
                         }
+                        // Maple brackets a functional base in a power:
+                        // `(sqrt(2))^5`, not `sqrt(2)^5`.
+                        Some(term @ Term::Call(name, _)) if name == "sqrt" => {
+                            format!("({})", raw_render(term, digits))
+                        }
                         _ => left(PREC_POW + 1, digits),
                     };
                     format!("{base}^{exponent}")

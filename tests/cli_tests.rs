@@ -419,6 +419,33 @@ fn sign_uses_the_leading_coefficient_sign() {
 }
 
 #[test]
+fn sq2factor_follows_the_maple_help_examples() {
+    let lines = run(
+        r#"sq2factor((1-sqrt(2))^(-4))
+sq2factor(83424959)
+expand((9503+1855*sqrt(2))*(9503-1855*sqrt(2)))
+sq2factor(9232-932*sqrt(2))
+expand((sqrt(2))^5*(sqrt(2)-1)*(1+3*sqrt(2))*(5+sqrt(2))*(17+59*sqrt(2)))
+Sq2factor(7)
+numtheory[sq2factor](7)
+:quit
+"#,
+    );
+    assert_eq!(
+        lines,
+        vec![
+            "(1+sqrt(2))^4",
+            "(9503+1855*sqrt(2))*(9503-1855*sqrt(2))",
+            "83424959",
+            "(sqrt(2))^5*(sqrt(2)-1)*(1+3*sqrt(2))*(5+sqrt(2))*(17+59*sqrt(2))",
+            "9232-932*sqrt(2)",
+            "(3+sqrt(2))*(3-sqrt(2))",
+            "(3+sqrt(2))*(3-sqrt(2))",
+        ]
+    );
+}
+
+#[test]
 fn sign_follows_the_maple_help_examples() {
     let lines = run(
         r#"expr := 3*x^2*y^4-2*x*y^5+x
@@ -3404,7 +3431,7 @@ fn number_theory_extended_commands() {
     assert_eq!(eval("migcdex(150,5,75,25)"), "[0, 0]");
     assert_eq!(eval("migcdex(150,9,75,25)"), "[1, 1]");
     assert_eq!(eval("sq2factor(3)"), "3");
-    assert_eq!(eval("sq2factor(7)"), "7");
+    assert_eq!(eval("sq2factor(7)"), "(3+sqrt(2))*(3-sqrt(2))");
     assert_eq!(
         eval("thue(x^2+x*y+y^2=19,[x,y])"),
         concat!(

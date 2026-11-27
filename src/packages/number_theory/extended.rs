@@ -12,6 +12,7 @@ use crate::dag::symbol::OpKind;
 use crate::symbolic::factor::{coefficients, poly_divmod, poly_to_term, trim};
 use crate::symbolic::pipeline::{Term, collapse};
 use crate::symbolic::poly::{self, SparsePoly};
+use crate::symbolic::simplify_options::HOLD;
 use crate::symbolic::value::{Algebraic, Rat, Value};
 
 /// Routes the additional names accepted by this module.
@@ -46,7 +47,7 @@ pub(super) fn command(name: &str, children: &[Term]) -> Option<Term> {
         "GIgcd" => gi_gcd_command(children),
         "igcdex" => igcdex_command(children),
         "migcdex" => migcdex_command(children),
-        "sq2factor" => sq2factor_command(children),
+        "sq2factor" | "Sq2factor" => sq2factor_command(children),
         "thue" => thue_command(children),
         "kronecker" => kronecker_command(children),
         "minkowski" => minkowski_command(children),
@@ -1526,12 +1527,6 @@ fn migcdex_command(children: &[Term]) -> Option<Term> {
     Some(Term::Call("list".to_owned(), terms?))
 }
 
-fn surd_term(real: i128, coefficient: i128) -> Option<Term> {
-    let value = Algebraic::rational(Rat::from_int(real))
-        .add(Algebraic::surd(Rat::from_int(coefficient), 2))?;
-    Some(Term::Num(Value::algebraic(value)))
-}
-
 fn power_term(base: Term, exponent: u32) -> Term {
     match exponent {
         0 => integer_term_unchecked(1),
@@ -1551,51 +1546,412 @@ fn product_term(mut terms: Vec<Term>) -> Term {
     }
 }
 
-/// Finds `a, b > 0` with `|a^2 - 2*b^2| = p`.
+/// An element of `Z[√2]`, kept exact while an integer factorization runs.
+#[derive(Clone, Copy)]
+struct Sqrt2Integer {
+    rational: i128,
+    coeff: i128,
+}
+
+impl Sqrt2Integer {
+    fn norm(self) -> Option<i128> {
+        let rational = self.rational.checked_mul(self.rational)?;
+        let coeff = self.coeff.checked_mul(self.coeff)?.checked_mul(2)?;
+        rational.checked_sub(coeff)
+    }
+
+    fn mul(self, other: Self) -> Option<Self> {
+        let rational = self
+            .rational
+            .checked_mul(other.rational)?
+            .checked_add(2_i128.checked_mul(self.coeff.checked_mul(other.coeff)?)?)?;
+        let coeff = self
+            .rational
+            .checked_mul(other.coeff)?
+            .checked_add(self.coeff.checked_mul(other.rational)?)?;
+        Some(Self {
+            rational,
+            coeff,
+        })
+    }
+
+    /// Multiplies by the fundamental unit `1+√2`, whose norm is `-1`.
+    fn times_unit(self) -> Option<Self> {
+        Some(Self {
+            rational: self.rational.checked_add(2_i128.checked_mul(self.coeff)?)?,
+            coeff: self.rational.checked_add(self.coeff)?,
+        })
+    }
+
+    /// Multiplies by `√2-1`, the inverse of the fundamental unit.
+    fn times_unit_inverse(self) -> Option<Self> {
+        Some(Self {
+            rational: 2_i128.checked_mul(self.coeff)?.checked_sub(self.rational)?,
+            coeff: self.rational.checked_sub(self.coeff)?,
+        })
+    }
+
+    /// Divides exactly when the quotient still lies in `Z[√2]`.
+    fn exact_div(self, divisor: Self) -> Option<Self> {
+        let norm = divisor.norm()?;
+        if norm == 0 {
+            return None;
+        }
+        let conjugate = Self {
+            rational: divisor.rational,
+            coeff: divisor.coeff.checked_neg()?,
+        };
+        let numerator = self.mul(conjugate)?;
+        if numerator.rational % norm != 0 || numerator.coeff % norm != 0 {
+            return None;
+        }
+        Some(Self {
+            rational: numerator.rational / norm,
+            coeff: numerator.coeff / norm,
+        })
+    }
+}
+
+/// A square root of two modulo an odd prime that splits in `Z[√2]`.
+fn sqrt_two_mod(prime: u128) -> Option<u128> {
+    match prime % 8 {
+        // These are the primes for which `2` is a quadratic residue.
+        7 => Some(pow_mod(2, (prime + 1) / 4, prime)),
+        1 => {
+            let mut odd = prime - 1;
+            let mut shift = 0u32;
+            while odd % 2 == 0 {
+                odd /= 2;
+                shift += 1;
+            }
+            let mut non_residue = 2u128;
+            while pow_mod(non_residue, (prime - 1) / 2, prime) != prime - 1 {
+                non_residue += 1;
+                if non_residue >= prime {
+                    return None;
+                }
+            }
+            let mut c = pow_mod(non_residue, odd, prime);
+            let mut x = pow_mod(2, (odd + 1) / 2, prime);
+            let mut t = pow_mod(2, odd, prime);
+            let mut m = shift;
+            while t != 1 {
+                let mut i = 1u32;
+                let mut power = mul_mod(t, t, prime);
+                while power != 1 && i < m {
+                    power = mul_mod(power, power, prime);
+                    i += 1;
+                }
+                if power != 1 {
+                    return None;
+                }
+                let base = pow_mod(c, 1u128 << (m - i - 1), prime);
+                x = mul_mod(x, base, prime);
+                let square = mul_mod(base, base, prime);
+                t = mul_mod(t, square, prime);
+                c = square;
+                m = i;
+            }
+            Some(x)
+        }
+        _ => None,
+    }
+}
+
+/// Finds Maple's associate `a+b√2` of a split rational prime.
+///
+/// A prime `p = 1 (mod 8)` is represented with norm `-p`, while `p = 7
+/// (mod 8)` has norm `+p`. Of the infinitely many associates under the unit
+/// `1+√2`, the one with the smallest positive rational part is chosen: that is
+/// what makes `17` print as `1+3*sqrt(2)` and `6673` as `17+59*sqrt(2)`.
 fn split_prime_in_sqrt2(prime: u128) -> Option<(i128, i128)> {
-    if prime > 1_000_000 {
+    const SPLIT_PRIME_LIMIT: u128 = 1_000_000_000_000_000_000;
+    if prime < 3 || prime > SPLIT_PRIME_LIMIT || prime % 2 == 0 {
         return None;
     }
-    let bound = integer_sqrt(prime / 2) + 1;
-    for b in 1..=bound {
-        let a_bound = integer_sqrt(prime.saturating_add(2 * b * b)) + 1;
-        for a in 1..=a_bound {
-            let (a_i, b_i) = (i128::try_from(a).ok()?, i128::try_from(b).ok()?);
-            let norm = a_i.checked_mul(a_i)?.checked_sub(2 * b_i.checked_mul(b_i)?)?;
-            if norm == i128::try_from(prime).ok()? || norm.checked_add(i128::try_from(prime).ok()?) == Some(0) {
-                return Some((a_i, b_i));
+    let target = if prime % 8 == 7 {
+        i128::try_from(prime).ok()?
+    } else {
+        i128::try_from(prime).ok()?.checked_neg()?
+    };
+    let root = sqrt_two_mod(prime)?;
+
+    // The Euclidean remainders of `prime` and `sqrt(2) mod prime`, tracked
+    // with the coefficient of the root, give `r^2 - 2*k^2 = ±prime`.
+    let mut bases = Vec::new();
+    for root in [root, prime - root] {
+        let mut previous = (i128::try_from(prime).ok()?, 0i128);
+        let mut current = (i128::try_from(root).ok()?, 1i128);
+        loop {
+            let norm = current
+                .0
+                .checked_mul(current.0)?
+                .checked_sub(2_i128.checked_mul(current.1.checked_mul(current.1)?)?)?;
+            if norm == target || norm.checked_neg()? == target {
+                bases.push(current);
+                break;
+            }
+            if current.0 == 0 {
+                break;
+            }
+            let quotient = previous.0 / current.0;
+            let next = (
+                previous.0.checked_sub(quotient.checked_mul(current.0)?)?,
+                previous.1.checked_sub(quotient.checked_mul(current.1)?)?,
+            );
+            previous = current;
+            current = next;
+        }
+    }
+
+    let mut best: Option<Sqrt2Integer> = None;
+    for (rational, coeff) in bases {
+        for (rational, coeff) in [
+            (rational, coeff),
+            (rational, coeff.checked_neg()?),
+            (rational.checked_neg()?, coeff),
+            (rational.checked_neg()?, coeff.checked_neg()?),
+        ] {
+            for sign in [1i128, -1] {
+                let start = Sqrt2Integer {
+                    rational: rational.checked_mul(sign)?,
+                    coeff: coeff.checked_mul(sign)?,
+                };
+                for step in [Sqrt2Integer::times_unit, Sqrt2Integer::times_unit_inverse] {
+                    let mut value = start;
+                    for _ in 0..256 {
+                        if value.rational > 0
+                            && value.coeff > 0
+                            && value.norm() == Some(target)
+                            && best.is_none_or(|current: Sqrt2Integer| {
+                                value.rational < current.rational
+                            })
+                        {
+                            best = Some(value);
+                        }
+                        let Some(next) = step(value) else {
+                            break;
+                        };
+                        value = next;
+                    }
+                }
             }
         }
     }
-    None
+    let best = best?;
+    Some((best.rational, best.coeff))
 }
 
-/// `sq2factor(n)` — the integer factorization of `n` in `Z[sqrt(2)]`.
-/// The supported domain is exact integers; other algebraic inputs stay open.
+/// Reads an exact element of `Z[√2]` (an integer counts as one with no radical).
+fn sqrt2_argument(term: &Term) -> Option<Sqrt2Integer> {
+    const COEFFICIENT_LIMIT: i128 = 1_000_000_000_000_000_000;
+    let value = collapse(term).ok().flatten()?;
+    let (rational, coeff) = match value {
+        Value::Exact(rational) if rational.den == 1 => (rational.num, 0),
+        Value::Radical(algebraic) if algebraic.radicand() == 2 => {
+            let rational = algebraic.rational_part();
+            let coeff = algebraic.surd_coefficient();
+            if rational.den != 1 || coeff.den != 1 {
+                return None;
+            }
+            (rational.num, coeff.num)
+        }
+        _ => return None,
+    };
+    if rational.checked_abs()? > COEFFICIENT_LIMIT || coeff.checked_abs()? > COEFFICIENT_LIMIT {
+        return None;
+    }
+    Some(Sqrt2Integer { rational, coeff })
+}
+
+/// The symbolic `sqrt(2)` term, kept structural so a printer can parenthesise
+/// sums and powers built around it.
+fn sqrt_term() -> Term {
+    Term::Call("sqrt".to_owned(), vec![integer_term_unchecked(2)])
+}
+
+/// Writes an element of `Z[√2]` as a Maple-style factor.
+fn sqrt2_term(value: Sqrt2Integer) -> Option<Term> {
+    if value.rational == -1 && value.coeff == 1 {
+        // Maple writes the unit inverse as `sqrt(2)-1`, not `-1+sqrt(2)`.
+        return Some(Term::Op(
+            OpKind::Sub,
+            vec![sqrt_term(), integer_term_unchecked(1)],
+        ));
+    }
+    let radical = |coeff: i128| -> Option<Term> {
+        let magnitude = coeff.checked_abs()?;
+        if magnitude == 1 {
+            Some(sqrt_term())
+        } else {
+            Some(Term::Op(
+                OpKind::Mul,
+                vec![integer_term_unchecked(magnitude), sqrt_term()],
+            ))
+        }
+    };
+    if value.coeff == 0 {
+        return Some(integer_term_unchecked(value.rational));
+    }
+    if value.rational == 0 {
+        return if value.coeff > 0 {
+            radical(value.coeff)
+        } else {
+            Some(Term::Op(
+                OpKind::Neg,
+                vec![radical(value.coeff.checked_neg()?)?],
+            ))
+        };
+    }
+    Some(if value.coeff > 0 {
+        Term::Op(
+            OpKind::Add,
+            vec![
+                integer_term_unchecked(value.rational),
+                radical(value.coeff)?,
+            ],
+        )
+    } else {
+        Term::Op(
+            OpKind::Sub,
+            vec![
+                integer_term_unchecked(value.rational),
+                radical(value.coeff.checked_neg()?)?,
+            ],
+        )
+    })
+}
+
+/// Expresses a norm-one remainder as `±(1+√2)^k`.
+fn unit_exponent(value: Sqrt2Integer) -> Option<(i128, i32)> {
+    let mut value = value;
+    let mut exponent = 0i32;
+    loop {
+        if value.rational == 1 && value.coeff == 0 {
+            return Some((1, exponent));
+        }
+        if value.rational == -1 && value.coeff == 0 {
+            return Some((-1, exponent));
+        }
+        let magnitude = value.rational as f64 + value.coeff as f64 * std::f64::consts::SQRT_2;
+        if magnitude.abs() > 1.0 {
+            value = value.times_unit_inverse()?;
+            exponent = exponent.checked_add(1)?;
+        } else {
+            value = value.times_unit()?;
+            exponent = exponent.checked_sub(1)?;
+        }
+        if exponent.unsigned_abs() > 10_000 {
+            return None;
+        }
+    }
+}
+
+/// `sq2factor(z)` — the factorization of an element of `Z[√2]`.
+///
+/// Rational primes that split are replaced by the associate `a+b√2` that
+/// actually divides the input; inert primes and the ramified prime `√2` stay
+/// rational; the leftover unit is written as a power of `1+√2`. The held
+/// marker keeps the displayed product from being multiplied back together.
 fn sq2factor_command(children: &[Term]) -> Option<Term> {
     let [argument] = children else {
         return None;
     };
-    let n = integer_argument(argument)?;
-    if n == 0 {
+    let start = sqrt2_argument(argument)?;
+    if start.rational == 0 && start.coeff == 0 {
         return None;
     }
+
+    let mut current = start;
     let mut factors = Vec::new();
-    if n < 0 {
-        factors.push(integer_term_unchecked(-1));
+    let mut sqrt2_exponent = 0u32;
+    // `√2` divides `a+b√2` exactly when `a` is even; after one division the
+    // old real part becomes the radical coefficient, so this is not simply
+    // the 2-adic valuation of either coefficient.
+    while current.rational % 2 == 0 {
+        current = Sqrt2Integer {
+            rational: current.coeff,
+            coeff: current.rational / 2,
+        };
+        sqrt2_exponent += 1;
     }
-    for (prime, exponent) in factorize(n.unsigned_abs())? {
-        match prime {
-            2 => factors.push(power_term(surd_term(0, 1)?, 2 * exponent)),
-            p if p % 8 == 1 || p % 8 == 7 => {
-                let (a, b) = split_prime_in_sqrt2(p)?;
-                factors.push(power_term(surd_term(a, b)?, exponent));
-                factors.push(power_term(surd_term(a, -b)?, exponent));
+    if sqrt2_exponent > 0 {
+        factors.push(power_term(sqrt_term(), sqrt2_exponent));
+    }
+
+    let norm = current.norm()?.unsigned_abs();
+    if norm > 1 {
+        for (prime, exponent) in factorize(norm)? {
+            match prime {
+                2 => return None,
+                p if p % 8 == 1 || p % 8 == 7 => {
+                    let (a, b) = split_prime_in_sqrt2(p)?;
+                    let split = Sqrt2Integer {
+                        rational: a,
+                        coeff: b,
+                    };
+                    let conjugate = Sqrt2Integer {
+                        rational: a,
+                        coeff: b.checked_neg()?,
+                    };
+                    for _ in 0..exponent {
+                        if let Some(quotient) = current.exact_div(split) {
+                            factors.push(sqrt2_term(split)?);
+                            current = quotient;
+                        } else if let Some(quotient) = current.exact_div(conjugate) {
+                            factors.push(sqrt2_term(conjugate)?);
+                            current = quotient;
+                        } else {
+                            return None;
+                        }
+                    }
+                }
+                p => {
+                    let divisor = i128::try_from(p).ok()?;
+                    for _ in 0..exponent / 2 {
+                        if current.rational % divisor != 0 || current.coeff % divisor != 0 {
+                            return None;
+                        }
+                        current = Sqrt2Integer {
+                            rational: current.rational / divisor,
+                            coeff: current.coeff / divisor,
+                        };
+                        factors.push(power_term(integer_term(p)?, 1));
+                    }
+                }
             }
-            p => factors.push(power_term(integer_term(p)?, exponent)),
         }
     }
-    Some(product_term(factors))
+
+    let (sign, exponent) = unit_exponent(current)?;
+    let mut unit = Vec::new();
+    if sign < 0 {
+        unit.push(integer_term_unchecked(-1));
+    }
+    if exponent > 0 {
+        unit.push(power_term(
+            sqrt2_term(Sqrt2Integer {
+                rational: 1,
+                coeff: 1,
+            })?,
+            u32::try_from(exponent).ok()?,
+        ));
+    } else if exponent < 0 {
+        unit.push(power_term(
+            sqrt2_term(Sqrt2Integer {
+                rational: -1,
+                coeff: 1,
+            })?,
+            u32::try_from(exponent.checked_neg()?).ok()?,
+        ));
+    }
+    let insert_at = usize::from(sqrt2_exponent > 0);
+    factors.splice(insert_at..insert_at, unit);
+
+    Some(Term::Call(
+        HOLD.to_owned(),
+        vec![product_term(factors)],
+    ))
 }
 
 /// Reads an exact integer rational coefficient.
@@ -2862,21 +3218,28 @@ mod tests {
 
     #[test]
     fn sq2factor_factors_rational_primes_in_sqrt2() {
+        let held = |term| Term::Call(HOLD.to_owned(), vec![term]);
+        let factor = |rational, coeff| {
+            sqrt2_term(Sqrt2Integer { rational, coeff }).unwrap()
+        };
         assert_eq!(
             sq2factor_command(&[int(7)]),
-            Some(Term::Op(
+            Some(held(Term::Op(
                 OpKind::Mul,
-                vec![surd_term(3, 1).unwrap(), surd_term(3, -1).unwrap()]
-            ))
+                vec![factor(3, 1), factor(3, -1)]
+            )))
         );
-        assert_eq!(
-            sq2factor_command(&[int(3)]),
-            Some(power_term(int(3), 1))
-        );
+        assert_eq!(sq2factor_command(&[int(3)]), Some(held(int(3))));
         assert_eq!(
             sq2factor_command(&[int(2)]),
-            Some(power_term(surd_term(0, 1).unwrap(), 2))
+            Some(held(power_term(sqrt_term(), 2)))
         );
+        assert_eq!(
+            split_prime_in_sqrt2(83424959),
+            Some((9503, 1855))
+        );
+        assert_eq!(split_prime_in_sqrt2(17), Some((1, 3)));
+        assert_eq!(split_prime_in_sqrt2(6673), Some((17, 59)));
     }
 
     #[test]
