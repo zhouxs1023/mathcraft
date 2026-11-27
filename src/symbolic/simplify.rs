@@ -743,6 +743,12 @@ pub fn simplify(term: &Term, digits: usize) -> String {
     if let Some(content) = crate::symbolic::simplify_options::held(term) {
         return raw_render(content, digits);
     }
+    // A `rand(a..b)` procedure prints as its definition, not as a function call.
+    if let Term::Call(name, _) = term
+        && name == "__rand_generator"
+    {
+        return raw_render(term, digits);
+    }
     // A bivariate polynomial returned from `modp2` keeps its printed term order.
     if let Term::Call(name, _) = term
         && name == "__modp2_plain"

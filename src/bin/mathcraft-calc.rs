@@ -58,6 +58,7 @@ use mathcraft::symbolic::bigfloat;
 use mathcraft::symbolic::builtins::constant_name;
 use mathcraft::symbolic::calculus;
 use mathcraft::symbolic::pipeline::collapse;
+use mathcraft::symbolic::random;
 use mathcraft::symbolic::render::{format_value, render};
 use mathcraft::symbolic::{EvalError, Term, evaluate};
 
@@ -468,7 +469,7 @@ Functions
   arcsin arccos arctan arccot arcsec arccsc asin acos atan
   arcsinh arccosh arctanh arccoth arcsech arccsch asinh acosh atanh
   exp ln log log2 log10 ilog2 ilog10 expm1
-  atan2 arctan2 min max mod rem quo divide pow nroot surd hypot gcd lcm iperfpow iratrecon psqrt proot realroot roots
+  atan2 arctan2 min max mod rand randomize rem quo divide pow nroot surd hypot gcd lcm iperfpow iratrecon psqrt proot realroot roots
   binomial euler bernoulli fibonacci numbpart mipolys isqrfree issqr isqrt iroot irem iquo evalf expand eval Eval value limit diff solve isolve simplify
   numer denom coeff coeffs lcoeff tcoeff degree ldegree maxnorm subs collect combine factor AFactor Factors evala Berlekamp Divide Gcd normal convert
   sum product mul Product GAMMA fact factorial doublefactorial erf erfc Beta radians degrees
@@ -500,6 +501,10 @@ Notes
    chrem(u, m) combines integer, polynomial or list residues modulo pairwise
      coprime integers: chrem([1,2],[5,7]) -> 16,
      chrem([3*x+1,x+2*y+2],[5,7]) -> 8*x+16+30*y.
+   rand() draws from 0..10^12-1; rand(a..b) returns a generator procedure:
+     roll := rand(1..6); roll() yields an integer in 1..6.
+     randomize(n) reseeds the shared stream and returns n, so a later
+     randomize(n) reproduces the same draws.
    abs(n, x), trunc(n, x), round(n, x), frac(n, x), floor(n, x) and ceil(n, x)
      are Maple's nth-derivative forms; away from discontinuities the derivative
      is 0 (frac(1, x) is 1 and abs(1, x) is signum(x)).
@@ -607,6 +612,7 @@ impl Env {
                         };
                         calculus::set_mod_function(function);
                     }
+                    random::bind_assignment(name, &term);
                     self.vars.insert(name.to_owned(), term);
                     text
                 }

@@ -1304,6 +1304,47 @@ modp1(UNormal(b),11)
 }
 
 #[test]
+fn rand_and_randomize_follow_maple_generator_semantics() {
+    let lines = run(
+        r#"randomize(123)
+rand()
+rand()
+roll := rand(1..6)
+roll
+roll()
+roll()
+sampleFloat := rand(1.0..6.0)
+sampleFloat()
+sampleFloat()
+dice := rand(6)
+dice()
+randomize(123)
+rand()
+:quit
+"#,
+    );
+    assert_eq!(
+        lines,
+        vec![
+            "123",
+            "555191053425",
+            "259894160666",
+            "rand(1..6)",
+            "rand(1..6)",
+            "3",
+            "1",
+            "rand(1.0..6.0)",
+            "1.62637862",
+            "3.546613573",
+            "rand(0..5)",
+            "5",
+            "123",
+            "555191053425",
+        ]
+    );
+}
+
+#[test]
 fn modp2_follows_the_maple_help_examples() {
     let lines = run(
         r#"p := 11

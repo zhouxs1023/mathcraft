@@ -67,6 +67,7 @@ pub fn precedence_of(term: &Term) -> u8 {
         // A `modp1` object prints as its polynomial in an atom position; the
         // infix it might print as is already handled inside the marker.
         Term::Call(name, args) if name == "__modp1" && args.len() == 3 => PREC_ATOM,
+        Term::Call(name, args) if name == "__rand_generator" && args.len() == 2 => PREC_ATOM,
         Term::Call(name, args) if name == "__modp2_plain" && args.len() == 4 => PREC_ADD,
         // Truncated power series render as a sum with a trailing order term.
         Term::Call(name, args) if name == "__tpsform" && args.len() == 3 => PREC_ADD,
@@ -169,6 +170,17 @@ pub fn factor_text(term: &Term, digits: usize) -> String {
     }
 }
 
+/// A `rand` bound keeps its decimal point, the way Maple prints a float range.
+fn generator_bound(term: &Term, digits: usize) -> String {
+    if let Term::Num(Value::Float(value)) = term
+        && value.is_finite()
+        && value.fract() == 0.0
+    {
+        return format!("{value:.1}");
+    }
+    raw_render(term, digits)
+}
+
 /// Structural printer for an already normalised term.
 pub fn raw_render(term: &Term, digits: usize) -> String {
     // A `alias(name = value)` binding keeps its short name on the way out.
@@ -199,6 +211,14 @@ pub fn raw_render(term: &Term, digits: usize) -> String {
             // A `modp1` object prints as its reduced polynomial.
             if name == "__modp1" && args.len() == 3 {
                 return render(&args[0], digits);
+            }
+            // A generator returned by `rand(a..b)` prints as its definition.
+            if name == "__rand_generator" && args.len() == 2 {
+                return format!(
+                    "rand({}..{})",
+                    generator_bound(&args[0], digits),
+                    generator_bound(&args[1], digits)
+                );
             }
             // A `modp2` object keeps Maple's visible `mod n` suffix.
             if name == "__modp2" && args.len() == 4 {

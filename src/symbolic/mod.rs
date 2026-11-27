@@ -49,6 +49,7 @@ pub mod modp2;
 pub mod normal;
 pub mod pipeline;
 pub mod poly;
+pub mod random;
 mod poly_gcd;
 mod poly_root;
 mod realroot;

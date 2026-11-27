@@ -34,6 +34,11 @@ use crate::symbolic::value::{Algebraic, Rat, Value};
 /// there to read, returning `None` for every other name so the caller falls
 /// back to ordinary function lowering.
 pub fn command(name: &str, children: &[Term]) -> Option<Term> {
+    // `rand`, `randomize` and names assigned a `rand(a..b)` procedure are all
+    // evaluated while the call structure is still available.
+    if let Some(term) = crate::symbolic::random::command(name, children) {
+        return Some(term);
+    }
     match name {
         "eval" => eval(children),
         "simplify" => simplify(children),
