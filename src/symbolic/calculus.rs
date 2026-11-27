@@ -57,6 +57,7 @@ pub fn command(name: &str, children: &[Term]) -> Option<Term> {
         "tcoeff" => extremal_coefficient(children, false),
         "maxnorm" => maxnorm(children),
         "max" => crate::symbolic::extrema::max_command(children),
+        "min" => crate::symbolic::extrema::min_command(children),
         "degree" => degree_command(children, true),
         "ldegree" => degree_command(children, false),
         "subs" => subs(children),

@@ -1676,6 +1676,23 @@ fn max_maple_semantics() {
 }
 
 #[test]
+fn min_maple_semantics() {
+    assert_eq!(eval("min(1)"), "1");
+    assert_eq!(eval("min(3/2, 1.49, f(x))"), "min(1.49, f(x))");
+    assert_eq!(eval("min(true, false)"), "false");
+    assert_eq!(eval("min[defined](undefined, 8, -3446)"), "-3446");
+    assert_eq!(eval("min()"), "infinity");
+    assert_eq!(eval("min([4, 2, 9])"), "2");
+    assert_eq!(
+        eval("convert(min(x^3+8, x+8), piecewise)"),
+        "piecewise((x<=-1), x^3+8, (x<=0), x+8, (x<=1), x^3+8, x+8)"
+    );
+
+    let lines = run("a := 24\nb := -3\nmin(a, b)\n:quit\n");
+    assert_eq!(lines, vec!["24", "-3", "-3"]);
+}
+
+#[test]
 fn new_maple_functions() {
     assert_eq!(eval("binomial(5,2)"), "10");
     assert_eq!(eval("binomial(6,3)"), "20");

@@ -482,8 +482,9 @@ Functions
 Notes
   max/min keep the winning expression exact and follow Maple's undefined and
     infinity rules: max(3/2, 1.49, undefined, 2.5) -> undefined,
-    max[defined](3/2, 1.49, undefined, 2.5) -> 2.5, max() -> -infinity.
-    convert(max(a, b), piecewise) handles two univariate polynomials.
+    max[defined](3/2, 1.49, undefined, 2.5) -> 2.5, max() -> -infinity,
+    min() -> infinity. convert(max(a, b), piecewise) and
+    convert(min(a, b), piecewise) handle two univariate polynomials.
   mod is floored (the result carries the divisor's sign): -10 mod 3 -> 2
    chrem(u, m) combines integer, polynomial or list residues modulo pairwise
      coprime integers: chrem([1,2],[5,7]) -> 16,
