@@ -59,6 +59,7 @@ pub fn command(name: &str, children: &[Term]) -> Option<Term> {
         "max" => crate::symbolic::extrema::max_command(children),
         "min" => crate::symbolic::extrema::min_command(children),
         "alias" => alias_command(children),
+        "evalb" => evalb_command(children),
         "degree" => degree_command(children, true),
         "ldegree" => degree_command(children, false),
         "subs" => subs(children),
@@ -151,6 +152,39 @@ pub fn command(name: &str, children: &[Term]) -> Option<Term> {
         _ if packages::handles(name) => packages::command(name, children),
         _ => None,
     }
+}
+
+/// Maple's structured boolean test. `modp1` objects are data structures, never
+/// bare integers, so `evalb(zero = 0)` is false even for the zero polynomial.
+fn evalb_command(children: &[Term]) -> Option<Term> {
+    let [term] = children else {
+        return None;
+    };
+    let Term::Call(name, args) = term else {
+        return None;
+    };
+    if name != "eq" || args.len() != 2 {
+        return None;
+    }
+    let [left, right] = args.as_slice() else {
+        return None;
+    };
+    let left_object = is_modp1_marker(left);
+    let right_object = is_modp1_marker(right);
+    if left_object || right_object {
+        return Some(boolean_term(left_object && right_object && left == right));
+    }
+    let left = collapse(left).ok().flatten()?;
+    let right = collapse(right).ok().flatten()?;
+    Some(boolean_term(left == right))
+}
+
+fn is_modp1_marker(term: &Term) -> bool {
+    matches!(term, Term::Call(name, args) if name == "__modp1" && args.len() == 3)
+}
+
+fn boolean_term(value: bool) -> Term {
+    Term::Var(if value { "true" } else { "false" }.to_owned())
 }
 
 // ---------------------------------------------------------------------------

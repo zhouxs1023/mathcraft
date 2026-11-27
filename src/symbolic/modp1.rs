@@ -788,6 +788,14 @@ fn convert_in(term: &Term, variable: &str, modulus: i128) -> Option<ModPoly> {
 }
 
 fn convert_in_command(args: &[Term], modulus: i128) -> Option<Term> {
+    // Maple also accepts a redundant trailing modulus inside `ConvertIn`, as
+    // in `modp1(ConvertIn(1,-2,3,4,x,p), p)`. Drop it before parsing the
+    // coefficient sequence or the indeterminate.
+    let args = if args.last().and_then(integer) == Some(modulus) {
+        &args[..args.len() - 1]
+    } else {
+        args
+    };
     // `ConvertIn([a0, a1, ...], x)` or `ConvertIn(a0, a1, ..., x)`.
     if let Some(variable) = args.last().and_then(as_variable) {
         let coefficients = if args.len() == 2 {

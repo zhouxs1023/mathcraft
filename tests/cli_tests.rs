@@ -1430,6 +1430,31 @@ modp1(ConvertIn(1,2,3,x), 11)
 }
 
 #[test]
+fn modp1_convert_in_accepts_maple_help_forms() {
+    let lines = run(
+        r#"p := 11
+b := modp1(ConvertIn(1,-2,3,4,x,p), p)
+b
+modp1(ConvertIn([1,-2,3,4],x),11)
+zero := modp1(Zero(x),11)
+evalb(zero = 0)
+:quit
+"#,
+    );
+    assert_eq!(
+        lines,
+        vec![
+            "11",
+            "3*x^2+4*x^3+9*x+1",
+            "3*x^2+4*x^3+9*x+1",
+            "3*x^2+4*x^3+9*x+1",
+            "0",
+            "false",
+        ]
+    );
+}
+
+#[test]
 fn modp1_matrix_commands_and_chrem() {
     let lines = run(
         r#"modp1(Det(<x,1;1,x>),3)

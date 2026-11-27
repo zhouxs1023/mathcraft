@@ -241,7 +241,7 @@ polynomial (the existing output format, without an appended ` mod n`).
 
 | Group | Implemented commands | Notes |
 |---|---|---|
-| Conversion | `ConvertIn`, `ConvertOut`, `Prime` | `ConvertIn` accepts a polynomial or a coefficient sequence (`ConvertIn(list(...), x)`, `ConvertIn(1,2,3,x)`); `ConvertOut` without an indeterminate answers the coefficients lowest degree first |
+| Conversion | `ConvertIn`, `ConvertOut`, `Prime` | `ConvertIn` accepts a polynomial or a coefficient sequence (`ConvertIn(list(...), x)`, `ConvertIn([1,2,3],x)`, `ConvertIn(1,2,3,x)`) and tolerates a redundant trailing modulus (`ConvertIn(1,2,3,x,p)`); `ConvertOut` without an indeterminate answers the coefficients lowest degree first |
 | Construction | `Zero`, `One`, `Constant`, `Monomial`, `Randpoly` | `Randpoly` uses a deterministic generator so output is reproducible |
 | Queries | `Degree`, `Ldegree`, `Coeff`, `Lcoeff`, `Tcoeff`, `Indeterminate`, `Modulus`, `IsZero`, `IsOne`, `IsConstant` | `Degree(0) = 0`, `Ldegree(0) = 1` |
 | Arithmetic | `Add`, `Subtract`, `Multiply`, `Power`, `Diff`, `Eval`, `Shift`, `Translate`, `UNormal` | `UNormal` fails when the leading coefficient is not a unit |
@@ -249,6 +249,9 @@ polynomial (the existing output format, without an appended ` mod n`).
 | Roots and factorization | `Roots`, `Factors`, `Sqrfree`, `Irreduc` | Trial enumeration / division; requires a prime modulus |
 | Interpolation | `Interp` | Point lists can be written as `list(...)` or as a `[...]` literal; both build the same node |
 | Matrices and CRT | `Det`, `Smith`, `Chrem` | Accepts angle-bracket matrices (`<a,b;c,d>`); `Det` uses fraction-free elimination, `Smith` answers a diagonal matrix whose entries divide the next, `Chrem` uses extended Euclid on `F_p[x]`. All require a prime modulus |
+
+`evalb(zero = 0)` answers `false`: a `modp1` object is a data structure, not
+the integer zero, even when its polynomial part is zero.
 
 Still unevaluated: `Embed`. Its calling convention could not be confirmed from
 the Maple help pages, so it is returned unchanged rather than guessed at.

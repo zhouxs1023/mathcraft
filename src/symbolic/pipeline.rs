@@ -371,6 +371,7 @@ pub fn collapse(term: &Term) -> Result<Option<Value>, String> {
                         | "degree"
                         | "ldegree"
                         | "uneval"
+                        | "evalb"
                         | "__string"
                         | "subs"
                         | "collect"
