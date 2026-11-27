@@ -1656,6 +1656,26 @@ fn an_equation_stays_an_equation_and_a_lone_name_assigns() {
 }
 
 #[test]
+fn max_maple_semantics() {
+    assert_eq!(eval("max(3/2, 1.49)"), "3/2");
+    assert_eq!(eval("max(3/5, ln(2), 9/13, -infinity)"), "ln(2)");
+    assert_eq!(eval("max(true, false)"), "true");
+    assert_eq!(eval("max(3/2, 1.49, undefined, 2.5)"), "undefined");
+    assert_eq!(eval("max[defined](3/2, 1.49, undefined, 2.5)"), "2.5");
+    assert_eq!(eval("max(3/2, 1.49, undefined, infinity)"), "infinity");
+    assert_eq!(eval("max(x+1, x+2, y)"), "max(y, x+2)");
+    assert_eq!(eval("max()"), "-infinity");
+    assert_eq!(eval("max([1, 9, 3])"), "9");
+    assert_eq!(
+        eval("convert(max(x^2-2, x+3), piecewise)"),
+        "piecewise((x<=1/2-sqrt(21)/2), x^2-2, (x<=1/2+sqrt(21)/2), x+3, x^2-2)"
+    );
+
+    let lines = run("a := 24\nb := -3\nmax(a, b)\n:quit\n");
+    assert_eq!(lines, vec!["24", "-3", "24"]);
+}
+
+#[test]
 fn new_maple_functions() {
     assert_eq!(eval("binomial(5,2)"), "10");
     assert_eq!(eval("binomial(6,3)"), "20");

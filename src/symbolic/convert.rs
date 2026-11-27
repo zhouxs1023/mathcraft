@@ -82,6 +82,8 @@ pub fn convert(term: &Term, form: &str, variable: Option<&str>) -> Term {
         "ModifiedMeijerG" => pin(to_modified_meijer_g(term)),
         "Degrees" => pin(to_degrees(term)),
         "polar" => pin(to_polar(term)),
+        "piecewise" => crate::symbolic::extrema::piecewise_command(term, variable)
+            .unwrap_or_else(|| term.clone()),
         "radians" => pin(to_radians(term)),
         "exponential_integral" => pin(to_exponential_integral(term)),
         _ => term.clone(),

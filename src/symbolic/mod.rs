@@ -36,6 +36,7 @@ pub mod combine;
 pub mod convert;
 pub mod diff;
 pub mod expand;
+pub mod extrema;
 pub mod factor;
 pub mod factors;
 pub mod gcd;
