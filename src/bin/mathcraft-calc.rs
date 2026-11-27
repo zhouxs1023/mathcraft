@@ -508,6 +508,9 @@ Notes
    abs(n, x), trunc(n, x), round(n, x), frac(n, x), floor(n, x) and ceil(n, x)
      are Maple's nth-derivative forms; away from discontinuities the derivative
      is 0 (frac(1, x) is 1 and abs(1, x) is signum(x)).
+   The rounding functions also keep exact fractions (frac(8/3) -> 2/3),
+   print frac(pi) as pi-3, and round complex numbers component-wise:
+     ceil(3.5+4.2*I) -> 4+4*I.
   psqrt(p) and proot(p, n) return an exact polynomial root, or _NOSQRT /
     _NOROOT when p is not that power
   rem/quo/divide are polynomial division; rem(a, b, x, 'q') and

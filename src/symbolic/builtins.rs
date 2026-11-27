@@ -99,6 +99,17 @@ pub fn call_builtin(name: &str, args: &[Value]) -> Result<Value, String> {
         }
     }
 
+    // Maple rounds complex numbers component-wise; `floor` and `ceil` have
+    // the carry rule described in `complex_rounding`. The direct f64 view of a
+    // complex number is NaN, so this has to happen before the real paths.
+    if a.is_complex()
+        && n == 1
+        && matches!(name, "trunc" | "round" | "frac" | "floor" | "ceil")
+    {
+        arity(1)?;
+        return Ok(complex_rounding(name, a));
+    }
+
     // The direct transcendentals reach Maple's complex plane too: `exp(I*Pi)`
     // is `-1` and `sin(I)` is `I*sinh(1)`. A real argument keeps the
     // floating-point path below.
@@ -398,6 +409,16 @@ pub fn call_builtin(name: &str, args: &[Value]) -> Result<Value, String> {
                 return rounding_derivative("frac", a, b);
             }
             arity(1)?;
+            // `frac(8/3)` stays the exact `2/3`; only inexact inputs fall
+            // back to a decimal.
+            if let Value::Exact(rational) = a
+                && rational.den != 1
+            {
+                let remainder = rational.num % rational.den;
+                if let Some(fraction) = Rat::new(remainder, rational.den) {
+                    return Ok(Value::Exact(fraction));
+                }
+            }
             Value::from_f64(x.fract())
         }
         "radians" => {
@@ -1502,6 +1523,44 @@ pub fn cmp_values(a: Value, b: Value) -> Ordering {
     a.to_f64()
         .partial_cmp(&b.to_f64())
         .unwrap_or(Ordering::Equal)
+}
+
+/// Rounds a complex number the way Maple does.
+///
+/// `trunc`, `round` and `frac` apply the real rule to each component. `floor`
+/// adds a carry into the real or imaginary unit when the two fractional parts
+/// sum to at least one; `ceil` is `-floor(-z)`. That is why Maple answers
+/// `ceil(3.5+4.2*I)` with `4+4*I` rather than `4+5*I`.
+fn complex_rounding(name: &str, value: Value) -> Value {
+    let (real, imaginary) = value.float_parts();
+    let (result_real, result_imaginary) = match name {
+        "trunc" => (real.trunc(), imaginary.trunc()),
+        "round" => (real.round(), imaginary.round()),
+        "frac" => (
+            real - real.trunc(),
+            imaginary - imaginary.trunc(),
+        ),
+        "floor" => complex_floor(real, imaginary),
+        "ceil" => {
+            let (neg_real, neg_imaginary) = complex_floor(-real, -imaginary);
+            (-neg_real, -neg_imaginary)
+        }
+        _ => (real, imaginary),
+    };
+    Value::FloatComplex(result_real, result_imaginary)
+}
+
+fn complex_floor(real: f64, imaginary: f64) -> (f64, f64) {
+    let a = real - real.floor();
+    let b = imaginary - imaginary.floor();
+    let carry = if a + b < 1.0 {
+        (0.0, 0.0)
+    } else if b <= a {
+        (1.0, 0.0)
+    } else {
+        (0.0, 1.0)
+    };
+    (real.floor() + carry.0, imaginary.floor() + carry.1)
 }
 
 /// The Maple derivative form `f(n, x)` for the rounding/sign functions.

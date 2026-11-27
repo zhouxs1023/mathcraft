@@ -85,6 +85,7 @@ pub fn command(name: &str, children: &[Term]) -> Option<Term> {
         // through to the ordinary built-ins.
         "abs" | "sign" | "sgn" | "signum" | "trunc" | "round" | "frac" | "floor" | "ceil" => {
             derivative_form_command(name, children)
+                .or_else(|| rounding_constant_command(name, children))
         }
         "int" => int_command(children)
             .map(|t| crate::symbolic::identity::simplify(&t))
@@ -3405,6 +3406,37 @@ fn derivative_form_command(name: &str, children: &[Term]) -> Option<Term> {
     Some(Term::Call(
         simplified.0.to_owned(),
         vec![Term::Num(Value::from_int(simplified.1)), argument.clone()],
+    ))
+}
+
+/// `frac(pi)` is Maple's exact `pi-3` rather than a decimal. The other named
+/// constants follow the same rule when their integer part is known; the
+/// numeric built-ins still handle ordinary floats and rationals.
+fn rounding_constant_command(name: &str, children: &[Term]) -> Option<Term> {
+    if name != "frac" {
+        return None;
+    }
+    let [Term::Const(constant)] = children else {
+        return None;
+    };
+    let integer = match *constant {
+        "pi" => 3,
+        "tau" => 6,
+        "e" => 2,
+        "phi" => 1,
+        _ => return None,
+    };
+    // The held marker keeps the display layer from collapsing `pi-3` back to
+    // the decimal approximation the built-ins would give.
+    Some(Term::Call(
+        crate::symbolic::simplify_options::HOLD.to_owned(),
+        vec![Term::Op(
+            OpKind::Sub,
+            vec![
+                Term::Const(*constant),
+                Term::Num(Value::from_int(integer)),
+            ],
+        )],
     ))
 }
 

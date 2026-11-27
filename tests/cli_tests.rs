@@ -1304,6 +1304,69 @@ modp1(UNormal(b),11)
 }
 
 #[test]
+fn rounding_follows_the_maple_help_examples() {
+    let lines = run(
+        r#"trunc(7)
+trunc(8/3)
+trunc(-2.4)
+trunc(pi)
+trunc(3.5+4.2*I)
+round(7)
+round(8/3)
+round(-2.4)
+round(pi)
+round(3.5+4.2*I)
+frac(7)
+frac(8/3)
+frac(-2.4)
+frac(pi)
+frac(3.5+4.2*I)
+floor(7)
+floor(8/3)
+floor(-2.4)
+floor(pi)
+floor(3.5+4.2*I)
+ceil(7)
+ceil(8/3)
+ceil(-2.4)
+ceil(pi)
+ceil(3.5+4.2*I)
+:quit
+"#,
+    );
+    assert_eq!(
+        lines,
+        vec![
+            "7",
+            "2",
+            "-2",
+            "3",
+            "3+4*I",
+            "7",
+            "3",
+            "-2",
+            "3",
+            "4+4*I",
+            "0",
+            "2/3",
+            "-0.4",
+            "pi-3",
+            "0.5+0.2*I",
+            "7",
+            "2",
+            "-3",
+            "3",
+            "3+4*I",
+            "7",
+            "3",
+            "-2",
+            "4",
+            "4+4*I",
+        ]
+    );
+}
+
+#[test]
 fn rand_and_randomize_follow_maple_generator_semantics() {
     let lines = run(
         r#"randomize(123)

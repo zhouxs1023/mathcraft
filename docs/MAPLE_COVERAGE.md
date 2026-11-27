@@ -195,7 +195,7 @@ The implementation lives in `src/packages/algcurves/`: `curves.rs` holds the fou
 | Exponential/logarithm | ✅ | `exp`, `expm1`, `ln`, `log`, `log10`/`lg`, `log2`, `ilog[b]`, `ilog2`, `ilog10` | Complex branch handling for logs and direct transcendentals; `ilog[b]` (including `ilog2`/`ilog10`) is Maple's integer logarithm |
 | Roots/powers | ⚠️ | `sqrt`, `cbrt`, `pow`, `nroot`, `surd` | Exact rational roots where possible; `pow`/`nroot` are non-Maple names |
 | Absolute/sign | ⚠️ | `abs`, `sign`/`sgn`/`signum`, `csgn` and Maple's `f(n, x)` derivative forms | Numeric; symbolic identities limited |
-| Rounding | ✅ | `floor`, `ceil`, `round`, `trunc`, `frac` and their `f(n, x)` derivative forms | Numeric; derivatives are zero away from discontinuities |
+| Rounding | ✅ | `floor`, `ceil`, `round`, `trunc`, `frac` and their `f(n, x)` derivative forms | Exact rational `frac` stays rational; `frac(pi)` prints `pi-3`; complex arguments follow Maple's component-wise rules, including the carry in complex `floor`/`ceil`; derivatives are zero away from discontinuities |
 | Error/gamma | ⚠️ | `erf`, `erfc`, `GAMMA`/`gamma`, `Beta`/`beta` | Numeric only; no symbolic identities. `erfc` uses a stable series/continued-fraction split with reflection |
 | Bessel | ⚠️ | `BesselJ`, `BesselY`, `BesselI`, `BesselK`, plus `J`, `Y`, `I`, `K` aliases | Real order, arbitrary precision; aliases are non-Maple and bare `I` is the imaginary unit |
 | Combinatorial | ✅ | `fact`/`factorial`, `doublefactorial`, `binomial` | `fact` is non-Maple; integer answers stay exact while they fit in `i128` (larger ones fall back to float), non-integer/complex factorials and `doublefactorial` use the Gamma/Lanczos continuation; `n!!` is a repeated factorial, not the double factorial |
