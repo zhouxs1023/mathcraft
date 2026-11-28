@@ -364,9 +364,11 @@ Please read [CONTRIBUTING.md](CONTRIBUTING.md) for development setup, code-style
 
 ## Maintainers & Contributors
 
-- **Author:** [Zhou xiaosong](https://github.com/zhouxs1023) 
-rssn-advanced:
-- **Author:** [Pana Yang](https://github.com/panayang) (ORCID: 0009-0007-2600-0948 · [Xinyu.Yang@apich.org](mailto:Xinyu.Yang@apich.org))
+- New project: mathcraft
+    **Author:** [Zhou xiaosong](https://github.com/zhouxs1023/math) 
+
+- Old project: **rssn-advanced:
+    Author:** [Pana Yang](https://github.com/panayang) (ORCID: 0009-0007-2600-0948 · [Xinyu.Yang@apich.org](mailto:Xinyu.Yang@apich.org))
 - **Consultants:**
   - X. Zhang — Algorithm & Informatics ([@RheaCherry](https://github.com/RheaCherry) · [3248998213@qq.com](mailto:3248998213@qq.com))
   - Z. Wang — Mathematics
