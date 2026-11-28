@@ -1120,7 +1120,7 @@ dependencies = [
  "pastey",
  "pollster",
  "proptest",
- "rand 0.8.8",
+ "rand 0.9.4",
  "rand_distr",
  "rapidhash",
  "serial_test",
