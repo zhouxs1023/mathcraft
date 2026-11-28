@@ -419,6 +419,39 @@ fn sign_uses_the_leading_coefficient_sign() {
 }
 
 #[test]
+fn surd_follows_the_maple_help_examples() {
+    let lines = run(
+        r#"surd(-1,3)
+surd(8,3)
+surd(-8,3)
+surd(-1,2)
+surd(x,n)
+root(8,3)
+convert(surd(x,n),power)
+convert((9*x)^(1/3),surd)
+convert(3^(1/3)*x^(1/2)*a^b+f((-2)^(1/5)*x^(1/n)),surd)
+simplify((-8)^(1/3),radical)
+:quit
+"#,
+    );
+    assert_eq!(
+        lines,
+        vec![
+            "-1",
+            "2",
+            "-2",
+            "I",
+            "root(x, n)",
+            "2",
+            "x^(1/n)",
+            "3^(2/3)*root(x, 3)",
+            "3^(1/3)*sqrt(x)*a^b+f((-2)^(1/5)*root(x, n))",
+            "1+I*sqrt(3)",
+        ]
+    );
+}
+
+#[test]
 fn sq2factor_follows_the_maple_help_examples() {
     let lines = run(
         r#"sq2factor((1-sqrt(2))^(-4))
@@ -817,8 +850,8 @@ fn simplify_with_radical_option_extracts_perfect_powers() {
     // A product's perfect parts come out factor by factor.
     assert_eq!(eval("simplify((8*x^3)^(1/3), radical)"), "2*x");
     assert_eq!(eval("simplify((24*x^3)^(1/3), radical)"), "2*x*3^(1/3)");
-    // An odd root of a negative number stays real.
-    assert_eq!(eval("simplify((-8)^(1/3), radical)"), "-2");
+    // `radical` uses the principal branch, unlike ordinary signed-real powers.
+    assert_eq!(eval("simplify((-8)^(1/3), radical)"), "1+I*sqrt(3)");
 }
 
 #[test]

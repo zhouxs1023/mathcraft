@@ -356,6 +356,18 @@ pub fn raw_render(term: &Term, digits: usize) -> String {
                         .collect::<Vec<_>>()
                         .join(",")
                 )
+            } else if name == "surd" && args.len() == 2 {
+                // Maple prints an unevaluated `surd` with root notation, and
+                // uses the shorter `sqrt` when the degree is two.
+                if args[1] == Term::Num(Value::from_int(2)) {
+                    format!("sqrt({})", raw_at(&args[0], PREC_ADD, digits))
+                } else {
+                    format!(
+                        "root({}, {})",
+                        raw_at(&args[0], PREC_ADD, digits),
+                        raw_at(&args[1], PREC_ADD, digits)
+                    )
+                }
             } else if name == "set" {
                 // `solve` reports two roots as a set, the way Maple does.
                 let parts: Vec<String> = args.iter().map(|arg| raw_at(arg, 0, digits)).collect();

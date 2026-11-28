@@ -350,7 +350,9 @@ pub fn call_builtin(name: &str, args: &[Value]) -> Result<Value, String> {
             arity(2)?;
             floor_mod(a, b)
         }
-        "nroot" | "surd" => {
+        // `root` is Maple's 2-D spelling of `surd`; all three names share the
+        // same unsigned-even / signed-odd branch behaviour.
+        "nroot" | "surd" | "root" => {
             arity(2)?;
             power_checked(a, Value::from_int(1).div(b))?
         }

@@ -13,6 +13,8 @@
 //!                              \--render--> infix text (when a symbol remains)
 //! ```
 
+use std::cell::Cell;
+
 use crate::dag::builder::DagBuilder;
 use crate::dag::node::{DagNode, DagNodeId};
 use crate::dag::symbol::{OpKind, SymbolKind};
@@ -23,6 +25,17 @@ use crate::symbolic::builtins::{call_builtin, constant_symbol};
 use crate::symbolic::expand;
 use crate::symbolic::source::{DECIMAL_MARKER, normalize, to_source};
 use crate::symbolic::value::{Algebraic, Rat, Value, floor_mod, power_checked};
+
+thread_local! {
+    /// `convert(..., surd)` and `simplify(..., radical)` need the *written*
+    /// negative rational power, not its signed-real value. They are the only
+    /// commands that set this while their expression is lowered.
+    static PRESERVE_RADICAL_POWERS: Cell<bool> = Cell::new(false);
+}
+
+fn preserve_radical_powers() -> bool {
+    PRESERVE_RADICAL_POWERS.with(Cell::get)
+}
 
 /// Normalized text → DAG → symbolic term.
 pub fn evaluate<F>(src: &str, resolve: F) -> Result<Term, EvalError>
@@ -114,10 +127,57 @@ pub fn precedence_table() -> PrecedenceTable {
 /// Keeping the structure is what lets `a/b` come back as `a/b` instead of an
 /// error: arithmetic is applied later, and only to the parts of the tree that
 /// have no free symbols left.
+fn node_label<'a>(builder: &'a DagBuilder, id: DagNodeId) -> Option<&'a str> {
+    let node = builder.arena().get(id)?;
+    match node.kind {
+        SymbolKind::Function(fid) => builder.function_name(fid),
+        SymbolKind::Variable(sym) => builder.registry().name(sym),
+        _ => None,
+    }
+}
+
+/// Whether this whole expression is an argument of a conversion that reads the
+/// literal radical rather than its signed-real value.
+fn wants_symbolic_radical_powers(builder: &DagBuilder, root: DagNodeId) -> bool {
+    let Some(node) = builder.arena().get(root) else {
+        return false;
+    };
+    let SymbolKind::Function(fid) = node.kind else {
+        return false;
+    };
+    let Some(name) = builder.function_name(fid) else {
+        return false;
+    };
+    let form_id = node.children.as_slice().get(1).copied();
+    let form = form_id.and_then(|id| {
+        let form_node = builder.arena().get(id)?;
+        if let SymbolKind::Function(form_fid) = form_node.kind
+            && builder.function_name(form_fid) == Some("uneval")
+        {
+            return form_node
+                .children
+                .as_slice()
+                .first()
+                .copied()
+                .and_then(|inner| node_label(builder, inner));
+        }
+        node_label(builder, id)
+    });
+    match name {
+        "convert" => form == Some("surd"),
+        "simplify" => form == Some("radical"),
+        _ => false,
+    }
+}
+
+/// Lowers a parsed DAG into a symbolic term, folding numeric subexpressions.
 pub fn lower<F>(builder: &DagBuilder, root: DagNodeId, resolve: &F) -> Term
 where
     F: Fn(&str) -> Term,
 {
+    let previous = PRESERVE_RADICAL_POWERS.with(|flag| {
+        flag.replace(wants_symbolic_radical_powers(builder, root))
+    });
     let arena = builder.arena();
     let mut stack: Vec<(DagNodeId, usize)> = Vec::new();
     let mut done: Vec<Term> = Vec::new();
@@ -144,7 +204,11 @@ where
         done.push(term_of(node, children, builder, resolve));
     }
 
-    done.pop().unwrap_or(Term::Num(Value::Float(f64::NAN)))
+    let answer = done
+        .pop()
+        .unwrap_or(Term::Num(Value::Float(f64::NAN)));
+    PRESERVE_RADICAL_POWERS.with(|flag| flag.set(previous));
+    answer
 }
 
 /// Lowers one DAG node once its children have already been lowered.
@@ -324,8 +388,19 @@ pub fn collapse(term: &Term) -> Result<Option<Value>, String> {
                 },
                 OpKind::Mul => a.mul(b),
                 OpKind::Div => a.div(b),
-                // `0^-1` is a division by zero, the error Maple reports.
-                OpKind::Pow => power_checked(a, b)?,
+                // `convert(..., surd)` and `simplify(..., radical)` read the
+                // written power, so a negative base with an odd denominator
+                // stays structural there instead of collapsing to its real
+                // root. Ordinary evaluation keeps the signed-real convention.
+                OpKind::Pow => {
+                    if preserve_radical_powers()
+                        && matches!(a, Value::Exact(rational) if rational.num < 0)
+                        && matches!(b, Value::Exact(exponent) if exponent.den > 1 && exponent.den % 2 == 1)
+                    {
+                        return Ok(None);
+                    }
+                    power_checked(a, b)?
+                }
                 OpKind::Mod => floor_mod(a, b),
                 OpKind::Neg => a.neg(),
             };

@@ -1405,10 +1405,19 @@ fn radical_factor(factor: &Term, exponent: Rat) -> Term {
             }
             power_rat(factor, exponent)
         }
-        // `(-u)^(1/q)` is real for odd `q`.
+        // A written `-u` with `u` numeric is a negative base, whose principal
+        // rational power is complex; a symbolic `-u` keeps the real-root form.
         Term::Op(OpKind::Neg, args) if args.len() == 1 && exponent.den % 2 == 1 => {
             match args.first() {
-                Some(inner) => negate(radical_factor(inner, exponent)),
+                Some(inner) => {
+                    if let Some(value) = exact_rational(inner)
+                        && let Some(negative) = value.neg()
+                        && let Some(principal) = radical_numeric(negative, exponent)
+                    {
+                        return principal;
+                    }
+                    negate(radical_factor(inner, exponent))
+                }
                 None => power_rat(factor, exponent),
             }
         }
@@ -1417,7 +1426,17 @@ fn radical_factor(factor: &Term, exponent: Rat) -> Term {
 }
 
 /// The exact `q`-th-root extraction for a rational base.
-fn radical_numeric(value: Rat, exponent: Rat) -> Option<Term> {
+pub(crate) fn radical_numeric(value: Rat, exponent: Rat) -> Option<Term> {
+    let q = u32::try_from(exponent.den).ok()?;
+    if value.num < 0 && q % 2 == 1 {
+        // The principal power of a negative real is complex. Only cube roots
+        // have an exact surd form here; other odd denominators stay written.
+        if q != 3 {
+            return None;
+        }
+        let magnitude = radical_numeric(value.neg()?, exponent)?;
+        return principal_cube_root(magnitude, exponent.num.rem_euclid(6));
+    }
     let power = i64::try_from(exponent.num).ok()?;
     if power.unsigned_abs() > 4096 {
         return None;
@@ -1461,6 +1480,46 @@ fn radical_numeric(value: Rat, exponent: Rat) -> Option<Term> {
         terms.push(radicand_term(question_denominator, q - 1, q)?);
     }
     Some(mul(terms))
+}
+
+/// Multiplies a term by an exact rational, folding it when the term is a
+/// rational number so `2*(1/2)` prints as `1`.
+fn scale_rational(coefficient: Rat, term: Term) -> Option<Term> {
+    if coefficient == Rat::from_int(1) {
+        return Some(term);
+    }
+    if let Ok(Some(Value::Exact(value))) = collapse(&term) {
+        return Some(Term::Num(Value::Exact(coefficient.mul(value)?)));
+    }
+    Some(mul(vec![Term::Num(Value::Exact(coefficient)), term]))
+}
+
+/// `magnitude * cis(pi*k/3)`, the principal branch of a negative cube root.
+fn principal_cube_root(magnitude: Term, remainder: i128) -> Option<Term> {
+    let half = Rat::new(1, 2)?;
+    let negative_half = half.neg()?;
+    let (real, imaginary) = match remainder {
+        0 => (Some(half.mul(Rat::from_int(2))?), None),
+        1 => (Some(half), Some(half)),
+        2 => (Some(negative_half), Some(half)),
+        3 => (Some(Rat::from_int(-1)), None),
+        4 => (Some(negative_half), Some(half.neg()?)),
+        5 => (Some(half), Some(half.neg()?)),
+        _ => return None,
+    };
+    let mut terms = Vec::new();
+    if let Some(coefficient) = real {
+        terms.push(scale_rational(coefficient, magnitude.clone())?);
+    }
+    if let Some(coefficient) = imaginary {
+        let radical = mul(vec![
+            scale_rational(coefficient, magnitude)?,
+            Term::Const("I"),
+            sqrt_node(&Term::Num(Value::from_int(3))),
+        ]);
+        terms.push(radical);
+    }
+    Some(add_sum(terms))
 }
 
 /// Splits `n` into `(outside^q, inside)`, where every prime factor that occurs

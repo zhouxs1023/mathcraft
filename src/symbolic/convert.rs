@@ -59,6 +59,8 @@ pub fn convert(term: &Term, form: &str, variable: Option<&str>) -> Term {
         "exp" => pin(to_exp(term)),
         "RootOf" => pin(to_root_of(term)),
         "radical" => pin(to_radical(term)),
+        "surd" => pin(to_surd(term)),
+        "power" => pin(to_power(term)),
         "trig" => pin(to_trig(term)),
         "tan" => pin(to_tan(term)),
         "parfrac" => pin(to_parfrac(term, variable)),
@@ -2640,6 +2642,135 @@ fn tan_pi_multiple(multiple: Rat) -> Option<Term> {
         return None;
     }
     Some(div(sin, cos))
+}
+
+/// `convert(expr, surd)` — write rational powers of symbolic bases as Maple
+/// `surd` nodes. Numeric bases keep their fractional exponents, as in Maple's
+/// help example where `(-2)^(1/5)` is not converted.
+fn to_surd(term: &Term) -> Term {
+    match term {
+        Term::Op(OpKind::Pow, args) if args.len() == 2 => {
+            if let Some(degree) = surd_degree(&args[1]) {
+                return surd_power_with_degree(&args[0], &degree);
+            }
+            Term::Op(OpKind::Pow, args.iter().map(to_surd).collect())
+        }
+        Term::Op(op, args) => Term::Op(*op, args.iter().map(to_surd).collect()),
+        Term::Call(name, args) => {
+            let args: Vec<Term> = args.iter().map(to_surd).collect();
+            if name == "surd" || name == "root" {
+                let degree = match args.get(1) {
+                    Some(Term::Num(Value::Exact(value))) if value.den == 1 => value.num,
+                    _ => 2,
+                };
+                return surd_node(&args[0], num(degree));
+            }
+            Term::Call(name.clone(), args)
+        }
+        _ => term.clone(),
+    }
+}
+
+/// The degree of a power that Maple writes with `surd`: an exact fraction
+/// `1/q` or a written `1/n` with a symbolic denominator.
+fn surd_degree(term: &Term) -> Option<Term> {
+    if let Some(value) = exact_rational_term(term)
+        && value.num == 1
+        && value.den > 1
+    {
+        return Some(num(i128::from(value.den)));
+    }
+    if let Term::Op(OpKind::Div, args) = term
+        && args.len() == 2
+        && is_one(&args[0])
+    {
+        return Some(args[1].clone());
+    }
+    None
+}
+
+/// The `surd` form of a power whose denominator may be a symbol.
+fn surd_power_with_degree(base: &Term, degree: &Term) -> Term {
+    if let Some(value) = exact_rational_term(degree)
+        && value.den == 1
+        && value.num > 1
+        && let Some(exponent) = Rat::new(1, value.num)
+    {
+        return surd_power(base, exponent);
+    }
+    match base {
+        Term::Op(OpKind::Mul, factors) => factors
+            .iter()
+            .map(|factor| surd_power_with_degree(factor, degree))
+            .reduce(mul)
+            .unwrap_or_else(|| num(1)),
+        _ if *degree == Term::Num(Value::from_int(2)) => sqrt_node(base),
+        _ => surd_node(base, degree.clone()),
+    }
+}
+
+/// The `surd` form of a single rational power.
+fn surd_power(base: &Term, exponent: Rat) -> Term {
+    match base {
+        Term::Op(OpKind::Mul, factors) => factors
+            .iter()
+            .map(|factor| surd_power(factor, exponent))
+            .reduce(mul)
+            .unwrap_or_else(|| num(1)),
+        Term::Op(OpKind::Neg, args)
+            if args.len() == 1 && matches!(args[0], Term::Num(Value::Exact(_))) =>
+        {
+            power_rat(base, exponent)
+        }
+        Term::Num(Value::Exact(value)) if value.num < 0 => power_rat(base, exponent),
+        Term::Num(Value::Exact(value)) => {
+            crate::symbolic::simplify_options::radical_numeric(*value, exponent)
+                .unwrap_or_else(|| power_rat(base, exponent))
+        }
+        _ if exponent.num == 1 && exponent.den == 2 => sqrt_node(base),
+        _ if exponent.num == 1 => surd_node(base, num(i128::from(exponent.den))),
+        _ => Term::Op(
+            OpKind::Pow,
+            vec![
+                surd_node(base, num(i128::from(exponent.den))),
+                num(exponent.num),
+            ],
+        ),
+    }
+}
+
+fn sqrt_node(arg: &Term) -> Term {
+    Term::Call("sqrt".to_owned(), vec![arg.clone()])
+}
+
+fn surd_node(base: &Term, degree: Term) -> Term {
+    Term::Call("surd".to_owned(), vec![base.clone(), degree])
+}
+
+fn power_rat(base: &Term, exponent: Rat) -> Term {
+    Term::Op(
+        OpKind::Pow,
+        vec![base.clone(), Term::Num(Value::Exact(exponent))],
+    )
+}
+
+/// `convert(expr, power)` — the inverse conversion, turning a written `surd`
+/// into a fractional power.
+fn to_power(term: &Term) -> Term {
+    match term {
+        Term::Call(name, args)
+            if (name == "surd" || name == "root") && args.len() == 2 =>
+        {
+            let base = to_power(&args[0]);
+            let degree = to_power(&args[1]);
+            Term::Op(OpKind::Pow, vec![base, div(num(1), degree)])
+        }
+        Term::Op(op, args) => Term::Op(*op, args.iter().map(to_power).collect()),
+        Term::Call(name, args) => {
+            Term::Call(name.clone(), args.iter().map(to_power).collect())
+        }
+        _ => term.clone(),
+    }
 }
 
 /// `convert(e, radical)` — replace indexed quadratic `RootOf` and selected
