@@ -41,6 +41,8 @@ pub fn command(name: &str, children: &[Term]) -> Option<Term> {
     }
     match name {
         "eval" => eval(children),
+        "evalf" => evalf_command(children),
+        "kernelopts" => kernelopts_command(children),
         "simplify" => simplify(children),
         "assume" => assume_command(children),
         "assuming" => assuming_command(children),
@@ -194,6 +196,44 @@ fn is_modp1_marker(term: &Term) -> bool {
 
 fn boolean_term(value: bool) -> Term {
     Term::Var(if value { "true" } else { "false" }.to_owned())
+}
+
+/// `evalf(expr[, n])` — validated while the term is still structural, so a
+/// bad digit count raises the same user-facing error as any other command.
+/// `evalf[n](expr)` reaches here with `n` moved to the second argument by the
+/// parser. Everything else is left for the arbitrary-precision evaluator.
+fn evalf_command(children: &[Term]) -> Option<Term> {
+    let [_, precision] = children else {
+        return None;
+    };
+    let Term::Num(Value::Exact(rational)) = precision else {
+        return Some(error_term("evalf: the digit count must be a positive integer"));
+    };
+    if rational.den != 1
+        || rational.num < 1
+        || rational.num > i128::try_from(crate::symbolic::bigfloat::MAX_DIGITS).unwrap_or(i128::MAX)
+    {
+        return Some(error_term(&format!(
+            "evalf: the digit count must be a positive integer <= {}",
+            crate::symbolic::bigfloat::MAX_DIGITS
+        )));
+    }
+    None
+}
+
+/// `kernelopts(maxdigits)` — the largest precision a `Digits` assignment or an
+/// `evalf` request may ask for. Other `kernelopts` options stay unevaluated.
+fn kernelopts_command(children: &[Term]) -> Option<Term> {
+    match children {
+        [Term::Var(option)] if option == "maxdigits" => Some(Term::Num(Value::from_int(
+            i128::try_from(crate::symbolic::bigfloat::MAX_DIGITS).unwrap_or(i128::MAX),
+        ))),
+        _ => None,
+    }
+}
+
+fn error_term(message: &str) -> Term {
+    Term::Call("__error".to_owned(), vec![Term::Var(message.to_owned())])
 }
 
 // ---------------------------------------------------------------------------

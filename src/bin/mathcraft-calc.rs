@@ -60,12 +60,12 @@ use mathcraft::symbolic::calculus;
 use mathcraft::symbolic::pipeline::collapse;
 use mathcraft::symbolic::random;
 use mathcraft::symbolic::render::{format_value, render};
+use mathcraft::symbolic::value::Value;
 use mathcraft::symbolic::{EvalError, Term, evaluate};
 
 /// Number of significant digits printed for non-integral results (Maple's
 /// default is 10 as well).
-
-const DEFAULT_DIGITS: usize = 10;
+const DEFAULT_DIGITS: usize = bigfloat::DEFAULT_DIGITS;
 
 // ===========================================================================
 // Entry point
@@ -213,11 +213,14 @@ fn command(cmd: &str, env: &mut Env) -> Flow {
         }
         "digits" => {
             match parts.next().and_then(|a| a.parse::<usize>().ok()) {
-                Some(d) if (1..=17).contains(&d) => {
+                Some(d) if (1..=bigfloat::MAX_DIGITS).contains(&d) => {
                     env.digits = d;
                     println!("digits = {d}");
                 }
-                _ => println!("usage: :digits <1..17>   (currently {})", env.digits),
+                _ => println!(
+                    "usage: :digits <1..{}>   (currently {})",
+                    bigfloat::MAX_DIGITS, env.digits
+                ),
             }
             Flow::Continue
         }
@@ -247,7 +250,7 @@ fn print_help() {
         "\
 Commands
   :help                 this help
-  :digits <1..17>       significant digits shown in the result
+  :digits <1..100000>   significant digits shown in the result (same as Digits)
   :vars                 list assigned variables
   :quit / :q            exit
 
@@ -548,7 +551,10 @@ Notes
     lists, vectors and matrices; iratrecon(u,m,N,D) bounds numerator and
     denominator, iratrecon(u,m,maxquo,Q) uses Monagan's largest quotient,
     and iratrecon(u,m,N,D,num,den) assigns a common-denominator numerator
-  evalf(x) forces a float (f64 caps the precision at ~15-17 digits)
+  evalf(x) forces a float; evalf[n](x) and evalf(x, n) ask for n digits
+  Digits := n changes the default precision used by evalf (kernelopts(maxdigits)
+    reports the largest accepted value, 100000)
+  evalf(Int(f, x=a..b)) and evalf(Sum(f, x=a..b)) evaluate numerically
   logarithms follow Maple's branch onto the complex plane: ln(-1) -> I*pi,
     ln(3+4*I) -> 1.609437912+0.927295218*I, log10(-1) -> 1.364376354*I
   so do exp and the direct transcendentals: exp(I*pi) -> -1, sin(I) -> I*sinh(1)
@@ -586,6 +592,9 @@ impl Env {
     /// Resolves a bare symbol: an assigned value, a built-in constant, or a
     /// free symbol that is printed back symbolically (`a/b` stays `a/b`).
     fn resolve(&self, name: &str) -> Term {
+        if name == "Digits" {
+            return Term::Num(Value::from_int(i128::try_from(self.digits).unwrap_or(i128::MAX)));
+        }
         if let Some(term) = self.vars.get(name) {
             return term.clone();
         }
@@ -593,6 +602,29 @@ impl Env {
             return Term::Const(canonical);
         }
         Term::Var(name.to_owned())
+    }
+
+    /// `Digits := n` sets the session precision, Maple-style. The value is a
+    /// positive integer no larger than `kernelopts(maxdigits)`.
+    fn set_digits(&mut self, rhs: &str) -> Result<String, EvalError> {
+        let term = evaluate(rhs, |name| self.resolve(name))?;
+        let value = collapse(&term)
+            .map_err(EvalError::Fatal)?
+            .ok_or_else(|| EvalError::Fatal("Digits expects a positive integer".to_owned()))?;
+        let Value::Exact(rational) = value else {
+            return Err(EvalError::Fatal(
+                "Digits expects a positive integer".to_owned(),
+            ));
+        };
+        let digits = usize::try_from(rational.num).ok().filter(|_| rational.den == 1);
+        let Some(digits) = digits.filter(|d| (1..=bigfloat::MAX_DIGITS).contains(d)) else {
+            return Err(EvalError::Fatal(format!(
+                "Digits expects an integer in 1..{}",
+                bigfloat::MAX_DIGITS
+            )));
+        };
+        self.digits = digits;
+        Ok(format!("Digits := {digits}"))
     }
 
     /// Runs one complete input line and prints the outcome (batch mode).
@@ -608,6 +640,7 @@ impl Env {
     /// expression. `Incomplete` means the REPL should keep collecting lines.
     fn prepare(&mut self, src: &str) -> Prepared {
         let outcome = match split_assignment(src) {
+            Some(("Digits", rhs)) => self.set_digits(rhs),
             Some((name, rhs)) => match evaluate(rhs, |name| self.resolve(name)) {
                 Ok(term) => {
                     let text = self.display(&term);

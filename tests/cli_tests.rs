@@ -2221,6 +2221,31 @@ fn evalf_keeps_the_requested_precision() {
 }
 
 #[test]
+fn evalf_indexed_digits_and_session_digits() {
+    // Maple's `evalf[n](expr)` spelling moves `n` into the second argument.
+    assert_eq!(eval("evalf[15](Pi)"), "3.14159265358979");
+    assert_eq!(eval("evalf[5](1/3)"), "0.33333");
+    assert_eq!(eval("evalf[20](sqrt(2))"), "1.4142135623730950488");
+    assert_eq!(eval("evalf[10](Pi)"), "3.141592654");
+    assert_eq!(eval("kernelopts(maxdigits)"), "100000");
+
+    // `Digits` is the session default; an explicit `evalf[n]` still wins.
+    let lines = run("Digits := 20\nevalf(Pi)\nevalf[5](Pi)\nDigits\n:quit\n");
+    assert_eq!(lines, ["Digits := 20", "3.1415926535897932385", "3.1416", "20"]);
+
+    let lines = run("Digits := 0\nevalf(Pi)\n:quit\n");
+    assert!(lines[0].starts_with("error: Digits expects an integer in 1..100000"));
+    assert_eq!(lines[1], "3.141592654");
+}
+
+#[test]
+fn evalf_rejects_invalid_digit_counts() {
+    assert!(eval("evalf(Pi, 0)").starts_with("error: evalf:"));
+    assert!(eval("evalf(Pi, 1/2)").starts_with("error: evalf:"));
+    assert!(eval("evalf(Pi, 100001)").starts_with("error: evalf:"));
+}
+
+#[test]
 fn evalf_is_exact_at_pi_multiples() {
     // The decimal `pi` would leave `sin(pi)` at `6e-28`; the special angles
     // are answered exactly, real and imaginary alike.

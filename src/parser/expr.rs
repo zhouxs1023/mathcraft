@@ -285,6 +285,7 @@ fn parse_atom<'a>(
             cursor = rest;
         }
 
+        let subscript_count = subscript.len();
         // Peek for '(' to distinguish function call from variable.
         if let Ok((mut cur, _)) = ws(parse_char('('))(cursor) {
             if depth >= MAX_PAREN_DEPTH {
@@ -311,6 +312,13 @@ fn parse_atom<'a>(
                         )));
                     }
                 }
+            }
+            // Maple's `evalf[n](expr)` puts the digit count in the subscript.
+            // The generic rule above prepends subscripts, which is right for
+            // `log[b](x)` but would read `evalf[15](Pi)` as `evalf(15, Pi)`.
+            // Move the single subscript behind the expression instead.
+            if name == "evalf" && subscript_count == 1 && args.len() == 2 {
+                args.rotate_left(1);
             }
             let fn_id = builder.intern_function(name);
             let node_id = builder.function_call(fn_id, &args);
@@ -636,6 +644,7 @@ fn parse_atom_with_table<'a>(
             subscript.push(index);
             cursor = rest;
         }
+        let subscript_count = subscript.len();
 
         if let Ok((mut cur, _)) = ws(parse_char('('))(cursor) {
             if depth >= MAX_PAREN_DEPTH {
@@ -662,6 +671,11 @@ fn parse_atom_with_table<'a>(
                         )));
                     }
                 }
+            }
+            // `evalf[n](expr)` keeps Maple's argument order: the digits go
+            // second, exactly as in `evalf(expr, n)`.
+            if name == "evalf" && subscript_count == 1 && args.len() == 2 {
+                args.rotate_left(1);
             }
             let fn_id = builder.intern_function(name);
             let node_id = builder.function_call(fn_id, &args);

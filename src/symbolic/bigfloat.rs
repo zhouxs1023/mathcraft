@@ -53,6 +53,13 @@ use crate::symbolic::pipeline::{Term, exact_sin_cos, pi_multiple};
 use crate::symbolic::render as symbolic_render;
 use crate::symbolic::value::{Algebraic, Rat, Value};
 
+/// Maple's default `Digits` value.
+pub const DEFAULT_DIGITS: usize = 10;
+
+/// The largest precision Maple accepts (`kernelopts(maxdigits)`). Requesting
+/// more raises an error rather than silently computing at a lower precision.
+pub const MAX_DIGITS: usize = 100_000;
+
 /// Extra digits carried through every intermediate result so the final
 /// rounding to the requested precision is correct.
 const GUARD: u64 = 18;
@@ -88,6 +95,12 @@ enum HpError {
 /// path, so they are handed straight back. A free symbol does not fall back:
 /// the numeric sub-parts still evaluate and the symbol is kept.
 pub fn render(term: &Term, default_digits: usize) -> Option<String> {
+    // A bad digit count is reported by `calculus::evalf_command`; leave the
+    // term to that path instead of trying to compute an unbounded number of
+    // digits here.
+    if invalid_digits(term) {
+        return None;
+    }
     let digits = requested_digits(term, default_digits)?;
     match evaluate(term, digits) {
         Ok(value) => Some(format_complex(&value, digits)),
@@ -130,6 +143,21 @@ pub fn to_decimal(term: &Term, digits: usize) -> Option<BigDecimal> {
 #[must_use]
 pub fn digits_for(term: &Term, default: usize) -> usize {
     requested_digits(term, default).unwrap_or(default)
+}
+
+/// Whether any `evalf` in the tree asks for an out-of-range digit count.
+fn invalid_digits(term: &Term) -> bool {
+    match term {
+        Term::Call(name, args) => {
+            let bad = name == "evalf"
+                && args.get(1).is_some_and(|n| {
+                    matches!(n, Term::Num(Value::Exact(r)) if r.den != 1 || r.num < 1 || r.num > i128::try_from(MAX_DIGITS).unwrap_or(i128::MAX))
+                });
+            bad || args.iter().any(|arg| invalid_digits(arg))
+        }
+        Term::Op(_, args) => args.iter().any(|arg| invalid_digits(arg)),
+        Term::Num(_) | Term::Const(_) | Term::Var(_) => false,
+    }
 }
 
 /// The number of significant digits to compute, or `None` when `term` never
