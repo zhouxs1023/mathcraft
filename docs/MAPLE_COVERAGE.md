@@ -79,7 +79,7 @@ Anything exported only from `src/symbolic/mod.rs` and not referenced by those th
 | `limit` | ⚠️ | Direct substitution, numerical two-sided/one-sided probing, infinities | Numerical sampling, not series-based; can misclassify oscillatory or parameterized limits |
 | `series` | ⚠️ | Taylor polynomial around a point via repeated differentiation | No order term, no Laurent/Puiseux series, no general `series` options |
 | `taylor` | ⚠️ | Same as `series` | Maple `taylor` returns an order-carrying series; this returns a truncated polynomial |
-| `sum` | ⚠️ | `sum(i, i=a..b)`, `sum(i^2, ...)`, `sum(i^3, ...)`, constants | No general symbolic summation, geometric sums, infinite sums, or `Sum` inert form |
+| `sum` | ⚠️ | `sum(i, i=a..b)`, `sum(i^2, ...)`, `sum(i^3, ...)`, constants; `evalf(sum(...))` and `evalf(Sum(...))` evaluate finite ranges, `1/x^p` tails on `infinity`, and sums over `RootOf` roots at the requested precision | No general symbolic summation, geometric sums, or other infinite series; inert `Sum` is preserved until `evalf` |
 | `product` | ⚠️ | `product(k, k=1..n) -> n!`, constant products | No general products or `Product` inert form |
 
 ### 1.3 Solvers
@@ -93,7 +93,7 @@ Anything exported only from `src/symbolic/mod.rs` and not referenced by those th
 | `rsolve` | ⚠️ | First- and second-order constant-coefficient recurrences, repeated roots, constant forcing, initial conditions; Binet's formula keeps its quadratic surd exact | No variable coefficients, order > 2, nonconstant forcing, or general systems; unsupported calls stay unevaluated |
 | `isolve` | ⚠️ | Linear Diophantine families, unique linear systems, and finitely bounded linear inequalities; uses `_Z1`, `_Z2` or supplied parameter names; `NULL` for no integer solutions | Nonlinear and unbounded families, homogeneous parametrizations, and general systems stay unevaluated |
 | `msolve` | ⚠️ | Linear congruences | No general modular systems or polynomial modular solving |
-| `RootOf` | ❌ | Only treated as a symbolic container in `collapse` | No algebraic-number representation or root isolation |
+| `RootOf` | ⚠️ | Symbolic container in `collapse`; `evalf(sum(f, x=RootOf(p)))` finds every complex root of `p` by high-precision Durand–Kerner iteration and sums `f` over them | No general algebraic-number representation outside `evalf` summation |
 | `pdsolve` | ❌ | Not implemented | Entire PDE area missing |
 
 ### 1.4 Number theory
@@ -206,7 +206,7 @@ The implementation lives in `src/packages/algcurves/`: `curves.rs` holds the fou
 | Integer arithmetic | ⚠️ | `mod`, `mods`, `modp`, `chrem`, `rem`, `prem`, `sprem`, `iquo`, `irem`, `iperfpow`, `iratrecon` | `mod`/`modp`/`mods` reduce integers and polynomial coefficients, honour Maple's low-left infix precedence (`a+b mod m` is `(a+b) mod m`), and consume inert `Power`, `Factor`, `Normal`, `Expand`, `Factors`, `Divide`, `Gcd` and `Eval`; `` `mod` := mods `` switches ordinary `mod` to the symmetric range. Top-level `chrem` handles integers, multivariate polynomials and lists over pairwise-coprime integer moduli. `rem`/`prem`/`sprem` are polynomial (pseudo-)remainders in one variable; the 2-argument numeric `rem` form keeps the float-remainder fallback. `iperfpow(n, 'p')` returns the largest perfect-power base and assigns the exponent; `irem(m,n,'q')`/`iquo(m,n,'r')` assign the other half of integer division. `iratrecon` reconstructs rationals in integers, polynomials, lists, vectors and matrices with Wang bounds, `maxquo`, `scaled`, and the numerator/denominator assignment form |
 | Inert `Power` / `modp1` | ✅ | `Power(a, n)` placeholder, infix `&^`, `Power(a, n) mod m`, `modp1(Power(a, n), m)`, plus the `modp1` data-structure API (§1.7) | Exact multivariate rational coefficients; `RootOf(f, t)` acts as a finite-field coefficient when `m` is prime and `f` is irreducible mod `m` |
 | Complex parts | ⚠️ | `re`/`Re`, `im`/`Im`, `arg`/`argument`, `conjugate` | Numeric/complex values; symbolic simplification limited. Lowercase `re`/`im`/`arg` are non-Maple |
-| Evaluation | ⚠️ | `evalf`, `evalf[n]`, `Digits`, `kernelopts(maxdigits)`, numeric `Int`/`int` | `evalf(expr[, n])` and `evalf[n](expr)` use the arbitrary-precision `bigfloat` path; `Digits := n` sets the session default, and `kernelopts(maxdigits)` reports the 100000-digit ceiling. Digit counts are validated on lowering. `evalf(Int(f, x=a..b))` integrates with Gauss–Legendre nodes, switching to tanh–sinh quadrature for an endpoint singularity; bounds and integrand stay in arbitrary precision | Complex results and functions with no local series still fall back to `f64`; numeric `Sum` is handled by `evalf` in the next section |
+| Evaluation | ⚠️ | `evalf`, `evalf[n]`, `Digits`, `kernelopts(maxdigits)`, numeric `Int`/`int`, numeric `Sum`/`sum` | `evalf(expr[, n])` and `evalf[n](expr)` use the arbitrary-precision `bigfloat` path; `Digits := n` sets the session default, and `kernelopts(maxdigits)` reports the 100000-digit ceiling. Digit counts are validated on lowering. `evalf(Int(...))` integrates with Gauss–Legendre nodes, switching to tanh–sinh quadrature for an endpoint singularity. `evalf(Sum(...))` sums finite ranges, `1/x^p` tails and `RootOf` roots; bounds, nodes and roots stay in arbitrary precision | Complex results and functions with no local series still fall back to `f64`; only the documented summation shapes are numeric |
 | Angle conversion | ✅ | `radians`, `degrees` | Numeric |
 | Constants | ✅ | `pi`, `e`, `tau`, `phi`, `catalan`, `gamma`, `euler`, `inf`, `nan`, `I` and aliases | Broad alias set |
 
@@ -463,8 +463,8 @@ These are the most important compatibility issues to fix or document.
 - [ ] **`dsolve`**: numeric solving, higher-order ODEs, ODE systems, `pdsolve`.
 - [ ] **`series`/`asympt`**: order-carrying series, Laurent/Puiseux series, asymptotic expansions.
 - [ ] **Transforms**: `laplace`, `invlaplace`, `fourier`, `invfourier`, `ztrans`, `invztrans`, `mellin`.
-- [ ] **General `sum`/`product`**: geometric, infinite, symbolic, and inert `Sum`/`Product`.
-- [ ] **`evalf`**: arbitrary precision through the normal path, complex arbitrary precision, `evalc`.
+- [ ] **General `sum`/`product`**: geometric and symbolic sums, other infinite series, and inert `Product`; numeric finite/`1/x^p`/`RootOf` sums now work under `evalf`.
+- [ ] **`evalf`**: arbitrary precision through the normal path, custom `evalf/*` hooks, and `evalc`; the dedicated high-precision complex path already covers documented cases.
 - [ ] **Wire special functions**: the `special_fn` formulas are corrected, but the module still needs calculator dispatch; `Dirac` also remains distribution-unsupported.
 
 ### P1 — broad Maple surface that users will expect
@@ -551,8 +551,8 @@ Choose the track(s) to work on next.
 - [ ] Integration techniques + symbolic definite integrals.
 - [ ] `dsolve` numeric and broader ODE coverage; `pdsolve`.
 - [ ] Series/asympt/transforms.
-- [ ] General `sum`/`product` and inert `Sum`/`Product`.
-- [ ] Arbitrary-precision/complex `evalf`.
+- [ ] General `sum`/`product` and inert `Product`; numeric `Sum` is covered under `evalf`.
+- [ ] Arbitrary-precision/complex `evalf` through the normal path and custom hooks; the dedicated high-precision path is in place.
 
 ### Track D — Package breadth and UX
 - [ ] `LinearAlgebra`, `Statistics`, `plots`, `numtheory`, `combinat`, `ListTools`, `StringTools`, `Units`, `Physics`.

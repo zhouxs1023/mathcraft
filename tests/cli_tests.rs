@@ -2265,6 +2265,37 @@ fn evalf_numerically_integrates_inert_and_active_forms() {
 }
 
 #[test]
+fn evalf_numerically_sums_ranges_infinite_series_and_root_of() {
+    // Finite `Sum` keeps its binder until `evalf` samples every index at the
+    // requested precision.
+    assert_eq!(eval("evalf(Sum(1/sqrt(x), x = 1 .. 1000))"), "61.80100877");
+    assert_eq!(
+        eval("evalf(Sum(1/sqrt(x), x = 1 .. 1000), 20)"),
+        "61.801008765243232338"
+    );
+    // `1/x^2` on an infinite range is zeta(2); `pi^2/6` keeps all digits.
+    assert_eq!(eval("evalf(sum(1/x^2, x = 1 .. infinity))"), "1.644934067");
+    assert_eq!(
+        eval("evalf(sum(1/x^2, x = 1 .. infinity), 20)"),
+        "1.6449340668482264365"
+    );
+    // `x=RootOf(p)` sums `f` over every root of `p`, including complex pairs.
+    assert_eq!(
+        eval("evalf(sum(exp(x), x = RootOf(_Z^5 + _Z + 1)))"),
+        "4.791792042"
+    );
+    assert_eq!(
+        eval("evalf(sum(exp(x), x = RootOf(_Z^5 + _Z + 1)), 20)"),
+        "4.7917920418665866355"
+    );
+    // Without `evalf`, both inert spellings stay unevaluated.
+    assert_eq!(
+        eval("Sum(1/sqrt(x), x = 1 .. 3)"),
+        "Sum(1/sqrt(x), (x=..(1, 3)))"
+    );
+}
+
+#[test]
 fn evalf_is_exact_at_pi_multiples() {
     // The decimal `pi` would leave `sin(pi)` at `6e-28`; the special angles
     // are answered exactly, real and imaginary alike.

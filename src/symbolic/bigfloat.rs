@@ -54,6 +54,7 @@ use crate::symbolic::render as symbolic_render;
 use crate::symbolic::value::{Algebraic, Rat, Value};
 
 mod numint;
+mod numsum;
 
 /// Maple's default `Digits` value.
 pub const DEFAULT_DIGITS: usize = 10;
@@ -765,6 +766,12 @@ fn eval(term: &Term, calc: &Calc, bindings: Bindings<'_>) -> Result<Cx, HpError>
             // must be sampled before the generic argument walk, which would see
             // the free integration variable.
             if let Some(result) = numint::integral(name, args, calc, bindings) {
+                return result;
+            }
+            // `Sum(f, x=a..b)` and `sum(f, x=RootOf(...))` keep their binder
+            // structure, so they must be sampled before generic evaluation
+            // sees the free summation variable.
+            if let Some(result) = numsum::summation(name, args, calc, bindings) {
                 return result;
             }
             // `sin(pi)`, `cos(pi/2)`, `tan(pi)`, `exp(I*pi)` and the like are
