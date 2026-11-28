@@ -42,6 +42,7 @@
     clippy::missing_const_for_fn
 )]
 
+use std::cell::Cell;
 use std::num::NonZeroU64;
 
 use bigdecimal::num_bigint::{BigInt, Sign, ToBigInt};
@@ -66,6 +67,44 @@ pub const MAX_DIGITS: usize = 100_000;
 /// Extra digits carried through every intermediate result so the final
 /// rounding to the requested precision is correct.
 const GUARD: u64 = 18;
+
+thread_local! {
+    /// The session `Digits` value. The arbitrary-precision renderer receives it
+    /// explicitly, but an `evalf` nested inside an ordinary symbolic expression
+    /// is collapsed through `f64` and needs the same precision here.
+    static SESSION_DIGITS: Cell<usize> = const { Cell::new(DEFAULT_DIGITS) };
+}
+
+/// Sets the session precision used when an `evalf` is collapsed outside the
+/// arbitrary-precision renderer.
+pub fn set_default_digits(digits: usize) {
+    SESSION_DIGITS.with(|session| session.set(digits.clamp(1, MAX_DIGITS)));
+}
+
+/// The session precision used when an `evalf` is collapsed outside the
+/// arbitrary-precision renderer.
+#[must_use]
+pub fn default_digits() -> usize {
+    SESSION_DIGITS.with(Cell::get)
+}
+
+/// Rounds a double to `digits` significant decimal digits.
+///
+/// A double cannot hold hundreds of digits, but formatting and parsing still
+/// truncates the value to the requested decimal view, which is what matters for
+/// the precision-sensitive example in `evalf/details`: `evalf(1/3)` inside a
+/// symbolic expression must become `0.3333333333` when `Digits = 10`, not the
+/// full binary approximation of `1/3`.
+#[must_use]
+pub fn round_to_digits(value: f64, digits: usize) -> f64 {
+    if !value.is_finite() || value == 0.0 {
+        return value;
+    }
+    let places = digits.saturating_sub(1).min(340);
+    format!("{value:.places$e}")
+        .parse::<f64>()
+        .unwrap_or(value)
+}
 
 /// Cap on the number of iterations of any series loop, a safety net against a
 /// pathological input asking for a runaway amount of work.

@@ -2239,6 +2239,17 @@ fn evalf_indexed_digits_and_session_digits() {
 }
 
 #[test]
+fn evalf_warns_against_premature_rounding() {
+    // The help page's cautionary example: exact arithmetic has a finite limit,
+    // but rounding `1/3` to `Digits` digits first makes the product diverge.
+    let lines = run(
+        "limit(n*(1/3-1/(3+1/n)),n=infinity)\n\
+         limit(n*(evalf(1/3)-1/(3+1/n)),n=infinity)\n:quit\n",
+    );
+    assert_eq!(lines, ["1/9", "-infinity"]);
+}
+
+#[test]
 fn evalf_rejects_invalid_digit_counts() {
     assert!(eval("evalf(Pi, 0)").starts_with("error: evalf:"));
     assert!(eval("evalf(Pi, 1/2)").starts_with("error: evalf:"));

@@ -215,6 +215,7 @@ fn command(cmd: &str, env: &mut Env) -> Flow {
             match parts.next().and_then(|a| a.parse::<usize>().ok()) {
                 Some(d) if (1..=bigfloat::MAX_DIGITS).contains(&d) => {
                     env.digits = d;
+                    bigfloat::set_default_digits(d);
                     println!("digits = {d}");
                 }
                 _ => println!(
@@ -583,6 +584,7 @@ struct Env {
 
 impl Env {
     fn new() -> Self {
+        bigfloat::set_default_digits(DEFAULT_DIGITS);
         Self {
             vars: HashMap::new(),
             digits: DEFAULT_DIGITS,
@@ -624,6 +626,7 @@ impl Env {
             )));
         };
         self.digits = digits;
+        bigfloat::set_default_digits(digits);
         Ok(format!("Digits := {digits}"))
     }
 

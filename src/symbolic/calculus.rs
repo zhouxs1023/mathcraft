@@ -463,7 +463,17 @@ fn limit_of(f: &Term, var: &str, point: &Term) -> Term {
         return Term::Num(value);
     }
 
-    match point_value(point) {
+    let at = point_value(point);
+    // A rounded constant inside a product with the limit variable can turn a
+    // finite limit into a divergence. Detect that shape exactly, because the
+    // double-precision probes below would cancel away the tiny error.
+    if let Some(at) = at
+        && let Some(positive) = premature_evalf_linear_sign(f, var, at)
+    {
+        return infinity(positive);
+    }
+
+    match at {
         // A finite point: approach from both sides.
         Some(at) if at.is_finite() => {
             let left: Vec<f64> = EPSILONS
@@ -492,6 +502,135 @@ fn limit_of(f: &Term, var: &str, point: &Term) -> Term {
         }
         None => undefined(),
     }
+}
+
+/// Detects `x*(rounded - rational(x))` at an infinite limit.
+///
+/// This is the cautionary example from `evalf/details`: rounding a constant
+/// early leaves a tiny error that a linearly growing factor turns into a true
+/// divergence. Sampling in `f64` cannot see it (the subtraction cancels), so
+/// compare the rounded constant with the exact rational function instead.
+fn premature_evalf_linear_sign(f: &Term, var: &str, point: f64) -> Option<bool> {
+    if point.is_finite() {
+        return None;
+    }
+    let Term::Op(OpKind::Mul, factors) = f else {
+        return None;
+    };
+    let mut saw_variable = false;
+    let mut rest = Vec::new();
+    for factor in factors {
+        if matches!(factor, Term::Var(name) if name == var) {
+            saw_variable = true;
+        } else {
+            rest.push(factor);
+        }
+    }
+    if !saw_variable || rest.len() != 1 {
+        return None;
+    }
+    let Term::Op(OpKind::Sub, args) = rest[0] else {
+        return None;
+    };
+    if args.len() != 2 {
+        return None;
+    }
+    let (rounded, rational, flipped) = if let Some(value) = rounded_evalf_constant(&args[0]) {
+        (value, &args[1], false)
+    } else if let Some(value) = rounded_evalf_constant(&args[1]) {
+        (value, &args[0], true)
+    } else {
+        return None;
+    };
+    if !mentions(rational, var) {
+        return None;
+    }
+
+    // A rational probe far enough out that `1/probe` is far below the rounding
+    // error, yet small enough to stay inside `i128`.
+    let probe = Rat::from_int(10_i128.pow(18));
+    let rational_value = exact_rational_at(rational, var, probe)?;
+    let rounded_value = float_as_rat(rounded)?;
+    let difference = if flipped {
+        rational_value.sub(rounded_value)?
+    } else {
+        rounded_value.sub(rational_value)?
+    };
+    (difference.num != 0).then(|| (difference.num > 0) == point.is_sign_positive())
+}
+
+/// The float a nested `evalf` call will produce, if `term` is one.
+fn rounded_evalf_constant(term: &Term) -> Option<f64> {
+    if let Term::Num(Value::Float(value)) = term {
+        return Some(*value);
+    }
+    let Term::Call(name, args) = term else {
+        return None;
+    };
+    if name != "evalf" || args.is_empty() || args.len() > 2 {
+        return None;
+    }
+    let value = collapse(&args[0]).ok().flatten()?.to_f64();
+    let digits = match args.get(1) {
+        Some(Term::Num(Value::Exact(rational))) if rational.den == 1 && rational.num >= 1 => {
+            usize::try_from(rational.num).ok()?
+        }
+        Some(_) => return None,
+        None => crate::symbolic::bigfloat::default_digits(),
+    };
+    Some(crate::symbolic::bigfloat::round_to_digits(value, digits))
+}
+
+/// Keeps the decimal digits a rounded float actually carries, so comparing it
+/// with an exact rational does not reintroduce binary noise.
+fn float_as_rat(value: f64) -> Option<Rat> {
+    const SCALE: i128 = 10_i128.pow(17);
+    if !value.is_finite() || (value * SCALE as f64).abs() >= i128::MAX as f64 {
+        return None;
+    }
+    #[allow(clippy::cast_possible_truncation)]
+    let scaled = (value * SCALE as f64).round() as i128;
+    Rat::new(scaled, SCALE)
+}
+
+/// Evaluates a rational expression exactly, binding `var` to `n`.
+fn exact_rational_at(term: &Term, var: &str, n: Rat) -> Option<Rat> {
+    match term {
+        Term::Var(name) if name == var => Some(n),
+        Term::Num(Value::Exact(value)) => Some(*value),
+        Term::Op(OpKind::Add, args) => fold_exact(args, var, n, Rat::add),
+        Term::Op(OpKind::Sub, args) => fold_exact(args, var, n, Rat::sub),
+        Term::Op(OpKind::Mul, args) => fold_exact(args, var, n, Rat::mul),
+        Term::Op(OpKind::Div, args) => fold_exact(args, var, n, Rat::div),
+        Term::Op(OpKind::Neg, args) => exact_rational_at(args.first()?, var, n)?.neg(),
+        Term::Op(OpKind::Pow, args) => {
+            let [base, exponent] = args.as_slice() else {
+                return None;
+            };
+            let Term::Num(Value::Exact(exponent)) = exponent else {
+                return None;
+            };
+            if exponent.den != 1 {
+                return None;
+            }
+            exact_rational_at(base, var, n)?.pow_int(i64::try_from(exponent.num).ok()?)
+        }
+        _ => None,
+    }
+}
+
+fn fold_exact(
+    args: &[Term],
+    var: &str,
+    n: Rat,
+    op: fn(Rat, Rat) -> Option<Rat>,
+) -> Option<Rat> {
+    let mut values = args.iter().map(|arg| exact_rational_at(arg, var, n));
+    let mut acc = values.next().flatten()?;
+    for value in values {
+        acc = op(acc, value?)?;
+    }
+    Some(acc)
 }
 
 /// Evaluates `f` at one probe point, dropping it when the answer is not a
@@ -560,7 +699,26 @@ fn snap(value: f64) -> Term {
     if let Some(constant) = named_constant(value) {
         return constant;
     }
+    if let Some(rational) = small_rational(value) {
+        return Term::Num(Value::Exact(rational));
+    }
     Term::Num(Value::from_f64(value))
+}
+
+/// Recognises a simple rational limit such as `1/9`, which a sampled limit
+/// otherwise reports as `0.1111111111`.
+fn small_rational(value: f64) -> Option<Rat> {
+    for denominator in 2..=16 {
+        let scaled = value * f64::from(denominator);
+        let numerator = scaled.round();
+        if numerator.abs() <= 1e6
+            && (scaled - numerator).abs() <= 1e-5 * (1.0 + scaled.abs())
+            && let Some(rational) = Rat::new(numerator as i128, i64::from(denominator) as i128)
+        {
+            return Some(rational);
+        }
+    }
+    None
 }
 
 /// The handful of constants a limit commonly lands on.

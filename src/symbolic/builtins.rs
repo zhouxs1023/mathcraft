@@ -474,19 +474,37 @@ pub fn call_builtin(name: &str, args: &[Value]) -> Result<Value, String> {
             arity(2)?;
             Value::from_f64(bessel_k(x, y))
         }
-        // `evalf(x)` / `evalf(x, n)` force a floating-point view. `f64` caps
-        // the meaningful precision at ~15–17 digits, so `n` is accepted and
-        // ignored beyond that.
+        // `evalf(x)` / `evalf(x, n)` force a floating-point view at the session
+        // `Digits` precision. The explicit `n` is handled by the arbitrary
+        // precision renderer before a nested call reaches this fallback.
         "evalf" => {
             if n != 1 && n != 2 {
                 return Err(format!("`evalf` expects 1 or 2 argument(s), got {n}"));
             }
+            let digits = if n == 2 {
+                let Value::Exact(rational) = b else {
+                    return Err("evalf: the digit count must be a positive integer".to_owned());
+                };
+                if rational.den != 1 || rational.num < 1 {
+                    return Err("evalf: the digit count must be a positive integer".to_owned());
+                }
+                usize::try_from(rational.num).unwrap_or(crate::symbolic::bigfloat::MAX_DIGITS)
+            } else {
+                crate::symbolic::bigfloat::default_digits()
+            };
             match a {
-                Value::Complex(re, im) => Value::FloatComplex(re.to_f64(), im.to_f64()),
-                // A complex value is already floating; `to_f64` would answer
-                // `NaN` for it, which printed as `undefined`.
-                Value::FloatComplex(..) => a,
-                _ => Value::Float(a.to_f64()),
+                Value::Complex(re, im) => Value::FloatComplex(
+                    crate::symbolic::bigfloat::round_to_digits(re.to_f64(), digits),
+                    crate::symbolic::bigfloat::round_to_digits(im.to_f64(), digits),
+                ),
+                Value::FloatComplex(re, im) => Value::FloatComplex(
+                    crate::symbolic::bigfloat::round_to_digits(re, digits),
+                    crate::symbolic::bigfloat::round_to_digits(im, digits),
+                ),
+                value => Value::Float(crate::symbolic::bigfloat::round_to_digits(
+                    value.to_f64(),
+                    digits,
+                )),
             }
         }
         "fact" | "factorial" => {
