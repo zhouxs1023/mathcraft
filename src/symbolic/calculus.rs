@@ -73,6 +73,7 @@ pub fn command(name: &str, children: &[Term]) -> Option<Term> {
         "factor" => factor_command(children),
         "Factors" => crate::symbolic::factors::command(children),
         "Gcd" => crate::symbolic::gcd::command(children),
+        "Lcm" => crate::symbolic::gcd::lcm_command(children),
         "normal" => normal_command(children),
         "convert" => convert_command(children),
         "polar" => polar_command(children),
@@ -3616,6 +3617,14 @@ fn mod_command(children: &[Term], symmetric: bool) -> Option<Term> {
         && name == "Gcd"
     {
         return crate::symbolic::gcd::mod_command(args, modulus);
+    }
+
+    // `Lcm(a, b) mod p` is a finite-field LCM, not a coefficient-wise
+    // reduction of an inert call.
+    if let Term::Call(name, args) = argument
+        && name == "Lcm"
+    {
+        return crate::symbolic::gcd::mod_lcm_command(args, modulus);
     }
 
     // `Eval(a, x=n) mod p` evaluates the polynomial first, then reduces the

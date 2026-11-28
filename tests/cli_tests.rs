@@ -1109,6 +1109,33 @@ t
 }
 
 #[test]
+fn lcm_is_inert_and_mod_computes_over_finite_fields() {
+    assert_eq!(eval("Lcm(x^2+1,x^2+x)"), "Lcm(x^2+1, x^2+x)");
+    assert_eq!(eval("Lcm(6,8)"), "Lcm(6, 8)");
+    let lines = run(
+        r#"mod(Lcm(x^2+1,x^2+x),2)
+mod(Lcm(x^2+3*x+2,x^2+4*x+3),11)
+mod(Lcm(x^2-1,x^2-2*x+1),3)
+mod(Lcm(6,8),7)
+:quit
+"#,
+    );
+    assert_eq!(
+        lines,
+        vec![
+            "x^3+x",
+            "6*x^2+x^3+6",
+            "2*x^2+x^3+2*x+1",
+            "1",
+        ]
+    );
+    assert_eq!(
+        eval("mod(Lcm(x^2+1,x^2+x),4)"),
+        "Lcm(x^2+1, x^2+x) mod 4"
+    );
+}
+
+#[test]
 fn modp1_gcd_assigns_the_cofactors() {
     let lines = run(
         r#"modp1(Gcd(x^2+3*x+2, x^2+4*x+3, 's', 't'), 11)

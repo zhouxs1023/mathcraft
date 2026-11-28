@@ -431,6 +431,7 @@ pub fn collapse(term: &Term) -> Result<Option<Value>, String> {
                     name.as_str(),
                     "set"
                         | "list"
+                        | "Lcm"
                         | "eval"
                         | "limit"
                         | "solve"

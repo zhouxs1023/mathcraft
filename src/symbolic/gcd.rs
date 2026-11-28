@@ -44,6 +44,14 @@ pub fn command(children: &[Term]) -> Option<Term> {
     Some(Term::Call("Gcd".to_owned(), children.to_vec()))
 }
 
+/// `Lcm(a, b)` — inert until `mod` supplies the coefficient domain.
+pub fn lcm_command(children: &[Term]) -> Option<Term> {
+    if children.len() < 2 {
+        return None;
+    }
+    Some(Term::Call("Lcm".to_owned(), children.to_vec()))
+}
+
 fn operands(args: &[Term]) -> Option<(&Term, &Term, Option<(String, String)>)> {
     match args {
         [left, right] => Some((left, right, None)),
@@ -123,6 +131,67 @@ pub fn mod_command(args: &[Term], modulus: i128) -> Option<Term> {
         queue_assignment(t, right_cofactor.to_term());
     }
     Some(gcd.to_term())
+}
+
+/// `mod(Lcm(a, b), p)` — the least common multiple over `GF(p)` (or a single
+/// finite-field extension supplied by `RootOf`).
+pub fn mod_lcm_command(args: &[Term], modulus: i128) -> Option<Term> {
+    if !is_prime(modulus) || args.len() != 2 {
+        return None;
+    }
+    let [left_term, right_term] = args else {
+        return None;
+    };
+    let field = match find_root_of(left_term).or_else(|| find_root_of(right_term)) {
+        Some(extension) => berlekamp::field_from_extension(&extension, modulus)?,
+        None => Field::prime_field(modulus),
+    };
+    let left_poly = SparsePoly::from_term(left_term)?.reduce_mod(modulus)?;
+    let right_poly = SparsePoly::from_term(right_term)?.reduce_mod(modulus)?;
+
+    let mut variables: BTreeSet<String> = left_poly.variables();
+    variables.extend(right_poly.variables());
+    let variables: Vec<String> = variables.into_iter().collect();
+
+    let lcm = match variables.as_slice() {
+        [] => {
+            let left = left_poly.constant_coefficient()?;
+            let right = right_poly.constant_coefficient()?;
+            if coeff_is_zero(left) || coeff_is_zero(right) {
+                SparsePoly::zero()
+            } else {
+                SparsePoly::constant(Rat::from_int(1))
+            }
+        }
+        [variable] => {
+            let left = field_polynomial(&field, &left_poly, variable)?;
+            let right = field_polynomial(&field, &right_poly, variable)?;
+            if left.is_empty() || right.is_empty() {
+                return Some(Term::Num(Value::from_int(0)));
+            }
+            let gcd = berlekamp::poly_gcd(&field, &left, &right)?;
+            let (left_cofactor, remainder) = berlekamp::poly_divrem(&field, &left, &gcd)?;
+            if !remainder.is_empty() {
+                return None;
+            }
+            let product = berlekamp::poly_mul(&field, &left_cofactor, &right)?;
+            poly_to_sparse(&field, &berlekamp::poly_monic(&field, &product)?, variable)?
+        }
+        [first, second] => {
+            if left_poly.is_zero() || right_poly.is_zero() {
+                return Some(Term::Num(Value::from_int(0)));
+            }
+            let gcd = bivariate_gcd(&field, &left_poly, &right_poly, first, second)?;
+            let (left_cofactor, remainder) = left_poly.divrem(&gcd)?;
+            if !remainder.is_zero() {
+                return None;
+            }
+            let product = left_cofactor.mul(&right_poly)?;
+            monic_sparse(&field, &product, first, second)?
+        }
+        _ => return None,
+    };
+    Some(lcm.to_term())
 }
 
 /// Converts a reduced sparse polynomial to a univariate polynomial over the
