@@ -2307,6 +2307,13 @@ fn evalf_numerically_sums_ranges_infinite_series_and_root_of() {
 }
 
 #[test]
+fn evalhf_fcnlist_lists_hardware_functions() {
+    let expected = "[abs, add, arccos, arccosh, arccot, arccoth, arccsc, arccsch, arcsec, arcsech, arcsin, arcsinh, arctan, arctanh, array, BesselI, BesselJ, BesselK, BesselY, binomial, ceil, cos, cosh, cot, coth, csc, csch, csgn, Dirac, erf, erfc, error, evalb, evalf, evalhf, exp, factorial, Float, floor, frac, GAMMA, HankelH1, HankelH2, Heaviside, iquo, irem, length, ln, lnGAMMA, log, log10, lprint, map, max, min, mod, modp, mods, mul, piecewise, print, Product, product, return, round, sec, sech, signum, sin, sinh, sqrt, Sum, sum, surd, tan, tanh, time, trunc, userinfo, zip, `**`, `*`, `+`, `/`, `^`]";
+    let lines = run("evalhf/fcnlist\nevalhf[fcnlist]\n:quit\n");
+    assert_eq!(lines, [expected, expected]);
+}
+
+#[test]
 fn evalf_is_exact_at_pi_multiples() {
     // The decimal `pi` would leave `sin(pi)` at `6e-28`; the special angles
     // are answered exactly, real and imaginary alike.

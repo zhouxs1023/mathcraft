@@ -57,6 +57,7 @@ use std::io::{self, BufRead, Write};
 use mathcraft::symbolic::bigfloat;
 use mathcraft::symbolic::builtins::constant_name;
 use mathcraft::symbolic::calculus;
+use mathcraft::symbolic::evalhf;
 use mathcraft::symbolic::pipeline::collapse;
 use mathcraft::symbolic::random;
 use mathcraft::symbolic::render::{format_value, render};
@@ -556,6 +557,7 @@ Notes
   Digits := n changes the default precision used by evalf (kernelopts(maxdigits)
     reports the largest accepted value, 100000)
   evalf(Int(f, x=a..b)) and evalf(Sum(f, x=a..b)) evaluate numerically
+  evalhf/fcnlist lists the functions handled directly by hardware-float evalhf
   logarithms follow Maple's branch onto the complex plane: ln(-1) -> I*pi,
     ln(3+4*I) -> 1.609437912+0.927295218*I, log10(-1) -> 1.364376354*I
   so do exp and the direct transcendentals: exp(I*pi) -> -1, sin(I) -> I*sinh(1)
@@ -570,6 +572,16 @@ Examples
   a := 5 ; a^2         -> 25      (optional: `:=` stores a value)
 "
     );
+}
+
+/// Recognises Maple help-topic queries whose name contains a slash. The
+/// expression parser would otherwise read `evalhf/fcnlist` as a division.
+fn help_topic(src: &str) -> Option<&'static str> {
+    let topic = src.trim().trim_end_matches(';').trim();
+    match topic {
+        "evalhf/fcnlist" | "evalhf[fcnlist]" | "`evalhf/fcnlist`" => Some("evalhf/fcnlist"),
+        _ => None,
+    }
 }
 
 // ===========================================================================
@@ -642,6 +654,9 @@ impl Env {
     /// Handles one input line: either a `name := value` assignment or a plain
     /// expression. `Incomplete` means the REPL should keep collecting lines.
     fn prepare(&mut self, src: &str) -> Prepared {
+        if help_topic(src).is_some() {
+            return Prepared::Done(Ok(render(&evalhf::fcnlist(), self.digits)));
+        }
         let outcome = match split_assignment(src) {
             Some(("Digits", rhs)) => self.set_digits(rhs),
             Some((name, rhs)) => match evaluate(rhs, |name| self.resolve(name)) {

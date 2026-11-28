@@ -9,6 +9,7 @@
 //! | [`pipeline`] | text -> DAG -> [`Term`], plus the numeric [`collapse`] |
 //! | [`value`] | exact rational arithmetic with a float fallback |
 //! | [`builtins`] | the built-in function library |
+//! | [`evalhf`] | hardware-float support queries |
 //! | [`expand`] | distributing products over sums |
 //! | [`simplify`] | like terms, common factors, powers |
 //! | [`render`] | Maple-style formatting and precedence printing |
@@ -35,6 +36,7 @@ pub mod collect;
 pub mod combine;
 pub mod convert;
 pub mod diff;
+pub mod evalhf;
 pub mod expand;
 pub mod extrema;
 pub mod factor;
