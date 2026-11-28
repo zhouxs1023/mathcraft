@@ -53,6 +53,8 @@ use crate::symbolic::pipeline::{Term, exact_sin_cos, pi_multiple};
 use crate::symbolic::render as symbolic_render;
 use crate::symbolic::value::{Algebraic, Rat, Value};
 
+mod numint;
+
 /// Maple's default `Digits` value.
 pub const DEFAULT_DIGITS: usize = 10;
 
@@ -255,7 +257,7 @@ fn evaluate(term: &Term, digits: usize) -> Result<Cx, HpError> {
         .unwrap_or(u64::MAX)
         .saturating_add(GUARD);
     let calc = Calc::new(precision);
-    eval(term, &calc)
+    eval(term, &calc, &[])
 }
 
 /// Decimal arithmetic with a fixed working precision.
@@ -335,6 +337,12 @@ impl Cx {
         self.im.is_zero()
     }
 }
+
+/// Variables bound by an integration or summation binder.
+///
+/// Values are kept as [`Cx`] rather than substituted as `Term::Num`, so an
+/// evaluation point never loses precision by passing through an `f64`.
+type Bindings<'a> = &'a [(String, Cx)];
 
 /// The elementary functions and arithmetic on [`Cx`].
 ///
@@ -693,12 +701,18 @@ fn exact_rational(term: &Term) -> Option<Rat> {
     }
 }
 
-/// Dispatches one lowered term.
-fn eval(term: &Term, calc: &Calc) -> Result<Cx, HpError> {
+/// Dispatches one lowered term, with the variables supplied by a surrounding
+/// integration or summation binder available in `bindings`.
+fn eval(term: &Term, calc: &Calc, bindings: Bindings<'_>) -> Result<Cx, HpError> {
     match term {
         Term::Num(value) => number_cx(*value, calc),
         Term::Const(name) => constant_cx(name, calc),
-        Term::Var(_) => Err(HpError::Free),
+        Term::Var(name) => bindings
+            .iter()
+            .rev()
+            .find(|(bound, _)| bound == name)
+            .map(|(_, value)| value.clone())
+            .ok_or(HpError::Free),
         Term::Op(op, args) => {
             match *op {
                 OpKind::Pow if args.len() == 2 => {
@@ -709,7 +723,7 @@ fn eval(term: &Term, calc: &Calc) -> Result<Cx, HpError> {
                     if let Some(rat) = exact_rational(exp_term)
                         && rat.den != 1
                     {
-                        let base_cx = eval(base_term, calc)?;
+                        let base_cx = eval(base_term, calc, bindings)?;
                         if base_cx.im.is_zero() && base_cx.re.is_negative() {
                             let neg_base = -base_cx.re;
                             let abs_pow = nroot(
@@ -725,13 +739,19 @@ fn eval(term: &Term, calc: &Calc) -> Result<Cx, HpError> {
                             }
                         }
                     }
-                    let a = eval(base_term, calc)?;
-                    let b = eval(exp_term, calc)?;
+                    let a = eval(base_term, calc, bindings)?;
+                    let b = eval(exp_term, calc, bindings)?;
                     apply_op_cx(*op, Some(a), Some(b), calc)
                 }
                 _ => {
-                    let a = args.first().map(|t| eval(t, calc)).transpose()?;
-                    let b = args.get(1).map(|t| eval(t, calc)).transpose()?;
+                    let a = args
+                        .first()
+                        .map(|t| eval(t, calc, bindings))
+                        .transpose()?;
+                    let b = args
+                        .get(1)
+                        .map(|t| eval(t, calc, bindings))
+                        .transpose()?;
                     apply_op_cx(*op, a, b, calc)
                 }
             }
@@ -739,7 +759,13 @@ fn eval(term: &Term, calc: &Calc) -> Result<Cx, HpError> {
         Term::Call(name, args) => {
             if name == "evalf" {
                 let inner = args.first().ok_or(HpError::Unsupported)?;
-                return eval(inner, calc);
+                return eval(inner, calc, bindings);
+            }
+            // `Int(f, x=a..b)` and `int(...)` keep their binder structure; they
+            // must be sampled before the generic argument walk, which would see
+            // the free integration variable.
+            if let Some(result) = numint::integral(name, args, calc, bindings) {
+                return result;
             }
             // `sin(pi)`, `cos(pi/2)`, `tan(pi)`, `exp(I*pi)` and the like are
             // exactly zero, ±1, a half or a surd: take the exact value rather
@@ -747,7 +773,10 @@ fn eval(term: &Term, calc: &Calc) -> Result<Cx, HpError> {
             if let Some(exact) = exact_special_cx(name, args, calc) {
                 return exact;
             }
-            let values: Result<Vec<Cx>, HpError> = args.iter().map(|t| eval(t, calc)).collect();
+            let values: Result<Vec<Cx>, HpError> = args
+                .iter()
+                .map(|t| eval(t, calc, bindings))
+                .collect();
             apply_call_cx(name, &values?, calc)
         }
     }

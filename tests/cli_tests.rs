@@ -2246,6 +2246,25 @@ fn evalf_rejects_invalid_digit_counts() {
 }
 
 #[test]
+fn evalf_numerically_integrates_inert_and_active_forms() {
+    // Maple keeps `Int` inert; `evalf` supplies the number at the requested
+    // precision. The same hook catches a residual active `int` call.
+    assert_eq!(eval("evalf(Int(exp(x^3), x = 0 .. 1))"), "1.341904418");
+    assert_eq!(
+        eval("evalf(Int(exp(x^3), x = 0 .. 1), 20)"),
+        "1.3419044179774197412"
+    );
+    assert_eq!(eval("evalf(Int(sin(x), x = 0 .. Pi))"), "2");
+    assert_eq!(eval("evalf(int(sin(x), x = 0 .. Pi))"), "2");
+    // An endpoint singularity switches to a double-exponential rule.
+    assert_eq!(eval("evalf(Int(1/sqrt(x), x = 0 .. 1))"), "2");
+    // Reversing the bounds negates the answer; without `evalf` the inert form
+    // is still printed unevaluated.
+    assert_eq!(eval("evalf(Int(x, x = 1 .. 0))"), "-0.5");
+    assert_eq!(eval("Int(exp(x^3), x = 0 .. 1)"), "Int(exp(x^3), (x=..(0, 1)))");
+}
+
+#[test]
 fn evalf_is_exact_at_pi_multiples() {
     // The decimal `pi` would leave `sin(pi)` at `6e-28`; the special angles
     // are answered exactly, real and imaginary alike.
