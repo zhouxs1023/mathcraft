@@ -84,6 +84,8 @@ pub fn command(name: &str, children: &[Term]) -> Option<Term> {
         "fdiscont" => fdiscont_command(children),
         "iscont" => iscont_command(children),
         "diff" => diff_command(children),
+        "fdiff" => fdiff_command(children),
+        "__apply" => apply_command(children),
         // Maple's `f(n, x)` differentiation forms. The one-argument calls fall
         // through to the ordinary built-ins.
         "sign" => sign_command(children),
@@ -203,6 +205,23 @@ fn boolean_term(value: bool) -> Term {
 /// `evalf[n](expr)` reaches here with `n` moved to the second argument by the
 /// parser. Everything else is left for the arbitrary-precision evaluator.
 fn evalf_command(children: &[Term]) -> Option<Term> {
+    // `evalf(Eval(Diff(f, x), x=a))` is another spelling of the same
+    // translation. Lowercase `eval` has already been rewritten above. This
+    // must run before the two-argument digit check: `evalf(expr)` has only one
+    // child but still needs the rewrite.
+    if let Some(first) = children.first()
+        && let Term::Call(name, args) = first
+        && name == "Eval"
+        && let Some(Term::Call(diff_name, diff_args)) = args.first()
+        && (diff_name == "diff" || diff_name == "Diff")
+        && let Some(term) = fdiff_from_diff(diff_args, &args[1..])
+    {
+        // Keep `evalf(expr, n)`'s precision: reducing the whole call to a bare
+        // `fdiff` would silently fall back to `Digits`.
+        let mut wrapped = vec![term];
+        wrapped.extend(children[1..].iter().cloned());
+        return Some(Term::Call("evalf".to_owned(), wrapped));
+    }
     let [_, precision] = children else {
         return None;
     };
@@ -309,6 +328,17 @@ fn infinity(positive: bool) -> Term {
 /// the substitution made constant. The other bindings in `f` were already
 /// applied while lowering, so `a:=5` shows in the answer.
 fn eval(children: &[Term]) -> Option<Term> {
+    // Maple rewrites an `eval(diff(...))` whose derivative cannot be performed
+    // symbolically into `fdiff(...)`. The inner `diff` was already tried while
+    // lowering, so what survives here is exactly that unsupported case.
+    if let Some(first) = children.first()
+        && let Term::Call(name, args) = first
+        && (name == "diff" || name == "Diff")
+        && children.len() > 1
+        && let Some(term) = fdiff_from_diff(args, &children[1..])
+    {
+        return Some(term);
+    }
     let (expr, bindings) = match children {
         [] => return None,
         // `eval(x)` has nothing to replace: what it reads is what it is.
@@ -2832,6 +2862,385 @@ fn diff_command(children: &[Term]) -> Option<Term> {
 }
 
 // ---------------------------------------------------------------------------
+// fdiff — numerical derivatives
+// ---------------------------------------------------------------------------
+
+/// A numeric constant, kept exact when possible so `workprec` can be compared
+/// with `1` without going through a float.
+fn fdiff_number(term: &Term) -> Option<Term> {
+    match term {
+        Term::Num(Value::Exact(r)) if r.den > 0 => Some(term.clone()),
+        Term::Num(Value::Float(n)) if n.is_finite() && *n > 1.0 => Some(term.clone()),
+        _ => None,
+    }
+}
+
+fn number_greater_than_one(term: &Term) -> Option<bool> {
+    match term {
+        Term::Num(Value::Exact(r)) => Some(r.den > 0 && r.num > r.den),
+        Term::Num(Value::Float(n)) => Some(n.is_finite() && *n > 1.0),
+        _ => None,
+    }
+}
+
+/// Removes the optional `workprec = n` option from an `fdiff` argument list.
+/// The help page also accepts the long spelling `workingprecision`.
+fn split_fdiff_workprec(children: &[Term]) -> Result<(Vec<Term>, Term), Term> {
+    let mut args = Vec::new();
+    let mut workprec = Term::Num(Value::from_int(1));
+    let mut seen = false;
+    for child in children {
+        if let Some((name, value)) = as_equation(child)
+            && (name == "workprec" || name == "workingprecision")
+        {
+            let Some(value) = fdiff_number(value) else {
+                return Err(error_term(
+                    "fdiff: workprec must be a numerical constant greater than 1",
+                ));
+            };
+            if number_greater_than_one(&value) != Some(true) {
+                return Err(error_term(
+                    "fdiff: workprec must be a numerical constant greater than 1",
+                ));
+            }
+            if seen {
+                return Err(error_term("fdiff: workprec may only be given once"));
+            }
+            workprec = value;
+            seen = true;
+        } else {
+            args.push(child.clone());
+        }
+    }
+    Ok((args, workprec))
+}
+
+fn as_list(term: &Term) -> Option<&[Term]> {
+    match term {
+        Term::Call(name, items) if name == "list" => Some(items),
+        _ => None,
+    }
+}
+
+fn exact_positive_integer(term: &Term) -> Option<usize> {
+    match term {
+        Term::Num(Value::Exact(r)) if r.den == 1 && r.num > 0 => usize::try_from(r.num).ok(),
+        _ => None,
+    }
+}
+
+/// Reads the differentiation variables of `diff` and `fdiff`. A repeated
+/// variable means a repeated derivative; `x$2` is accepted as well.
+fn diff_variables(terms: &[Term]) -> Option<Vec<String>> {
+    let mut variables = Vec::new();
+    for term in terms {
+        match term {
+            Term::Var(name) => variables.push(name.clone()),
+            Term::Call(name, args) if name == "$" && args.len() == 2 => {
+                let Term::Var(variable) = &args[0] else {
+                    return None;
+                };
+                let count = exact_positive_integer(&args[1]).unwrap_or(0);
+                if count == 0 {
+                    return None;
+                }
+                for _ in 0..count {
+                    variables.push(variable.clone());
+                }
+            }
+            _ => return None,
+        }
+    }
+    (!variables.is_empty()).then_some(variables)
+}
+
+fn diff_bindings(terms: &[Term]) -> Option<Vec<(String, Term)>> {
+    let mut bindings = Vec::new();
+    for term in terms {
+        if let Some(items) = as_list(term) {
+            for item in items {
+                let (name, value) = as_equation(item)?;
+                bindings.push((name.to_owned(), value.clone()));
+            }
+        } else {
+            let (name, value) = as_equation(term)?;
+            bindings.push((name.to_owned(), value.clone()));
+        }
+    }
+    (!bindings.is_empty()).then_some(bindings)
+}
+
+fn synthetic_variable(index: usize) -> String {
+    format!("_fdiffarg{index}")
+}
+
+/// Free variables in the order they first appear. Positional procedure forms
+/// use this order to map argument positions onto the variables of an assigned
+/// expression, e.g. `x, a, n` in the logistic-map example.
+fn free_variables_in_order(term: &Term) -> Vec<String> {
+    fn walk(term: &Term, names: &mut Vec<String>) {
+        match term {
+            Term::Var(name) => {
+                if !names.contains(name) {
+                    names.push(name.clone());
+                }
+            }
+            Term::Op(_, args) | Term::Call(_, args) => {
+                for arg in args {
+                    walk(arg, names);
+                }
+            }
+            _ => {}
+        }
+    }
+    let mut names = Vec::new();
+    walk(term, &mut names);
+    names
+}
+
+/// The stable internal form consumed by the arbitrary-precision evaluator.
+/// The last argument keeps the user's spelling for unevaluated printing.
+fn canonical_fdiff(
+    expression: Term,
+    variables: Vec<String>,
+    bindings: Vec<(String, Term)>,
+    workprec: Term,
+    original: &[Term],
+) -> Term {
+    let variable_terms = variables.into_iter().map(Term::Var).collect();
+    let binding_terms = bindings
+        .into_iter()
+        .map(|(name, value)| {
+            Term::Call("eq".to_owned(), vec![Term::Var(name), value])
+        })
+        .collect();
+    Term::Call(
+        "__fdiff".to_owned(),
+        vec![
+            expression,
+            Term::Call("list".to_owned(), variable_terms),
+            Term::Call("list".to_owned(), binding_terms),
+            workprec,
+            Term::Call("list".to_owned(), original.to_vec()),
+        ],
+    )
+}
+
+/// Builds the canonical form from `eval(diff(...), bindings)` and its inert
+/// `Eval`/`Diff` spelling. Maple rewrites these to `fdiff` before `evalf`.
+fn fdiff_from_diff(args: &[Term], bindings: &[Term]) -> Option<Term> {
+    let (expression, variables) = args.split_first()?;
+    let variables = diff_variables(variables)?;
+    let bindings = diff_bindings(bindings)?;
+    let mut original = vec![Term::Call("diff".to_owned(), args.to_vec())];
+    original.extend(bindings.iter().map(|(name, value)| {
+        Term::Call(
+            "eq".to_owned(),
+            vec![Term::Var(name.clone()), value.clone()],
+        )
+    }));
+    Some(canonical_fdiff(
+        expression.clone(),
+        variables,
+        bindings,
+        Term::Num(Value::from_int(1)),
+        &original,
+    ))
+}
+
+/// Parses one of the documented `fdiff` calling sequences.
+fn fdiff_command(children: &[Term]) -> Option<Term> {
+    let (args, workprec) = match split_fdiff_workprec(children) {
+        Ok(parts) => parts,
+        Err(error) => return Some(error),
+    };
+    canonical_fdiff_from_args(&args, &workprec, children)
+}
+
+fn canonical_fdiff_from_args(args: &[Term], workprec: &Term, original: &[Term]) -> Option<Term> {
+    let expression = args.first()?.clone();
+    let specs = &args[1..];
+    if specs.is_empty() {
+        return None;
+    }
+
+    let (expression, variables, bindings) = if specs.len() == 1 {
+        if let Some((name, value)) = as_equation(&specs[0]) {
+            (
+                expression,
+                vec![name.to_owned()],
+                vec![(name.to_owned(), value.clone())],
+            )
+        } else if let Some(items) = as_list(&specs[0]) {
+            let bindings = diff_bindings(items)?;
+            let variables = bindings.iter().map(|(name, _)| name.clone()).collect();
+            (expression, variables, bindings)
+        } else {
+            // `fdiff(g, a)` — a one-argument procedure and its evaluation point.
+            positional_fdiff(&expression, &[1], std::slice::from_ref(&specs[0]))?
+        }
+    } else if is_numeric_spec(&specs[0]) {
+        let indices = numeric_indices(&specs[0])?;
+        let values = match specs.get(1).and_then(as_list) {
+            Some(values) => values.to_vec(),
+            None => specs[1..].to_vec(),
+        };
+        positional_fdiff(&expression, &indices, &values)?
+    } else if let Some(variable_terms) = as_list(&specs[0]) {
+        let variables = diff_variables(variable_terms)?;
+        let point_terms = as_list(specs.get(1)?)?;
+        let bindings = if point_terms.iter().all(|term| as_equation(term).is_some()) {
+            diff_bindings(point_terms)?
+        } else if point_terms.len() == variables.len() {
+            variables
+                .iter()
+                .zip(point_terms)
+                .map(|(name, value)| (name.clone(), value.clone()))
+                .collect()
+        } else {
+            return None;
+        };
+        (expression, variables, bindings)
+    } else {
+        let split = specs
+            .iter()
+            .position(|term| as_equation(term).is_some())
+            .unwrap_or(specs.len());
+        if split == 0 || split == specs.len() {
+            return None;
+        }
+        let variables = diff_variables(&specs[..split])?;
+        let bindings = diff_bindings(&specs[split..])?;
+        (expression, variables, bindings)
+    };
+
+    Some(canonical_fdiff(
+        expression,
+        variables,
+        bindings,
+        workprec.clone(),
+        original,
+    ))
+}
+
+fn is_numeric_spec(term: &Term) -> bool {
+    match term {
+        Term::Num(_) => true,
+        Term::Call(name, items) if name == "list" => {
+            !items.is_empty() && items.iter().all(|item| matches!(item, Term::Num(_)))
+        }
+        _ => false,
+    }
+}
+
+fn numeric_indices(term: &Term) -> Option<Vec<usize>> {
+    match term {
+        Term::Num(_) => Some(vec![exact_positive_integer(term)?]),
+        Term::Call(name, items) if name == "list" => {
+            items.iter().map(exact_positive_integer).collect()
+        }
+        _ => None,
+    }
+}
+
+fn positional_fdiff(
+    expression: &Term,
+    indices: &[usize],
+    values: &[Term],
+) -> Option<(Term, Vec<String>, Vec<(String, Term)>)> {
+    if indices.iter().any(|index| *index == 0 || *index > values.len()) {
+        return None;
+    }
+    // A bare name is a procedure/operator: give it one dummy argument per
+    // supplied point, as in `fdiff(BesselJ, [1], [1/3, 1/2])`.
+    let mut expression = match expression {
+        Term::Var(name) => Term::Call(
+            name.clone(),
+            (1..=values.len())
+                .map(|index| Term::Var(synthetic_variable(index)))
+                .collect(),
+        ),
+        other => other.clone(),
+    };
+    for (position, name) in free_variables_in_order(&expression).into_iter().enumerate() {
+        let replacement = Term::Var(synthetic_variable(position + 1));
+        expression = substitute(&expression, &name, &replacement);
+    }
+    let variables = indices
+        .iter()
+        .map(|index| synthetic_variable(*index))
+        .collect();
+    let bindings = values
+        .iter()
+        .enumerate()
+        .map(|(position, value)| (synthetic_variable(position + 1), value.clone()))
+        .collect();
+    Some((expression, variables, bindings))
+}
+
+/// Lower a chained call such as `D[1,2](F)(a,b)`.
+///
+/// The parser inserts `__apply` when a call is immediately applied again. An
+/// indexed `D` becomes a numerical derivative at the supplied arguments; any
+/// other chained call is ordinary multiplication (`(1+2)(3+4)`).
+fn apply_command(children: &[Term]) -> Option<Term> {
+    let (operator, points) = children.split_first()?;
+    if let Term::Call(name, dargs) = operator
+        && name == "D"
+        && dargs.len() >= 2
+    {
+        let (function, indices) = dargs.split_last()?;
+        let indices = indices
+            .iter()
+            .map(exact_positive_integer)
+            .collect::<Option<Vec<_>>>()?;
+        let count = points.len();
+        if indices.iter().any(|index| *index == 0 || *index > count) {
+            return None;
+        }
+        let arguments = (1..=count)
+            .map(|index| Term::Var(synthetic_variable(index)))
+            .collect();
+        let expression = match function {
+            Term::Var(name) => Term::Call(name.clone(), arguments),
+            Term::Call(name, existing) => {
+                let mut args = existing.clone();
+                args.extend(arguments);
+                Term::Call(name.clone(), args)
+            }
+            _ => return None,
+        };
+        let variables = indices
+            .iter()
+            .map(|index| synthetic_variable(*index))
+            .collect();
+        let bindings = (1..=count)
+            .map(|index| {
+                (
+                    synthetic_variable(index),
+                    points[index - 1].clone(),
+                )
+            })
+            .collect();
+        let mut original = vec![operator.clone()];
+        original.extend(points.iter().cloned());
+        return Some(canonical_fdiff(
+            expression,
+            variables,
+            bindings,
+            Term::Num(Value::from_int(1)),
+            &original,
+        ));
+    }
+    if points.is_empty() {
+        return Some(operator.clone());
+    }
+    let mut factors = vec![operator.clone()];
+    factors.extend(points.iter().cloned());
+    Some(Term::Op(OpKind::Mul, factors))
+}
+
+// ---------------------------------------------------------------------------
 // int (extended for definite integrals)
 // ---------------------------------------------------------------------------
 
@@ -4487,7 +4896,15 @@ fn value_command(children: &[Term]) -> Option<Term> {
             // value(Int(f, x)) -> compute int(f, x)
             command("int", args)
         }
-        Term::Call(name, args) if name == "Eval" => eval_value(args),
+        Term::Call(name, args) if name == "Eval" => {
+            if let Some(Term::Call(diff_name, diff_args)) = args.first()
+                && (diff_name == "diff" || diff_name == "Diff")
+                && let Some(term) = fdiff_from_diff(diff_args, &args[1..])
+            {
+                return Some(term);
+            }
+            eval_value(args)
+        }
         _ => None,
     }
 }

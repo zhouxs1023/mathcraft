@@ -212,6 +212,90 @@ fn string_node(content: &str, builder: &mut DagBuilder) -> DagNodeId {
     builder.function_call(marker, &[text])
 }
 
+/// Parses the comma-separated indices of a subscript, e.g. the `1,1,2,2` in
+/// `D[1,1,2,2](F)`. A single index keeps the historical `log[b](x)` behaviour.
+fn parse_subscripts<'a>(
+    input: &'a str,
+    builder: &mut DagBuilder,
+    depth: u16,
+) -> IResult<&'a str, Vec<DagNodeId>, nom::error::Error<&'a str>> {
+    let mut cursor = input;
+    let mut indices = Vec::new();
+    while let Ok((rest, _)) = ws(parse_char('['))(cursor) {
+        if depth >= MAX_PAREN_DEPTH {
+            return Err(too_deep(input));
+        }
+        let mut current = rest;
+        loop {
+            let (after, index) = parse_expr_climbing(current, builder, 0, depth + 1)?;
+            indices.push(index);
+            current = after;
+            if let Ok((after_comma, _)) = ws(parse_char(','))(current) {
+                current = after_comma;
+            } else if let Ok((after_close, _)) = ws(parse_char(']'))(current) {
+                current = after_close;
+                break;
+            } else {
+                return Err(nom::Err::Error(nom::error::Error::new(
+                    current,
+                    nom::error::ErrorKind::Tag, // "expected ',' or ']'"
+                )));
+            }
+        }
+        cursor = current;
+    }
+    Ok((cursor, indices))
+}
+
+/// Parses chained calls such as `D[1](f)(x)`: after an operator value has been
+/// built by the first call, the following parenthesized list applies it. The
+/// marker is lowered by `calculus::__apply`; a non-operator value falls back to
+/// ordinary multiplication, preserving `(1+2)(3+4)`.
+fn parse_postfix_calls<'a>(
+    mut node: DagNodeId,
+    mut input: &'a str,
+    builder: &mut DagBuilder,
+    depth: u16,
+) -> IResult<&'a str, DagNodeId, nom::error::Error<&'a str>> {
+    loop {
+        let Ok((after_open, _)) = ws(parse_char('('))(input) else {
+            break;
+        };
+        if depth >= MAX_PAREN_DEPTH {
+            return Err(too_deep(input));
+        }
+        let mut current = after_open;
+        let mut args = Vec::new();
+        if let Ok((after_close, _)) = ws(parse_char(')'))(current) {
+            current = after_close;
+        } else {
+            loop {
+                let (after, argument) = parse_expr_climbing(current, builder, 0, depth + 1)?;
+                args.push(argument);
+                current = after;
+                if let Ok((after_comma, _)) = ws(parse_char(','))(current) {
+                    current = after_comma;
+                } else if let Ok((after_close, _)) = ws(parse_char(')'))(current) {
+                    current = after_close;
+                    break;
+                } else {
+                    return Err(nom::Err::Error(nom::error::Error::new(
+                        current,
+                        nom::error::ErrorKind::Tag,
+                    )));
+                }
+            }
+        }
+        let mut children = Vec::with_capacity(args.len() + 1);
+        children.push(node);
+        children.extend(args);
+        let apply = builder.intern_function("__apply");
+        node = builder.function_call(apply, &children);
+        input = current;
+    }
+    Ok((input, node))
+}
+
 fn parse_atom<'a>(
     input: &'a str,
     builder: &mut DagBuilder,
@@ -224,7 +308,7 @@ fn parse_atom<'a>(
         }
         let (rem, expr) = parse_expr_climbing(rem, builder, 0, depth + 1)?;
         let (rem, _) = ws(parse_char(')'))(rem)?;
-        return Ok((rem, expr));
+        return parse_postfix_calls(expr, rem, builder, depth);
     }
 
     // 2. Unary minus.
@@ -273,17 +357,8 @@ fn parse_atom<'a>(
     if let Ok((rem, name)) = ws(parse_identifier)(input) {
         // Optional subscript(s): `log[10](100)` binds the base first, so the
         // callee receives `log(10, 100)` and keeps Maple's argument order.
-        let mut cursor = rem;
-        let mut subscript: Vec<DagNodeId> = Vec::new();
-        while let Ok((rest, _)) = ws(parse_char('['))(cursor) {
-            if depth >= MAX_PAREN_DEPTH {
-                return Err(too_deep(input));
-            }
-            let (rest, index) = parse_expr_climbing(rest, builder, 0, depth + 1)?;
-            let (rest, _) = ws(parse_char(']'))(rest)?;
-            subscript.push(index);
-            cursor = rest;
-        }
+        // `D[1,1,2,2](F)` needs every index, not just the first one.
+        let (cursor, subscript) = parse_subscripts(rem, builder, depth)?;
 
         let subscript_count = subscript.len();
         // Peek for '(' to distinguish function call from variable.
@@ -322,7 +397,7 @@ fn parse_atom<'a>(
             }
             let fn_id = builder.intern_function(name);
             let node_id = builder.function_call(fn_id, &args);
-            return Ok((cur, node_id));
+            return parse_postfix_calls(node_id, cur, builder, depth);
         }
         // Plain variable — a subscript without a call is left in place, so the
         // caller reports it as a trailing token.
@@ -406,6 +481,99 @@ fn parse_expr_climbing<'a>(
 // Table-driven parsing (public API)
 // ---------------------------------------------------------------------------
 
+/// Table-driven counterpart of [`parse_subscripts`].
+fn parse_subscripts_with_table<'a>(
+    input: &'a str,
+    builder: &mut DagBuilder,
+    depth: u16,
+    table: &PrecedenceTable,
+    stop_at_gt: bool,
+) -> IResult<&'a str, Vec<DagNodeId>, nom::error::Error<&'a str>> {
+    let mut cursor = input;
+    let mut indices = Vec::new();
+    while let Ok((rest, _)) = ws(parse_char('['))(cursor) {
+        if depth >= MAX_PAREN_DEPTH {
+            return Err(too_deep(input));
+        }
+        let mut current = rest;
+        loop {
+            let (after, index) =
+                parse_expr_climbing_with_table(current, builder, 0, depth + 1, table, false)?;
+            indices.push(index);
+            current = after;
+            if let Ok((after_comma, _)) = ws(parse_char(','))(current) {
+                current = after_comma;
+            } else if let Ok((after_close, _)) = ws(parse_char(']'))(current) {
+                current = after_close;
+                break;
+            } else {
+                return Err(nom::Err::Error(nom::error::Error::new(
+                    current,
+                    nom::error::ErrorKind::Tag,
+                )));
+            }
+        }
+        cursor = current;
+    }
+    let _ = stop_at_gt;
+    Ok((cursor, indices))
+}
+
+/// Table-driven counterpart of [`parse_postfix_calls`].
+fn parse_postfix_calls_with_table<'a>(
+    mut node: DagNodeId,
+    mut input: &'a str,
+    builder: &mut DagBuilder,
+    depth: u16,
+    table: &PrecedenceTable,
+    stop_at_gt: bool,
+) -> IResult<&'a str, DagNodeId, nom::error::Error<&'a str>> {
+    loop {
+        let Ok((after_open, _)) = ws(parse_char('('))(input) else {
+            break;
+        };
+        if depth >= MAX_PAREN_DEPTH {
+            return Err(too_deep(input));
+        }
+        let mut current = after_open;
+        let mut args = Vec::new();
+        if let Ok((after_close, _)) = ws(parse_char(')'))(current) {
+            current = after_close;
+        } else {
+            loop {
+                let (after, argument) = parse_expr_climbing_with_table(
+                    current,
+                    builder,
+                    0,
+                    depth + 1,
+                    table,
+                    stop_at_gt,
+                )?;
+                args.push(argument);
+                current = after;
+                if let Ok((after_comma, _)) = ws(parse_char(','))(current) {
+                    current = after_comma;
+                } else if let Ok((after_close, _)) = ws(parse_char(')'))(current) {
+                    current = after_close;
+                    break;
+                } else {
+                    return Err(nom::Err::Error(nom::error::Error::new(
+                        current,
+                        nom::error::ErrorKind::Tag,
+                    )));
+                }
+            }
+        }
+        let mut children = Vec::with_capacity(args.len() + 1);
+        children.push(node);
+        children.extend(args);
+        let apply = builder.intern_function("__apply");
+        node = builder.function_call(apply, &children);
+        input = current;
+    }
+    Ok((input, node))
+}
+
 fn parse_atom_with_table<'a>(
     input: &'a str,
     builder: &mut DagBuilder,
@@ -420,7 +588,7 @@ fn parse_atom_with_table<'a>(
         }
         let (rem, expr) = parse_expr_climbing_with_table(rem, builder, 0, depth + 1, table, false)?;
         let (rem, _) = ws(parse_char(')'))(rem)?;
-        return Ok((rem, expr));
+        return parse_postfix_calls_with_table(expr, rem, builder, depth, table, stop_at_gt);
     }
 
     // 1b. Set literal `{a, b, c}` — lowered to a `set(...)` function call,
@@ -632,18 +800,8 @@ fn parse_atom_with_table<'a>(
     // 4. Function call `identifier '(' args ')'`, indexed `log[b](x)`, or
     // plain variable.
     if let Ok((rem, name)) = ws(parse_identifier)(input) {
-        let mut cursor = rem;
-        let mut subscript: Vec<DagNodeId> = Vec::new();
-        while let Ok((rest, _)) = ws(parse_char('['))(cursor) {
-            if depth >= MAX_PAREN_DEPTH {
-                return Err(too_deep(input));
-            }
-            let (rest, index) =
-                parse_expr_climbing_with_table(rest, builder, 0, depth + 1, table, false)?;
-            let (rest, _) = ws(parse_char(']'))(rest)?;
-            subscript.push(index);
-            cursor = rest;
-        }
+        let (cursor, subscript) =
+            parse_subscripts_with_table(rem, builder, depth, table, stop_at_gt)?;
         let subscript_count = subscript.len();
 
         if let Ok((mut cur, _)) = ws(parse_char('('))(cursor) {
@@ -679,7 +837,7 @@ fn parse_atom_with_table<'a>(
             }
             let fn_id = builder.intern_function(name);
             let node_id = builder.function_call(fn_id, &args);
-            return Ok((cur, node_id));
+            return parse_postfix_calls_with_table(node_id, cur, builder, depth, table, stop_at_gt);
         }
         let node_id = builder.variable(name);
         return Ok((rem, node_id));

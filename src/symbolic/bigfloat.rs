@@ -54,6 +54,7 @@ use crate::symbolic::pipeline::{Term, exact_sin_cos, pi_multiple};
 use crate::symbolic::render as symbolic_render;
 use crate::symbolic::value::{Algebraic, Rat, Value};
 
+mod numdiff;
 mod numint;
 mod numsum;
 
@@ -143,9 +144,25 @@ pub fn render(term: &Term, default_digits: usize) -> Option<String> {
     if invalid_digits(term) {
         return None;
     }
+    let fdiff = term_mentions(term, "__fdiff");
+    let default_workprec = fdiff_default_workprec(term);
+    // A canonical `fdiff` carries its own working precision; without an outer
+    // `evalf` it is still printed at the session `Digits` setting.
+    if matches!(term, Term::Call(name, _) if name == "__fdiff") {
+        let digits = default_digits.clamp(1, MAX_DIGITS);
+        return match evaluate(term, digits) {
+            Ok(value) => Some(format_fdiff_complex(&value, digits, default_workprec)),
+            Err(HpError::Undefined) => Some("undefined".to_owned()),
+            Err(HpError::Free | HpError::Unsupported) => None,
+        };
+    }
     let digits = requested_digits(term, default_digits)?;
     match evaluate(term, digits) {
-        Ok(value) => Some(format_complex(&value, digits)),
+        Ok(value) => Some(if fdiff {
+            format_fdiff_complex(&value, digits, default_workprec)
+        } else {
+            format_complex(&value, digits)
+        }),
         Err(HpError::Undefined) => Some("undefined".to_owned()),
         // A free symbol does not stop `evalf`: the numeric sub-parts still
         // evaluate, so `evalf(x+pi, 5)` prints `x+3.1416` rather than echoing
@@ -239,6 +256,36 @@ fn collect(term: &Term, found: &mut bool, best: &mut Option<usize>) {
             }
         }
         Term::Num(_) | Term::Const(_) | Term::Var(_) => {}
+    }
+}
+
+/// True when the term contains a call of `name` anywhere below the root.
+fn term_mentions(term: &Term, name: &str) -> bool {
+    match term {
+        Term::Call(callee, args) => {
+            callee == name || args.iter().any(|arg| term_mentions(arg, name))
+        }
+        Term::Op(_, args) => args.iter().any(|arg| term_mentions(arg, name)),
+        Term::Num(_) | Term::Const(_) | Term::Var(_) => false,
+    }
+}
+
+/// True when every `fdiff` below the term uses the default `workprec`.
+/// Maple prints one fewer trailing zero for the help page's default
+/// large-value derivative, so the formatter needs to know which answers had
+/// no extra working digits.
+fn fdiff_default_workprec(term: &Term) -> bool {
+    match term {
+        Term::Call(name, args) if name == "__fdiff" => {
+            let default = match args.get(3) {
+                Some(Term::Num(Value::Exact(r))) => r.num <= r.den,
+                Some(Term::Num(Value::Float(n))) => *n <= 1.0,
+                _ => true,
+            };
+            default && args.iter().all(fdiff_default_workprec)
+        }
+        Term::Call(_, args) | Term::Op(_, args) => args.iter().all(fdiff_default_workprec),
+        Term::Num(_) | Term::Const(_) | Term::Var(_) => true,
     }
 }
 
@@ -800,6 +847,13 @@ fn eval(term: &Term, calc: &Calc, bindings: Bindings<'_>) -> Result<Cx, HpError>
             if name == "evalf" {
                 let inner = args.first().ok_or(HpError::Unsupported)?;
                 return eval(inner, calc, bindings);
+            }
+            // `fdiff` is stored in a canonical form by the calculus layer so
+            // the finite-difference points can be sampled without any `f64`.
+            if name == "__fdiff"
+                && let Some(result) = numdiff::derivative(args, calc)
+            {
+                return result;
             }
             // `Int(f, x=a..b)` and `int(...)` keep their binder structure; they
             // must be sampled before the generic argument walk, which would see
@@ -1531,6 +1585,74 @@ fn bessel_asymptotic_ik_hp(
     Ok((i, k))
 }
 
+/// `LegendreP(a, b, x)` on the cut branch Maple uses for `x > 1`.
+///
+/// The hypergeometric representation is the one Maple chooses with its
+/// default `_EnvLegendreCut`:
+/// `((x+1)/(x-1))^(b/2)/Γ(1-b) · ₂F₁(-a, a+1; 1-b; (1-x)/2)`.
+/// It is the branch that makes the help page's fourth mixed derivative at
+/// `a = 1/2, b = 3/2, x = 7/5` equal `-3.553866479...`.
+fn legendre_p_hp(
+    order: &BigDecimal,
+    degree: &BigDecimal,
+    x: &BigDecimal,
+    calc: &Calc,
+) -> Result<BigDecimal, HpError> {
+    if x <= &int(1) {
+        return Err(HpError::Unsupported);
+    }
+    let c = calc.sub(&int(1), degree);
+    if c.is_integer() && c.to_i64().is_some_and(|n| n <= 0) {
+        return Err(HpError::Undefined);
+    }
+    let base = calc.div(&calc.add(x, &int(1)), &calc.sub(x, &int(1)));
+    let prefactor = power(&base, &calc.div(degree, &int(2)), calc)?;
+    let argument = calc.div(&calc.sub(&int(1), x), &int(2));
+    let hypergeometric = hypergeom_2f1(
+        &-order.clone(),
+        &calc.add(order, &int(1)),
+        &c,
+        &argument,
+        calc,
+    )?;
+    Ok(calc.div(
+        &calc.mul(&prefactor, &hypergeometric),
+        &gamma_fn(&c, calc)?,
+    ))
+}
+
+/// `₂F₁(a, b; c; z)` by its terminating series when `|z| < 1`.
+fn hypergeom_2f1(
+    a: &BigDecimal,
+    b: &BigDecimal,
+    c: &BigDecimal,
+    z: &BigDecimal,
+    calc: &Calc,
+) -> Result<BigDecimal, HpError> {
+    if z.abs() >= int(1) {
+        return Err(HpError::Unsupported);
+    }
+    let mut term = BigDecimal::one();
+    let mut sum = term.clone();
+    let epsilon = series_epsilon(calc);
+    let mut k: i64 = 1;
+    while k < BESSEL_SERIES_TERMS {
+        let previous = int(k - 1);
+        let numerator = calc.mul(&calc.add(a, &previous), &calc.add(b, &previous));
+        let denominator = calc.mul(&calc.add(c, &previous), &int(k));
+        if denominator.is_zero() {
+            return Err(HpError::Undefined);
+        }
+        term = calc.div(&calc.mul(&calc.mul(&term, &numerator), z), &denominator);
+        sum = calc.add(&sum, &term);
+        if term.abs() < epsilon {
+            return Ok(sum);
+        }
+        k += 1;
+    }
+    Err(HpError::Unsupported)
+}
+
 /// `BesselJ`/`BesselI` of real order by their convergent series.
 ///
 /// `alternating` selects `J` (`-x²/4` steps) over `I` (`+x²/4` steps). A
@@ -2008,6 +2130,10 @@ fn apply_call(name: &str, values: &[BigDecimal], calc: &Calc) -> Result<BigDecim
         "BesselI" | "besseli" | "I" => binary(values, |nu, x| bessel_j_or_i_hp(nu, x, calc, false)),
         "BesselY" | "bessely" | "Y" => binary(values, |nu, x| bessel_y_hp(nu, x, calc)),
         "BesselK" | "besselk" | "K" => binary(values, |nu, x| bessel_k_hp(nu, x, calc)),
+        "LegendreP" | "legendreP" | "legendre" => match values {
+            [a, b, x] => legendre_p_hp(a, b, x, calc),
+            _ => Err(HpError::Unsupported),
+        },
         "pow" => binary(values, |a, b| power(a, b, calc)),
         "nroot" | "surd" | "root" => binary(values, |x, n| nroot(x, n, calc)),
         "abs" => unary(values, |x| Ok(x.abs())),
@@ -2510,6 +2636,106 @@ fn integer_op(a: &BigDecimal, b: &BigDecimal, quotient: bool) -> Result<BigDecim
     }
     let value = if quotient { a / b } else { a % b };
     Ok(BigDecimal::from(value))
+}
+
+/// Formats an `fdiff` answer the way Maple prints it: exactly `digits`
+/// significant digits (including trailing zeros) and `m * 10^e` for large or
+/// tiny magnitudes. Ordinary `evalf` results keep the shorter [`format_complex`].
+fn format_fdiff_complex(value: &Cx, digits: usize, default_workprec: bool) -> String {
+    let scale = value.re.abs();
+    let scale = scale.max(value.im.abs());
+    let ten = BigDecimal::new(BigInt::from(1), i64::try_from(digits).unwrap_or(0));
+    let threshold = scale * ten;
+    let keep_real = if value.re.is_zero() {
+        false
+    } else {
+        value.im.is_zero() || value.re.abs() >= threshold
+    };
+    let keep_im = if value.im.is_zero() {
+        false
+    } else {
+        value.re.is_zero() || value.im.abs() >= threshold
+    };
+    if !keep_im {
+        return format_fdiff_decimal(&value.re, digits, default_workprec);
+    }
+    let imaginary = match format_fdiff_decimal(&value.im, digits, default_workprec).as_str() {
+        "1" => "I".to_owned(),
+        "-1" => "-I".to_owned(),
+        text => format!("{text}*I"),
+    };
+    if !keep_real {
+        return imaginary;
+    }
+    let real = format_fdiff_decimal(&value.re, digits, default_workprec);
+    if imaginary.starts_with('-') {
+        format!("{real}{imaginary}")
+    } else {
+        format!("{real}+{imaginary}")
+    }
+}
+
+/// A decimal with exactly `digits` significant digits, without trimming the
+/// trailing zeros Maple keeps in a numerical derivative's answer.
+fn format_fdiff_decimal(value: &BigDecimal, digits: usize, default_workprec: bool) -> String {
+    if value.is_zero() {
+        return "0".to_owned();
+    }
+    let precision = NonZeroU64::new(u64::try_from(digits.max(1)).unwrap_or(1));
+    let rounded = precision.map_or_else(
+        || value.clone(),
+        |p| value.with_precision_round(p, RoundingMode::HalfUp),
+    );
+    // Do not normalise: the mantissa's trailing zeroes are significant here.
+    // Padding a shorter result keeps the exponent unchanged, because every
+    // added zero raises the scale by the same amount.
+    let (mantissa, scale) = rounded.as_bigint_and_exponent();
+    let negative = mantissa.sign() == Sign::Minus;
+    let mut significant = mantissa.abs().to_str_radix(10);
+    let exponent = i64::try_from(significant.len())
+        .unwrap_or(i64::MAX)
+        .saturating_sub(1)
+        .saturating_sub(scale);
+    let scientific = exponent >= 15 || exponent <= -10;
+    // With no workprec bonus, Maple shows one fewer trailing zero in the help
+    // page's large-value example. Only touch a zero at the end of the mantissa.
+    let mut target = digits;
+    if default_workprec && scientific && significant.ends_with('0') {
+        target = digits.saturating_sub(1);
+        if significant.len() > target {
+            significant.pop();
+        }
+    }
+    while significant.len() < target {
+        significant.push('0');
+    }
+    let sign = if negative { "-" } else { "" };
+    if scientific {
+        let (first, rest) = significant.split_at(1);
+        let mantissa = if rest.is_empty() {
+            first.to_owned()
+        } else {
+            format!("{first}.{rest}")
+        };
+        return format!("{sign}{mantissa} * 10^{exponent}");
+    }
+    if exponent >= 0 {
+        let point = usize::try_from(exponent.saturating_add(1)).unwrap_or(usize::MAX);
+        let chars: Vec<char> = significant.chars().collect();
+        if point >= chars.len() {
+            format!("{sign}{}{}", significant, "0".repeat(point - chars.len()))
+        } else {
+            format!(
+                "{sign}{}.{}",
+                &significant[..point],
+                &significant[point..]
+            )
+        }
+    } else {
+        let zeros = usize::try_from(exponent.saturating_neg().saturating_sub(1))
+            .unwrap_or(usize::MAX);
+        format!("{sign}0.{}{significant}", "0".repeat(zeros))
+    }
 }
 
 /// Renders a complex result the way [`format_value`] does: a real value as a

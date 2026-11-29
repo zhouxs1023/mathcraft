@@ -430,7 +430,10 @@ pub const fn needs_star(previous: Option<Kind>, current: Kind) -> bool {
     }
     match current {
         Kind::Number | Kind::Ident | Kind::String => true,
-        Kind::LParen => !matches!(previous, Kind::Ident),
+        // An identifier before `(` is an ordinary call, and a closing `)` is
+        // a chained call such as `D[1](f)(x)`; both are parsed as applications
+        // instead of implicit products. A number still needs `3(4+5)`.
+        Kind::LParen => !matches!(previous, Kind::Ident | Kind::RParen),
         _ => false,
     }
 }

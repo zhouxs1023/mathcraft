@@ -475,12 +475,13 @@ Functions
   arcsinh arccosh arctanh arccoth arcsech arccsch asinh acosh atanh
   exp ln log log2 log10 ilog2 ilog10 expm1
   atan2 arctan2 min max mod rand randomize rem quo divide pow nroot surd hypot gcd lcm iperfpow iratrecon psqrt proot realroot roots
-  binomial euler bernoulli fibonacci numbpart mipolys isqrfree issqr isqrt iroot irem iquo evalf expand eval Eval value limit diff solve isolve simplify
+  binomial euler bernoulli fibonacci numbpart mipolys isqrfree issqr isqrt iroot irem iquo evalf expand eval Eval value limit diff fdiff solve isolve simplify
   numer denom coeff coeffs lcoeff tcoeff degree ldegree maxnorm subs collect combine factor AFactor Factors evala Berlekamp Divide Gcd normal convert
   sum product mul Product GAMMA fact factorial doublefactorial erf erfc Beta radians degrees
   re Re im Im arg argument conjugate csgn (complex parts)
   BesselJ BesselY BesselI BesselK (real order, arbitrary precision)
       also spelled J Y I K; a bare I is still the imaginary unit
+  LegendreP(a, b, x) for x > 1 and non-integer a, b (arbitrary precision)
   (sin/asin/... also accept the long names sinh->asinh etc.)
   log[b](x) is the logarithm base b: log[10](100) -> 2
   ilog[b](x) is the integer logarithm: ilog[3](10) -> 2
@@ -557,6 +558,10 @@ Notes
   Digits := n changes the default precision used by evalf (kernelopts(maxdigits)
     reports the largest accepted value, 100000)
   evalf(Int(f, x=a..b)) and evalf(Sum(f, x=a..b)) evaluate numerically
+  fdiff(f(x), x=a) differentiates numerically; repeated variables, lists and
+    argument positions work: fdiff(BesselJ, [1], [a,b]) is D[1](BesselJ)(a,b)
+    workprec = n raises the working precision by the rounded n-1 share of
+    Digits (n > 1); Maple proc bodies are not parsed
   evalhf/fcnlist lists the functions handled directly by hardware-float evalhf
   logarithms follow Maple's branch onto the complex plane: ln(-1) -> I*pi,
     ln(3+4*I) -> 1.609437912+0.927295218*I, log10(-1) -> 1.364376354*I

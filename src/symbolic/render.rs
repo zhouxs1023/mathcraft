@@ -262,6 +262,19 @@ pub fn raw_render(term: &Term, digits: usize) -> String {
             if name == "__string" && let [Term::Var(text)] = args.as_slice() {
                 return format!("\"{text}\"");
             }
+            // A numerical derivative keeps the user's spelling when it cannot
+            // be evaluated (for example when a point is still symbolic).
+            if name == "__fdiff"
+                && let Some(Term::Call(list_name, written)) = args.last()
+                && list_name == "list"
+            {
+                let inner = written
+                    .iter()
+                    .map(|arg| raw_at(arg, 0, digits))
+                    .collect::<Vec<_>>()
+                    .join(", ");
+                return format!("fdiff({inner})");
+            }
             // `=` is a function node but reads as an infix operator.
             if name == "eq" && args.len() == 2 {
                 format!(

@@ -627,6 +627,66 @@ fn diff_takes_derivatives_like_maple() {
 }
 
 #[test]
+fn fdiff_computes_numerical_derivatives_like_maple() {
+    // The basic calling sequences, with and without the redundant variable.
+    assert_eq!(eval("fdiff(cos(x), x=1)"), "-0.8414709848");
+    assert_eq!(eval("fdiff(cos(x), x, x=1)"), "-0.8414709848");
+    assert_eq!(eval("fdiff(x^2*y, [x,y], [x=2,y=3])"), "4.000000000");
+    // Special functions: the order can be the differentiated variable, and a
+    // bare procedure name takes its argument positions from the point list.
+    assert_eq!(eval("fdiff(BesselJ(a,1/2), a=1/3)"), "-0.8196217810");
+    assert_eq!(eval("fdiff(BesselJ, [1], [1/3,1/2])"), "-0.8196217810");
+    // Maple's cut-branch LegendreP and a repeated mixed derivative.
+    assert_eq!(
+        eval("fdiff(LegendreP(a,b,x), [a,a,b,b], [a=1/2,b=3/2,x=7/5])"),
+        "-3.553866479"
+    );
+    // The help page's three translations to evalf all reach the same path.
+    assert_eq!(
+        eval("evalf(eval(diff(BesselJ(a,1/2), a), a=1/3))"),
+        "-0.8196217810"
+    );
+    assert_eq!(
+        eval("evalf(Eval(Diff(BesselJ(a,1/2), a), a=1/3))"),
+        "-0.8196217810"
+    );
+    assert_eq!(
+        eval("evalf(Eval(Diff(BesselJ(a,1/2), a), a=1/3), 20)"),
+        "-0.81962178099971884385"
+    );
+    assert_eq!(eval("evalf(D[1](BesselJ)(1/3,1/2))"), "-0.8196217810");
+    assert_eq!(
+        eval("D[1,1,2,2](LegendreP)(1/2,3/2,7/5)"),
+        "-3.553866479"
+    );
+}
+
+#[test]
+fn fdiff_workprec_controls_the_working_precision() {
+    // A rapidly changing polynomial near a large evaluation point: the
+    // default loses digits to cancellation, and workprec buys them back.
+    assert_eq!(
+        eval("fdiff(9000*x^5+1, x=500000000/3)"),
+        "3.47200000 * 10^37"
+    );
+    assert_eq!(
+        eval("fdiff(9000*x^5+1, x=500000000/3, workprec=1.1)"),
+        "3.472220000 * 10^37"
+    );
+    assert_eq!(
+        eval("fdiff(9000*x^5+1, x=500000000/3, workprec=1.3)"),
+        "3.472222200 * 10^37"
+    );
+    assert_eq!(
+        eval("fdiff(9000*x^5+1, x=500000000/3, workprec=1.5)"),
+        "3.472222222 * 10^37"
+    );
+    // Assigned functions and points are resolved before fdiff sees them.
+    let output = run("f := 9000*x^5+1\na := 500000000/3\nfdiff(f, x=a)\n:quit\n");
+    assert_eq!(output.last().map(String::as_str), Some("3.47200000 * 10^37"));
+}
+
+#[test]
 fn solve_reads_degrees_up_to_two() {
     assert_eq!(eval("solve(x=5, x)"), "5");
     assert_eq!(eval("solve(2*x-10=0, x)"), "5");
