@@ -181,6 +181,38 @@ fn generator_bound(term: &Term, digits: usize) -> String {
     raw_render(term, digits)
 }
 
+/// Prints an `fsolve` float with Maple's ten significant digits. Unlike the
+/// shortest `f64` spelling, this keeps a trailing zero (`-6.017327250`).
+fn fsolve_float_text(value: f64, digits: usize) -> String {
+    if !value.is_finite() {
+        return format_float(value, digits);
+    }
+    if value == 0.0 {
+        return "0.".to_owned();
+    }
+    let significant = digits.min(10).max(1);
+    let exponent = value.abs().log10().floor() as i32;
+    let decimals = (significant as i32 - 1 - exponent).max(0) as usize;
+    format!("{value:.decimals$}")
+}
+
+/// Reads either a raw float or the `fsolve` float marker.
+fn fsolve_float_value(term: &Term) -> Option<f64> {
+    match term {
+        Term::Num(Value::Float(value)) => Some(*value),
+        Term::Call(name, args) if name == "__fsolve_float" => match args.first()? {
+            Term::Num(Value::Float(value)) => Some(*value),
+            _ => None,
+        },
+        _ => None,
+    }
+}
+
+fn fsolve_component_text(term: &Term, digits: usize) -> Option<String> {
+    let value = fsolve_float_value(term)?;
+    Some(fsolve_float_text(value, digits))
+}
+
 /// Structural printer for an already normalised term.
 pub fn raw_render(term: &Term, digits: usize) -> String {
     // A `alias(name = value)` binding keeps its short name on the way out.
@@ -253,6 +285,32 @@ pub fn raw_render(term: &Term, digits: usize) -> String {
                     .map(|argument| raw_at(argument, 0, digits))
                     .collect::<Vec<_>>()
                     .join(", ");
+            }
+            // `fsolve` keeps Maple's `0.` spelling for a zero float root.
+            if name == "__fsolve_zero" {
+                return "0.".to_owned();
+            }
+            // Other `fsolve` floats keep ten significant digits even when the
+            // shortest `f64` spelling would drop a trailing zero.
+            if name == "__fsolve_float" && args.len() == 1 {
+                return fsolve_component_text(&args[0], digits)
+                    .unwrap_or_else(|| raw_at(&args[0], 0, digits));
+            }
+            // A complex root from `fsolve(..., complex)` uses Maple's spacing
+            // and omits the multiplication star before `I`.
+            if name == "__fsolve_complex" && args.len() == 2 {
+                let (Some(im), Some(re_text)) = (
+                    fsolve_float_value(&args[1]),
+                    fsolve_component_text(&args[0], digits),
+                ) else {
+                    return raw_at(term, 0, digits);
+                };
+                let im_text = fsolve_float_text(im.abs(), digits);
+                return if im < 0.0 {
+                    format!("{re_text} - {im_text} I")
+                } else {
+                    format!("{re_text} + {im_text} I")
+                };
             }
             // An unevaluated name keeps its quotes so it reads back as itself.
             if name == "uneval" && args.len() == 1 && matches!(args.first(), Some(Term::Var(_))) {

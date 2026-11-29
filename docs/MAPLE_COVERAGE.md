@@ -89,7 +89,7 @@ Anything exported only from `src/symbolic/mod.rs` and not referenced by those th
 |---|---|---|---|
 | `solve` | ⚠️ | Single polynomial equations up to degree 2; square linear systems with exact rational coefficients | No higher-degree solving, no `RootOf`, no inequalities, no symbolic-coefficient systems, no assumptions |
 | `roots` | ⚠️ | Exact `[[root, multiplicity], ...]` for a univariate polynomial: rational roots by the rational-root theorem, quadratic factors solved over `sqrt`/`I`/quadratic `RootOf` extensions (a single generator, or a list/set of them), constant roots of symbolic-coefficient polynomials; the answer is sorted by numeric value | No roots of irreducible cubics or higher, no general algebraic number fields, and roots that depend on a parameter are ignored |
-| `fsolve` | ⚠️ | Bisection on a supplied interval `a..b` | Requires a bracketing interval; no starting point, multiple roots, complex roots, or option handling |
+| `fsolve` | ⚠️ | All real roots of a univariate polynomial, non-bracketed transcendental roots, real systems, `complex` option, supplied intervals in either documented call shape, and user procedures as the first argument | Newton iteration uses `f64` sampling, so only about ten digits are reliable; branch selection for transcendental systems is heuristic |
 | `dsolve` | ⚠️ | `y'=f(x)`, separable `y'=f(x)y`, first-order linear `y'+P(x)y=Q(x)`; simple initial conditions | No numeric solving, no higher-order ODEs, systems, or PDEs |
 | `rsolve` | ⚠️ | First- and second-order constant-coefficient recurrences, repeated roots, constant forcing, initial conditions; Binet's formula keeps its quadratic surd exact | No variable coefficients, order > 2, nonconstant forcing, or general systems; unsupported calls stay unevaluated |
 | `isolve` | ⚠️ | Linear Diophantine families, unique linear systems, and finitely bounded linear inequalities; uses `_Z1`, `_Z2` or supplied parameter names; `NULL` for no integer solutions | Nonlinear and unbounded families, homogeneous parametrizations, and general systems stay unevaluated |
@@ -460,7 +460,7 @@ These are the most important compatibility issues to fix or document.
 - [x] **Assumptions (partial)**: `assume`, `forget`, `is`, `coulditbe`, `assuming`, and assumption-aware `simplify` are wired. Still missing: ranges/intervals, `about`, and assumption-aware `solve`/`limit`.
 - [ ] **General `solve`**: degree > 2, symbolic coefficients, inequalities, systems with nonlinear equations, `RootOf`.
 - [ ] **`rsolve`**: general characteristic-root and variable-coefficient recurrences (first/second-order constant coefficients are now supported).
-- [ ] **`fsolve`**: starting points, multiple roots, complex roots, options, non-bracketed solving.
+- [ ] **`fsolve`**: arbitrary precision, guaranteed branch selection for transcendental systems, and full option/starting-point handling.
 - [ ] **`int`**: integration by parts, substitution, trig integrals, general partial fractions, symbolic definite bounds, special-function integrals.
 - [ ] **`dsolve`**: numeric solving, higher-order ODEs, ODE systems, `pdsolve`.
 - [ ] **`series`/`asympt`**: order-carrying series, Laurent/Puiseux series, asymptotic expansions.
@@ -512,7 +512,7 @@ These are the most important compatibility issues to fix or document.
 6. **`series`/`taylor` do not carry an order term.** They return ordinary truncated polynomials, not Maple `series` objects.
 7. **`dsolve(..., numeric)` is explicitly unsupported.**
 8. **`solve` intentionally leaves degree > 2 unevaluated.** The test suite asserts this behavior.
-9. **`fsolve` requires a sign-changing bracket.** It cannot find roots from a single starting point or handle multiple/complex roots.
+9. **`fsolve` is a ten-digit `f64` solver.** It scans polynomials for all real roots, uses Newton iteration elsewhere (including complex roots and systems), and accepts both `fsolve(eq, x=a..b)` and `fsolve(eq, x, a..b)`, but its branch choice is not symbolic.
 10. **`limit` is numeric sampling.** It can misclassify oscillatory limits, limits with parameters, and some one-sided cases.
 11. **`sum` and `product` are pattern-based.** They handle only `i`, `i^2`, `i^3`, and constants.
 12. **`convert` silently returns the input for unknown forms.** There is no diagnostic.

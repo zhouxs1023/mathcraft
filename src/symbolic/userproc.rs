@@ -53,6 +53,18 @@ pub fn call(name: &str, args: &[Term]) -> Option<Term> {
     Some(procedure.invoke(args))
 }
 
+/// The formal parameters of a registered procedure. Commands such as `fsolve`
+/// use these to call a user procedure with free symbols as arguments.
+#[must_use]
+pub fn parameters(name: &str) -> Option<Vec<String>> {
+    REGISTRY.with(|registry| {
+        registry
+            .borrow()
+            .get(name)
+            .map(|procedure| procedure.params.clone())
+    })
+}
+
 /// Evaluates a quoted call such as `'f'(x)`.
 ///
 /// Maple uses this spelling to bypass `f` itself and reach its `evalf`

@@ -1348,8 +1348,7 @@ Total: **1904** functions in **21** folders.
 - `fn root_of(expr: &Term, var: &str) -> Term` (line 584)
 - `fn close_enough(a: &Value, b: &Value) -> bool` (line 591)
 - `fn fits(predicted: &Value, actual: &Value) -> bool` (line 598)
-- `fn fsolve(children: &[Term]) -> Option<Term>` (line 616)
-- `fn fsolve_solve(eq: &Term, var: &str, range: &Term) -> Option<Term>` (line 648)
+- `fsolve` is dispatched here but implemented in `symbolic/fsolve.rs`.
 - `fn dsolve(children: &[Term]) -> Option<Term>` (line 726)
 - `fn is_derivative_eq(term: &Term) -> bool` (line 880)
 - `fn contains_dep_call(term: &Term, dep_name: &str) -> bool` (line 896)
@@ -1660,6 +1659,15 @@ Total: **1904** functions in **21** folders.
 - `const fn gcd(mut a: u128, mut b: u128) -> u128` (line 1043)
 - `fn lcm(a: u128, b: u128) -> Option<u128>` (line 1052)
 - `fn product(factors: Vec<Term>) -> Term` (line 1059)
+
+### `symbolic/fsolve.rs`
+
+- `pub fn solve(children: &[Term]) -> Option<Term>` — command dispatcher
+- `fn request(children: &[Term]) -> Option<Request>` — equations, unknowns, intervals, `complex`, and user procedures
+- `fn solve_single(request: &Request) -> Option<Term>` — polynomial scan, transcendental search, complex fallback
+- `fn solve_system(request: &Request) -> Option<Term>` — Newton iteration with a numerical Jacobian
+- `fn newton(...)` — damped Newton step with backtracking
+- `fn complex_root(...)` — complex Newton search for `ln(v)=v^2`-style equations
 
 ### `symbolic/identity.rs`
 

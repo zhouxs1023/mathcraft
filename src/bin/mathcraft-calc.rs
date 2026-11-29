@@ -596,6 +596,32 @@ fn help_topic(src: &str) -> Option<&'static str> {
 // Environment + driver
 // ===========================================================================
 
+/// Registers an inline procedure used as `fsolve`'s first argument and rewrites
+/// the call to mention it by name. The expression parser has no statement
+/// grammar, so `fsolve(proc(t) ... end proc, complex)` must be lifted before
+/// parsing in the same way a named `p := proc(t) ...` assignment is.
+fn lift_fsolve_procedure(src: &str) -> Option<String> {
+    let trimmed = src.trim();
+    let rest = trimmed.strip_prefix("fsolve(")?;
+    if !rest.trim_start().starts_with("proc") {
+        return None;
+    }
+    let start = rest.find("proc")?;
+    let end = rest.find("end proc")? + "end proc".len();
+    if end < start {
+        return None;
+    }
+    let source = &rest[start..end];
+    let tail = rest[end..].trim_start();
+    if !tail.starts_with(',') {
+        return None;
+    }
+    let procedure = userproc::Procedure::parse(source)?;
+    userproc::define("__fsolve_inline_proc", procedure);
+    // `tail` already contains the call's closing parenthesis.
+    Some(format!("fsolve(__fsolve_inline_proc{tail}"))
+}
+
 /// Session state: assigned variables and display precision.
 struct Env {
     vars: HashMap<String, Term>,
@@ -665,6 +691,8 @@ impl Env {
         if help_topic(src).is_some() {
             return Prepared::Done(Ok(render(&evalhf::fcnlist(), self.digits)));
         }
+        let rewritten = lift_fsolve_procedure(src);
+        let src = rewritten.as_deref().unwrap_or(src);
         let assignment = split_assignment(src);
         // `evalf/...` hooks and `proc` bodies are not ordinary expressions:
         // keep the definition in the procedure registry before the expression

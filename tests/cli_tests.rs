@@ -4270,3 +4270,36 @@ fn algcurves_other_commands_stay_unevaluated() {
         "algcurves(puiseux, y^2-x^3, x, y)"
     );
 }
+#[test]
+fn fsolve_matches_the_maple_examples() {
+    let input = "\
+fsolve(2*x^5-11*x^4-7*x^3+12*x^2-4*x=0)
+fsolve({3*x^4*y^2=17, x^3*y-5*x*y^2-2*y=1})
+fsolve(tan(sin(x))=1)
+fsolve({sin(x+y)-exp(x)*y=0, x^2-y=2})
+fsolve(ln(v)=v^2)
+fsolve(ln(v)-v^2, v, complex)
+p := proc(t) options operator, arrow; ln(t)-t^2 end proc:
+fsolve(p, complex)
+fsolve(proc (t) options operator, arrow; ln(t)-t^2 end proc, complex)
+fsolve(cos(x)=x, x=0..1)
+fsolve(cos(x)=x, x, 0..1)
+:quit
+";
+    assert_eq!(
+        run(input),
+        vec![
+            "-1.334383488, 0., 5.929222024",
+            "{x=2.118203038, y=0.5305528603}",
+            "0.9033391108",
+            "{x=-6.017327250, y=34.20822723}",
+            "0.6143632454 - 0.6810654878 I",
+            "0.6143632454 - 0.6810654878 I",
+            "p := proc(t) options operator, arrow; ln(t)-t^2 end proc:",
+            "0.6143632454 - 0.6810654878 I",
+            "0.6143632454 - 0.6810654878 I",
+            "0.7390851332",
+            "0.7390851332",
+        ]
+    );
+}

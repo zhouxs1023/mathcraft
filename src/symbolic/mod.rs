@@ -38,6 +38,7 @@ pub mod convert;
 pub mod diff;
 pub mod evalhf;
 pub mod expand;
+pub mod fsolve;
 pub mod extrema;
 pub mod factor;
 pub mod factors;

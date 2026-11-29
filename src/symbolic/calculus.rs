@@ -1046,106 +1046,11 @@ fn fits(predicted: &Value, actual: &Value) -> bool {
 // fsolve
 // ---------------------------------------------------------------------------
 
-/// `fsolve(eq, x, a..b)` — a floating-point root of `eq` in the interval
-/// `[a, b]`, found by bisection on `lhs - rhs`. Returns `None` when no sign
-/// change is detected (or the interval is degenerate).
-///
-/// Maple also allows the variable and range to be combined in one argument:
-/// `fsolve(eq, x=a..b)`.  Both call shapes are accepted.
+/// `fsolve(equations, variables, options)` — floating-point roots of equations,
+/// expressions or systems. Numeric sampling and Newton iteration live in the
+/// dedicated module; this command only forwards the lowered arguments.
 fn fsolve(children: &[Term]) -> Option<Term> {
-    // `fsolve(eq, var, a..b)` — three arguments.
-    if children.len() == 3 {
-        let eq = &children[0];
-        let var = match &children[1] {
-            Term::Var(name) => name.clone(),
-            _ => return None,
-        };
-        let range = match &children[2] {
-            Term::Call(name, args) if name == "eq" && args.len() == 2 => &args[1],
-            _ => return None,
-        };
-        return fsolve_solve(eq, &var, range);
-    }
-    // `fsolve(eq, var=a..b)` — variable and range combined in one equation.
-    if children.len() == 2 {
-        let eq = &children[0];
-        let binding = match &children[1] {
-            Term::Call(name, args) if name == "eq" && args.len() == 2 => args,
-            _ => return None,
-        };
-        let var = match &binding[0] {
-            Term::Var(name) => name.clone(),
-            _ => return None,
-        };
-        let range = &binding[1];
-        return fsolve_solve(eq, &var, range);
-    }
-    None
-}
-
-/// Shared bisection logic for `fsolve`.
-fn fsolve_solve(eq: &Term, var: &str, range: &Term) -> Option<Term> {
-    let (lo, hi) = match range {
-        Term::Call(name, args) if name == ".." && args.len() == 2 => {
-            let a = value_of(&args[0])?.to_f64();
-            let b = value_of(&args[1])?.to_f64();
-            if !a.is_finite() || !b.is_finite() || a == b {
-                return None;
-            }
-            (a.min(b), a.max(b))
-        }
-        _ => return None,
-    };
-
-    // f(x) = lhs - rhs, read from the equation node.
-    let f = match eq {
-        Term::Call(name, args) if name == "eq" && args.len() == 2 => {
-            Term::Op(OpKind::Sub, vec![args[0].clone(), args[1].clone()])
-        }
-        _ => return None,
-    };
-
-    let eval = |at: f64| -> Option<f64> {
-        let point = Term::Num(Value::from_f64(at));
-        let subbed = substitute(&f, var, &point);
-        value_of(&subbed).map(Value::to_f64)
-    };
-
-    let flo = eval(lo)?;
-    let fhi = eval(hi)?;
-    if flo.is_nan() || fhi.is_nan() {
-        return None;
-    }
-    // Exact hit on an endpoint.
-    if flo == 0.0 {
-        return Some(Term::Num(Value::from_f64(lo)));
-    }
-    if fhi == 0.0 {
-        return Some(Term::Num(Value::from_f64(hi)));
-    }
-    // No sign change: bisection cannot bracket a root.
-    if flo.signum() == fhi.signum() {
-        return None;
-    }
-
-    // Bisection: 200 iterations is more than enough for f64 resolution.
-    let mut a = lo;
-    let mut b = hi;
-    let mut fa = flo;
-    for _ in 0..200 {
-        let mid = (a + b) / 2.0;
-        let fm = eval(mid)?;
-        if fm == 0.0 || (b - a).abs() <= 1e-14 * (1.0 + mid.abs()) {
-            return Some(Term::Num(Value::from_f64(mid)));
-        }
-        if fa.signum() == fm.signum() {
-            a = mid;
-            fa = fm;
-        } else {
-            b = mid;
-        }
-    }
-    Some(Term::Num(Value::from_f64((a + b) / 2.0)))
+    crate::symbolic::fsolve::solve(children)
 }
 
 // ---------------------------------------------------------------------------
