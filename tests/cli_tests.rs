@@ -687,6 +687,30 @@ fn fdiff_workprec_controls_the_working_precision() {
 }
 
 #[test]
+fn evalf_calls_user_defined_function_hooks() {
+    let output = run(
+        "NewFunction := proc(x) local s; if type(x,'complex'('float')) then s := evalf('NewFunction'(x)); if type(s,'complex'('float')) then return s; end if; end if; return 2*x; end proc:\n`evalf/NewFunction` := proc(xx) local x; x := evalf(xx); if not type(x, 'complex'('float')) then return 'NewFunction'(x); end if; return 2.01*x; end proc:\nevalf(NewFunction(Pi))\n`evalf/NewFunction`(Pi)\nevalf('NewFunction'(Pi))\nNewFunction(3)\nNewFunction(3.0)\n:quit\n",
+    );
+    let answers = &output[output.len() - 5..];
+    assert_eq!(answers[0], "6.283185308");
+    assert_eq!(answers[1], "6.314601235");
+    assert_eq!(answers[2], "6.314601235");
+    assert_eq!(answers[3], "6");
+    assert_eq!(answers[4], "6.030");
+}
+
+#[test]
+fn evalf_calls_user_defined_constant_hooks() {
+    let output = run(
+        "`evalf/constant/K` := proc() Pi/7 end proc\nevalf(K)\nevalf(K+1)\nevalf(K, 20)\n:quit\n",
+    );
+    let answers = &output[output.len() - 3..];
+    assert_eq!(answers[0], "0.4487989506");
+    assert_eq!(answers[1], "1.448798951");
+    assert_eq!(answers[2], "0.4487989505128276055");
+}
+
+#[test]
 fn solve_reads_degrees_up_to_two() {
     assert_eq!(eval("solve(x=5, x)"), "5");
     assert_eq!(eval("solve(2*x-10=0, x)"), "5");

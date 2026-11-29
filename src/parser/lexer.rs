@@ -41,11 +41,25 @@ pub fn parse_char(c: char) -> impl Fn(&str) -> IResult<&str, char, nom::error::E
 
 /// Parses an identifier (starts with an alphabetic character or `_`, followed by alphanumeric or `_`).
 ///
+/// Maple also allows a backtick-delimited name, which is how names containing
+/// punctuation such as `` `evalf/constant/K` `` are spelled.  The returned
+/// slice is the *contents* of the name, without the backticks.
+///
 /// # Errors
 ///
-/// Returns `nom::Err::Error` if the input does not start with a valid
-/// identifier character (`[a-zA-Z_][a-zA-Z0-9_]*`).
+/// Returns `nom::Err::Error` if the input is neither a valid bare identifier
+/// (`[a-zA-Z_][a-zA-Z0-9_]*`) nor a closed backtick-delimited name.
 pub fn parse_identifier(input: &str) -> IResult<&str, &str, nom::error::Error<&str>> {
+    if let Some(rest) = input.strip_prefix('`') {
+        if let Some(end) = rest.find('`') {
+            let (name, remaining) = rest.split_at(end);
+            return Ok((&remaining[1..], name));
+        }
+        return Err(nom::Err::Error(nom::error::Error::new(
+            input,
+            nom::error::ErrorKind::TakeUntil,
+        )));
+    }
     recognize(pair(
         alt((alpha1, tag("_"))),
         many0_count(alt((alphanumeric1, tag("_")))),

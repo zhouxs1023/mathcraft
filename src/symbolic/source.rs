@@ -53,6 +53,9 @@ pub enum Kind {
     Ident,
     /// A double-quoted string literal, with the quotes removed from `text`.
     String,
+    /// A backtick-delimited Maple name, with the backticks removed from
+    /// `text`; names such as `` `evalf/constant/K` `` need this spelling.
+    Quoted,
     /// A single-character operator: `+ - * / ^ % !`.
     Op,
     /// An opening parenthesis.
@@ -97,6 +100,26 @@ pub fn tokenize(src: &str) -> Vec<Token> {
                 text: name.to_owned(),
             });
             i += 1;
+            continue;
+        }
+
+        // A backtick-delimited name is one token: punctuation inside it is part
+        // of the identifier, so `` `evalf/constant/K` `` must not be split into
+        // an identifier, a `/` and another identifier.
+        if c == '`' {
+            let start = i + 1;
+            i += 1;
+            while i < chars.len() && chars[i] != '`' {
+                i += 1;
+            }
+            let text: String = chars[start..i].iter().collect();
+            if i < chars.len() {
+                i += 1;
+            }
+            tokens.push(Token {
+                kind: Kind::Quoted,
+                text,
+            });
             continue;
         }
 
@@ -208,6 +231,21 @@ pub fn to_source(src: &str) -> String {
     while i < tokens.len() {
         let token = &tokens[i];
         if skip[i] {
+            i += 1;
+            continue;
+        }
+
+        // A backtick name is already a complete parser atom; keep the delimiters
+        // so the parser reads punctuation inside it as part of the name.
+        if token.kind == Kind::Quoted {
+            if needs_star(previous, Kind::Quoted) {
+                out.push('*');
+            }
+            out.push('`');
+            out.push_str(&token.text);
+            out.push('`');
+            previous = Some(Kind::Quoted);
+            after_keyword = false;
             i += 1;
             continue;
         }
@@ -423,17 +461,17 @@ pub const fn needs_star(previous: Option<Kind>, current: Kind) -> bool {
     };
     let ends_value = matches!(
         previous,
-        Kind::Number | Kind::Ident | Kind::String | Kind::RParen
+        Kind::Number | Kind::Ident | Kind::String | Kind::Quoted | Kind::RParen
     );
     if !ends_value {
         return false;
     }
     match current {
-        Kind::Number | Kind::Ident | Kind::String => true,
+        Kind::Number | Kind::Ident | Kind::String | Kind::Quoted => true,
         // An identifier before `(` is an ordinary call, and a closing `)` is
         // a chained call such as `D[1](f)(x)`; both are parsed as applications
         // instead of implicit products. A number still needs `3(4+5)`.
-        Kind::LParen => !matches!(previous, Kind::Ident | Kind::RParen),
+        Kind::LParen => !matches!(previous, Kind::Ident | Kind::Quoted | Kind::RParen),
         _ => false,
     }
 }

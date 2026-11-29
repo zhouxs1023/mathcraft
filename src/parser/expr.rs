@@ -325,13 +325,16 @@ fn parse_atom<'a>(
 
     // 2b. Maple's unevaluated name: `'t'`. Only a bare name is quoted; the
     // result stays a call so commands such as `coeffs` can read the name
-    // without the session resolving it first.
+    // without the session resolving it first. A following `(...)` is still a
+    // call, as in `'NewFunction'(x)`, so the quotes can suppress the normal
+    // definition and reach the `evalf` subroutine instead.
     if let Ok((rem, _)) = ws(parse_char('\''))(input) {
         let (rem, name) = ws(parse_identifier)(rem)?;
         let (rem, _) = ws(parse_char('\''))(rem)?;
         let variable = builder.variable(name);
         let uneval = builder.intern_function("uneval");
-        return Ok((rem, builder.function_call(uneval, &[variable])));
+        let node = builder.function_call(uneval, &[variable]);
+        return parse_postfix_calls(node, rem, builder, depth);
     }
 
     // 3. Numeric constant.
@@ -734,13 +737,16 @@ fn parse_atom_with_table<'a>(
 
     // 2a. Maple's unevaluated name: `'t'`. Only a bare name is quoted; the
     // result stays a call so commands such as `coeffs` can read the name
-    // without the session resolving it first.
+    // without the session resolving it first. A following `(...)` is still a
+    // call, as in `'NewFunction'(x)`, so the quotes can suppress the normal
+    // definition and reach the `evalf` subroutine instead.
     if let Ok((rem, _)) = ws(parse_char('\''))(input) {
         let (rem, name) = ws(parse_identifier)(rem)?;
         let (rem, _) = ws(parse_char('\''))(rem)?;
         let variable = builder.variable(name);
         let uneval = builder.intern_function("uneval");
-        return Ok((rem, builder.function_call(uneval, &[variable])));
+        let node = builder.function_call(uneval, &[variable]);
+        return parse_postfix_calls(node, rem, builder, depth);
     }
 
     // 2b. User-registered prefix unary operators (e.g. "!", "~", "not").

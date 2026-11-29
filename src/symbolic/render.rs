@@ -258,6 +258,18 @@ pub fn raw_render(term: &Term, digits: usize) -> String {
             if name == "uneval" && args.len() == 1 && matches!(args.first(), Some(Term::Var(_))) {
                 return format!("'{}'", raw_at(&args[0], PREC_ATOM, digits));
             }
+            // A quoted call whose `evalf` hook was not installed still reads
+            // back the way the user wrote it: `'f'(x)`.
+            if name == "__quoted_call"
+                && let Some((Term::Var(function), arguments)) = args.split_first()
+            {
+                let inner = arguments
+                    .iter()
+                    .map(|argument| raw_at(argument, 0, digits))
+                    .collect::<Vec<_>>()
+                    .join(", ");
+                return format!("'{function}'({inner})");
+            }
             // A string literal prints the way it was typed.
             if name == "__string" && let [Term::Var(text)] = args.as_slice() {
                 return format!("\"{text}\"");

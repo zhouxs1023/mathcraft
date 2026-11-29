@@ -162,6 +162,21 @@ pub fn command(name: &str, children: &[Term]) -> Option<Term> {
         "AFactor" => afactor_command(children),
         "evala" => evala_command(children),
         "value" => value_command(children),
+        "__quoted_call" => quoted_call_command(children),
+        // User procedures are installed by `name := proc(...) ... end proc`
+        // and stand in for built-in calls of the same name.
+        _ if crate::symbolic::userproc::is_defined(name) => {
+            let Some(term) = crate::symbolic::userproc::call(name, children) else {
+                return None;
+            };
+            // A direct `evalf/f`(args) call asks for a numerical answer at the
+            // session precision, just as `evalf('f'(args))` does.
+            if name.starts_with("evalf/") {
+                Some(Term::Call("evalf".to_owned(), vec![term]))
+            } else {
+                Some(term)
+            }
+        }
         _ if packages::handles(name) => packages::command(name, children),
         _ => None,
     }
@@ -205,6 +220,16 @@ fn boolean_term(value: bool) -> Term {
 /// `evalf[n](expr)` reaches here with `n` moved to the second argument by the
 /// parser. Everything else is left for the arbitrary-precision evaluator.
 fn evalf_command(children: &[Term]) -> Option<Term> {
+    // A user constant contributes its `evalf/constant/K` value wherever it
+    // appears in an `evalf` request. Keeping the `evalf` wrapper preserves an
+    // explicit digit count such as `evalf[20](K)`.
+    if let Some(Term::Var(name)) = children.first()
+        && let Some(value) = crate::symbolic::userproc::constant_hook(name)
+    {
+        let mut wrapped = vec![value];
+        wrapped.extend(children[1..].iter().cloned());
+        return Some(Term::Call("evalf".to_owned(), wrapped));
+    }
     // `evalf(Eval(Diff(f, x), x=a))` is another spelling of the same
     // translation. Lowercase `eval` has already been rewritten above. This
     // must run before the two-argument digit check: `evalf(expr)` has only one
@@ -3185,6 +3210,23 @@ fn positional_fdiff(
 /// other chained call is ordinary multiplication (`(1+2)(3+4)`).
 fn apply_command(children: &[Term]) -> Option<Term> {
     let (operator, points) = children.split_first()?;
+    // `'f'(x)` is a call whose name was protected from resolution by unevaluation
+    // quotes. Maple uses it to reach `evalf/f` instead of the ordinary `f`.
+    if let Term::Call(quote, args) = operator
+        && quote == "uneval"
+        && let [Term::Var(name)] = args.as_slice()
+        && !points.is_empty()
+    {
+        // Resolve here, while lowering: a hook that was installed in the
+        // session must be reached even when the quoted call is nested inside an
+        // `evalf` or another procedure body. Without a hook, keep the quoted
+        // call marked so the printer can show `'f'(x)`.
+        return crate::symbolic::userproc::quoted_call(name, points).or_else(|| {
+            let mut quoted = vec![Term::Var(name.clone())];
+            quoted.extend(points.iter().cloned());
+            Some(Term::Call("__quoted_call".to_owned(), quoted))
+        });
+    }
     if let Term::Call(name, dargs) = operator
         && name == "D"
         && dargs.len() >= 2
@@ -3238,6 +3280,15 @@ fn apply_command(children: &[Term]) -> Option<Term> {
     let mut factors = vec![operator.clone()];
     factors.extend(points.iter().cloned());
     Some(Term::Op(OpKind::Mul, factors))
+}
+
+/// Resolves `'f'(args)` to the user's `evalf/f` subroutine when one exists.
+/// Without a hook the marked call survives so the printer can show the quotes.
+fn quoted_call_command(children: &[Term]) -> Option<Term> {
+    let (Term::Var(name), args) = children.split_first()? else {
+        return None;
+    };
+    crate::symbolic::userproc::quoted_call(name, args)
 }
 
 // ---------------------------------------------------------------------------

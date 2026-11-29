@@ -80,7 +80,10 @@ pub(super) fn derivative(args: &[Term], outer: &Calc) -> Option<Result<Cx, HpErr
             .saturating_add(extra)
             .max(1)
             .min(MAX_DIGITS);
-        let calc = Calc::new(u64::try_from(working_digits).unwrap_or(u64::MAX));
+        let calc = Calc::new(
+            u64::try_from(working_digits).unwrap_or(u64::MAX),
+            working_digits,
+        );
 
         // Evaluate the point values at the working precision, never through a
         // literal `Value::Float`.

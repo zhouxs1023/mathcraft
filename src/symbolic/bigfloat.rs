@@ -343,24 +343,52 @@ fn evaluate(term: &Term, digits: usize) -> Result<Cx, HpError> {
     let precision = u64::try_from(digits)
         .unwrap_or(u64::MAX)
         .saturating_add(GUARD);
-    let calc = Calc::new(precision);
+    let calc = Calc::new(precision, digits);
     eval(term, &calc, &[])
 }
 
 /// Decimal arithmetic with a fixed working precision.
+///
+/// `digits` is the precision Maple asked the user for; `precision` carries the
+/// guard digits used internally. Keeping both lets a nested `evalf` round at
+/// the point Maple would round its software float, instead of only at print
+/// time.
 struct Calc {
     precision: u64,
+    digits: usize,
+    /// Whether constants are rounded as soon as they are read. Maple does
+    /// this inside `evalf`, but plain display of a symbolic product such as
+    /// `2*Pi` keeps the higher-precision value.
+    round_constants: bool,
     context: Context,
 }
 
 impl Calc {
-    fn new(precision: u64) -> Self {
+    fn new(precision: u64, digits: usize) -> Self {
+        Self::with_round_constants(precision, digits, false)
+    }
+
+    fn with_round_constants(precision: u64, digits: usize, round_constants: bool) -> Self {
         let context = Context::default()
             .with_prec(precision)
             .map_or_else(Context::default, |c| {
                 c.with_rounding_mode(RoundingMode::HalfEven)
             });
-        Self { precision, context }
+        Self {
+            precision,
+            digits,
+            round_constants,
+            context,
+        }
+    }
+
+    /// The working context for a nested `evalf`: its own digit count and the
+    /// premature rounding of constants Maple performs there.
+    fn for_evalf(&self, digits: usize) -> Self {
+        let precision = u64::try_from(digits)
+            .unwrap_or(u64::MAX)
+            .saturating_add(GUARD);
+        Self::with_round_constants(precision, digits, true)
     }
 
     fn add(&self, a: &BigDecimal, b: &BigDecimal) -> BigDecimal {
@@ -793,13 +821,30 @@ fn exact_rational(term: &Term) -> Option<Rat> {
 fn eval(term: &Term, calc: &Calc, bindings: Bindings<'_>) -> Result<Cx, HpError> {
     match term {
         Term::Num(value) => number_cx(*value, calc),
-        Term::Const(name) => constant_cx(name, calc),
-        Term::Var(name) => bindings
-            .iter()
-            .rev()
-            .find(|(bound, _)| bound == name)
-            .map(|(_, value)| value.clone())
-            .ok_or(HpError::Free),
+        Term::Const(name) => {
+            let value = constant_cx(name, calc)?;
+            // Inside `evalf` a constant is committed to a software float as
+            // soon as it is read: `evalf(2*Pi)` uses 2*3.141592654 and gives
+            // 6.283185308. Plain `2*Pi` keeps the higher-precision value.
+            Ok(if calc.round_constants {
+                round_cx(&value, calc.digits)
+            } else {
+                value
+            })
+        }
+        Term::Var(name) => {
+            if let Some((_, value)) = bindings.iter().rev().find(|(bound, _)| bound == name) {
+                return Ok(value.clone());
+            }
+            // A free symbol can still be a user constant: `evalf(K)` invokes
+            // `evalf/constant/K`, and so does every occurrence of `K` in a
+            // larger expression. Evaluate the hook at the same working
+            // precision as the surrounding computation.
+            if let Some(hook) = crate::symbolic::userproc::constant_hook(name) {
+                return eval(&hook, calc, bindings);
+            }
+            Err(HpError::Free)
+        }
         Term::Op(op, args) => {
             match *op {
                 OpKind::Pow if args.len() == 2 => {
@@ -846,7 +891,10 @@ fn eval(term: &Term, calc: &Calc, bindings: Bindings<'_>) -> Result<Cx, HpError>
         Term::Call(name, args) => {
             if name == "evalf" {
                 let inner = args.first().ok_or(HpError::Unsupported)?;
-                return eval(inner, calc, bindings);
+                let digits = args.get(1).and_then(argument_digits).unwrap_or(calc.digits);
+                let inner_calc = calc.for_evalf(digits);
+                let value = eval(inner, &inner_calc, bindings)?;
+                return Ok(round_cx(&value, digits));
             }
             // `fdiff` is stored in a canonical form by the calculus layer so
             // the finite-difference points can be sampled without any `f64`.
@@ -926,11 +974,79 @@ fn algebraic_to_decimal(a: Algebraic, calc: &Calc) -> Result<BigDecimal, HpError
 }
 
 /// A double as a decimal, or [`HpError::Unsupported`] for `nan`/`infinity`.
+///
+/// The shortest decimal spelling is used rather than the exact binary value:
+/// `2.01` came from a decimal literal in the input, and Maple evaluates it as
+/// the decimal `2.01`, not as `2.0099999999999997868`.
 fn float(f: f64) -> Result<BigDecimal, HpError> {
     if f.is_nan() || f.is_infinite() {
         return Err(HpError::Unsupported);
     }
-    BigDecimal::try_from(f).map_err(|_| HpError::Unsupported)
+    // An integral double that came from a decimal literal still carries one
+    // fractional place in Maple: `3.0` is a float, not the integer `3`. Giving
+    // it a scale keeps `2.01*3.0` printed as `6.030` instead of `6.03`.
+    let text = if f.fract() == 0.0 {
+        format!("{f:.1}")
+    } else {
+        f.to_string()
+    };
+    text.parse::<BigDecimal>().map_err(|_| HpError::Unsupported)
+}
+
+/// Rounds both components of a decimal to `digits` significant digits.
+///
+/// This is the point where an `evalf` (explicit or installed inside a user
+/// procedure) commits to a software-float value; later arithmetic sees the
+/// rounded decimal, matching Maple's premature-`evalf` behaviour.
+fn round_cx(value: &Cx, digits: usize) -> Cx {
+    Cx {
+        re: round_decimal(&value.re, digits),
+        im: round_decimal(&value.im, digits),
+    }
+}
+
+/// Rounds one decimal the same way [`format_decimal`] does.
+fn round_decimal(value: &BigDecimal, digits: usize) -> BigDecimal {
+    if value.is_zero() || decimal_digits(value) <= digits {
+        return value.clone();
+    }
+    let mut rounded = NonZeroU64::new(u64::try_from(digits.max(1)).unwrap_or(1)).map_or_else(
+        || value.clone(),
+        |precision| value.with_precision_round(precision, RoundingMode::HalfUp),
+    );
+    // A carry can leave one more mantissa digit than was asked for (`0.499…`
+    // rounding to `0.50`). Drop only those surplus trailing zeros: a value
+    // such as `6.030` keeps its own scale because it is shorter than `digits`.
+    while decimal_digits(&rounded) > digits {
+        let (mantissa, scale) = rounded.as_bigint_and_exponent();
+        if !mantissa.abs().to_str_radix(10).ends_with('0') {
+            break;
+        }
+        rounded = BigDecimal::new(mantissa / BigInt::from(10), scale - 1);
+    }
+    rounded
+}
+
+/// The number of digits in a decimal's mantissa, counting its trailing zeros
+/// as part of the value's recorded precision.
+fn decimal_digits(value: &BigDecimal) -> usize {
+    let (mantissa, _) = value.as_bigint_and_exponent();
+    mantissa
+        .abs()
+        .to_str_radix(10)
+        .len()
+}
+
+/// The explicit digit count of `evalf(x, n)`, when it is a valid integer.
+fn argument_digits(term: &Term) -> Option<usize> {
+    if let Term::Num(Value::Exact(rational)) = term
+        && rational.den == 1
+        && rational.num >= 1
+    {
+        usize::try_from(rational.num).ok()
+    } else {
+        None
+    }
 }
 
 /// Applies a `+ - * / ^ mod` operator.
@@ -1393,7 +1509,10 @@ fn gamma_fn(z: &BigDecimal, outer: &Calc) -> Result<BigDecimal, HpError> {
     // Spouge's sum cancels heavily, so the working precision carries roughly
     // half again as many digits as the answer needs.
     let precision = outer.precision.saturating_mul(2).saturating_add(20);
-    let calc = Calc::new(precision);
+    let calc = Calc::new(
+        precision,
+        usize::try_from(precision).unwrap_or(usize::MAX),
+    );
     let a = outer.precision.saturating_add(4);
     let half = BigDecimal::new(BigInt::from(5), 1);
     let value = if z < &half {
@@ -2785,19 +2904,32 @@ fn format_imaginary(im: &BigDecimal, digits: usize) -> String {
     }
 }
 
-/// Prints a decimal with `digits` significant digits, trimming trailing zeros
-/// and switching to scientific notation outside `1e-9 ..= 1e15`, matching
-/// [`format_value`](crate::symbolic::render::format_value).
+/// Prints a decimal with at most `digits` significant digits, preserving the
+/// scale of a short software float (`3.0`, `6.030`) and switching to scientific
+/// notation outside `1e-9 ..= 1e15`.
 fn format_decimal(value: &BigDecimal, digits: usize) -> String {
     if value.is_zero() {
         return "0".to_owned();
     }
-    let precision = NonZeroU64::new(u64::try_from(digits.max(1)).unwrap_or(1));
-    let rounded = precision.map_or_else(
-        || value.clone(),
-        |p| value.with_precision_round(p, RoundingMode::HalfUp),
-    );
-    let (mantissa, scale) = rounded.normalized().as_bigint_and_exponent();
+    // Use the same rounding as the evaluator, then drop scale that came from
+    // guard digits or precision rounding (`5.000000000`, `0.549...84570`).
+    // A short float literal is different: `3.0` and `6.030` are shorter than
+    // the requested precision and keep their recorded fractional places.
+    let rounded = round_decimal(value, digits);
+    let (mantissa, scale) = rounded.as_bigint_and_exponent();
+    let integral = if scale > 0 {
+        let modulus = BigInt::from(10).pow(u32::try_from(scale).unwrap_or(u32::MAX));
+        mantissa % &modulus == BigInt::zero()
+    } else {
+        true
+    };
+    let keep_scale = scale > 0 && !integral && decimal_digits(&rounded) < digits;
+    let rounded = if keep_scale {
+        rounded
+    } else {
+        rounded.normalized()
+    };
+    let (mantissa, scale) = rounded.as_bigint_and_exponent();
     let negative = mantissa.sign() == Sign::Minus;
     let magnitude = mantissa.abs().to_str_radix(10);
     let length = i64::try_from(magnitude.len()).unwrap_or(i64::MAX);

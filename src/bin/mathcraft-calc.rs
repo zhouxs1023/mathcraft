@@ -62,7 +62,7 @@ use mathcraft::symbolic::pipeline::collapse;
 use mathcraft::symbolic::random;
 use mathcraft::symbolic::render::{format_value, render};
 use mathcraft::symbolic::value::Value;
-use mathcraft::symbolic::{EvalError, Term, evaluate};
+use mathcraft::symbolic::{EvalError, Term, evaluate, userproc};
 
 /// Number of significant digits printed for non-integral results (Maple's
 /// default is 10 as well).
@@ -555,6 +555,9 @@ Notes
     denominator, iratrecon(u,m,maxquo,Q) uses Monagan's largest quotient,
     and iratrecon(u,m,N,D,num,den) assigns a common-denominator numerator
   evalf(x) forces a float; evalf[n](x) and evalf(x, n) ask for n digits
+  user extension hooks: `evalf/constant/K` evaluates a new constant K, and
+    `evalf/f` is reached by evalf('f'(x)) or a direct `evalf/f`(x) call; simple
+    proc(x) ... end proc bodies with if/return are supported
   Digits := n changes the default precision used by evalf (kernelopts(maxdigits)
     reports the largest accepted value, 100000)
   evalf(Int(f, x=a..b)) and evalf(Sum(f, x=a..b)) evaluate numerically
@@ -662,7 +665,18 @@ impl Env {
         if help_topic(src).is_some() {
             return Prepared::Done(Ok(render(&evalhf::fcnlist(), self.digits)));
         }
-        let outcome = match split_assignment(src) {
+        let assignment = split_assignment(src);
+        // `evalf/...` hooks and `proc` bodies are not ordinary expressions:
+        // keep the definition in the procedure registry before the expression
+        // parser ever sees statements such as `if ... then ... end if`.
+        if let Some((name, rhs)) = assignment
+            && (name.starts_with("evalf/") || rhs.trim_start().starts_with("proc"))
+            && let Some(procedure) = userproc::Procedure::parse(rhs)
+        {
+            userproc::define(name, procedure);
+            return Prepared::Done(Ok(format!("{name} := {}", rhs.trim())));
+        }
+        let outcome = match assignment {
             Some(("Digits", rhs)) => self.set_digits(rhs),
             Some((name, rhs)) => match evaluate(rhs, |name| self.resolve(name)) {
                 Ok(term) => {
@@ -742,19 +756,29 @@ fn split_assignment(src: &str) -> Option<(&str, &str)> {
         if !matches!(before, None | Some('<' | '>' | '!')) {
             let (name, rest) = src.split_at(pos);
             let name = name.trim();
-            // Maple escapes names that collide with keywords with backticks:
-            // "`mod` := mods" binds the global `mod`, not a name literally
-            // called `` `mod` ``.
-            let name = name
+            // Maple escapes names that collide with keywords, or that contain
+            // punctuation, with backticks: `` `mod` := mods `` binds the global
+            // `mod`, while `` `evalf/constant/K` := ... `` defines a hook whose
+            // name could not be written as a bare identifier.
+            let (name, valid) = if let Some(quoted) = name
                 .strip_prefix('`')
                 .and_then(|quoted| quoted.strip_suffix('`'))
-                .unwrap_or(name)
-                .trim();
-            let mut chars = name.chars();
-            let valid = chars
-                .next()
-                .is_some_and(|c| c.is_ascii_alphabetic() || c == '_')
-                && chars.all(|c| c.is_ascii_alphanumeric() || c == '_');
+            {
+                let quoted = quoted.trim();
+                (
+                    quoted,
+                    !quoted.is_empty() && !quoted.contains('`') && !quoted.contains('\''),
+                )
+            } else {
+                let mut chars = name.chars();
+                (
+                    name,
+                    chars
+                        .next()
+                        .is_some_and(|c| c.is_ascii_alphabetic() || c == '_')
+                        && chars.all(|c| c.is_ascii_alphanumeric() || c == '_'),
+                )
+            };
             if valid && rest.len() > operator_len {
                 return Some((name, rest.get(operator_len..)?.trim()));
             }

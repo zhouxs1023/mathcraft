@@ -63,6 +63,7 @@ pub mod source;
 pub mod special_fn;
 pub mod statistics;
 pub mod trig;
+pub mod userproc;
 pub mod value;
 
 pub use expand::{expand, expanded};
