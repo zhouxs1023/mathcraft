@@ -2334,6 +2334,11 @@ fn evalhf_evaluates_supported_numeric_functions() {
 }
 
 #[test]
+fn gc_reports_the_command_line_memory_line() {
+    assert_eq!(eval("gc()"), "bytes used=0, alloc=0, time=0.000");
+}
+
+#[test]
 fn help_and_example_answer_bundled_topics() {
     assert_eq!(
         eval("help(sqrt)"),

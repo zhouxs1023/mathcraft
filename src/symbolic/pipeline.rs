@@ -454,6 +454,7 @@ pub fn collapse(term: &Term) -> Result<Option<Value>, String> {
                          | "interface"
                          | "help"
                          | "example"
+                         | "gc"
                          | "evalhf"
                         | "__string"
                         | "subs"

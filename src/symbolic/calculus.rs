@@ -70,6 +70,7 @@ pub fn command(name: &str, children: &[Term]) -> Option<Term> {
         "alias" => alias_command(children),
         "help" => help_command(children, false),
         "example" => help_command(children, true),
+        "gc" => gc_command(children),
         "interface" => interface_command(children),
         "type" => type_command(children),
         "whattype" => whattype_command(children),
@@ -191,6 +192,18 @@ pub fn command(name: &str, children: &[Term]) -> Option<Term> {
         _ if packages::handles(name) => packages::command(name, children),
         _ => None,
     }
+}
+
+/// `gc()` — Maple returns `NULL` but the command-line interface prints a
+/// one-line memory report. The calculator has no heap to collect, so the
+/// counters are deterministic.
+fn gc_command(children: &[Term]) -> Option<Term> {
+    if !children.is_empty() {
+        return None;
+    }
+    Some(Term::Var(
+        "bytes used=0, alloc=0, time=0.000".to_owned(),
+    ))
 }
 
 /// `help(topic)` and `example(topic)` answer a bundled synopsis. The quoted
