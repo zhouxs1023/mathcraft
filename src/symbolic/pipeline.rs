@@ -451,6 +451,7 @@ pub fn collapse(term: &Term) -> Result<Option<Value>, String> {
                         | "uneval"
                          | "__quoted_call"
                         | "evalb"
+                         | "evalhf"
                         | "__string"
                         | "subs"
                         | "collect"

@@ -118,6 +118,18 @@ pub fn is_handled(name: &str) -> bool {
         .any(|candidate| unquote(candidate) == unquote(name))
 }
 
+/// Whether every function call in `term` is one Maple's hardware evaluator
+/// handles directly. Free symbols are rejected: `evalhf` needs numeric input.
+#[must_use]
+pub fn supports(term: &Term) -> bool {
+    match term {
+        Term::Num(_) | Term::Const(_) => true,
+        Term::Var(_) => false,
+        Term::Op(_, args) => args.iter().all(supports),
+        Term::Call(name, args) => is_handled(name) && args.iter().all(supports),
+    }
+}
+
 fn unquote(name: &str) -> &str {
     name.strip_prefix('`')
         .and_then(|rest| rest.strip_suffix('`'))

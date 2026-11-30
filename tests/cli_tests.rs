@@ -2324,6 +2324,16 @@ fn evalf_keeps_the_requested_precision() {
 }
 
 #[test]
+fn evalhf_evaluates_supported_numeric_functions() {
+    assert_eq!(eval("evalhf(sqrt(2))"), "1.4142135623731");
+    assert_eq!(eval("evalhf(sin(1/2))"), "0.479425538604203");
+    assert_eq!(eval("evalhf(1/3+1/6)"), "0.5");
+    // Functions outside fcnlist and symbolic input stay unevaluated.
+    assert_eq!(eval("evalhf(x)"), "evalhf(x)");
+    assert_eq!(eval("evalhf(hypot(3,4))"), "evalhf(hypot(3, 4))");
+}
+
+#[test]
 fn evalf_indexed_digits_and_session_digits() {
     // Maple's `evalf[n](expr)` spelling moves `n` into the second argument.
     assert_eq!(eval("evalf[15](Pi)"), "3.14159265358979");

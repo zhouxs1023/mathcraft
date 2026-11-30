@@ -42,6 +42,7 @@ pub fn command(name: &str, children: &[Term]) -> Option<Term> {
     match name {
         "eval" => eval(children),
         "evalf" => evalf_command(children),
+        "evalhf" => evalhf_command(children),
         "kernelopts" => kernelopts_command(children),
         "simplify" => simplify(children),
         "assume" => assume_command(children),
@@ -280,6 +281,26 @@ fn is_modp1_marker(term: &Term) -> bool {
 
 fn boolean_term(value: bool) -> Term {
     Term::Var(if value { "true" } else { "false" }.to_owned())
+}
+
+/// `evalhf(expr)` — evaluates numeric expressions at hardware-float precision.
+/// It reuses the arbitrary-precision evaluator at 15 significant digits, which
+/// is what Maple prints for a double, and only accepts functions listed in
+/// `evalhf/fcnlist`.
+fn evalhf_command(children: &[Term]) -> Option<Term> {
+    let [expression] = children else {
+        return None;
+    };
+    if !crate::symbolic::evalhf::supports(expression) {
+        return None;
+    }
+    Some(Term::Call(
+        "evalf".to_owned(),
+        vec![
+            expression.clone(),
+            Term::Num(Value::from_int(15)),
+        ],
+    ))
 }
 
 /// `evalf(expr[, n])` — validated while the term is still structural, so a
