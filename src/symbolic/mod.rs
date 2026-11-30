@@ -64,6 +64,7 @@ pub mod source;
 pub mod special_fn;
 pub mod statistics;
 pub mod trig;
+pub mod types;
 pub mod userproc;
 pub mod value;
 

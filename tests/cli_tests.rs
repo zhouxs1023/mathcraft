@@ -32,15 +32,25 @@ fn run(input: &str) -> Vec<String> {
     let mut answers = Vec::new();
     let mut in_answer = false;
     for line in String::from_utf8_lossy(&output.stdout).lines() {
-        // Strip the REPL prompt (`>>> ` or the `... ` continuation). Lines
-        // without a prompt continue the previous answer, which is how Maple
-        // prints a multi-line report such as `about(x)`.
-        let after_prompt = line
-            .rfind(">>> ")
-            .map(|at| &line[at + 4..])
-            .or_else(|| line.rfind("... ").map(|at| &line[at + 4..]));
-        if let Some(answer) = after_prompt {
-            let answer = answer.trim().to_owned();
+        // Strip every REPL prompt on the line (`>>> ` or a `... ` continuation
+        // printed before the answer was ready). Lines without a prompt continue
+        // the previous answer, which is how Maple prints a multi-line report
+        // such as `about(x)`.
+        let mut rest = line;
+        let mut found_prompt = false;
+        loop {
+            if let Some(at) = rest.rfind(">>> ") {
+                rest = &rest[at + 4..];
+                found_prompt = true;
+            } else if let Some(at) = rest.rfind("... ") {
+                rest = &rest[at + 4..];
+                found_prompt = true;
+            } else {
+                break;
+            }
+        }
+        if found_prompt {
+            let answer = rest.trim().to_owned();
             in_answer = !answer.is_empty();
             if in_answer {
                 answers.push(answer);
@@ -3577,6 +3587,60 @@ fn about_reports_the_current_assumption() {
             "assume(n::odd)",
             "Originally n, renamed n~:\n  is assumed to be: odd",
         ]
+    );
+}
+
+#[test]
+fn type_and_whattype_inspect_the_object() {
+    let lines = run(
+        "type(1,integer)\ntype(1/2,integer)\ntype(1/2,rational)\ntype(1.0,float)\ntype(x,symbol)\ntype([1,2],list(integer))\nwhattype(x+y)\nwhattype(-x)\nwhattype(x^2)\nwhattype(2+4*I)\nwhattype([1,2])\n:quit\n",
+    );
+    assert_eq!(
+        lines,
+        vec![
+            "true",
+            "false",
+            "true",
+            "true",
+            "true",
+            "true",
+            "`+`",
+            "`*`",
+            "`^`",
+            "complex(extended_numeric)",
+            "list",
+        ]
+    );
+}
+
+#[test]
+fn evalb_and_ifelse_decide_surface_conditions() {
+    let lines = run(
+        "evalb(1=1)\nevalb(1<>2)\nevalb(1<2 and 3>2)\nevalb(x=x)\nevalb(x=1)\nevalb(y<x)\nifelse(1<2,yes,no)\nifelse(x<2,yes,no)\n:quit\n",
+    );
+    assert_eq!(
+        lines,
+        vec![
+            "true",
+            "true",
+            "true",
+            "true",
+            "false",
+            "evalb((y<x))",
+            "yes",
+            "ifelse((x<2), yes, no)",
+        ]
+    );
+}
+
+#[test]
+fn nops_and_op_extract_operands() {
+    let lines = run(
+        "nops([1,2,3])\nnops(x+y+z)\nop(2,[a,b,c])\nop(-1,[a,b,c])\nop(0,x+y)\nop(1..2,[a,b,c])\nop([2,1],[a,[b,c]])\n:quit\n",
+    );
+    assert_eq!(
+        lines,
+        vec!["3", "3", "b", "c", "+", "a, b", "b"]
     );
 }
 

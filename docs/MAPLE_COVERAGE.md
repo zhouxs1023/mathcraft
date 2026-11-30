@@ -328,6 +328,11 @@ binds tighter than `or`, and both bind looser than equations, so
 | `forget` | ✅ | Drops the recorded property and echoes the call | Only named variables; no wildcard/`forget(all)` |
 | `is` | ⚠️ | `is(x, property)` and `is(predicate)` (`x>0`, `x::integer`, `and(...)`, `or(...)`) return `true`, `false` or `FAIL` | Only local reasoning: exact numeric values, the recorded property, and simple arithmetic/`abs`/power propagation; no general property lattice, solve-based inference, or interval arithmetic |
 | `coulditbe` | ⚠️ | The one- and two-argument forms; answers `false` only when `is` proves the predicate false, otherwise `true` | Same reasoning as `is`; `true` means "not refuted", not "a witness exists" |
+| `type` | ⚠️ | Surface type tests such as `integer`, `posint`, `fraction`, `rational`, `float`, `numeric`, `symbol`, `string`, `list`, `set`, `equation`, `function`, and the structured `complex(float)`, `list(t)` and `set(t)` forms | Does not read assumptions; no general Maple type lattice or user-defined `type/T` procedures |
+| `whattype` | ⚠️ | Reports the top-level object type, including `` `+` ``, `` `*` ``, `` `^` ``, `function`, `list`, `set`, `string` and numeric subtypes | No `whattype[kernel]`, extended numeric classes or object-specific names |
+| `evalb` | ⚠️ | Decides `true`/`false`, `type(...)`, `::`, structural `=`/`<>`, numeric `<`/`<=`/`>`/`>=` and `and`/`or`/`not`, while preserving the `modp1` object rule | Keeps inequalities with free symbols unevaluated (`evalb(y<x)`); no assumption-based or boolean-package values |
+| `ifelse` | ⚠️ | Selects a branch when `evalb` can decide the condition | Symbolic conditions stay unevaluated |
+| `nops` / `op` | ⚠️ | Counts and extracts operands of lists, sets, function calls, sums and products; supports positive/negative indices, `i..j`, nested selector lists and `op(0, e)` heads | No float mantissa/exponent operands or series operands |
 | `assuming` | ⚠️ | `expr assuming cond` installs `cond` only while `expr` is lowered, so `simplify`/`is` inside it see the local property; it never leaks into the session | One condition argument; the same one-property-per-variable model as `assume` |
 
 **Properties.** `real`, `positive`, `negative`, `nonnegative`, `nonpositive`,

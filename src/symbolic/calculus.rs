@@ -67,7 +67,12 @@ pub fn command(name: &str, children: &[Term]) -> Option<Term> {
         "max" => crate::symbolic::extrema::max_command(children),
         "min" => crate::symbolic::extrema::min_command(children),
         "alias" => alias_command(children),
+        "type" => type_command(children),
+        "whattype" => whattype_command(children),
         "evalb" => evalb_command(children),
+        "ifelse" => ifelse_command(children),
+        "nops" => nops_command(children),
+        "op" => op_command(children),
         "degree" => degree_command(children, true),
         "ldegree" => degree_command(children, false),
         "subs" => subs(children),
@@ -184,29 +189,89 @@ pub fn command(name: &str, children: &[Term]) -> Option<Term> {
     }
 }
 
+/// `type(expr, t)` — a structural type test; it never consults assumptions.
+fn type_command(children: &[Term]) -> Option<Term> {
+    let [expression, type_term] = children else {
+        return None;
+    };
+    Some(boolean_term(crate::symbolic::types::is_type(
+        expression,
+        type_term,
+    )))
+}
+
+/// `whattype(expr)` — the basic data type of the top-level object.
+fn whattype_command(children: &[Term]) -> Option<Term> {
+    let [expression] = children else {
+        return None;
+    };
+    // Maple evaluates the argument first, so a closed numeric expression is
+    // reported by its value (`whattype(1+1)` is `integer`).
+    let evaluated = match collapse(expression).ok().flatten() {
+        Some(value) => Term::Num(value),
+        None => expression.clone(),
+    };
+    Some(Term::Var(
+        crate::symbolic::types::whattype_name(&evaluated).to_owned(),
+    ))
+}
+
 /// Maple's structured boolean test. `modp1` objects are data structures, never
 /// bare integers, so `evalb(zero = 0)` is false even for the zero polynomial.
 fn evalb_command(children: &[Term]) -> Option<Term> {
     let [term] = children else {
         return None;
     };
-    let Term::Call(name, args) = term else {
+    if let Term::Call(name, args) = term
+        && name == "eq"
+        && args.len() == 2
+    {
+        let left_object = is_modp1_marker(&args[0]);
+        let right_object = is_modp1_marker(&args[1]);
+        if left_object || right_object {
+            return Some(boolean_term(left_object && right_object && args[0] == args[1]));
+        }
+    }
+    crate::symbolic::types::predicate(term).map(boolean_term)
+}
+
+/// `ifelse(condition, yes, no)` — selects a branch when the condition is
+/// decidable from the expression itself, and stays unevaluated otherwise.
+fn ifelse_command(children: &[Term]) -> Option<Term> {
+    let [condition, yes, no] = children else {
         return None;
     };
-    if name != "eq" || args.len() != 2 {
-        return None;
-    }
-    let [left, right] = args.as_slice() else {
+    let chosen = crate::symbolic::types::predicate(condition)?;
+    Some(if chosen { yes.clone() } else { no.clone() })
+}
+
+/// `nops(e)` — the number of operands of a list, set, sum or product.
+fn nops_command(children: &[Term]) -> Option<Term> {
+    let [expression] = children else {
         return None;
     };
-    let left_object = is_modp1_marker(left);
-    let right_object = is_modp1_marker(right);
-    if left_object || right_object {
-        return Some(boolean_term(left_object && right_object && left == right));
+    let count = crate::symbolic::types::operands(expression).len();
+    Some(Term::Num(Value::from_int(i128::try_from(count).ok()?)))
+}
+
+/// `op(i, e)`, `op(i..j, e)`, `op(list, e)` and the one-argument all-operands
+/// form. Nested selectors are applied one level at a time.
+fn op_command(children: &[Term]) -> Option<Term> {
+    match children {
+        [expression] => Some(Term::Call(
+            "exprseq".to_owned(),
+            crate::symbolic::types::operands(expression),
+        )),
+        [selector, expression] => crate::symbolic::types::select(expression, selector),
+        [first, rest @ .., expression] => {
+            let mut current = expression.clone();
+            for selector in std::iter::once(first).chain(rest) {
+                current = crate::symbolic::types::select(&current, selector)?;
+            }
+            Some(current)
+        }
+        _ => None,
     }
-    let left = collapse(left).ok().flatten()?;
-    let right = collapse(right).ok().flatten()?;
-    Some(boolean_term(left == right))
 }
 
 fn is_modp1_marker(term: &Term) -> bool {
