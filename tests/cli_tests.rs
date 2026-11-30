@@ -29,21 +29,30 @@ fn run(input: &str) -> Vec<String> {
         "mathcraft-calc exited with a failure"
     );
 
-    String::from_utf8_lossy(&output.stdout)
-        .lines()
-        .filter(|line| line.contains(">>> ") || line.contains("... "))
-        .map(|line| {
-            // Strip the REPL prompts (`>>> ` and the `... ` continuation).
-            let after_primary = line.rsplit(">>> ").next().unwrap_or(line);
-            after_primary
-                .rsplit("... ")
-                .next()
-                .unwrap_or(after_primary)
-                .trim()
-                .to_owned()
-        })
-        .filter(|answer| !answer.is_empty())
-        .collect()
+    let mut answers = Vec::new();
+    let mut in_answer = false;
+    for line in String::from_utf8_lossy(&output.stdout).lines() {
+        // Strip the REPL prompt (`>>> ` or the `... ` continuation). Lines
+        // without a prompt continue the previous answer, which is how Maple
+        // prints a multi-line report such as `about(x)`.
+        let after_prompt = line
+            .rfind(">>> ")
+            .map(|at| &line[at + 4..])
+            .or_else(|| line.rfind("... ").map(|at| &line[at + 4..]));
+        if let Some(answer) = after_prompt {
+            let answer = answer.trim().to_owned();
+            in_answer = !answer.is_empty();
+            if in_answer {
+                answers.push(answer);
+            }
+        } else if in_answer && !line.trim().is_empty() {
+            if let Some(last) = answers.last_mut() {
+                last.push('\n');
+                last.push_str(line.trim_end());
+            }
+        }
+    }
+    answers
 }
 
 /// Convenience: one expression in, one answer out.
@@ -3550,6 +3559,25 @@ fn assume_records_a_property_for_the_session() {
     // `forget` drops it again, and an unknown property stays `FAIL`.
     let lines = run("assume(x>0)\nforget(x)\nis(x,positive)\n:quit\n");
     assert_eq!(lines, vec!["assume(x>0)", "forget(x)", "FAIL"]);
+}
+
+#[test]
+fn about_reports_the_current_assumption() {
+    let lines = run(
+        "about(x)\nassume(x>0)\nabout(x)\nforget(x)\nabout(x)\nassume(n::odd)\nabout(n)\n:quit\n",
+    );
+    assert_eq!(
+        lines,
+        vec![
+            "x: nothing known about this object",
+            "assume(x>0)",
+            "Originally x, renamed x~:\n  is assumed to be: RealRange(Open(0),infinity)",
+            "forget(x)",
+            "x: nothing known about this object",
+            "assume(n::odd)",
+            "Originally n, renamed n~:\n  is assumed to be: odd",
+        ]
+    );
 }
 
 #[test]

@@ -47,6 +47,7 @@ pub fn command(name: &str, children: &[Term]) -> Option<Term> {
         "assume" => assume_command(children),
         "assuming" => assuming_command(children),
         "forget" => forget_command(children),
+        "about" => about_command(children),
         "is" => is_command(children),
         "coulditbe" => coulditbe_command(children),
         "limit" => limit(children),
@@ -465,6 +466,32 @@ fn forget_command(children: &[Term]) -> Option<Term> {
         }
     }
     Some(Term::Call("forget".to_owned(), children.to_vec()))
+}
+
+/// `about(x)` — reports the property currently recorded for a name, using
+/// Maple's two-line wording for a name that carries assumptions.
+fn about_command(children: &[Term]) -> Option<Term> {
+    let [term] = children else {
+        return None;
+    };
+    let Term::Var(name) = term else {
+        let shown = crate::symbolic::render::render(term, 10);
+        return Some(Term::Var(format!(
+            "{shown}: nothing known about this object"
+        )));
+    };
+    let found = crate::symbolic::assumptions::session_assumptions()
+        .into_iter()
+        .find(|(known, _)| known == name);
+    match found {
+        Some((_, assumption)) => Some(Term::Var(format!(
+            "Originally {name}, renamed {name}~:\n  is assumed to be: {}",
+            assumption.description()
+        ))),
+        None => Some(Term::Var(format!(
+            "{name}: nothing known about this object"
+        ))),
+    }
 }
 
 fn is_command(children: &[Term]) -> Option<Term> {

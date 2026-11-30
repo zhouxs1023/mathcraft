@@ -214,6 +214,29 @@ impl Assumption {
                 | Self::Odd
         )
     }
+
+    /// The property name Maple prints in an `about(x)` report.
+    pub const fn description(self) -> &'static str {
+        match self {
+            Self::Real => "real",
+            Self::Positive => "RealRange(Open(0),infinity)",
+            Self::Negative => "RealRange(-infinity,Open(0))",
+            Self::Nonnegative => "RealRange(0,infinity)",
+            Self::Nonpositive => "RealRange(-infinity,0)",
+            Self::Nonzero => "AndProp(real, Non(0))",
+            Self::Zero => "0",
+            Self::Integer => "integer",
+            Self::Rational => "rational",
+            Self::Complex => "complex",
+            Self::Even => "even",
+            Self::Odd => "odd",
+            Self::Prime => "prime",
+            Self::PosInt => "posint",
+            Self::NegInt => "negint",
+            Self::NonNegInt => "nonnegint",
+            Self::NonPosInt => "nonposint",
+        }
+    }
 }
 
 /// What the square-root rules know about a base's sign.
