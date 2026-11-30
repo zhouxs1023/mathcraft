@@ -68,6 +68,7 @@ pub fn command(name: &str, children: &[Term]) -> Option<Term> {
         "max" => crate::symbolic::extrema::max_command(children),
         "min" => crate::symbolic::extrema::min_command(children),
         "alias" => alias_command(children),
+        "interface" => interface_command(children),
         "type" => type_command(children),
         "whattype" => whattype_command(children),
         "evalb" => evalb_command(children),
@@ -187,6 +188,29 @@ pub fn command(name: &str, children: &[Term]) -> Option<Term> {
         }
         _ if packages::handles(name) => packages::command(name, children),
         _ => None,
+    }
+}
+
+/// `interface(name)` queries a display option; `interface(name=value)` changes
+/// it and answers the old value. Several names answer an expression sequence.
+fn interface_command(children: &[Term]) -> Option<Term> {
+    let mut answers = Vec::new();
+    for child in children {
+        match child {
+            Term::Var(name) => answers.push(crate::symbolic::interface::query(name)?),
+            Term::Call(eq, args) if eq == "eq" && args.len() == 2 => {
+                let Term::Var(name) = &args[0] else {
+                    return None;
+                };
+                answers.push(crate::symbolic::interface::set(name, &args[1])?);
+            }
+            _ => return None,
+        }
+    }
+    match answers.as_slice() {
+        [] => Some(Term::Var("NULL".to_owned())),
+        [only] => Some(only.clone()),
+        many => Some(Term::Call("exprseq".to_owned(), many.to_vec())),
     }
 }
 

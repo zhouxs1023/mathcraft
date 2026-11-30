@@ -45,6 +45,7 @@ pub mod factors;
 pub mod gcd;
 pub mod identity;
 pub mod int;
+pub mod interface;
 pub mod legendre;
 pub mod linear_algebra;
 pub mod modp1;

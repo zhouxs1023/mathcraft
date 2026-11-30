@@ -2334,6 +2334,17 @@ fn evalhf_evaluates_supported_numeric_functions() {
 }
 
 #[test]
+fn interface_queries_and_sets_display_options() {
+    let lines = run(
+        "interface(displayprecision)\ninterface(displayprecision=4)\ninterface(displayprecision)\ninterface(quiet)\ninterface(quiet=true)\ninterface(quiet)\ninterface(ansi)\ninterface(displayprecision,quiet)\n:quit\n",
+    );
+    assert_eq!(
+        lines,
+        vec!["-1", "-1", "4", "false", "false", "true", "false", "4, true"]
+    );
+}
+
+#[test]
 fn evalf_indexed_digits_and_session_digits() {
     // Maple's `evalf[n](expr)` spelling moves `n` into the second argument.
     assert_eq!(eval("evalf[15](Pi)"), "3.14159265358979");
