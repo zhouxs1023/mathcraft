@@ -181,19 +181,38 @@ fn generator_bound(term: &Term, digits: usize) -> String {
     raw_render(term, digits)
 }
 
-/// Prints an `fsolve` float with Maple's ten significant digits. Unlike the
-/// shortest `f64` spelling, this keeps a trailing zero (`-6.017327250`).
-fn fsolve_float_text(value: f64, digits: usize) -> String {
+/// Prints an `fsolve` float with the requested significant digits. Ordinary
+/// `fsolve` answers keep ten digits (and a trailing zero such as
+/// `-6.017327250`); the all-complex polynomial form and procedure systems ask
+/// for more through the marker's optional second argument.
+fn fsolve_float_text(value: f64, significant: usize) -> String {
     if !value.is_finite() {
-        return format_float(value, digits);
+        return format_float(value, significant);
     }
     if value == 0.0 {
         return "0.".to_owned();
     }
-    let significant = digits.min(10).max(1);
+    let significant = significant.clamp(1, 30);
     let exponent = value.abs().log10().floor() as i32;
     let decimals = (significant as i32 - 1 - exponent).max(0) as usize;
-    format!("{value:.decimals$}")
+    let text = format!("{value:.decimals$}");
+    if decimals == 0 || !text.contains('.') {
+        return text;
+    }
+    let trimmed = text.trim_end_matches('0').trim_end_matches('.');
+    let digits = trimmed
+        .chars()
+        .filter(|c| c.is_ascii_digit())
+        .skip_while(|c| *c == '0')
+        .count();
+    // Maple keeps one trailing zero when it is the only padding needed to
+    // reach the requested precision (`-6.017327250`), but prints `0.1`
+    // rather than `0.1000000000`.
+    if digits + 1 == significant {
+        format!("{trimmed}0")
+    } else {
+        trimmed.to_owned()
+    }
 }
 
 /// Reads either a raw float or the `fsolve` float marker.
@@ -208,9 +227,22 @@ fn fsolve_float_value(term: &Term) -> Option<f64> {
     }
 }
 
-fn fsolve_component_text(term: &Term, digits: usize) -> Option<String> {
+/// The digit count carried by an `fsolve` float marker.
+fn fsolve_float_digits(term: &Term) -> usize {
+    if let Term::Call(name, args) = term
+        && name == "__fsolve_float"
+        && let Some(Term::Num(Value::Exact(rational))) = args.get(1)
+        && rational.den == 1
+        && rational.num > 0
+    {
+        return usize::try_from(rational.num).unwrap_or(10);
+    }
+    10
+}
+
+fn fsolve_component_text(term: &Term, _digits: usize) -> Option<String> {
     let value = fsolve_float_value(term)?;
-    Some(fsolve_float_text(value, digits))
+    Some(fsolve_float_text(value, fsolve_float_digits(term)))
 }
 
 /// Structural printer for an already normalised term.
@@ -291,10 +323,17 @@ pub fn raw_render(term: &Term, digits: usize) -> String {
                 return "0.".to_owned();
             }
             // Other `fsolve` floats keep ten significant digits even when the
-            // shortest `f64` spelling would drop a trailing zero.
-            if name == "__fsolve_float" && args.len() == 1 {
-                return fsolve_component_text(&args[0], digits)
+            // shortest `f64` spelling would drop a trailing zero. The optional
+            // second argument asks for the longer spelling used by Maple's
+            // all-complex polynomial answers and procedure systems.
+            if name == "__fsolve_float" && (args.len() == 1 || args.len() == 2) {
+                return fsolve_component_text(term, digits)
                     .unwrap_or_else(|| raw_at(&args[0], 0, digits));
+            }
+            // An arbitrarily precise `fsolve` root is already formatted by the
+            // decimal evaluator; print it verbatim.
+            if name == "__fsolve_decimal" && let [Term::Var(text)] = args.as_slice() {
+                return text.clone();
             }
             // A complex root from `fsolve(..., complex)` uses Maple's spacing
             // and omits the multiplication star before `I`.
@@ -305,7 +344,7 @@ pub fn raw_render(term: &Term, digits: usize) -> String {
                 ) else {
                     return raw_at(term, 0, digits);
                 };
-                let im_text = fsolve_float_text(im.abs(), digits);
+                let im_text = fsolve_float_text(im.abs(), fsolve_float_digits(&args[1]));
                 return if im < 0.0 {
                     format!("{re_text} - {im_text} I")
                 } else {
@@ -344,6 +383,14 @@ pub fn raw_render(term: &Term, digits: usize) -> String {
                     .collect::<Vec<_>>()
                     .join(", ");
                 return format!("fdiff({inner})");
+            }
+            // An `fsolve` assignment keeps Maple's spaces around `=`.
+            if name == "__fsolve_eq" && args.len() == 2 {
+                return format!(
+                    "{} = {}",
+                    raw_at(&args[0], PREC_EQ + 1, digits),
+                    raw_at(&args[1], PREC_EQ + 1, digits)
+                );
             }
             // `=` is a function node but reads as an infix operator.
             if name == "eq" && args.len() == 2 {
@@ -473,6 +520,14 @@ pub fn raw_render(term: &Term, digits: usize) -> String {
                     raw_at(&args[0], 0, digits),
                     raw_at(&args[1], 0, digits)
                 )
+            } else if name == "fsolve" {
+                // An unevaluated `fsolve` reads back exactly as written; an
+                // equation argument must not gain parentheses.
+                let parts: Vec<String> = args
+                    .iter()
+                    .map(|arg| raw_at(arg, 0, digits))
+                    .collect();
+                format!("fsolve({})", parts.join(", "))
             } else {
                 // Function arguments need no parentheses around a sum: `f(a+b)`
                 // is unambiguous, and Maple prints it that way.

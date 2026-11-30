@@ -693,6 +693,30 @@ impl Env {
         }
         let rewritten = lift_fsolve_procedure(src);
         let src = rewritten.as_deref().unwrap_or(src);
+        if let Some(pairs) = split_multi_assignment(src) {
+            let mut text = Vec::new();
+            for (name, rhs) in &pairs {
+                let clean = rhs.trim().trim_end_matches([';', ':']).trim();
+                if let Some((params, body)) = arrow_procedure(clean) {
+                    userproc::define(name, userproc::Procedure::new(params, body.to_owned()));
+                } else {
+                    match evaluate(clean, |name| self.resolve(name)) {
+                        Ok(term) => {
+                            self.vars.insert((*name).to_owned(), term);
+                        }
+                        Err(error) => {
+                            let message = match error {
+                                EvalError::Fatal(message) => message,
+                                EvalError::Incomplete => "incomplete expression".to_owned(),
+                            };
+                            return Prepared::Done(Err(message));
+                        }
+                    }
+                }
+                text.push(format!("{name} := {clean}"));
+            }
+            return Prepared::Done(Ok(text.join(", ")));
+        }
         let assignment = split_assignment(src);
         // `evalf/...` hooks and `proc` bodies are not ordinary expressions:
         // keep the definition in the procedure registry before the expression
@@ -703,6 +727,13 @@ impl Env {
         {
             userproc::define(name, procedure);
             return Prepared::Done(Ok(format!("{name} := {}", rhs.trim())));
+        }
+        if let Some((name, rhs)) = assignment {
+            let clean = rhs.trim().trim_end_matches([';', ':']).trim();
+            if let Some((params, body)) = arrow_procedure(clean) {
+                userproc::define(name, userproc::Procedure::new(params, body.to_owned()));
+                return Prepared::Done(Ok(format!("{name} := {clean}")));
+            }
         }
         let outcome = match assignment {
             Some(("Digits", rhs)) => self.set_digits(rhs),
@@ -817,4 +848,93 @@ fn split_assignment(src: &str) -> Option<(&str, &str)> {
         }
     }
     None
+}
+
+/// Splits a list at commas that are not nested inside brackets or quotes.
+fn split_top_level(src: &str, separator: char) -> Vec<&str> {
+    let mut parts = Vec::new();
+    let mut start = 0;
+    let mut depth = 0usize;
+    let mut quote = None;
+    for (index, ch) in src.char_indices() {
+        if let Some(mark) = quote {
+            if ch == mark {
+                quote = None;
+            }
+            continue;
+        }
+        match ch {
+            '\'' | '`' | '"' => quote = Some(ch),
+            '(' | '[' | '{' => depth += 1,
+            ')' | ']' | '}' => depth = depth.saturating_sub(1),
+            _ if ch == separator && depth == 0 => {
+                parts.push(src[start..index].trim());
+                start = index + ch.len_utf8();
+            }
+            _ => {}
+        }
+    }
+    parts.push(src[start..].trim());
+    parts
+}
+
+/// Recognises `f, g := expr1, expr2` assignments used by equation collections.
+fn split_multi_assignment(src: &str) -> Option<Vec<(&str, &str)>> {
+    let pos = src.find(":=")?;
+    let names = split_top_level(&src[..pos], ',');
+    if names.len() < 2 || !names.iter().all(|name| valid_name(name)) {
+        return None;
+    }
+    let values = split_top_level(&src[pos + 2..], ',');
+    (values.len() == names.len()).then(|| {
+        names
+            .into_iter()
+            .zip(values)
+            .map(|(name, value)| (name, value.trim()))
+            .collect()
+    })
+}
+
+fn valid_name(name: &str) -> bool {
+    let name = name.trim();
+    let mut chars = name.chars();
+    chars
+        .next()
+        .is_some_and(|c| c.is_ascii_alphabetic() || c == '_')
+        && chars.all(|c| c.is_ascii_alphanumeric() || c == '_')
+}
+
+/// Recognises Maple's arrow-defined procedures such as `x -> x-cos(x)`.
+fn arrow_procedure(src: &str) -> Option<(Vec<String>, &str)> {
+    let mut depth = 0usize;
+    let mut arrow = None;
+    let bytes = src.as_bytes();
+    let mut index = 0;
+    while index + 1 < bytes.len() {
+        match bytes[index] {
+            b'(' | b'[' | b'{' => depth += 1,
+            b')' | b']' | b'}' => depth = depth.saturating_sub(1),
+            b'-' if depth == 0 && bytes[index + 1] == b'>' => {
+                arrow = Some(index);
+                break;
+            }
+            _ => {}
+        }
+        index += 1;
+    }
+    let pos = arrow?;
+    let params = split_top_level(&src[..pos], ',');
+    if params.is_empty() || !params.iter().all(|name| valid_name(name)) {
+        return None;
+    }
+    let body = src[pos + 2..].trim();
+    (!body.is_empty()).then(|| {
+        (
+            params
+                .into_iter()
+                .map(|name| name.trim().to_owned())
+                .collect(),
+            body,
+        )
+    })
 }

@@ -91,9 +91,10 @@ pub fn precedence_table() -> PrecedenceTable {
     // than `and`/`or` so `x=1 and y=2` reads as `(x=1) and (y=2)`.
     table.register_op("=", 3, false);
     // `..` is Maple's range operator: `x=0..1` builds `eq(x, ..(0, 1))`, used
-    // by `fsolve(eq, x, a..b)` to bound the search interval. It binds tighter
+    // by `fsolve(eq, x, a..b)` to bound the search interval. It binds more
+    // loosely than `+`/`-` so `a..b+c` is the range `a..(b+c)`, but tighter
     // than `=` so `x=0..1` reads as `x=(0..1)`.
-    table.register_op("..", 5, false);
+    table.register_op("..", 4, false);
     // `$` is Maple's repetition operator: `x$2` builds `$(x, 2)`, used by
     // `diff(f, x$2)` for higher-order derivatives.
     table.register_op("$", 8, false);
@@ -503,7 +504,9 @@ pub fn collapse(term: &Term) -> Result<Option<Value>, String> {
                         | "exprseq"
                         | "__fsolve_zero"
                         | "__fsolve_float"
+                        | "__fsolve_decimal"
                         | "__fsolve_complex"
+                        | "__fsolve_eq"
                         | "O"
                         | "lt"
                         | "gt"

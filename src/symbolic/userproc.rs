@@ -107,6 +107,18 @@ enum Statement {
 }
 
 impl Procedure {
+    /// Builds a straight-line procedure whose only statement returns `body`.
+    ///
+    /// Arrow definitions such as `f := x -> x-cos(x)` and the comma-separated
+    /// assignments in the `fsolve` help page use this shorter form.
+    #[must_use]
+    pub fn new(params: Vec<String>, body: String) -> Self {
+        Self {
+            params,
+            body: vec![Statement::Return(body)],
+        }
+    }
+
     /// Reads a procedure from the text to the right of `name :=`.
     ///
     /// An ordinary expression is accepted as a zero-argument procedure so a

@@ -1663,11 +1663,13 @@ Total: **1904** functions in **21** folders.
 ### `symbolic/fsolve.rs`
 
 - `pub fn solve(children: &[Term]) -> Option<Term>` — command dispatcher
-- `fn request(children: &[Term]) -> Option<Request>` — equations, unknowns, intervals, `complex`, and user procedures
-- `fn solve_single(request: &Request) -> Option<Term>` — polynomial scan, transcendental search, complex fallback
-- `fn solve_system(request: &Request) -> Option<Term>` — Newton iteration with a numerical Jacobian
-- `fn newton(...)` — damped Newton step with backtracking
-- `fn complex_root(...)` — complex Newton search for `ln(v)=v^2`-style equations
+- `fn request(children: &[Term]) -> Option<Request>` — equations, unknowns, intervals, starting values, `avoid`, `maxsols`, `complex`, and user procedures
+- `fn solve_single(request: &Request) -> Option<Term>` — polynomial scan, transcendental search, complex roots, interval and starting-value selection
+- `fn solve_system(request: &Request) -> Option<Term>` — Newton iteration with a numerical Jacobian and a pivot/least-squares fallback for dependent equations
+- `fn newton_with_tolerance(...)` — damped Newton step with backtracking
+- `fn collect_avoid(...)` — scalar alternatives versus multi-variable avoid points
+- `fn complex_polynomial_roots(...)` — Durand–Kerner iteration with Newton polishing
+- `fn complex_root(...)` — complex Newton search inside a rectangular interval
 
 ### `symbolic/identity.rs`
 
