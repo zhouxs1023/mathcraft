@@ -78,6 +78,7 @@ pub fn command(name: &str, children: &[Term]) -> Option<Term> {
         "Lcm" => crate::symbolic::gcd::lcm_command(children),
         "normal" => normal_command(children),
         "convert" => convert_command(children),
+        "float" => float_command(children),
         "polar" => polar_command(children),
         "charfcn" => charfcn_command(children),
         "discont" => discont_command(children),
@@ -5986,6 +5987,24 @@ fn normal_command(children: &[Term]) -> Option<Term> {
 // ---------------------------------------------------------------------------
 // convert
 // ---------------------------------------------------------------------------
+
+/// `float(expr[, digits])` — Maple's exact-to-software-float conversion, the
+/// standalone spelling of `convert(expr, float[, digits])`.
+fn float_command(children: &[Term]) -> Option<Term> {
+    if !(1..=2).contains(&children.len()) {
+        return None;
+    }
+    let digits = match children.get(1) {
+        None => None,
+        Some(Term::Num(value)) => requested_digits(value),
+        Some(Term::Var(name)) => name.parse::<usize>().ok(),
+        _ => None,
+    };
+    Some(crate::symbolic::convert::convert_float(
+        &children[0],
+        digits,
+    ))
+}
 
 /// `convert(expr, form[, var])` — rewrites `expr` into `form`, the way
 /// Maple's `convert` does.

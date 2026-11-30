@@ -3439,6 +3439,15 @@ fn convert_float_uses_maple_significant_digits() {
     assert_eq!(eval("convert(x, float)"), "x");
 }
 
+#[test]
+fn float_converts_exact_values_to_software_floats() {
+    assert_eq!(eval("float(1/2)"), "0.5000000000");
+    assert_eq!(eval("float(Pi)"), "3.141592654");
+    assert_eq!(eval("float(Pi, 3)"), "3.14");
+    assert_eq!(eval("float(sin(1))"), "0.8414709848");
+    assert_eq!(eval("float(x)"), "x");
+}
+
 // ---------------------------------------------------------------------------
 // Containers, relations and the assumption system
 // ---------------------------------------------------------------------------
