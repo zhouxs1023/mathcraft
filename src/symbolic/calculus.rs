@@ -68,6 +68,8 @@ pub fn command(name: &str, children: &[Term]) -> Option<Term> {
         "max" => crate::symbolic::extrema::max_command(children),
         "min" => crate::symbolic::extrema::min_command(children),
         "alias" => alias_command(children),
+        "help" => help_command(children, false),
+        "example" => help_command(children, true),
         "interface" => interface_command(children),
         "type" => type_command(children),
         "whattype" => whattype_command(children),
@@ -189,6 +191,26 @@ pub fn command(name: &str, children: &[Term]) -> Option<Term> {
         _ if packages::handles(name) => packages::command(name, children),
         _ => None,
     }
+}
+
+/// `help(topic)` and `example(topic)` answer a bundled synopsis. The quoted
+/// forms `'topic'` arrive as an `uneval` wrapper, which is unwrapped here.
+fn help_command(children: &[Term], example: bool) -> Option<Term> {
+    let topic = match children {
+        [] => None,
+        [Term::Var(topic)] => Some(topic.as_str()),
+        [Term::Call(name, args)] if name == "uneval" => match args.as_slice() {
+            [Term::Var(topic)] => Some(topic.as_str()),
+            _ => return None,
+        },
+        _ => return None,
+    };
+    let text = if example {
+        crate::symbolic::help::example(topic)
+    } else {
+        crate::symbolic::help::help(topic)
+    };
+    Some(Term::Var(text))
 }
 
 /// `interface(name)` queries a display option; `interface(name=value)` changes

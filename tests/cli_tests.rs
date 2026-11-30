@@ -2334,6 +2334,26 @@ fn evalhf_evaluates_supported_numeric_functions() {
 }
 
 #[test]
+fn help_and_example_answer_bundled_topics() {
+    assert_eq!(
+        eval("help(sqrt)"),
+        "sqrt(x) - the square root of x; sqrt(4) = 2 and sqrt(-4) = 2*I"
+    );
+    assert_eq!(
+        eval("example(evalhf)"),
+        "evalhf(sin(1/2)) = 0.479425538604203"
+    );
+    assert_eq!(
+        eval("example('type')"),
+        "type(1/2, rational) = true; whattype(x+y) = `+`"
+    );
+    assert_eq!(
+        eval("help(unknown)"),
+        "unknown: no bundled help topic; try :help for the calculator summary"
+    );
+}
+
+#[test]
 fn interface_queries_and_sets_display_options() {
     let lines = run(
         "interface(displayprecision)\ninterface(displayprecision=4)\ninterface(displayprecision)\ninterface(quiet)\ninterface(quiet=true)\ninterface(quiet)\ninterface(ansi)\ninterface(displayprecision,quiet)\n:quit\n",

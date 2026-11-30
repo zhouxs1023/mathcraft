@@ -43,6 +43,7 @@ pub mod extrema;
 pub mod factor;
 pub mod factors;
 pub mod gcd;
+pub mod help;
 pub mod identity;
 pub mod int;
 pub mod interface;
