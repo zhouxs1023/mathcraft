@@ -3121,6 +3121,14 @@ fn subs_substitutes_equation_bindings() {
 }
 
 #[test]
+fn indets_returns_the_names_in_an_expression() {
+    assert_eq!(eval("indets(x^2+y*sin(z))"), "{x, y, z}");
+    assert_eq!(eval("indets(a*x^2+b*x+c, name)"), "{a, b, c, x}");
+    assert_eq!(eval("indets(2/3)"), "{}");
+    assert_eq!(eval("indets(f(x), function)"), "{f(x)}");
+}
+
+#[test]
 fn collect_gathers_like_powers_of_a_variable() {
     assert_eq!(eval("collect(x^2+a*x+x, x)"), "x^2+(a+1)*x");
     assert_eq!(eval("collect(a*x^2+b*x+c, x)"), "a*x^2+b*x+c");

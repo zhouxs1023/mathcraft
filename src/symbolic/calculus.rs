@@ -81,6 +81,7 @@ pub fn command(name: &str, children: &[Term]) -> Option<Term> {
         "degree" => degree_command(children, true),
         "ldegree" => degree_command(children, false),
         "subs" => subs(children),
+        "indets" => indets(children),
         "collect" => collect(children),
         "combine" => combine(children),
         "factor" => factor_command(children),
@@ -5934,6 +5935,56 @@ fn is_zero_term(term: &Term) -> bool {
     // same view keeps a coefficient that would display as `0` out of the
     // returned sequence.
     crate::symbolic::render::render(term, 10) == "0"
+}
+
+/// `indets(expr)` — the set of names appearing in `expr`. The two-argument
+/// form keeps the ones whose surface type matches, as in `indets(e, name)`.
+fn indets(children: &[Term]) -> Option<Term> {
+    let (expression, filter) = match children {
+        [expression] => (expression, None),
+        [expression, filter] => (expression, Some(filter)),
+        _ => return None,
+    };
+    let mut names: Vec<Term> = Vec::new();
+    collect_indets(expression, filter, &mut names);
+    names.sort_by(|left, right| {
+        crate::symbolic::render::render(left, 10).cmp(&crate::symbolic::render::render(right, 10))
+    });
+    names.dedup();
+    Some(Term::Call("set".to_owned(), names))
+}
+
+/// The default `indets` type is `name`, so function calls are not listed unless
+/// the caller asks for `function` (or a type that the call itself matches).
+fn collect_indets(term: &Term, filter: Option<&Term>, out: &mut Vec<Term>) {
+    match term {
+        Term::Var(name) if !matches!(name.as_str(), "true" | "false" | "FAIL" | "undefined") => {
+            if filter.is_none() || filter.is_some_and(|f| crate::symbolic::types::is_type(term, f)) {
+                out.push(term.clone());
+            }
+        }
+        Term::Call(name, args) => {
+            if filter.is_some_and(|f| crate::symbolic::types::is_type(term, f))
+                && !matches!(
+                    name.as_str(),
+                    "list" | "set" | "exprseq" | "eq" | "lt" | "le" | "gt" | "ge" | "ne" | "and" | "or" | "not"
+                )
+            {
+                out.push(term.clone());
+            }
+            for arg in args {
+                collect_indets(arg, filter, out);
+            }
+        }
+        Term::Op(_, args) => {
+            for arg in args {
+                collect_indets(arg, filter, out);
+            }
+        }
+        // Numbers and constants are not indeterminates, even when a numeric
+        // type would match them; `indets` reports names and functions only.
+        _ => {}
+    }
 }
 
 /// `subs(x=val, expr)` — substitute `val` for `x` in `expr`, written in Maple's
