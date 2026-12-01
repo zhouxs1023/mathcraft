@@ -539,6 +539,7 @@ pub fn collapse(term: &Term) -> Result<Option<Value>, String> {
                         | "is"
                         | "coulditbe"
                         | "about"
+                        | "identify"
                         | "LegendreP"
                         | "LegendreQ"
                         | "rem"

@@ -101,6 +101,7 @@ pub fn command(name: &str, children: &[Term]) -> Option<Term> {
         "normal" => normal_command(children),
         "convert" => convert_command(children),
         "float" => float_command(children),
+        "identify" => identify_command(children),
         "polar" => polar_command(children),
         "charfcn" => charfcn_command(children),
         "discont" => discont_command(children),
@@ -7028,6 +7029,122 @@ fn float_command(children: &[Term]) -> Option<Term> {
         &children[0],
         digits,
     ))
+}
+
+/// identify(float) recognizes a decimal as a simple closed form such as a
+/// rational, pi, e, sqrt(n), ln(2), ln(10), or a small rational multiple of
+/// one of those constants. Constants collapse during top-level evaluation, so
+/// the pi/e/log candidates come back at float precision.
+fn identify_command(children: &[Term]) -> Option<Term> {
+    let [expression] = children else {
+        return None;
+    };
+    let value = value_of(expression)?;
+    if value.is_exact() {
+        return Some(expression.clone());
+    }
+    let (real, imaginary) = value.float_parts();
+    if imaginary != 0.0 {
+        return Some(expression.clone());
+    }
+    let tolerance = 1e-7 * real.abs().max(1.0);
+    let known = [
+        (Term::Const("pi"), std::f64::consts::PI),
+        (Term::Const("e"), std::f64::consts::E),
+        (identify_sqrt(2), 2.0_f64.sqrt()),
+        (identify_sqrt(3), 3.0_f64.sqrt()),
+        (identify_sqrt(5), 5.0_f64.sqrt()),
+        (identify_sqrt(7), 7.0_f64.sqrt()),
+        (identify_sqrt(10), 10.0_f64.sqrt()),
+        (identify_ln(2), 2.0_f64.ln()),
+        (identify_ln(10), 10.0_f64.ln()),
+    ];
+    for (candidate, expected) in known {
+        if (real - expected).abs() <= tolerance {
+            return Some(candidate);
+        }
+    }
+    let pi_tolerance = tolerance / std::f64::consts::PI.max(1.0);
+    if let Some(ratio) =
+        rational_approximation(real / std::f64::consts::PI, 64, pi_tolerance)
+    {
+        return Some(rational_multiple(Term::Const("pi"), ratio));
+    }
+    for radicand in 2_i128..=20 {
+        let root = (radicand as f64).sqrt();
+        let root_tolerance = tolerance / root.abs().max(1.0);
+        if let Some(ratio) = rational_approximation(real / root, 16, root_tolerance) {
+            return Some(rational_multiple(identify_sqrt(radicand), ratio));
+        }
+    }
+    if let Some(ratio) = rational_approximation(real, 1_000_000, tolerance) {
+        return Some(Term::Num(Value::Exact(ratio)));
+    }
+    Some(expression.clone())
+}
+
+fn identify_sqrt(radicand: i128) -> Term {
+    Term::Call(
+        "sqrt".to_owned(),
+        vec![Term::Num(Value::from_int(radicand))],
+    )
+}
+
+fn identify_ln(argument: i128) -> Term {
+    Term::Call(
+        "ln".to_owned(),
+        vec![Term::Num(Value::from_int(argument))],
+    )
+}
+
+fn rational_multiple(constant: Term, rational: Rat) -> Term {
+    if rational.num == 0 {
+        return Term::Num(Value::from_int(0));
+    }
+    coefficient_product(Term::Num(Value::Exact(rational)), constant)
+}
+
+/// The first continued-fraction convergent within tolerance, provided its
+/// denominator stays within maximum_denominator.
+fn rational_approximation(
+    value: f64,
+    maximum_denominator: i128,
+    tolerance: f64,
+) -> Option<Rat> {
+    if !value.is_finite() {
+        return None;
+    }
+    let mut current = value;
+    let mut h_previous = 0_i128;
+    let mut h = 1_i128;
+    let mut k_previous = 1_i128;
+    let mut k = 0_i128;
+    for _ in 0..64 {
+        let whole = current.floor();
+        if !whole.is_finite() || whole.abs() > i128::MAX as f64 {
+            return None;
+        }
+        let whole = whole as i128;
+        let h_next = whole.checked_mul(h)?.checked_add(h_previous)?;
+        let k_next = whole.checked_mul(k)?.checked_add(k_previous)?;
+        if k_next == 0 || k_next.abs() > maximum_denominator {
+            return None;
+        }
+        let candidate = Rat::new(h_next, k_next)?;
+        if (candidate.to_f64() - value).abs() <= tolerance {
+            return Some(candidate);
+        }
+        let remainder = current - whole as f64;
+        if remainder.abs() < f64::EPSILON {
+            return None;
+        }
+        current = 1.0 / remainder;
+        h_previous = h;
+        h = h_next;
+        k_previous = k;
+        k = k_next;
+    }
+    None
 }
 
 /// `convert(expr, form[, var])` — rewrites `expr` into `form`, the way

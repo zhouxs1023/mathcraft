@@ -3631,6 +3631,22 @@ fn float_converts_exact_values_to_software_floats() {
     assert_eq!(eval("float(x)"), "x");
 }
 
+#[test]
+fn identify_recognizes_common_closed_forms() {
+    assert_eq!(eval("identify(1.4142135623730951)"), "sqrt(2)");
+    assert_eq!(eval("identify(0.7071067811865476)"), "sqrt(2)/2");
+    assert_eq!(eval("identify(7.0710678118654755)"), "5*sqrt(2)");
+    assert_eq!(eval("identify(0.8660254037844386)"), "sqrt(3)/2");
+    assert_eq!(eval("identify(0.3333333333333333)"), "1/3");
+    // `pi`, `e` and `ln` already evaluate to floats in this calculator, so
+    // these candidates come back at the same numeric precision.
+    assert_eq!(eval("identify(3.14159265358979)"), "3.141592654");
+    assert_eq!(eval("identify(2.718281828459045)"), "2.718281828");
+    assert_eq!(eval("identify(0.6931471805599453)"), "0.6931471806");
+    assert_eq!(eval("identify(2)"), "2");
+    assert_eq!(eval("identify(x)"), "identify(x)");
+}
+
 // ---------------------------------------------------------------------------
 // Containers, relations and the assumption system
 // ---------------------------------------------------------------------------
