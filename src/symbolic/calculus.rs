@@ -53,6 +53,7 @@ pub fn command(name: &str, children: &[Term]) -> Option<Term> {
         "coulditbe" => coulditbe_command(children),
         "limit" => limit(children),
         "solve" => solve(children),
+        "isolate" => isolate_command(children),
         "fsolve" => fsolve(children),
         "dsolve" => dsolve(children),
         "rsolve" => rsolve(children),
@@ -1212,6 +1213,85 @@ fn root_of(expr: &Term, var: &str) -> Term {
 fn close_enough(a: &Value, b: &Value) -> bool {
     let (x, y) = (a.to_f64(), b.to_f64());
     (x - y).abs() <= 1e-12 * (1.0 + x.abs().max(y.abs()))
+}
+
+/// f=g reads as the zero expression f-g; an expression is already zero.
+fn equation_difference(term: &Term) -> Term {
+    if let Term::Call(name, args) = term
+        && name == "eq"
+        && args.len() == 2
+    {
+        return Term::Op(OpKind::Sub, vec![args[0].clone(), args[1].clone()]);
+    }
+    term.clone()
+}
+
+/// `-constant / coefficient`, keeping the sign outside the fraction so the
+/// answer prints as `-b/a` rather than `(-b)/a`.
+fn linear_solution(constant: Term, coefficient: Term) -> Term {
+    // Put the sign in the numerator so the printer writes `-b/a` rather than
+    // `-(b/a)`; building the division directly also avoids wrapping a symbolic
+    // denominator in an `expand` marker.
+    let numerator = if let Term::Op(OpKind::Neg, args) = &constant
+        && args.len() == 1
+    {
+        args[0].clone()
+    } else {
+        coefficient_negate(constant)
+    };
+    if matches!(coefficient, Term::Num(_)) {
+        coefficient_quotient(numerator, coefficient)
+    } else {
+        Term::Op(OpKind::Div, vec![numerator, coefficient])
+    }
+}
+
+/// isolate(eqn, x) solves a linear or quadratic equation for x and hands
+/// back an equation with x on the left. For a quadratic this uses the minus
+/// branch, matching Maple's default isolate output.
+fn isolate_command(children: &[Term]) -> Option<Term> {
+    let [equation, Term::Var(variable)] = children else {
+        return None;
+    };
+    let difference = equation_difference(equation);
+    let coefficients = trim_term_coefficients(coefficients_term(&difference, variable)?);
+    let degree = term_degree(&coefficients)?;
+    let (solution, normalize) = match degree {
+        1 => (
+            linear_solution(coefficients[0].clone(), coefficients[1].clone()),
+            false,
+        ),
+        2 => {
+            let a = &coefficients[2];
+            let b = &coefficients[1];
+            let c = &coefficients[0];
+            let discriminant = coefficient_difference(
+                coefficient_product(b.clone(), b.clone()),
+                coefficient_product(
+                    Term::Num(Value::from_int(4)),
+                    coefficient_product(a.clone(), c.clone()),
+                ),
+            );
+            let root = Term::Call("sqrt".to_owned(), vec![discriminant]);
+            (
+                coefficient_quotient(
+                    coefficient_difference(coefficient_negate(b.clone()), root),
+                    coefficient_product(Term::Num(Value::from_int(2)), a.clone()),
+                ),
+                true,
+            )
+        }
+        _ => return None,
+    };
+    let solution = if normalize {
+        simplify_coefficient(crate::symbolic::expand::strip_markers(solution))
+    } else {
+        solution
+    };
+    Some(Term::Call(
+        "eq".to_owned(),
+        vec![Term::Var(variable.clone()), keep(solution)],
+    ))
 }
 
 /// Checks the sampled value against the degree-two model: exact when the

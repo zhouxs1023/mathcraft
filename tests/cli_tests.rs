@@ -746,6 +746,16 @@ fn solve_reads_degrees_up_to_two() {
 }
 
 #[test]
+fn isolate_solves_linear_and_quadratic_equations() {
+    assert_eq!(eval("isolate(x=5, x)"), "x=5");
+    assert_eq!(eval("isolate(2*x+3, x)"), "x=-3/2");
+    assert_eq!(eval("isolate(a*x+b, x)"), "x=-b/a");
+    assert_eq!(eval("isolate(x^2-4, x)"), "x=-2");
+    assert_eq!(eval("isolate(x^2-5*x+6, x)"), "x=2");
+    assert_eq!(eval("isolate(x^3-1, x)"), "isolate(x^3-1, x)");
+}
+
+#[test]
 fn isolve_handles_families_systems_and_inequalities() {
     assert_eq!(
         eval("isolve(3*x-4*y = 7)"),

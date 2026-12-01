@@ -437,6 +437,7 @@ pub fn collapse(term: &Term) -> Result<Option<Value>, String> {
                         | "eval"
                         | "limit"
                         | "solve"
+                        | "isolate"
                         | "fsolve"
                         | "isolve"
                         | "simplify"
