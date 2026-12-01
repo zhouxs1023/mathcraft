@@ -481,6 +481,7 @@ pub fn collapse(term: &Term) -> Result<Option<Value>, String> {
                         | "series"
                         | "taylor"
                         | "sum"
+                        | "eliminate"
                         | "product"
                         | "mul"
                         | "D"

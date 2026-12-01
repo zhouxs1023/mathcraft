@@ -783,6 +783,26 @@ fn isolve_handles_families_systems_and_inequalities() {
 }
 
 #[test]
+fn eliminate_removes_variables_from_linear_systems() {
+    assert_eq!(
+        eval("eliminate({x+y=3, x-y=1}, x)"),
+        "[{x=-y+3}, {-2*y+2}]"
+    );
+    assert_eq!(
+        eval("eliminate({x+y=3, x-y=1}, {x})"),
+        "[{x=-y+3}, {-2*y+2}]"
+    );
+    assert_eq!(
+        eval("eliminate({x+y=1, y+z=2}, [x,y])"),
+        "[{x=-y+1, y=-z+2}, {}]"
+    );
+    assert_eq!(
+        eval("eliminate({x^2+y=1}, x)"),
+        "eliminate({x^2+y=1}, x)"
+    );
+}
+
+#[test]
 fn simplify_folds_what_became_constant() {
     assert_eq!(eval("simplify(1+2*3)"), "7");
     assert_eq!(eval("simplify(2)"), "2");

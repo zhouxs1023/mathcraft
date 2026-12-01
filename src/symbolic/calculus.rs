@@ -91,6 +91,7 @@ pub fn command(name: &str, children: &[Term]) -> Option<Term> {
         "has" => has(children),
         "subsop" => subsop(children),
         "evalindets" => evalindets(children),
+        "eliminate" => eliminate_command(children),
         "collect" => collect(children),
         "combine" => combine(children),
         "factor" => factor_command(children),
@@ -5298,6 +5299,83 @@ fn discrim_command(children: &[Term]) -> Option<Term> {
     }
     let answer = coefficient_quotient(resultant, coefficients[degree].clone());
     Some(keep(simplify_coefficient(answer)))
+}
+
+/// eliminate(eqns, vars) removes each variable from the equations in turn,
+/// returning [equations-for-the-eliminated-variables, remaining].
+fn eliminate_command(children: &[Term]) -> Option<Term> {
+    let [equations, variables] = children else {
+        return None;
+    };
+    let mut remaining = match equations {
+        Term::Call(kind, items) if kind == "set" || kind == "list" => {
+            items.iter().map(equation_difference).collect()
+        }
+        _ => vec![equation_difference(equations)],
+    };
+    let variables = match variables {
+        Term::Var(name) => vec![name.clone()],
+        Term::Call(kind, items) if kind == "set" || kind == "list" => items
+            .iter()
+            .map(|item| match item {
+                Term::Var(name) => Some(name.clone()),
+                _ => None,
+            })
+            .collect::<Option<Vec<_>>>()?,
+        _ => return None,
+    };
+    let mut assignments = Vec::new();
+    for variable in &variables {
+        let (chosen, solution) = find_linear_equation(&remaining, variable)?;
+        assignments.push(Term::Call(
+            "eq".to_owned(),
+            vec![Term::Var(variable.clone()), keep(solution.clone())],
+        ));
+        let mut next = Vec::new();
+        for (index, equation) in remaining.iter().enumerate() {
+            if index == chosen {
+                continue;
+            }
+            // The simplifier can leave an `expand` print marker behind;
+            // stripping it keeps the next variable readable to the coefficient
+            // reader and keeps the answer free of internal calls.
+            let substituted = keep(crate::symbolic::expand::strip_markers(
+                simplify_coefficient(substitute(equation, variable, &solution)),
+            ));
+            if !is_zero_term(&substituted) {
+                next.push(substituted);
+            }
+        }
+        remaining = next;
+    }
+    Some(Term::Call(
+        "list".to_owned(),
+        vec![
+            Term::Call("set".to_owned(), assignments),
+            Term::Call("set".to_owned(), remaining),
+        ],
+    ))
+}
+
+fn find_linear_equation(equations: &[Term], variable: &str) -> Option<(usize, Term)> {
+    for (index, equation) in equations.iter().enumerate() {
+        let equation = crate::symbolic::expand::strip_markers(equation.clone());
+        let Some(coefficients) = coefficients_term(&equation, variable) else {
+            continue;
+        };
+        let coefficients = trim_term_coefficients(coefficients);
+        if coefficients.len() != 2 || is_zero_term(&coefficients[1]) {
+            continue;
+        }
+        let solution = simplify_coefficient(linear_solution(
+            coefficients[0].clone(),
+            coefficients[1].clone(),
+        ));
+        let solution = crate::symbolic::expand::expand(&solution);
+        let solution = simplify_coefficient(crate::symbolic::expand::strip_markers(solution));
+        return Some((index, solution));
+    }
+    None
 }
 
 /// `content(p)` — the positive gcd of the numeric coefficients of an expanded
