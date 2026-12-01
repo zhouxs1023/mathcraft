@@ -1437,6 +1437,16 @@ fn resultant_computes_sylvester_resultants() {
 }
 
 #[test]
+fn discrim_returns_polynomial_discriminants() {
+    assert_eq!(eval("discrim(x^2-1, x)"), "4");
+    assert_eq!(eval("discrim(x^2-3*x+2, x)"), "1");
+    assert_eq!(eval("discrim(x^3-3*x+2, x)"), "0");
+    assert_eq!(eval("discrim(x^3-1, x)"), "-27");
+    assert_eq!(eval("discrim(x+1, x)"), "1");
+    assert_eq!(eval("discrim(a*x^2+b*x+c, x)"), "-4*a*c+b^2");
+}
+
+#[test]
 fn modp1_converts_and_queries() {
     let lines = run(
         r#"a := modp1(x^4-x^2+2, 11)

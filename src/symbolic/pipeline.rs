@@ -447,6 +447,7 @@ pub fn collapse(term: &Term) -> Result<Option<Value>, String> {
                         | "coeffs"
                         | "content"
                         | "resultant"
+                        | "discrim"
                         | "lcoeff"
                         | "tcoeff"
                         | "degree"

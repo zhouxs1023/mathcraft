@@ -64,6 +64,7 @@ pub fn command(name: &str, children: &[Term]) -> Option<Term> {
         "coeffs" => coeffs(children),
         "content" => content(children),
         "resultant" => resultant_command(children),
+        "discrim" => discrim_command(children),
         "lcoeff" => extremal_coefficient(children, true),
         "tcoeff" => extremal_coefficient(children, false),
         "maxnorm" => maxnorm(children),
@@ -5181,6 +5182,41 @@ fn power_term(base: Term, exponent: usize) -> Term {
         result = coefficient_product(result, base.clone());
     }
     result
+}
+
+/// `discrim(p, x)` — the discriminant of a polynomial, computed from the
+/// resultant with its derivative:
+/// `(-1)^(n*(n-1)/2) * resultant(p, p', x) / lcoeff(p, x)`.
+fn discrim_command(children: &[Term]) -> Option<Term> {
+    let (polynomial, variable) = match children {
+        [polynomial] => {
+            let vars = crate::symbolic::factor::free_variables(polynomial);
+            let [variable] = vars.as_slice() else {
+                return None;
+            };
+            (polynomial, variable.clone())
+        }
+        [polynomial, Term::Var(variable)] => (polynomial, variable.clone()),
+        _ => return None,
+    };
+    let coefficients = trim_term_coefficients(crate::symbolic::convert::coefficients_term(
+        polynomial,
+        &variable,
+    )?);
+    let degree = term_degree(&coefficients)?;
+    if degree <= 1 {
+        return Some(Term::Num(Value::from_int(1)));
+    }
+    let derivative = diff::derivative(polynomial, &variable)?;
+    let derivative_coefficients = trim_term_coefficients(
+        crate::symbolic::convert::coefficients_term(&derivative, &variable)?,
+    );
+    let mut resultant = resultant_of(&coefficients, &derivative_coefficients)?;
+    if (degree * (degree - 1) / 2) % 2 == 1 {
+        resultant = coefficient_negate(resultant);
+    }
+    let answer = coefficient_quotient(resultant, coefficients[degree].clone());
+    Some(keep(simplify_coefficient(answer)))
 }
 
 /// `content(p)` — the positive gcd of the numeric coefficients of an expanded
