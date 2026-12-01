@@ -3121,6 +3121,15 @@ fn subs_substitutes_equation_bindings() {
 }
 
 #[test]
+fn content_returns_the_gcd_of_polynomial_coefficients() {
+    assert_eq!(eval("content(6*x^2+9*x, x)"), "3");
+    assert_eq!(eval("content(6*x^2+9*x)"), "3");
+    assert_eq!(eval("content(x^2*y+x*y^2, x)"), "y");
+    assert_eq!(eval("content(y, x)"), "y");
+    assert_eq!(eval("content(0, x)"), "0");
+}
+
+#[test]
 fn sort_orders_lists_and_polynomial_terms() {
     assert_eq!(eval("sort([3,1,2])"), "[1, 2, 3]");
     assert_eq!(eval("sort([b,a,c])"), "[a, b, c]");

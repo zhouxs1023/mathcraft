@@ -444,6 +444,7 @@ pub fn collapse(term: &Term) -> Result<Option<Value>, String> {
                         | "denom"
                         | "coeff"
                         | "coeffs"
+                        | "content"
                         | "lcoeff"
                         | "tcoeff"
                         | "degree"

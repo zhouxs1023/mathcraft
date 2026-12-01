@@ -62,6 +62,7 @@ pub fn command(name: &str, children: &[Term]) -> Option<Term> {
         "denom" => denom(children),
         "coeff" => coeff(children),
         "coeffs" => coeffs(children),
+        "content" => content(children),
         "lcoeff" => extremal_coefficient(children, true),
         "tcoeff" => extremal_coefficient(children, false),
         "maxnorm" => maxnorm(children),
@@ -5080,6 +5081,99 @@ fn denom(children: &[Term]) -> Option<Term> {
     match &children[0] {
         Term::Op(OpKind::Div, args) if args.len() == 2 => Some(args[1].clone()),
         _ => Some(Term::Num(Value::from_int(1))),
+    }
+}
+
+/// `content(p)` — the positive gcd of the numeric coefficients of an expanded
+/// polynomial. `content(p, x)` instead takes the gcd of the coefficients in
+/// `x`, so other variables are allowed to remain in the answer.
+fn content(children: &[Term]) -> Option<Term> {
+    let (polynomial, variables, primitive_name) = match children {
+        [polynomial] => (polynomial, None, None),
+        [polynomial, variables] => (polynomial, Some(variables), None),
+        [polynomial, variables, name] => {
+            (polynomial, Some(variables), Some(assignment_name(name)?))
+        }
+        _ => return None,
+    };
+    let answer = match variables {
+        None => numeric_content(polynomial)?,
+        Some(Term::Var(name)) => coefficient_content(polynomial, name)?,
+        Some(Term::Call(kind, items)) if kind == "list" || kind == "set" => {
+            let mut result = numeric_content(polynomial)?;
+            for item in items {
+                let Term::Var(name) = item else {
+                    return None;
+                };
+                result = gcd_two(&result, &coefficient_content(polynomial, name)?)?;
+            }
+            result
+        }
+        _ => return None,
+    };
+    if let Some(name) = primitive_name {
+        let primitive = coefficient_quotient(polynomial.clone(), answer.clone());
+        queue_assignment(name, keep(primitive));
+    }
+    Some(answer)
+}
+
+fn coefficient_content(polynomial: &Term, variable: &str) -> Option<Term> {
+    let coefficients = crate::symbolic::convert::coefficients_term(polynomial, variable)?;
+    let mut result = coefficients.first()?.clone();
+    for coefficient in &coefficients[1..] {
+        result = gcd_two(&result, coefficient)?;
+    }
+    Some(result)
+}
+
+fn gcd_two(left: &Term, right: &Term) -> Option<Term> {
+    match crate::symbolic::poly_gcd::gcd_command(&[left.clone(), right.clone()]) {
+        Some(term @ Term::Num(_)) => Some(term),
+        Some(Term::Call(name, _)) if name == "__error" => None,
+        other => other,
+    }
+}
+
+fn numeric_content(polynomial: &Term) -> Option<Term> {
+    let mut scalars: Vec<Term> = Vec::new();
+    collect_numeric_scales(polynomial, &mut scalars);
+    let mut result = Term::Num(Value::from_int(0));
+    for scalar in scalars {
+        result = gcd_two(&result, &scalar)?;
+    }
+    Some(result)
+}
+
+/// Numeric factors in front of monomials. Exponents are not coefficients, so a
+/// power such as `x^2` contributes nothing here.
+fn collect_numeric_scales(term: &Term, out: &mut Vec<Term>) {
+    match term {
+        Term::Num(value @ Value::Exact(_)) => out.push(Term::Num(value.abs())),
+        Term::Op(OpKind::Add | OpKind::Sub, args) => {
+            for arg in args {
+                collect_numeric_scales(arg, out);
+            }
+        }
+        Term::Op(OpKind::Neg, args) => {
+            for arg in args {
+                collect_numeric_scales(arg, out);
+            }
+        }
+        Term::Op(OpKind::Mul, args) => {
+            for arg in args {
+                collect_numeric_scales(arg, out);
+            }
+        }
+        Term::Op(OpKind::Div, args) if args.len() == 2 => {
+            collect_numeric_scales(&args[0], out);
+            if let Term::Num(Value::Exact(rational)) = &args[1] {
+                if let Some(inverse) = Rat::new(rational.den, rational.num) {
+                    out.push(Term::Num(Value::Exact(inverse).abs()));
+                }
+            }
+        }
+        _ => {}
     }
 }
 
