@@ -3139,6 +3139,14 @@ fn has_tests_for_structural_subexpressions() {
 }
 
 #[test]
+fn subsop_replaces_operands_by_position() {
+    assert_eq!(eval("subsop(2=x, [a,b,c])"), "[a, x, c]");
+    assert_eq!(eval("subsop(2=NULL, [a,b,c])"), "[a, c]");
+    assert_eq!(eval("subsop(1=x, f(a,b))"), "f(x, b)");
+    assert_eq!(eval("subsop(0=g, f(a,b))"), "g(a, b)");
+}
+
+#[test]
 fn collect_gathers_like_powers_of_a_variable() {
     assert_eq!(eval("collect(x^2+a*x+x, x)"), "x^2+(a+1)*x");
     assert_eq!(eval("collect(a*x^2+b*x+c, x)"), "a*x^2+b*x+c");

@@ -460,6 +460,7 @@ pub fn collapse(term: &Term) -> Result<Option<Value>, String> {
                         | "subs"
                         | "indets"
                         | "has"
+                        | "subsop"
                         | "collect"
                         | "combine"
                         | "factor"

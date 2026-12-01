@@ -68,6 +68,7 @@ Anything exported only from `src/symbolic/mod.rs` and not referenced by those th
 | `subs` | ✅ | `subs(x=a, expr)` and simultaneous substitutions | No `subs` options, no substitution into special forms |
 | `indets` | ⚠️ | `indets(expr)` returns the set of names, and `indets(expr, name)`/`indets(expr, function)` filter by surface type | No algebraic-field or assumption-aware indeterminate classification |
 | `has` | ⚠️ | `has(expr, target)` tests for a structurally equal subexpression, including the whole expression; a list or set of targets asks whether any member occurs | No `has` options or algebraic-equivalence matching |
+| `subsop` | ⚠️ | Replaces an operand by position, including list/set entries; `NULL` deletes a list or set entry, and `subsop(0=head, expr)` changes a function head | Operand positions follow the internal term tree, and rebuilding an additive or multiplicative node does not reorder or flatten it exactly like Maple |
 
 ### 1.2 Calculus
 

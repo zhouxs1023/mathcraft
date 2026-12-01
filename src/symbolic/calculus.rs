@@ -83,6 +83,7 @@ pub fn command(name: &str, children: &[Term]) -> Option<Term> {
         "subs" => subs(children),
         "indets" => indets(children),
         "has" => has(children),
+        "subsop" => subsop(children),
         "collect" => collect(children),
         "combine" => combine(children),
         "factor" => factor_command(children),
@@ -6013,6 +6014,88 @@ fn contains_term(term: &Term, target: &Term) -> bool {
             args.iter().any(|arg| contains_term(arg, target))
         }
         _ => false,
+    }
+}
+
+/// `subsop(i=val, expr)` — replace operand `i`; a list/set entry set to `NULL`
+/// is removed, mirroring Maple's list surgery.
+fn subsop(children: &[Term]) -> Option<Term> {
+    let (expression, replacements) = children.split_last()?;
+    if replacements.is_empty() {
+        return None;
+    }
+    let mut result = expression.clone();
+    for replacement in replacements {
+        let (index, value) = subsop_binding(replacement)?;
+        if index == 0 {
+            result = subsop_head(&result, value)?;
+        } else {
+            result = subsop_operand(&result, index, value)?;
+        }
+    }
+    Some(keep(result))
+}
+
+/// Reads the `i=value` binding of `subsop`. The left side is a position, so it
+/// is a number rather than the name `as_equation` expects.
+fn subsop_binding(term: &Term) -> Option<(usize, &Term)> {
+    let Term::Call(name, args) = term else {
+        return None;
+    };
+    if name != "eq" || args.len() != 2 {
+        return None;
+    }
+    let index = match &args[0] {
+        Term::Num(Value::Exact(value)) if value.den == 1 => usize::try_from(value.num).ok()?,
+        Term::Var(name) => name.trim().parse().ok()?,
+        _ => return None,
+    };
+    Some((index, &args[1]))
+}
+
+fn subsop_head(term: &Term, value: &Term) -> Option<Term> {
+    match term {
+        Term::Call(_, args) => match value {
+            Term::Var(name) => Some(Term::Call(name.clone(), args.clone())),
+            _ => None,
+        },
+        _ => None,
+    }
+}
+
+fn subsop_operand(term: &Term, index: usize, value: &Term) -> Option<Term> {
+    if let Term::Call(kind, items) = term
+        && (kind == "list" || kind == "set" || kind == "exprseq")
+    {
+        if index > items.len() {
+            return None;
+        }
+        let mut items = items.clone();
+        if matches!(value, Term::Var(name) if name == "NULL") {
+            items.remove(index - 1);
+        } else {
+            items[index - 1] = value.clone();
+        }
+        return Some(Term::Call(kind.clone(), items));
+    }
+    let (kind, mut items) = match term {
+        Term::Op(kind, args) => (Some(*kind), args.clone()),
+        Term::Call(_, args) => (None, args.clone()),
+        _ => return None,
+    };
+    if index > items.len() {
+        return None;
+    }
+    items[index - 1] = value.clone();
+    match kind {
+        Some(kind) => Some(Term::Op(kind, items)),
+        None => {
+            if let Term::Call(name, _) = term {
+                Some(Term::Call(name.clone(), items))
+            } else {
+                None
+            }
+        }
     }
 }
 
