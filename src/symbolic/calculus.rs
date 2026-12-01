@@ -81,6 +81,7 @@ pub fn command(name: &str, children: &[Term]) -> Option<Term> {
         "degree" => degree_command(children, true),
         "ldegree" => degree_command(children, false),
         "subs" => subs(children),
+        "sort" => sort_command(children),
         "indets" => indets(children),
         "has" => has(children),
         "subsop" => subsop(children),
@@ -5938,6 +5939,146 @@ fn is_zero_term(term: &Term) -> bool {
     // same view keeps a coefficient that would display as `0` out of the
     // returned sequence.
     crate::symbolic::render::render(term, 10) == "0"
+}
+
+/// `sort(list)` orders a list, and `sort(p, x)` orders the terms of a
+/// polynomial by descending powers of `x`. The second argument may also be a
+/// list or set of variables, or the keyword `descending`.
+fn sort_command(children: &[Term]) -> Option<Term> {
+    let (target, option) = match children {
+        [target] => (target, None),
+        [target, option] => (target, Some(option)),
+        _ => return None,
+    };
+    match target {
+        Term::Call(kind, items) if kind == "list" || kind == "exprseq" => {
+            let mut items = items.clone();
+            let descending = matches!(option, Some(Term::Var(name)) if name == "descending");
+            items.sort_by(compare_terms);
+            if descending {
+                items.reverse();
+            }
+            Some(Term::Call(kind.clone(), items))
+        }
+        Term::Call(kind, _) if kind == "set" => Some(target.clone()),
+        _ => sort_polynomial(target, option),
+    }
+}
+
+fn compare_terms(left: &Term, right: &Term) -> Ordering {
+    if let (Term::Num(a), Term::Num(b)) = (left, right) {
+        let (a_re, a_im) = a.float_parts();
+        let (b_re, b_im) = b.float_parts();
+        return a_re
+            .partial_cmp(&b_re)
+            .unwrap_or(Ordering::Equal)
+            .then(a_im.partial_cmp(&b_im).unwrap_or(Ordering::Equal));
+    }
+    if let (Term::Var(a), Term::Var(b)) = (left, right) {
+        return a.cmp(b);
+    }
+    crate::symbolic::render::render(left, 10)
+        .cmp(&crate::symbolic::render::render(right, 10))
+}
+
+fn sort_polynomial(term: &Term, option: Option<&Term>) -> Option<Term> {
+    let variables = match option {
+        None => crate::symbolic::factor::free_variables(term),
+        Some(Term::Var(name)) if name == "descending" => {
+            crate::symbolic::factor::free_variables(term)
+        }
+        Some(Term::Var(name)) => vec![name.clone()],
+        Some(Term::Call(kind, items)) if kind == "list" || kind == "set" => items
+            .iter()
+            .map(|item| match item {
+                Term::Var(name) => Some(name.clone()),
+                _ => None,
+            })
+            .collect::<Option<Vec<_>>>()?,
+        _ => return None,
+    };
+    let expanded = crate::symbolic::expand::expand(term);
+    let mut terms = Vec::new();
+    collect_additive_terms(&expanded, false, &mut terms);
+    if terms.len() < 2 {
+        return Some(expanded);
+    }
+    terms.sort_by(|(left_negative, left), (right_negative, right)| {
+        let left_key = polynomial_key(left, &variables);
+        let right_key = polynomial_key(right, &variables);
+        let total_left: i64 = left_key.iter().sum();
+        let total_right: i64 = right_key.iter().sum();
+        total_right
+            .cmp(&total_left)
+            .then_with(|| {
+                for (a, b) in left_key.iter().zip(right_key.iter()) {
+                    let order = b.cmp(a);
+                    if order != Ordering::Equal {
+                        return order;
+                    }
+                }
+                Ordering::Equal
+            })
+            .then_with(|| compare_terms(right, left))
+            .then_with(|| left_negative.cmp(right_negative))
+    });
+    let mut result: Option<Term> = None;
+    for (negative, term) in terms {
+        result = Some(match result {
+            None if negative => Term::Op(OpKind::Neg, vec![term]),
+            None => term,
+            Some(sum) if negative => Term::Op(OpKind::Sub, vec![sum, term]),
+            Some(sum) => Term::Op(OpKind::Add, vec![sum, term]),
+        });
+    }
+    Some(result.unwrap_or_else(|| Term::Num(Value::from_int(0))))
+}
+
+fn collect_additive_terms(term: &Term, negative: bool, out: &mut Vec<(bool, Term)>) {
+    match term {
+        Term::Op(OpKind::Add, args) => {
+            for arg in args {
+                collect_additive_terms(arg, negative, out);
+            }
+        }
+        Term::Op(OpKind::Sub, args) if !args.is_empty() => {
+            collect_additive_terms(&args[0], negative, out);
+            for arg in &args[1..] {
+                collect_additive_terms(arg, !negative, out);
+            }
+        }
+        Term::Op(OpKind::Neg, args) => {
+            for arg in args {
+                collect_additive_terms(arg, !negative, out);
+            }
+        }
+        _ => out.push((negative, term.clone())),
+    }
+}
+
+fn polynomial_key(term: &Term, variables: &[String]) -> Vec<i64> {
+    variables
+        .iter()
+        .map(|variable| power_in(term, variable))
+        .collect()
+}
+
+fn power_in(term: &Term, variable: &str) -> i64 {
+    match term {
+        Term::Var(name) if name == variable => 1,
+        Term::Op(OpKind::Mul, args) => args.iter().map(|arg| power_in(arg, variable)).sum(),
+        Term::Op(OpKind::Pow, args) if args.len() == 2 => {
+            if matches!(&args[0], Term::Var(name) if name == variable)
+                && let Some(exponent) = integer_value(&args[1])
+            {
+                i64::try_from(exponent).unwrap_or(0)
+            } else {
+                0
+            }
+        }
+        Term::Op(OpKind::Neg, args) => args.first().map_or(0, |arg| power_in(arg, variable)),
+        _ => 0,
+    }
 }
 
 /// `indets(expr)` — the set of names appearing in `expr`. The two-argument

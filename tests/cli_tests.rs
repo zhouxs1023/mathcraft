@@ -3121,6 +3121,15 @@ fn subs_substitutes_equation_bindings() {
 }
 
 #[test]
+fn sort_orders_lists_and_polynomial_terms() {
+    assert_eq!(eval("sort([3,1,2])"), "[1, 2, 3]");
+    assert_eq!(eval("sort([b,a,c])"), "[a, b, c]");
+    assert_eq!(eval("sort(x+x^2, x)"), "x^2+x");
+    assert_eq!(eval("sort(y+x, [x,y])"), "x+y");
+    assert_eq!(eval("sort(x+x^3+x^2, x)"), "x^3+x^2+x");
+}
+
+#[test]
 fn indets_returns_the_names_in_an_expression() {
     assert_eq!(eval("indets(x^2+y*sin(z))"), "{x, y, z}");
     assert_eq!(eval("indets(a*x^2+b*x+c, name)"), "{a, b, c, x}");
