@@ -3129,6 +3129,16 @@ fn indets_returns_the_names_in_an_expression() {
 }
 
 #[test]
+fn has_tests_for_structural_subexpressions() {
+    assert_eq!(eval("has(x^2+y, x)"), "true");
+    assert_eq!(eval("has(x^2+y, x^2)"), "true");
+    assert_eq!(eval("has(x^2+y, z)"), "false");
+    assert_eq!(eval("has([a,b,c], b)"), "true");
+    assert_eq!(eval("has(a+b, {c, b})"), "true");
+    assert_eq!(eval("has(f(x), x)"), "true");
+}
+
+#[test]
 fn collect_gathers_like_powers_of_a_variable() {
     assert_eq!(eval("collect(x^2+a*x+x, x)"), "x^2+(a+1)*x");
     assert_eq!(eval("collect(a*x^2+b*x+c, x)"), "a*x^2+b*x+c");

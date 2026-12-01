@@ -82,6 +82,7 @@ pub fn command(name: &str, children: &[Term]) -> Option<Term> {
         "ldegree" => degree_command(children, false),
         "subs" => subs(children),
         "indets" => indets(children),
+        "has" => has(children),
         "collect" => collect(children),
         "combine" => combine(children),
         "factor" => factor_command(children),
@@ -5984,6 +5985,34 @@ fn collect_indets(term: &Term, filter: Option<&Term>, out: &mut Vec<Term>) {
         // Numbers and constants are not indeterminates, even when a numeric
         // type would match them; `indets` reports names and functions only.
         _ => {}
+    }
+}
+
+/// `has(expr, target)` — whether `target` occurs anywhere in `expr`, itself
+/// included. A list or set as the second argument asks whether any member
+/// occurs, matching Maple's treatment.
+fn has(children: &[Term]) -> Option<Term> {
+    let [expression, targets] = children else {
+        return None;
+    };
+    let found = match targets {
+        Term::Call(kind, items) if kind == "list" || kind == "set" => {
+            items.iter().any(|item| contains_term(expression, item))
+        }
+        _ => contains_term(expression, targets),
+    };
+    Some(boolean(found))
+}
+
+fn contains_term(term: &Term, target: &Term) -> bool {
+    if term == target {
+        return true;
+    }
+    match term {
+        Term::Op(_, args) | Term::Call(_, args) => {
+            args.iter().any(|arg| contains_term(arg, target))
+        }
+        _ => false,
     }
 }
 

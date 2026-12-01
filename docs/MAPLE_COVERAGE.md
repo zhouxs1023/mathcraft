@@ -67,6 +67,7 @@ Anything exported only from `src/symbolic/mod.rs` and not referenced by those th
 | `degree` / `ldegree` | ⚠️ | Highest/lowest degree in one indeterminate (including negative integer powers), total degree with no argument or a set, lexicographic selection for a list (so `[x, y]` and `[y, x]` can differ), and an empty selector answering `0`; the zero polynomial answers `-infinity`/`infinity`; `expand`/`collect` markers are transparent | Products and like terms are combined before measuring, so an uncollected expression can answer a different degree than Maple; non-polynomial input answers `FAIL`; malformed calls stay unevaluated |
 | `subs` | ✅ | `subs(x=a, expr)` and simultaneous substitutions | No `subs` options, no substitution into special forms |
 | `indets` | ⚠️ | `indets(expr)` returns the set of names, and `indets(expr, name)`/`indets(expr, function)` filter by surface type | No algebraic-field or assumption-aware indeterminate classification |
+| `has` | ⚠️ | `has(expr, target)` tests for a structurally equal subexpression, including the whole expression; a list or set of targets asks whether any member occurs | No `has` options or algebraic-equivalence matching |
 
 ### 1.2 Calculus
 
