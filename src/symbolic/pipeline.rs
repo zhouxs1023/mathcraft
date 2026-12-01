@@ -433,6 +433,7 @@ pub fn collapse(term: &Term) -> Result<Option<Value>, String> {
                     "set"
                         | "list"
                         | "Lcm"
+                        | "gcdex"
                         | "eval"
                         | "limit"
                         | "solve"

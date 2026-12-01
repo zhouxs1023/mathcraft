@@ -125,6 +125,7 @@ pub fn command(name: &str, children: &[Term]) -> Option<Term> {
         "sprem" => pseudo_division_command("sprem", children),
         "gcd" => crate::symbolic::poly_gcd::gcd_command(children),
         "lcm" => crate::symbolic::poly_gcd::lcm_command(children),
+        "gcdex" => gcdex(children),
         "psqrt" | "proot" => crate::symbolic::poly_root::command(name, children),
         "realroot" => crate::symbolic::realroot::command(children),
         "roots" => crate::symbolic::roots::command(children),
@@ -7059,6 +7060,169 @@ fn pseudo_divmod_term(
         trim_term_coefficients(remainder),
         multiplier,
     ))
+}
+
+/// `gcdex(a, b, x)` — the extended Euclidean algorithm: answers `[g, s, t]`
+/// with `g = s*a + t*b`. The five-argument form binds `s` and `t` to quoted
+/// names and returns only `g`. Numeric arguments use the integer version.
+fn gcdex(children: &[Term]) -> Option<Term> {
+    let (left, right, variable, names) = match children {
+        [left, right] => (left, right, None, None),
+        [left, right, variable] => (left, right, Some(variable), None),
+        [left, right, variable, s, t] => (
+            left,
+            right,
+            Some(variable),
+            Some((assignment_name(s)?, assignment_name(t)?)),
+        ),
+        _ => return None,
+    };
+    let variable = match variable {
+        Some(Term::Var(name)) => name.clone(),
+        None => {
+            let vars = crate::symbolic::factor::free_variables(left);
+            let others = crate::symbolic::factor::free_variables(right);
+            let all = crate::symbolic::factor::free_variables(&Term::Op(
+                OpKind::Add,
+                vec![left.clone(), right.clone()],
+            ));
+            if all.len() == 1 {
+                all[0].clone()
+            } else if vars.is_empty() && others.is_empty() {
+                return gcdex_integers(left, right, names);
+            } else {
+                return None;
+            }
+        }
+        _ => return None,
+    };
+    let a = crate::symbolic::convert::coefficients_term(left, &variable)?;
+    let b = crate::symbolic::convert::coefficients_term(right, &variable)?;
+    let (g, s, t) = extended_gcd_poly(&a, &b);
+    let (g, s, t) = normalize_gcd_answer(g, s, t);
+    if let Some((s_name, t_name)) = names {
+        queue_assignment(s_name, keep(term_polynomial(&s, &variable)?));
+        queue_assignment(t_name, keep(term_polynomial(&t, &variable)?));
+        return term_polynomial(&g, &variable).map(keep);
+    }
+    Some(Term::Call(
+        "list".to_owned(),
+        vec![
+            keep(term_polynomial(&g, &variable)?),
+            keep(term_polynomial(&s, &variable)?),
+            keep(term_polynomial(&t, &variable)?),
+        ],
+    ))
+}
+
+fn gcdex_integers(left: &Term, right: &Term, names: Option<(String, String)>) -> Option<Term> {
+    let a = integer_value(left)?;
+    let b = integer_value(right)?;
+    let mut old_r = a;
+    let mut r = b;
+    let mut old_s = 1_i128;
+    let mut s = 0_i128;
+    let mut old_t = 0_i128;
+    let mut t = 1_i128;
+    while r != 0 {
+        let q = old_r.checked_div(r)?;
+        (old_r, r) = (r, old_r.checked_sub(q.checked_mul(r)?)?);
+        (old_s, s) = (s, old_s.checked_sub(q.checked_mul(s)?)?);
+        (old_t, t) = (t, old_t.checked_sub(q.checked_mul(t)?)?);
+    }
+    if old_r < 0 {
+        old_r = old_r.checked_neg()?;
+        old_s = old_s.checked_neg()?;
+        old_t = old_t.checked_neg()?;
+    }
+    if let Some((s_name, t_name)) = names {
+        queue_assignment(s_name, Term::Num(Value::from_int(old_s)));
+        queue_assignment(t_name, Term::Num(Value::from_int(old_t)));
+        return Some(Term::Num(Value::from_int(old_r)));
+    }
+    Some(Term::Call(
+        "list".to_owned(),
+        vec![
+            Term::Num(Value::from_int(old_r)),
+            Term::Num(Value::from_int(old_s)),
+            Term::Num(Value::from_int(old_t)),
+        ],
+    ))
+}
+
+fn extended_gcd_poly(a: &[Term], b: &[Term]) -> (Vec<Term>, Vec<Term>, Vec<Term>) {
+    let mut r0 = a.to_vec();
+    let mut r1 = b.to_vec();
+    let mut s0 = vec![Term::Num(Value::from_int(1))];
+    let mut s1 = vec![zero_term()];
+    let mut t0 = vec![zero_term()];
+    let mut t1 = vec![Term::Num(Value::from_int(1))];
+    let mut guard = r0.len().max(r1.len()) + 4;
+    while term_degree(&r1).is_some() && guard > 0 {
+        guard -= 1;
+        let (q, remainder) = poly_divmod_term(&r0, &r1);
+        let next_s1 = poly_sub_term(&s0, &poly_mul_term_vec(&q, &s1));
+        let next_t1 = poly_sub_term(&t0, &poly_mul_term_vec(&q, &t1));
+        r0 = std::mem::replace(&mut r1, remainder);
+        s0 = std::mem::replace(&mut s1, next_s1);
+        t0 = std::mem::replace(&mut t1, next_t1);
+    }
+    (r0, s0, t0)
+}
+
+fn normalize_gcd_answer(
+    mut g: Vec<Term>,
+    mut s: Vec<Term>,
+    mut t: Vec<Term>,
+) -> (Vec<Term>, Vec<Term>, Vec<Term>) {
+    let Some(leading) = g.last() else {
+        return (g, s, t);
+    };
+    let Term::Num(Value::Exact(value)) = leading else {
+        return (g, s, t);
+    };
+    if value.num < 0 {
+        g = poly_negate(&g);
+        s = poly_negate(&s);
+        t = poly_negate(&t);
+    }
+    (g, s, t)
+}
+
+fn poly_negate(coefficients: &[Term]) -> Vec<Term> {
+    coefficients
+        .iter()
+        .map(|coefficient| coefficient_negate(coefficient.clone()))
+        .collect()
+}
+
+fn coefficient_negate(term: Term) -> Term {
+    if let Term::Num(value) = term {
+        Term::Num(value.neg())
+    } else {
+        Term::Op(OpKind::Neg, vec![term])
+    }
+}
+
+fn poly_mul_term_vec(left: &[Term], right: &[Term]) -> Vec<Term> {
+    let mut result = vec![zero_term(); left.len() + right.len().saturating_sub(1)];
+    for (i, a) in left.iter().enumerate() {
+        for (j, b) in right.iter().enumerate() {
+            result[i + j] = coefficient_sum(result[i + j].clone(), coefficient_product(a.clone(), b.clone()));
+        }
+    }
+    trim_term_coefficients(result)
+}
+
+fn poly_sub_term(left: &[Term], right: &[Term]) -> Vec<Term> {
+    let length = left.len().max(right.len());
+    let mut result = Vec::with_capacity(length);
+    for index in 0..length {
+        let a = left.get(index).cloned().unwrap_or_else(zero_term);
+        let b = right.get(index).cloned().unwrap_or_else(zero_term);
+        result.push(coefficient_difference(a, b));
+    }
+    trim_term_coefficients(result)
 }
 
 // ---------------------------------------------------------------------------

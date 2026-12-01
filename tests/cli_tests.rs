@@ -1419,6 +1419,14 @@ proot(x+y, 3)
 }
 
 #[test]
+fn gcdex_returns_the_bezout_identity() {
+    assert_eq!(eval("gcdex(x^2-1, x-1, x)"), "[x-1, 0, 1]");
+    assert_eq!(eval("gcdex(x^2-1, x+1, x)"), "[x+1, 0, 1]");
+    assert_eq!(eval("gcdex(12, 8)"), "[4, 1, -1]");
+    assert_eq!(eval("gcdex(x^2-1, x-1, x, 's', 't')"), "x-1");
+}
+
+#[test]
 fn modp1_converts_and_queries() {
     let lines = run(
         r#"a := modp1(x^4-x^2+2, 11)
