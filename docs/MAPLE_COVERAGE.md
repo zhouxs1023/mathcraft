@@ -69,6 +69,7 @@ Anything exported only from `src/symbolic/mod.rs` and not referenced by those th
 | `indets` | ⚠️ | `indets(expr)` returns the set of names, and `indets(expr, name)`/`indets(expr, function)` filter by surface type | No algebraic-field or assumption-aware indeterminate classification |
 | `has` | ⚠️ | `has(expr, target)` tests for a structurally equal subexpression, including the whole expression; a list or set of targets asks whether any member occurs | No `has` options or algebraic-equivalence matching |
 | `subsop` | ⚠️ | Replaces an operand by position, including list/set entries; `NULL` deletes a list or set entry, and `subsop(0=head, expr)` changes a function head | Operand positions follow the internal term tree, and rebuilding an additive or multiplicative node does not reorder or flatten it exactly like Maple |
+| `evalindets` | ⚠️ | `evalindets(expr, type, f)` rewrites every matching subexpression bottom-up; `f` can be a built-in command name or a user procedure name | Only surface types from `type` are recognized, and an unknown function name stays as an unevaluated call |
 
 ### 1.2 Calculus
 

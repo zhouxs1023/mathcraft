@@ -3147,6 +3147,13 @@ fn subsop_replaces_operands_by_position() {
 }
 
 #[test]
+fn evalindets_applies_a_function_by_type() {
+    assert_eq!(eval("evalindets([1,4,9], integer, isqrt)"), "[1, 2, 3]");
+    assert_eq!(eval("evalindets(f(x,4), integer, isqrt)"), "f(x, 2)");
+    assert_eq!(eval("evalindets(5, integer, isqrt)"), "2");
+}
+
+#[test]
 fn collect_gathers_like_powers_of_a_variable() {
     assert_eq!(eval("collect(x^2+a*x+x, x)"), "x^2+(a+1)*x");
     assert_eq!(eval("collect(a*x^2+b*x+c, x)"), "a*x^2+b*x+c");

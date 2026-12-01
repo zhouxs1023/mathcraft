@@ -84,6 +84,7 @@ pub fn command(name: &str, children: &[Term]) -> Option<Term> {
         "indets" => indets(children),
         "has" => has(children),
         "subsop" => subsop(children),
+        "evalindets" => evalindets(children),
         "collect" => collect(children),
         "combine" => combine(children),
         "factor" => factor_command(children),
@@ -6097,6 +6098,61 @@ fn subsop_operand(term: &Term, index: usize, value: &Term) -> Option<Term> {
             }
         }
     }
+}
+
+/// `evalindets(expr, type, f)` — applies `f` to every subexpression whose
+/// surface type matches. `f` may be a user procedure or a built-in function
+/// name; an unknown name is kept as an unevaluated call.
+fn evalindets(children: &[Term]) -> Option<Term> {
+    let [expression, filter, function] = children else {
+        return None;
+    };
+    let Term::Var(function) = function else {
+        return None;
+    };
+    Some(eval_indets(expression, filter, function))
+}
+
+fn eval_indets(term: &Term, filter: &Term, function: &str) -> Term {
+    let rebuilt = match term {
+        Term::Op(kind, args) => Term::Op(
+            *kind,
+            args.iter()
+                .map(|arg| eval_indets(arg, filter, function))
+                .collect(),
+        ),
+        Term::Call(name, args) => Term::Call(
+            name.clone(),
+            args.iter()
+                .map(|arg| eval_indets(arg, filter, function))
+                .collect(),
+        ),
+        _ => term.clone(),
+    };
+    if crate::symbolic::types::is_type(&rebuilt, filter) {
+        apply_named_function(function, rebuilt)
+    } else {
+        rebuilt
+    }
+}
+
+fn apply_named_function(function: &str, argument: Term) -> Term {
+    if crate::symbolic::userproc::is_defined(function)
+        && let Some(answer) =
+            crate::symbolic::userproc::call(function, std::slice::from_ref(&argument))
+    {
+        return answer;
+    }
+    let arguments = std::slice::from_ref(&argument);
+    if crate::packages::handles(function)
+        && let Some(answer) = crate::packages::command(function, arguments)
+    {
+        return answer;
+    }
+    if let Some(answer) = command(function, arguments) {
+        return answer;
+    }
+    keep(Term::Call(function.to_owned(), vec![argument]))
 }
 
 /// `subs(x=val, expr)` — substitute `val` for `x` in `expr`, written in Maple's
