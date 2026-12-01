@@ -3159,6 +3159,15 @@ fn subs_substitutes_equation_bindings() {
 }
 
 #[test]
+fn algsubs_reduces_polynomial_and_structural_patterns() {
+    assert_eq!(eval("algsubs(x^2=y, x^4+x^2+1)"), "y^2+y+1");
+    assert_eq!(eval("algsubs(x^2=y, x^5)"), "x*y^2");
+    assert_eq!(eval("algsubs(x^2=y, x^3)"), "x*y");
+    assert_eq!(eval("algsubs(f(x)=y, f(x)+1)"), "y+1");
+    assert_eq!(eval("algsubs(x, y)"), "algsubs(x, y)");
+}
+
+#[test]
 fn content_returns_the_gcd_of_polynomial_coefficients() {
     assert_eq!(eval("content(6*x^2+9*x, x)"), "3");
     assert_eq!(eval("content(6*x^2+9*x)"), "3");

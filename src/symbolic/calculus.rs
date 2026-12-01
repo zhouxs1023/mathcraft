@@ -85,6 +85,7 @@ pub fn command(name: &str, children: &[Term]) -> Option<Term> {
         "degree" => degree_command(children, true),
         "ldegree" => degree_command(children, false),
         "subs" => subs(children),
+        "algsubs" => algsubs(children),
         "sort" => sort_command(children),
         "indets" => indets(children),
         "has" => has(children),
@@ -6624,6 +6625,110 @@ fn subs(children: &[Term]) -> Option<Term> {
         _ => return None,
     };
     Some(keep(substitute(expr, name, value)))
+}
+
+/// algsubs(pattern=replacement, expr) performs algebraic substitution.
+/// Polynomial patterns are reduced modulo pattern-replacement, so x^2=y turns
+/// x^4 into y^2; non-polynomial patterns fall back to structural and power
+/// matching.
+fn algsubs(children: &[Term]) -> Option<Term> {
+    let [binding, expression] = children else {
+        return None;
+    };
+    let Term::Call(name, args) = binding else {
+        return None;
+    };
+    if name != "eq" || args.len() != 2 {
+        return None;
+    }
+    let (pattern, replacement) = (&args[0], &args[1]);
+    let answer = algsubs_polynomial(expression, pattern, replacement)
+        .unwrap_or_else(|| algsubs_structural(expression, pattern, replacement));
+    Some(keep(answer))
+}
+
+fn algsubs_polynomial(expression: &Term, pattern: &Term, replacement: &Term) -> Option<Term> {
+    let relation = Term::Op(
+        OpKind::Sub,
+        vec![pattern.clone(), replacement.clone()],
+    );
+    for variable in crate::symbolic::factor::free_variables(pattern) {
+        let Some(relation) = coefficients_term(&relation, &variable) else {
+            continue;
+        };
+        let relation = trim_term_coefficients(relation);
+        if term_degree(&relation) == Some(0) {
+            continue;
+        }
+        let Some(expression_coefficients) = coefficients_term(expression, &variable) else {
+            continue;
+        };
+        let (_, remainder) = poly_divmod_term(
+            &trim_term_coefficients(expression_coefficients),
+            &relation,
+        );
+        if let Some(answer) = term_polynomial(&remainder, &variable) {
+            return Some(simplify_coefficient(answer));
+        }
+    }
+    None
+}
+
+fn algsubs_structural(term: &Term, pattern: &Term, replacement: &Term) -> Term {
+    if term == pattern {
+        return replacement.clone();
+    }
+    if let Some(answer) = algsubs_power(term, pattern, replacement) {
+        return answer;
+    }
+    match term {
+        Term::Op(kind, args) => Term::Op(
+            *kind,
+            args.iter()
+                .map(|arg| algsubs_structural(arg, pattern, replacement))
+                .collect(),
+        ),
+        Term::Call(name, args) => Term::Call(
+            name.clone(),
+            args.iter()
+                .map(|arg| algsubs_structural(arg, pattern, replacement))
+                .collect(),
+        ),
+        _ => term.clone(),
+    }
+}
+
+fn algsubs_power(term: &Term, pattern: &Term, replacement: &Term) -> Option<Term> {
+    let (pattern_base, pattern_exponent) = match pattern {
+        Term::Op(OpKind::Pow, args) if args.len() == 2 => (&args[0], &args[1]),
+        _ => return None,
+    };
+    let pattern_exponent = integer_value(pattern_exponent)?;
+    if pattern_exponent <= 1 {
+        return None;
+    }
+    let (base, exponent) = match term {
+        Term::Op(OpKind::Pow, args) if args.len() == 2 => (&args[0], &args[1]),
+        _ => return None,
+    };
+    if base != pattern_base {
+        return None;
+    }
+    let exponent = integer_value(exponent)?;
+    if exponent < pattern_exponent || exponent % pattern_exponent != 0 {
+        return None;
+    }
+    let quotient = exponent / pattern_exponent;
+    if quotient == 1 {
+        return Some(replacement.clone());
+    }
+    Some(simplify_coefficient(Term::Op(
+        OpKind::Pow,
+        vec![
+            replacement.clone(),
+            Term::Num(Value::from_int(quotient)),
+        ],
+    )))
 }
 
 // ---------------------------------------------------------------------------
