@@ -63,6 +63,7 @@ pub fn command(name: &str, children: &[Term]) -> Option<Term> {
         "coeff" => coeff(children),
         "coeffs" => coeffs(children),
         "content" => content(children),
+        "resultant" => resultant_command(children),
         "lcoeff" => extremal_coefficient(children, true),
         "tcoeff" => extremal_coefficient(children, false),
         "maxnorm" => maxnorm(children),
@@ -5083,6 +5084,103 @@ fn denom(children: &[Term]) -> Option<Term> {
         Term::Op(OpKind::Div, args) if args.len() == 2 => Some(args[1].clone()),
         _ => Some(Term::Num(Value::from_int(1))),
     }
+}
+
+/// `resultant(a, b, x)` — the Sylvester determinant of `a` and `b` with respect
+/// to `x`. With no variable, exactly one free variable must occur.
+fn resultant_command(children: &[Term]) -> Option<Term> {
+    let variable = match children {
+        [left, right] => {
+            let vars = crate::symbolic::factor::free_variables(&Term::Op(
+                OpKind::Add,
+                vec![left.clone(), right.clone()],
+            ));
+            let [variable] = vars.as_slice() else {
+                return None;
+            };
+            variable.clone()
+        }
+        [_, _, Term::Var(variable)] => variable.clone(),
+        _ => return None,
+    };
+    let (left, right) = match children {
+        [left, right] | [left, right, _] => (left, right),
+        _ => return None,
+    };
+    let left_coefficients = trim_term_coefficients(crate::symbolic::convert::coefficients_term(
+        left, &variable,
+    )?);
+    let right_coefficients = trim_term_coefficients(crate::symbolic::convert::coefficients_term(
+        right, &variable,
+    )?);
+    resultant_of(&left_coefficients, &right_coefficients)
+}
+
+fn resultant_of(left: &[Term], right: &[Term]) -> Option<Term> {
+    let left_degree = term_degree(left);
+    let right_degree = term_degree(right);
+    let (Some(left_degree), Some(right_degree)) = (left_degree, right_degree) else {
+        return Some(Term::Num(Value::from_int(0)));
+    };
+    if left_degree == 0 || right_degree == 0 {
+        let constant = if left_degree == 0 { &left[0] } else { &right[0] };
+        let exponent = if left_degree == 0 { right_degree } else { left_degree };
+        return Some(power_term(constant.clone(), exponent));
+    }
+    let size = left_degree + right_degree;
+    if size > 8 {
+        return None;
+    }
+    let mut matrix = vec![vec![zero_term(); size]; size];
+    for row in 0..right_degree {
+        for (column, coefficient) in left.iter().rev().enumerate() {
+            matrix[row][row + column] = coefficient.clone();
+        }
+    }
+    for row in 0..left_degree {
+        for (column, coefficient) in right.iter().rev().enumerate() {
+            matrix[right_degree + row][row + column] = coefficient.clone();
+        }
+    }
+    Some(keep(simplify_coefficient(determinant_term(&matrix))))
+}
+
+fn determinant_term(matrix: &[Vec<Term>]) -> Term {
+    let size = matrix.len();
+    if size == 0 {
+        return Term::Num(Value::from_int(1));
+    }
+    if size == 1 {
+        return matrix[0][0].clone();
+    }
+    let mut sum = zero_term();
+    for column in 0..size {
+        let mut minor = Vec::with_capacity(size - 1);
+        for row in &matrix[1..] {
+            let mut entries = Vec::with_capacity(size - 1);
+            for (index, entry) in row.iter().enumerate() {
+                if index != column {
+                    entries.push(entry.clone());
+                }
+            }
+            minor.push(entries);
+        }
+        let term = coefficient_product(matrix[0][column].clone(), determinant_term(&minor));
+        sum = if column % 2 == 0 {
+            coefficient_sum(sum, term)
+        } else {
+            coefficient_difference(sum, term)
+        };
+    }
+    sum
+}
+
+fn power_term(base: Term, exponent: usize) -> Term {
+    let mut result = Term::Num(Value::from_int(1));
+    for _ in 0..exponent {
+        result = coefficient_product(result, base.clone());
+    }
+    result
 }
 
 /// `content(p)` — the positive gcd of the numeric coefficients of an expanded

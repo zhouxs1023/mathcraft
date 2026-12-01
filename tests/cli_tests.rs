@@ -1427,6 +1427,16 @@ fn gcdex_returns_the_bezout_identity() {
 }
 
 #[test]
+fn resultant_computes_sylvester_resultants() {
+    assert_eq!(eval("resultant(x+1, x+2, x)"), "1");
+    assert_eq!(eval("resultant(x+1, x-1, x)"), "-2");
+    assert_eq!(eval("resultant(x^2-1, x-2, x)"), "3");
+    assert_eq!(eval("resultant(x^2-1, x^2-4, x)"), "9");
+    assert_eq!(eval("resultant(2, x^2-1, x)"), "4");
+    assert_eq!(eval("resultant(x^2-1, x+1, x)"), "0");
+}
+
+#[test]
 fn modp1_converts_and_queries() {
     let lines = run(
         r#"a := modp1(x^4-x^2+2, 11)
