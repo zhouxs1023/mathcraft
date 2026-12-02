@@ -19,6 +19,16 @@ fn symbolic(expr: &str) -> String {
 }
 
 #[test]
+fn divergence_computes_vector_field_divergence() {
+    assert_eq!(symbolic("Divergence([x,y,z], [x,y,z])"), "3");
+    assert_eq!(symbolic("Divergence([x^2,y^2],[x,y])"), "2*x+2*y");
+    assert_eq!(
+        symbolic("Divergence([x^2*y,y^2*z,z^2*x],[x,y,z])"),
+        "2*x*y+2*x*z+2*y*z"
+    );
+}
+
+#[test]
 fn gradient_computes_scalar_field_gradient() {
     assert_eq!(
         symbolic("Gradient(x^2+y^2+z^2, [x,y,z])"),

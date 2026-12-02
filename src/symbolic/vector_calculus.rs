@@ -6,15 +6,18 @@
 //! `diff` cannot differentiate leaves the whole command inert rather than
 //! returning a partially differentiated vector.
 
+use crate::dag::symbol::OpKind;
 use crate::symbolic::diff;
 use crate::symbolic::identity;
 use crate::symbolic::pipeline::Term;
+use crate::symbolic::value::Value;
 
 /// Lowers the VectorCalculus names implemented by this module. Returns `None`
 /// for any other name so the caller falls back to ordinary function lowering.
 pub fn command(name: &str, children: &[Term]) -> Option<Term> {
     match name {
         "Gradient" => gradient(children),
+        "Divergence" => divergence(children),
         _ => None,
     }
 }
@@ -30,6 +33,26 @@ fn gradient(children: &[Term]) -> Option<Term> {
         .map(|variable| diff::derivative(field, variable).map(|term| identity::simplify(&term)))
         .collect::<Option<Vec<_>>>()?;
     Some(build_vector(components))
+}
+
+/// `Divergence(F, [x, y, ...])` — the divergence of a vector field.
+fn divergence(children: &[Term]) -> Option<Term> {
+    let [field, variables] = children else {
+        return None;
+    };
+    let components = vector_components(field)?;
+    let variables = variable_list(variables)?;
+    if components.len() != variables.len() || components.is_empty() {
+        return None;
+    }
+    let terms = components
+        .iter()
+        .zip(&variables)
+        .map(|(component, variable)| {
+            diff::derivative(component, variable).map(|term| identity::simplify(&term))
+        })
+        .collect::<Option<Vec<_>>>()?;
+    Some(identity::simplify(&sum(terms)))
 }
 
 /// Reads a comma-separated list or `Vector` of plain variable names.
@@ -50,4 +73,24 @@ fn variable_list(term: &Term) -> Option<Vec<&str>> {
 /// Builds a symbolic `Vector` from component terms.
 fn build_vector(components: Vec<Term>) -> Term {
     Term::Call("Vector".to_owned(), components)
+}
+
+/// Reads a vector or list of component terms.
+fn vector_components(term: &Term) -> Option<&[Term]> {
+    match term {
+        Term::Call(name, items) if name == "Vector" || name == "list" => Some(items),
+        _ => None,
+    }
+}
+
+/// A symbolic sum, kept flat so the printer and simplifier see one node.
+fn sum(terms: Vec<Term>) -> Term {
+    match terms.len() {
+        0 => Term::Num(Value::from_int(0)),
+        1 => terms
+            .into_iter()
+            .next()
+            .unwrap_or_else(|| Term::Num(Value::from_int(0))),
+        _ => Term::Op(OpKind::Add, terms),
+    }
 }

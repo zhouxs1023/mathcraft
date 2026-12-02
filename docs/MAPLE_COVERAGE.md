@@ -96,6 +96,7 @@ Anything exported only from `src/symbolic/mod.rs` and not referenced by those th
 | Maple command | Status | What actually works | Main limitation |
 |---|---|---|---|
 | `Gradient` | ⚠️ | `Gradient(f, [x, y, ...])` differentiates a scalar field with respect to each listed variable and returns a `Vector` of the partial derivatives | Requires a list or `Vector` of plain variable names; fields that `diff` cannot differentiate stay unevaluated |
+| `Divergence` | ⚠️ | `Divergence(F, [x, y, ...])` adds the partial derivative of each component with respect to its matching variable and returns the scalar divergence | The field and variable list must have the same nonzero length; unsupported derivatives stay unevaluated |
 
 ### 1.3 Solvers
 
