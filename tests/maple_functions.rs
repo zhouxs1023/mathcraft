@@ -19,6 +19,18 @@ fn symbolic(expr: &str) -> String {
 }
 
 #[test]
+fn gradient_computes_scalar_field_gradient() {
+    assert_eq!(
+        symbolic("Gradient(x^2+y^2+z^2, [x,y,z])"),
+        "Vector(2*x, 2*y, 2*z)"
+    );
+    assert_eq!(
+        symbolic("Gradient(x*y, [x,y])"),
+        "Vector(y, x)"
+    );
+}
+
+#[test]
 fn expand_distributes_product_over_sum() {
     assert_eq!(symbolic("expand((x+1)^3)"), "x^3+3*x^2+3*x+1");
     assert_eq!(symbolic("expand(a*(b+c))"), "a*b+a*c");

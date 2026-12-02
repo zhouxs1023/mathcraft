@@ -171,6 +171,7 @@ pub fn command(name: &str, children: &[Term]) -> Option<Term> {
         "GramSchmidt" => linear_algebra::linear_algebra_command("GramSchmidt", children),
         "DotProduct" => linear_algebra::linear_algebra_command("DotProduct", children),
         "Norm" => linear_algebra::linear_algebra_command("Norm", children),
+        "Gradient" => crate::symbolic::vector_calculus::command("Gradient", children),
         "MatrixMultiply" => linear_algebra::linear_algebra_command("MatrixMultiply", children),
         "&^" => power_inert(children),
         "mod" => mod_command(children, symmetric_mod()),

@@ -91,6 +91,12 @@ Anything exported only from `src/symbolic/mod.rs` and not referenced by those th
 | `sum` | ⚠️ | `sum(i, i=a..b)`, `sum(i^2, ...)`, `sum(i^3, ...)`, constants; `evalf(sum(...))` and `evalf(Sum(...))` evaluate finite ranges, `1/x^p` tails on `infinity`, and sums over `RootOf` roots at the requested precision | No general symbolic summation, geometric sums, or other infinite series; inert `Sum` is preserved until `evalf` |
 | `product` | ⚠️ | `product(k, k=1..n) -> n!`, constant products | No general products or `Product` inert form |
 
+### 1.2b Vector calculus
+
+| Maple command | Status | What actually works | Main limitation |
+|---|---|---|---|
+| `Gradient` | ⚠️ | `Gradient(f, [x, y, ...])` differentiates a scalar field with respect to each listed variable and returns a `Vector` of the partial derivatives | Requires a list or `Vector` of plain variable names; fields that `diff` cannot differentiate stay unevaluated |
+
 ### 1.3 Solvers
 
 | Maple command | Status | What actually works | Main limitation |

@@ -69,6 +69,7 @@ pub mod trig;
 pub mod types;
 pub mod userproc;
 pub mod value;
+pub mod vector_calculus;
 
 pub use expand::{expand, expanded};
 pub use pipeline::{EvalError, Term, evaluate};
