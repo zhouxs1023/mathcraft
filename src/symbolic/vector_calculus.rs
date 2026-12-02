@@ -20,6 +20,7 @@ pub fn command(name: &str, children: &[Term]) -> Option<Term> {
         "Divergence" => divergence(children),
         "Curl" => curl(children),
         "Laplacian" => laplacian(children),
+        "DirectionalDiff" => directional_diff(children),
         _ => None,
     }
 }
@@ -109,6 +110,46 @@ fn laplacian(children: &[Term]) -> Option<Term> {
         })
         .collect::<Option<Vec<_>>>()?;
     Some(fold(sum(terms)))
+}
+
+/// Whether `term` is the exact integer one.
+fn is_one(term: &Term) -> bool {
+    matches!(term, Term::Num(Value::Exact(r)) if r.num == 1 && r.den == 1)
+}
+
+/// `DirectionalDiff(f, v, [x, y, ...])` — the derivative of a scalar field
+/// along `v`. Maple normalizes the direction for scalar fields.
+fn directional_diff(children: &[Term]) -> Option<Term> {
+    let [field, direction, variables] = children else {
+        return None;
+    };
+    let direction = vector_components(direction)?;
+    let variables = variable_list(variables)?;
+    if direction.len() != variables.len() || direction.is_empty() {
+        return None;
+    }
+    let terms = direction
+        .iter()
+        .zip(&variables)
+        .map(|(component, variable)| {
+            diff::derivative(field, variable).map(|derivative| {
+                Term::Op(OpKind::Mul, vec![component.clone(), derivative])
+            })
+        })
+        .collect::<Option<Vec<_>>>()?;
+    let numerator = fold(sum(terms));
+    let squares = direction
+        .iter()
+        .map(|component| Term::Op(OpKind::Pow, vec![
+            component.clone(),
+            Term::Num(Value::from_int(2)),
+        ]))
+        .collect();
+    let norm = fold(Term::Call("sqrt".to_owned(), vec![sum(squares)]));
+    if is_one(&norm) {
+        return Some(numerator);
+    }
+    Some(fold(Term::Op(OpKind::Div, vec![numerator, norm])))
 }
 
 /// Reads a comma-separated list or `Vector` of plain variable names.

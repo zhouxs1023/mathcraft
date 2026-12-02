@@ -704,6 +704,18 @@ fn vector_calculus_laplacian() {
 }
 
 #[test]
+fn vector_calculus_directional_diff() {
+    assert_eq!(
+        symbolic("DirectionalDiff(x^2+y^2, [1,0], [x,y])"),
+        "2*x"
+    );
+    assert_eq!(
+        symbolic("DirectionalDiff(x^2, [2,0], [x,y])"),
+        "2*x"
+    );
+}
+
+#[test]
 fn matrix_constructors() {
     // Matrix(Vector(1,2), Vector(3,4)) — 2x2 matrix
     let result = symbolic("Matrix(Vector(1,2), Vector(3,4))");

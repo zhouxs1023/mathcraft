@@ -99,6 +99,7 @@ Anything exported only from `src/symbolic/mod.rs` and not referenced by those th
 | `Divergence` | ⚠️ | `Divergence(F, [x, y, ...])` adds the partial derivative of each component with respect to its matching variable and returns the scalar divergence | The field and variable list must have the same nonzero length; unsupported derivatives stay unevaluated |
 | `Curl` | ⚠️ | `Curl(F, [x, y, z])` returns the three-dimensional curl as a `Vector`; a two-dimensional field returns the scalar curl `dF2/dx - dF1/dy` | Only two or three variables are supported, and unsupported derivatives stay unevaluated |
 | `Laplacian` | ⚠️ | `Laplacian(f, [x, y, ...])` adds the second partial derivative with respect to each listed variable | Requires a list or `Vector` of plain variable names; unsupported derivatives stay unevaluated |
+| `DirectionalDiff` | ⚠️ | `DirectionalDiff(f, v, [x, y, ...])` computes the gradient dotted with the direction and normalizes the direction for scalar fields | Requires a list or `Vector` of plain variable names matching the direction length; vector fields and non-scalar normalization cases are not covered |
 
 ### 1.3 Solvers
 
