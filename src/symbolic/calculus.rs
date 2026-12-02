@@ -178,6 +178,7 @@ pub fn command(name: &str, children: &[Term]) -> Option<Term> {
         "DirectionalDiff" => {
             crate::symbolic::vector_calculus::command("DirectionalDiff", children)
         }
+        "evalVF" => crate::symbolic::vector_calculus::command("evalVF", children),
         "MatrixMultiply" => linear_algebra::linear_algebra_command("MatrixMultiply", children),
         "&^" => power_inert(children),
         "mod" => mod_command(children, symmetric_mod()),

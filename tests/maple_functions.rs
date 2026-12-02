@@ -716,6 +716,18 @@ fn vector_calculus_directional_diff() {
 }
 
 #[test]
+fn vector_calculus_eval_vf() {
+    assert_eq!(
+        symbolic("evalVF([x^2, y^2], [1, 2], [x, y])"),
+        "Vector(1, 4)"
+    );
+    assert_eq!(
+        symbolic("evalVF([x+y, x*y], [x=1, y=2])"),
+        "Vector(3, 2)"
+    );
+}
+
+#[test]
 fn matrix_constructors() {
     // Matrix(Vector(1,2), Vector(3,4)) — 2x2 matrix
     let result = symbolic("Matrix(Vector(1,2), Vector(3,4))");

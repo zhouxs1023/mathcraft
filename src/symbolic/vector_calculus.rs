@@ -21,6 +21,7 @@ pub fn command(name: &str, children: &[Term]) -> Option<Term> {
         "Curl" => curl(children),
         "Laplacian" => laplacian(children),
         "DirectionalDiff" => directional_diff(children),
+        "evalVF" => eval_vf(children),
         _ => None,
     }
 }
@@ -150,6 +151,78 @@ fn directional_diff(children: &[Term]) -> Option<Term> {
         return Some(numerator);
     }
     Some(fold(Term::Op(OpKind::Div, vec![numerator, norm])))
+}
+
+/// `evalVF(F, [x=a, y=b, ...])` evaluates a field at the given bindings.
+/// `evalVF(F, [a, b, ...], [x, y, ...])` pairs point components with variables.
+fn eval_vf(children: &[Term]) -> Option<Term> {
+    let [field, first, rest @ ..] = children else {
+        return None;
+    };
+    let bindings = match rest {
+        [] => equations(first)?,
+        [variables] => {
+            let values = vector_components(first)?;
+            let variables = variable_list(variables)?;
+            if values.len() != variables.len() {
+                return None;
+            }
+            variables
+                .into_iter()
+                .zip(values.iter())
+                .map(|(variable, value)| (variable.to_owned(), value.clone()))
+                .collect()
+        }
+        _ => return None,
+    };
+    let evaluate = |term: &Term| {
+        let mut result = term.clone();
+        for (variable, value) in &bindings {
+            result = substitute(&result, variable, value);
+        }
+        fold(result)
+    };
+    Some(match vector_components(field) {
+        Some(components) => build_vector(components.iter().map(evaluate).collect()),
+        None => evaluate(field),
+    })
+}
+
+/// Replaces every occurrence of `name` in `term` with `value`.
+fn substitute(term: &Term, name: &str, value: &Term) -> Term {
+    match term {
+        Term::Var(bound) if bound == name => value.clone(),
+        Term::Const(bound) if *bound == name => value.clone(),
+        Term::Op(op, args) => Term::Op(
+            *op,
+            args.iter().map(|arg| substitute(arg, name, value)).collect(),
+        ),
+        Term::Call(func, args) => Term::Call(
+            func.clone(),
+            args.iter().map(|arg| substitute(arg, name, value)).collect(),
+        ),
+        _ => term.clone(),
+    }
+}
+
+/// Reads a list of `x = value` equations.
+fn equations(term: &Term) -> Option<Vec<(String, Term)>> {
+    let items = vector_components(term)?;
+    items
+        .iter()
+        .map(|item| {
+            let Term::Call(name, args) = item else {
+                return None;
+            };
+            if name != "eq" || args.len() != 2 {
+                return None;
+            }
+            let Term::Var(variable) = &args[0] else {
+                return None;
+            };
+            Some((variable.clone(), args[1].clone()))
+        })
+        .collect()
 }
 
 /// Reads a comma-separated list or `Vector` of plain variable names.
