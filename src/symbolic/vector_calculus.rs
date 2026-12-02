@@ -25,6 +25,7 @@ pub fn command(name: &str, children: &[Term]) -> Option<Term> {
         "CrossProduct" => cross_product(children),
         "PathInt" => path_int(children),
         "LineIntegral" => line_integral(children),
+        "SurfaceIntegral" => surface_integral(children),
         _ => None,
     }
 }
@@ -193,6 +194,11 @@ fn cross_product(children: &[Term]) -> Option<Term> {
     };
     let left = vector_components(left)?;
     let right = vector_components(right)?;
+    Some(build_vector(cross_terms(left, right)?))
+}
+
+/// The components of `left × right` for two three-component vectors.
+fn cross_terms(left: &[Term], right: &[Term]) -> Option<Vec<Term>> {
     if left.len() != 3 || right.len() != 3 {
         return None;
     }
@@ -200,7 +206,49 @@ fn cross_product(children: &[Term]) -> Option<Term> {
     let x = difference(product(&left[1], &right[2]), product(&left[2], &right[1]));
     let y = difference(product(&left[2], &right[0]), product(&left[0], &right[2]));
     let z = difference(product(&left[0], &right[1]), product(&left[1], &right[0]));
-    Some(build_vector(vec![fold(x), fold(y), fold(z)]))
+    Some(vec![fold(x), fold(y), fold(z)])
+}
+
+/// `SurfaceIntegral(f, [x(u,v), y(u,v), z(u,v)], [u, v], u=a..b, v=c..d)`
+/// integrates a scalar field over an explicitly parameterized surface.
+fn surface_integral(children: &[Term]) -> Option<Term> {
+    let [field, surface, variables, u_binding, v_binding] = children else {
+        return None;
+    };
+    let surface = vector_components(surface)?;
+    let variables = variable_list(variables)?;
+    if surface.len() != 3 || variables.len() != 2 {
+        return None;
+    }
+    let u = range_variable(u_binding)?;
+    let v = range_variable(v_binding)?;
+    if u != variables[0] || v != variables[1] {
+        return None;
+    }
+    let pairs = variables
+        .iter()
+        .zip(surface)
+        .map(|(variable, component)| (*variable, component.clone()))
+        .collect::<Vec<_>>();
+    let tangent_u = surface
+        .iter()
+        .map(|component| diff::derivative(component, u))
+        .collect::<Option<Vec<_>>>()?;
+    let tangent_v = surface
+        .iter()
+        .map(|component| diff::derivative(component, v))
+        .collect::<Option<Vec<_>>>()?;
+    let normal = cross_terms(&tangent_u, &tangent_v)?;
+    let magnitude = fold(Term::Call(
+        "sqrt".to_owned(),
+        vec![sum(normal.iter().map(square).collect())],
+    ));
+    let integrand = fold(Term::Op(OpKind::Mul, vec![
+        substitute_many(field, &pairs),
+        magnitude,
+    ]));
+    let inner = integrate_over(&integrand, v_binding)?;
+    Some(fold(integrate_over(&fold(inner), u_binding)?))
 }
 
 /// `PathInt(f, [x(t), y(t), ...], [x, y, ...], t=a..b)` — the scalar path

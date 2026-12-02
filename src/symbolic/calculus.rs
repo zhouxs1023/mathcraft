@@ -182,6 +182,9 @@ pub fn command(name: &str, children: &[Term]) -> Option<Term> {
         "CrossProduct" => crate::symbolic::vector_calculus::command("CrossProduct", children),
         "PathInt" => crate::symbolic::vector_calculus::command("PathInt", children),
         "LineIntegral" => crate::symbolic::vector_calculus::command("LineIntegral", children),
+        "SurfaceIntegral" => {
+            crate::symbolic::vector_calculus::command("SurfaceIntegral", children)
+        }
         "MatrixMultiply" => linear_algebra::linear_algebra_command("MatrixMultiply", children),
         "&^" => power_inert(children),
         "mod" => mod_command(children, symmetric_mod()),

@@ -752,6 +752,14 @@ fn line_integral_computes_tangential_integral() {
 }
 
 #[test]
+fn surface_integral_computes_scalar_surface_integral() {
+    assert_eq!(
+        symbolic("SurfaceIntegral(1, [u, v, u+v], [u, v], u=0..1, v=0..1)"),
+        "sqrt(3)"
+    );
+}
+
+#[test]
 fn matrix_constructors() {
     // Matrix(Vector(1,2), Vector(3,4)) — 2x2 matrix
     let result = symbolic("Matrix(Vector(1,2), Vector(3,4))");
