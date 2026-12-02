@@ -24,6 +24,7 @@ pub fn command(name: &str, children: &[Term]) -> Option<Term> {
         "evalVF" => eval_vf(children),
         "CrossProduct" => cross_product(children),
         "PathInt" => path_int(children),
+        "LineIntegral" => line_integral(children),
         _ => None,
     }
 }
@@ -230,6 +231,41 @@ fn path_int(children: &[Term]) -> Option<Term> {
     ));
     let integrand = fold(Term::Op(OpKind::Mul, vec![substituted, speed]));
     Some(fold(integrate_over(&integrand, binding)?))
+}
+
+/// `LineIntegral(F, [x(t), y(t), ...], [x, y, ...], t=a..b)` — the tangential
+/// line integral `∫ F · dr` over an explicitly parameterized curve.
+fn line_integral(children: &[Term]) -> Option<Term> {
+    let [field, curve, variables, binding] = children else {
+        return None;
+    };
+    let field = vector_components(field)?;
+    let curve = vector_components(curve)?;
+    let variables = variable_list(variables)?;
+    if field.len() != curve.len() || curve.len() != variables.len() || curve.is_empty() {
+        return None;
+    }
+    let parameter = range_variable(binding)?;
+    let pairs = variables
+        .iter()
+        .zip(curve)
+        .map(|(variable, component)| (*variable, component.clone()))
+        .collect::<Vec<_>>();
+    let derivatives = curve
+        .iter()
+        .map(|component| diff::derivative(component, parameter))
+        .collect::<Option<Vec<_>>>()?;
+    let terms = field
+        .iter()
+        .zip(&derivatives)
+        .map(|(component, derivative)| {
+            Term::Op(OpKind::Mul, vec![
+                substitute_many(component, &pairs),
+                derivative.clone(),
+            ])
+        })
+        .collect();
+    Some(fold(integrate_over(&fold(sum(terms)), binding)?))
 }
 
 /// Squares a term with an exact exponent two.

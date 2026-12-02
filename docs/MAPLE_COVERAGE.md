@@ -103,6 +103,7 @@ Anything exported only from `src/symbolic/mod.rs` and not referenced by those th
 | `evalVF` | ⚠️ | `evalVF(F, [x=a, y=b, ...])` and `evalVF(F, [a, b, ...], [x, y, ...])` substitute a point into every component | Requires an explicit binding list or a point plus variable list; no `VectorField` coordinate metadata |
 | `CrossProduct` | ⚠️ | `CrossProduct(u, v)` returns the three-dimensional cross product of two `Vector`/list arguments | Only three-component vectors are supported |
 | `PathInt` | ⚠️ | `PathInt(f, [x(t), y(t), ...], [x, y, ...], t=a..b)` integrates a scalar field over an explicitly parameterized curve using `∫ f ds` | Only explicit coordinate parameterizations with a numeric range are supported; no `Path`/`Arc`/`Circle` objects |
+| `LineIntegral` | ⚠️ | `LineIntegral(F, [x(t), y(t), ...], [x, y, ...], t=a..b)` integrates the tangential component `∫ F · dr` | Only explicit coordinate parameterizations with a numeric range are supported; no `Path`/`Arc`/`Circle` objects |
 
 ### 1.3 Solvers
 

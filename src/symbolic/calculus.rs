@@ -181,6 +181,7 @@ pub fn command(name: &str, children: &[Term]) -> Option<Term> {
         "evalVF" => crate::symbolic::vector_calculus::command("evalVF", children),
         "CrossProduct" => crate::symbolic::vector_calculus::command("CrossProduct", children),
         "PathInt" => crate::symbolic::vector_calculus::command("PathInt", children),
+        "LineIntegral" => crate::symbolic::vector_calculus::command("LineIntegral", children),
         "MatrixMultiply" => linear_algebra::linear_algebra_command("MatrixMultiply", children),
         "&^" => power_inert(children),
         "mod" => mod_command(children, symmetric_mod()),
