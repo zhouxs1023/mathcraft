@@ -23,6 +23,7 @@ pub fn command(name: &str, children: &[Term]) -> Option<Term> {
         "DirectionalDiff" => directional_diff(children),
         "evalVF" => eval_vf(children),
         "CrossProduct" => cross_product(children),
+        "PathInt" => path_int(children),
         _ => None,
     }
 }
@@ -199,6 +200,78 @@ fn cross_product(children: &[Term]) -> Option<Term> {
     let y = difference(product(&left[2], &right[0]), product(&left[0], &right[2]));
     let z = difference(product(&left[0], &right[1]), product(&left[1], &right[0]));
     Some(build_vector(vec![fold(x), fold(y), fold(z)]))
+}
+
+/// `PathInt(f, [x(t), y(t), ...], [x, y, ...], t=a..b)` — the scalar path
+/// integral `∫ f ds` over an explicitly parameterized curve.
+fn path_int(children: &[Term]) -> Option<Term> {
+    let [field, curve, variables, binding] = children else {
+        return None;
+    };
+    let curve = vector_components(curve)?;
+    let variables = variable_list(variables)?;
+    if curve.len() != variables.len() || curve.is_empty() {
+        return None;
+    }
+    let parameter = range_variable(binding)?;
+    let pairs = variables
+        .iter()
+        .zip(curve)
+        .map(|(variable, component)| (*variable, component.clone()))
+        .collect::<Vec<_>>();
+    let substituted = substitute_many(field, &pairs);
+    let derivatives = curve
+        .iter()
+        .map(|component| diff::derivative(component, parameter))
+        .collect::<Option<Vec<_>>>()?;
+    let speed = fold(Term::Call(
+        "sqrt".to_owned(),
+        vec![sum(derivatives.iter().map(square).collect())],
+    ));
+    let integrand = fold(Term::Op(OpKind::Mul, vec![substituted, speed]));
+    Some(fold(integrate_over(&integrand, binding)?))
+}
+
+/// Squares a term with an exact exponent two.
+fn square(term: &Term) -> Term {
+    Term::Op(OpKind::Pow, vec![
+        term.clone(),
+        Term::Num(Value::from_int(2)),
+    ])
+}
+
+/// The parameter name of a range binding such as `t = a..b`.
+fn range_variable(binding: &Term) -> Option<&str> {
+    let Term::Call(name, args) = binding else {
+        return None;
+    };
+    if name != "eq" || args.len() != 2 {
+        return None;
+    }
+    let Term::Var(parameter) = &args[0] else {
+        return None;
+    };
+    let Term::Call(op, range) = &args[1] else {
+        return None;
+    };
+    if op != ".." || range.len() != 2 {
+        return None;
+    }
+    Some(parameter)
+}
+
+/// Substitutes several variables into a term in order.
+fn substitute_many(term: &Term, pairs: &[(&str, Term)]) -> Term {
+    let mut result = term.clone();
+    for (name, value) in pairs {
+        result = substitute(&result, name, value);
+    }
+    result
+}
+
+/// Integrates a definite range binding with the existing `int` engine.
+fn integrate_over(expression: &Term, binding: &Term) -> Option<Term> {
+    crate::symbolic::calculus::int_command(&[expression.clone(), binding.clone()])
 }
 
 /// Reads a list of `x = value` equations.

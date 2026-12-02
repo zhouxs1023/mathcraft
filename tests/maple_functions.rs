@@ -736,6 +736,14 @@ fn vector_calculus_cross_product() {
 }
 
 #[test]
+fn path_int_computes_scalar_path_integral() {
+    assert_eq!(
+        symbolic("PathInt(x, [t, 0], [x, y], t=0..1)"),
+        "1/2"
+    );
+}
+
+#[test]
 fn matrix_constructors() {
     // Matrix(Vector(1,2), Vector(3,4)) — 2x2 matrix
     let result = symbolic("Matrix(Vector(1,2), Vector(3,4))");
