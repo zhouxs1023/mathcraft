@@ -1148,6 +1148,32 @@ fn gauss_eliminate(matrix: &[Vec<Rat>], right: &[Rat]) -> Option<Vec<Rat>> {
 /// Reads `f` as a polynomial in `var` of degree two or less by sampling it,
 /// which needs no polynomial machinery and keeps every coefficient exact.
 fn solve_for(f: &Term, var: &str) -> Option<Term> {
+    if let Some(term) = solve_low_degree(f, var) {
+        return Some(term);
+    }
+
+    // Degrees three and above: report the exact roots when the polynomial
+    // splits into linear and quadratic factors over the rationals. An
+    // irreducible higher-degree factor still leaves the call unevaluated.
+    let roots = crate::symbolic::roots::solve_polynomial_roots(f, var)?;
+    if roots.is_empty() {
+        return None;
+    }
+    Some(roots_set(roots))
+}
+
+/// A single root is returned bare; several roots come back as a set, matching
+/// Maple's `solve` output.
+fn roots_set(mut roots: Vec<Term>) -> Term {
+    if roots.len() == 1 {
+        if let Some(root) = roots.pop() {
+            return root;
+        }
+    }
+    Term::Call("set".to_owned(), roots)
+}
+
+fn solve_low_degree(f: &Term, var: &str) -> Option<Term> {
     let sample = |at: i128| -> Option<Value> {
         let point = Term::Num(Value::from_int(at));
         value_of(&substitute(f, var, &point))

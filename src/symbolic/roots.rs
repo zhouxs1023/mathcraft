@@ -350,6 +350,93 @@ fn symbolic_square_root(value: Rat) -> Term {
 }
 
 
+/// Every exact root of a univariate polynomial with rational coefficients, for
+/// `solve`. Returns `None` when a factor of degree three or more does not split
+/// over the rationals, so `solve` leaves the equation unevaluated instead of
+/// reporting an incomplete solution set.
+pub(crate) fn solve_polynomial_roots(polynomial: &Term, variable: &str) -> Option<Vec<Term>> {
+    let polynomial = crate::symbolic::expand::strip_markers(polynomial.clone());
+    let mut factors = Vec::new();
+    flatten_factors(&polynomial, 1, &mut factors);
+
+    let mut roots = Vec::new();
+    for (factor, multiplier) in factors {
+        let coefficients = trim(factor::coefficients(&factor, variable)?);
+        if coefficients.len() <= 1 {
+            continue;
+        }
+
+        let mut current = coefficients;
+        while current.len() > 1 {
+            let Some(root) = factor::rational_root(&current) else {
+                break;
+            };
+            let Some(deflated) = factor::deflate(&current, root) else {
+                break;
+            };
+            for _ in 0..multiplier {
+                push_unique(&mut roots, rat_term(root));
+            }
+            current = trim(deflated);
+        }
+
+        match current.len() {
+            0 | 1 => {}
+            2 => {
+                let root = rational_linear_root(&current)?;
+                for _ in 0..multiplier {
+                    push_unique(&mut roots, rat_term(root));
+                }
+            }
+            3 => {
+                for root in quadratic_roots(&current, &[], multiplier) {
+                    push_unique(&mut roots, root.term);
+                }
+            }
+            _ => {
+                let remaining = poly_to_term(&current, variable);
+                let factored = factor::factor(&remaining);
+                let mut pieces = Vec::new();
+                flatten_factors(&factored, 1, &mut pieces);
+                if pieces.len() <= 1 {
+                    // Irreducible over the rationals and above quadratic: no
+                    // complete radical answer is available.
+                    return None;
+                }
+                for (piece, count) in pieces {
+                    let piece = trim(factor::coefficients(&piece, variable)?);
+                    let multiplicity = multiplier.saturating_mul(count);
+                    match piece.len() {
+                        0 | 1 => {}
+                        2 => {
+                            let root = rational_linear_root(&piece)?;
+                            for _ in 0..multiplicity {
+                                push_unique(&mut roots, rat_term(root));
+                            }
+                        }
+                        3 => {
+                            for root in quadratic_roots(&piece, &[], multiplicity) {
+                                push_unique(&mut roots, root.term);
+                            }
+                        }
+                        _ => return None,
+                    }
+                }
+            }
+        }
+    }
+    Some(roots)
+}
+
+/// Adds a root once; `solve` reports a set, so repeated factors must not print
+/// the same solution several times.
+fn push_unique(roots: &mut Vec<Term>, term: Term) {
+    let key = render(&term, 10);
+    if !roots.iter().any(|existing| render(existing, 10) == key) {
+        roots.push(term);
+    }
+}
+
 // ---------------------------------------------------------------------------
 // Algebraic extensions
 // ---------------------------------------------------------------------------

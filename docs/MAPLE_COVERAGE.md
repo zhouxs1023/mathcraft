@@ -95,7 +95,7 @@ Anything exported only from `src/symbolic/mod.rs` and not referenced by those th
 
 | Maple command | Status | What actually works | Main limitation |
 |---|---|---|---|
-| `solve` | ⚠️ | Single polynomial equations up to degree 2; square linear systems with exact rational coefficients | No higher-degree solving, no `RootOf`, no inequalities, no symbolic-coefficient systems, no assumptions |
+| `solve` | ⚠️ | Single polynomial equations whose factors are rational-linear or quadratic, so degree-3+ cases such as `x^3-1` and `x^4-1` are answered in exact radicals, plus degree-2 equations and square linear systems with exact rational coefficients | No radical solutions for irreducible cubics/quartics, no `RootOf` solutions, no inequalities, no symbolic-coefficient systems, no assumptions |
 | `isolate` | ⚠️ | Isolates a variable in a linear or quadratic equation and returns an equation with that variable on the left; the minus branch is selected for a quadratic, matching Maple's default | Higher-degree equations, inequalities, expressions other than a plain variable, and equations whose coefficients do not form a polynomial stay unevaluated |
 | `roots` | ⚠️ | Exact `[[root, multiplicity], ...]` for a univariate polynomial: rational roots by the rational-root theorem, every quadratic factor solved in radicals (including irrational and complex roots such as `roots(x^2-2)` → `[[-sqrt(2), 1], [sqrt(2), 1]]`), and an explicit `sqrt`/`I`/quadratic `RootOf` extension (a single generator, or a list/set of them) restricting the answer to that field; constant roots of symbolic-coefficient polynomials; the answer is sorted by numeric value | No roots of irreducible cubics or higher, no general algebraic number fields, and roots that depend on a parameter are ignored |
 | `fsolve` | ⚠️ | All real roots of a univariate polynomial, `maxsols`, non-bracketed transcendental roots, starting values, `avoid`, complex polynomial roots, complex rectangular intervals, real systems and lists of procedures, and `complex` option; intervals accept either documented call shape and user procedures are expanded | Newton iteration uses `f64` sampling, so only about ten digits are generally reliable; branch selection for transcendental systems is heuristic and some Maple hardware-float spellings are reproduced explicitly |
@@ -481,7 +481,7 @@ These are the most important compatibility issues to fix or document.
 ### P0 — correctness or capability gaps that block normal Maple use
 
 - [x] **Assumptions (partial)**: `assume`, `forget`, `is`, `coulditbe`, `assuming`, and assumption-aware `simplify` are wired. Still missing: ranges/intervals, `about`, and assumption-aware `solve`/`limit`.
-- [ ] **General `solve`**: degree > 2, symbolic coefficients, inequalities, systems with nonlinear equations, `RootOf`.
+- [ ] **General `solve`**: degree 3+ now works when the polynomial splits into rational-linear and quadratic factors; irreducible cubics/quartics, `RootOf` solutions, symbolic coefficients, inequalities and nonlinear systems remain.
 - [ ] **`rsolve`**: general characteristic-root and variable-coefficient recurrences (first/second-order constant coefficients are now supported).
 - [ ] **`fsolve`**: arbitrary precision, guaranteed branch selection for transcendental systems, `method`, `digits`, `epsilon`, and unit-bearing options; `avoid`, `maxsols`, starting values, complex rectangles, and procedure lists are now handled.
 - [ ] **`int`**: integration by parts, substitution, trig integrals, general partial fractions, symbolic definite bounds, special-function integrals.
@@ -534,7 +534,7 @@ These are the most important compatibility issues to fix or document.
 5. **`erfc` is now available normally.** Both `call_builtin` and the higher-precision `evalf` path support it.
 6. **`series`/`taylor` do not carry an order term.** They return ordinary truncated polynomials, not Maple `series` objects.
 7. **`dsolve(..., numeric)` is explicitly unsupported.**
-8. **`solve` intentionally leaves degree > 2 unevaluated.** The test suite asserts this behavior.
+8. **`solve` handles higher degrees only when they split into linear/quadratic factors.** Factors of degree three or more that are irreducible over the rationals still leave the call unevaluated instead of returning a partial set.
 9. **`fsolve` is primarily a ten-digit `f64` solver.** It scans polynomials for all real roots (and uses Durand–Kerner for complex polynomial roots), uses Newton iteration elsewhere, and accepts intervals, starting values, `avoid`, `maxsols`, and procedure lists, but its branch choice is not symbolic.
 10. **`limit` is numeric sampling.** It can misclassify oscillatory limits, limits with parameters, and some one-sided cases.
 11. **`sum` and `product` are pattern-based.** They handle only `i`, `i^2`, `i^3`, and constants.

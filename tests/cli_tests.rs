@@ -730,7 +730,7 @@ fn evalf_calls_user_defined_constant_hooks() {
 }
 
 #[test]
-fn solve_reads_degrees_up_to_two() {
+fn solve_reads_polynomial_equations() {
     assert_eq!(eval("solve(x=5, x)"), "5");
     assert_eq!(eval("solve(2*x-10=0, x)"), "5");
     assert_eq!(eval("solve(3*x+6, x)"), "-2");
@@ -741,8 +741,17 @@ fn solve_reads_degrees_up_to_two() {
     assert_eq!(eval("solve(x^2-4*x+4, x)"), "2");
     assert_eq!(eval("solve(x^2-2, x)"), "{sqrt(2), -sqrt(2)}");
     assert_eq!(eval("evalf(sqrt(2), 10)"), "1.414213562");
-    // Degrees beyond two are not read yet: the call comes back unchanged.
-    assert_eq!(eval("solve(x^3-1, x)"), "solve(x^3-1, x)");
+    // Degrees three and above are solved when they split into rational-linear
+    // and quadratic factors; the quadratic part keeps its exact radicals.
+    assert_eq!(
+        eval("solve(x^3-1, x)"),
+        "{1, -1/2+(1/2)*I*sqrt(3), -1/2-(1/2)*I*sqrt(3)}"
+    );
+    assert_eq!(eval("solve(x^4-1, x)"), "{1, -1, I, -I}");
+    assert_eq!(eval("solve(x^3-3*x^2+3*x-1, x)"), "1");
+    // An irreducible higher-degree factor still comes back unchanged rather
+    // than reporting an incomplete solution set.
+    assert_eq!(eval("solve(x^3-2, x)"), "solve(x^3-2, x)");
 }
 
 #[test]

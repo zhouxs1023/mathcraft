@@ -189,8 +189,13 @@ fn solve_handles_linear_systems() {
         symbolic("solve({2*x+3*y=5, x-y=1}, {x, y})"),
         "{x=8/5, y=3/5}"
     );
-    // Higher-degree or non-polynomial equations stay unevaluated.
-    assert_eq!(symbolic("solve(x^3-1, x)"), "solve(x^3-1, x)");
+    // Higher-degree equations are solved when they split into rational-linear
+    // and quadratic factors; an irreducible cubic still stays unevaluated.
+    assert_eq!(
+        symbolic("solve(x^3-1, x)"),
+        "{1, -1/2+(1/2)*I*sqrt(3), -1/2-(1/2)*I*sqrt(3)}"
+    );
+    assert_eq!(symbolic("solve(x^3-2, x)"), "solve(x^3-2, x)");
 }
 
 #[test]
