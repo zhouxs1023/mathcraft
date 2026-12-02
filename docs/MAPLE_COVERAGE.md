@@ -103,7 +103,7 @@ Anything exported only from `src/symbolic/mod.rs` and not referenced by those th
 | `rsolve` | ⚠️ | First- and second-order constant-coefficient recurrences, repeated roots, constant forcing, initial conditions; Binet's formula keeps its quadratic surd exact | No variable coefficients, order > 2, nonconstant forcing, or general systems; unsupported calls stay unevaluated |
 | `isolve` | ⚠️ | Linear Diophantine families, unique linear systems, and finitely bounded linear inequalities; uses `_Z1`, `_Z2` or supplied parameter names; `NULL` for no integer solutions | Nonlinear and unbounded families, homogeneous parametrizations, and general systems stay unevaluated |
 | `msolve` | ⚠️ | Linear congruences | No general modular systems or polynomial modular solving |
-| `RootOf` | ⚠️ | Symbolic container in `collapse`; `evalf(sum(f, x=RootOf(p)))` finds every complex root of `p` by high-precision Durand–Kerner iteration and sums `f` over them | No general algebraic-number representation outside `evalf` summation |
+| `RootOf` | ⚠️ | Symbolic container in `collapse`; `evalf(RootOf(p, x))` returns the numeric default root (largest real part, then largest imaginary part) through the high-precision Durand–Kerner solver, and `evalf(sum(f, x=RootOf(p)))` finds every complex root of `p` and sums `f` over them | No general algebraic-number representation or arithmetic outside `evalf` |
 | `pdsolve` | ❌ | Not implemented | Entire PDE area missing |
 
 ### 1.4 Number theory

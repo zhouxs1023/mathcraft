@@ -915,6 +915,13 @@ fn eval(term: &Term, calc: &Calc, bindings: Bindings<'_>) -> Result<Cx, HpError>
             if let Some(result) = numsum::summation(name, args, calc, bindings) {
                 return result;
             }
+            // `RootOf(p, x)` is an algebraic number: `evalf` commits it to the
+            // default root found by the same high-precision solver.
+            if name == "RootOf"
+                && let Some(result) = numsum::root_of_value(args, calc)
+            {
+                return result;
+            }
             // `sin(pi)`, `cos(pi/2)`, `tan(pi)`, `exp(I*pi)` and the like are
             // exactly zero, ±1, a half or a surd: take the exact value rather
             // than the `pi` approximation's `1e-28` residue.

@@ -2391,6 +2391,17 @@ fn evalf_keeps_the_requested_precision() {
 }
 
 #[test]
+fn evalf_evaluates_root_of_numerically() {
+    assert_eq!(eval("evalf[20](RootOf(x^2-2, x))"), "1.4142135623730950488");
+    assert_eq!(
+        eval("evalf[20](RootOf(x^3-2, x))"),
+        "1.2599210498948731648"
+    );
+    // Without an explicit variable the defining polynomial is inspected.
+    assert_eq!(eval("evalf[20](RootOf(x^3-2))"), "1.2599210498948731648");
+}
+
+#[test]
 fn evalhf_evaluates_supported_numeric_functions() {
     assert_eq!(eval("evalhf(sqrt(2))"), "1.4142135623731");
     assert_eq!(eval("evalhf(sin(1/2))"), "0.479425538604203");

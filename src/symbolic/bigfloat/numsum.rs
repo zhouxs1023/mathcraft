@@ -271,15 +271,7 @@ fn root_sum(
     bindings: Bindings<'_>,
 ) -> Result<Cx, HpError> {
     let polynomial = root_args.first().ok_or(HpError::Unsupported)?;
-    let polynomial_variable = root_args
-        .get(1)
-        .and_then(|term| match term {
-            Term::Var(name) => Some(name.clone()),
-            _ => None,
-        })
-        .or_else(|| mentions_variable(polynomial, "_Z").then(|| "_Z".to_owned()))
-        .or_else(|| first_variable(polynomial))
-        .ok_or(HpError::Unsupported)?;
+    let polynomial_variable = root_variable(root_args).ok_or(HpError::Unsupported)?;
     let coefficients =
         factor::coefficients(polynomial, &polynomial_variable).ok_or(HpError::Unsupported)?;
     let roots = durand_kerner(&coefficients, calc)?;
@@ -294,6 +286,41 @@ fn root_sum(
         total = calc.cx_add(&total, &eval(integrand, calc, &point_bindings)?);
     }
     Ok(total)
+}
+
+/// The numeric value of `RootOf(p, x)`.
+///
+/// The default root is the one with the largest real part, with ties broken by
+/// the largest imaginary part, so `RootOf(x^2-2)` is the positive square root
+/// and `RootOf(x^3-2)` is the real cube root.
+pub(super) fn root_of_value(root_args: &[Term], calc: &Calc) -> Option<Result<Cx, HpError>> {
+    let polynomial = root_args.first()?;
+    let variable = root_variable(root_args)?;
+    let coefficients = factor::coefficients(polynomial, &variable)?;
+    Some(durand_kerner(&coefficients, calc).map(default_root))
+}
+
+fn default_root(mut roots: Vec<Cx>) -> Cx {
+    roots.sort_by(|left, right| {
+        left.re
+            .cmp(&right.re)
+            .then_with(|| left.im.cmp(&right.im))
+    });
+    roots.pop().unwrap_or_else(Cx::zero)
+}
+
+/// The polynomial variable of a `RootOf`: the explicit second argument, `_Z`
+/// when present, or the first variable in the polynomial.
+fn root_variable(root_args: &[Term]) -> Option<String> {
+    let polynomial = root_args.first()?;
+    root_args
+        .get(1)
+        .and_then(|term| match term {
+            Term::Var(name) => Some(name.clone()),
+            _ => None,
+        })
+        .or_else(|| mentions_variable(polynomial, "_Z").then(|| "_Z".to_owned()))
+        .or_else(|| first_variable(polynomial))
 }
 
 fn mentions_variable(term: &Term, variable: &str) -> bool {
