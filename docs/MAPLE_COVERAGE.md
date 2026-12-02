@@ -97,6 +97,7 @@ Anything exported only from `src/symbolic/mod.rs` and not referenced by those th
 |---|---|---|---|
 | `Gradient` | ⚠️ | `Gradient(f, [x, y, ...])` differentiates a scalar field with respect to each listed variable and returns a `Vector` of the partial derivatives | Requires a list or `Vector` of plain variable names; fields that `diff` cannot differentiate stay unevaluated |
 | `Divergence` | ⚠️ | `Divergence(F, [x, y, ...])` adds the partial derivative of each component with respect to its matching variable and returns the scalar divergence | The field and variable list must have the same nonzero length; unsupported derivatives stay unevaluated |
+| `Curl` | ⚠️ | `Curl(F, [x, y, z])` returns the three-dimensional curl as a `Vector`; a two-dimensional field returns the scalar curl `dF2/dx - dF1/dy` | Only two or three variables are supported, and unsupported derivatives stay unevaluated |
 
 ### 1.3 Solvers
 

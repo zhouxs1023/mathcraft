@@ -19,6 +19,19 @@ fn symbolic(expr: &str) -> String {
 }
 
 #[test]
+fn curl_computes_vector_field_curl() {
+    assert_eq!(
+        symbolic("Curl([-y,x,0],[x,y,z])"),
+        "Vector(0, 0, 2)"
+    );
+    assert_eq!(
+        symbolic("Curl([x^2*y,y*z,z^2*x],[x,y,z])"),
+        "Vector(-y, -z^2, -x^2)"
+    );
+    assert_eq!(symbolic("Curl([-y,x],[x,y])"), "2");
+}
+
+#[test]
 fn divergence_computes_vector_field_divergence() {
     assert_eq!(symbolic("Divergence([x,y,z], [x,y,z])"), "3");
     assert_eq!(symbolic("Divergence([x^2,y^2],[x,y])"), "2*x+2*y");

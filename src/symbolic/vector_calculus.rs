@@ -9,7 +9,7 @@
 use crate::dag::symbol::OpKind;
 use crate::symbolic::diff;
 use crate::symbolic::identity;
-use crate::symbolic::pipeline::Term;
+use crate::symbolic::pipeline::{Term, collapse};
 use crate::symbolic::value::Value;
 
 /// Lowers the VectorCalculus names implemented by this module. Returns `None`
@@ -18,6 +18,7 @@ pub fn command(name: &str, children: &[Term]) -> Option<Term> {
     match name {
         "Gradient" => gradient(children),
         "Divergence" => divergence(children),
+        "Curl" => curl(children),
         _ => None,
     }
 }
@@ -53,6 +54,40 @@ fn divergence(children: &[Term]) -> Option<Term> {
         })
         .collect::<Option<Vec<_>>>()?;
     Some(identity::simplify(&sum(terms)))
+}
+
+/// `Curl(F, [x, y, z])` — the curl of a three-dimensional vector field. A
+/// two-dimensional field returns the scalar curl `dF2/dx - dF1/dy`.
+fn curl(children: &[Term]) -> Option<Term> {
+    let [field, variables] = children else {
+        return None;
+    };
+    let components = vector_components(field)?;
+    let variables = variable_list(variables)?;
+    if components.len() != variables.len() || components.len() < 2 {
+        return None;
+    }
+    let partial = |component: &Term, variable: &str| {
+        diff::derivative(component, variable).map(|term| identity::simplify(&term))
+    };
+    if variables.len() == 2 {
+        let dz_dx = partial(&components[1], variables[0])?;
+        let dy_dy = partial(&components[0], variables[1])?;
+        return Some(fold(difference(dz_dx, dy_dy)));
+    }
+    if variables.len() != 3 {
+        return None;
+    }
+    let [x, y, z] = [variables[0], variables[1], variables[2]];
+    let [p, q, r] = [&components[0], &components[1], &components[2]];
+    let curl_x = difference(partial(r, y)?, partial(q, z)?);
+    let curl_y = difference(partial(p, z)?, partial(r, x)?);
+    let curl_z = difference(partial(q, x)?, partial(p, y)?);
+    Some(build_vector(vec![
+        fold(curl_x),
+        fold(curl_y),
+        fold(curl_z),
+    ]))
 }
 
 /// Reads a comma-separated list or `Vector` of plain variable names.
@@ -92,5 +127,19 @@ fn sum(terms: Vec<Term>) -> Term {
             .next()
             .unwrap_or_else(|| Term::Num(Value::from_int(0))),
         _ => Term::Op(OpKind::Add, terms),
+    }
+}
+
+/// A symbolic difference `left - right`.
+fn difference(left: Term, right: Term) -> Term {
+    Term::Op(OpKind::Sub, vec![left, right])
+}
+
+/// Simplifies identities and then folds a fully numeric result.
+fn fold(term: Term) -> Term {
+    let simplified = identity::simplify(&crate::symbolic::normal::normal(&term));
+    match collapse(&simplified) {
+        Ok(Some(value)) => Term::Num(value),
+        _ => simplified,
     }
 }
