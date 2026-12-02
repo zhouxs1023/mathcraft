@@ -174,6 +174,7 @@ pub fn command(name: &str, children: &[Term]) -> Option<Term> {
         "Gradient" => crate::symbolic::vector_calculus::command("Gradient", children),
         "Divergence" => crate::symbolic::vector_calculus::command("Divergence", children),
         "Curl" => crate::symbolic::vector_calculus::command("Curl", children),
+        "Laplacian" => crate::symbolic::vector_calculus::command("Laplacian", children),
         "MatrixMultiply" => linear_algebra::linear_algebra_command("MatrixMultiply", children),
         "&^" => power_inert(children),
         "mod" => mod_command(children, symmetric_mod()),

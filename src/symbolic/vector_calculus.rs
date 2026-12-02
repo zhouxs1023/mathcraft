@@ -19,6 +19,7 @@ pub fn command(name: &str, children: &[Term]) -> Option<Term> {
         "Gradient" => gradient(children),
         "Divergence" => divergence(children),
         "Curl" => curl(children),
+        "Laplacian" => laplacian(children),
         _ => None,
     }
 }
@@ -88,6 +89,26 @@ fn curl(children: &[Term]) -> Option<Term> {
         fold(curl_y),
         fold(curl_z),
     ]))
+}
+
+/// `Laplacian(f, [x, y, ...])` — the sum of the second partial derivatives.
+fn laplacian(children: &[Term]) -> Option<Term> {
+    let [field, variables] = children else {
+        return None;
+    };
+    let variables = variable_list(variables)?;
+    if variables.is_empty() {
+        return None;
+    }
+    let terms = variables
+        .iter()
+        .map(|variable| {
+            diff::derivative(field, variable)
+                .and_then(|first| diff::derivative(&first, variable))
+                .map(|second| fold(second))
+        })
+        .collect::<Option<Vec<_>>>()?;
+    Some(fold(sum(terms)))
 }
 
 /// Reads a comma-separated list or `Vector` of plain variable names.

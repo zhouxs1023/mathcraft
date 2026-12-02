@@ -698,6 +698,12 @@ fn d_operator() {
 }
 
 #[test]
+fn vector_calculus_laplacian() {
+    assert_eq!(symbolic("Laplacian(x^2+y^2+z^2, [x,y,z])"), "6");
+    assert_eq!(symbolic("Laplacian(x^3*y, [x,y])"), "6*x*y");
+}
+
+#[test]
 fn matrix_constructors() {
     // Matrix(Vector(1,2), Vector(3,4)) — 2x2 matrix
     let result = symbolic("Matrix(Vector(1,2), Vector(3,4))");
