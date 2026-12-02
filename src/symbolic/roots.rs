@@ -2,7 +2,8 @@
 //!
 //! ```text
 //! roots(2*x^3+11*x^2+12*x-9)          -> [[-3, 2], [1/2, 1]]
-//! roots(x^4-4)                        -> []
+//! roots(x^4-4)                        -> [[-sqrt(2), 1], [-I*sqrt(2), 1],
+//!                                         [I*sqrt(2), 1], [sqrt(2), 1]]
 //! roots(x^4-4, sqrt(2))               -> [[-sqrt(2), 1], [sqrt(2), 1]]
 //! roots(x^4-4, {I, sqrt(2)})          -> [[-sqrt(2), 1], [-I*sqrt(2), 1],
 //!                                         [sqrt(2), 1], [I*sqrt(2), 1]]
@@ -11,10 +12,11 @@
 //! The answer is a list of `[root, multiplicity]` pairs, ordered by the numeric
 //! value of the root (real part first, then imaginary part). Rational roots
 //! come from the rational-root theorem, with repeated division by `x - root`
-//! counting the multiplicity. Roots outside the rationals are found only for
-//! quadratic factors that split over the requested algebraic field; a
-//! higher-degree irreducible factor is left unsolved, so the list holds the
-//! roots that could be established exactly.
+//! counting the multiplicity. Every quadratic factor is solved in radicals,
+//! including irrational and complex roots, so `roots(x^2-2)` reports
+//! `[[-sqrt(2), 1], [sqrt(2), 1]]`; an explicit algebraic field restricts the
+//! answer to roots in that field. A higher-degree irreducible factor is still
+//! unsolved, so the list holds the roots that could be established exactly.
 //!
 //! An algebraic field is given as a square root, `I`, a quadratic `RootOf`, or
 //! a list/set of those generators. Coefficients may contain other variables;
@@ -288,6 +290,12 @@ fn quadratic_roots(coefficients: &[Rat], generators: &[Generator], multiplier: u
         rat_term(root)
     } else if let Some(root) = sqrt_in_extension(discriminant, generators) {
         root
+    } else if generators.is_empty() {
+        // With no requested field, report the exact radical roots the way
+        // Maple does: `roots(x^2-2)` gives `[-sqrt(2), sqrt(2)]` rather than
+        // silently dropping the quadratic. An explicit extension still limits
+        // the answer to roots that lie in that field.
+        symbolic_square_root(discriminant)
     } else {
         return Vec::new();
     };
@@ -329,6 +337,18 @@ fn quadratic_root(linear: Rat, quadratic: Rat, square_root: &Term, sign: f64) ->
     let denominator = rat_term(quadratic.mul(Rat::from_int(2))?);
     Some(term_div(numerator, denominator))
 }
+
+/// The exact principal square root of a rational, normalised through the
+/// ordinary evaluator so `sqrt(8)` becomes `2*sqrt(2)` and `sqrt(-3)` becomes
+/// `I*sqrt(3)`.
+fn symbolic_square_root(value: Rat) -> Term {
+    let term = Term::Call("sqrt".to_owned(), vec![rat_term(value)]);
+    match collapse(&term) {
+        Ok(Some(value)) => Term::Num(value),
+        _ => term,
+    }
+}
+
 
 // ---------------------------------------------------------------------------
 // Algebraic extensions

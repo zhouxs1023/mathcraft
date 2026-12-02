@@ -938,9 +938,21 @@ fn roots_matches_maple_examples() {
         symbolic("roots(2*x^3+11*x^2+12*x-9)"),
         "[[-3, 2], [1/2, 1]]"
     );
-    // Over the rationals an irreducible quadratic contributes no roots.
-    assert_eq!(symbolic("roots(x^4-4)"), "[]");
-    assert_eq!(symbolic("roots(x^4-4, x)"), "[]");
+    // With no requested field, irrational and complex quadratic roots still
+    // come back in radicals, the way Maple reports them.
+    assert_eq!(
+        symbolic("roots(x^4-4)"),
+        "[[-sqrt(2), 1], [-I*sqrt(2), 1], [I*sqrt(2), 1], [sqrt(2), 1]]"
+    );
+    assert_eq!(
+        symbolic("roots(x^4-4, x)"),
+        "[[-sqrt(2), 1], [-I*sqrt(2), 1], [I*sqrt(2), 1], [sqrt(2), 1]]"
+    );
+    assert_eq!(symbolic("roots(x^2-2)"), "[[-sqrt(2), 1], [sqrt(2), 1]]");
+    assert_eq!(
+        symbolic("roots(x^2+2*x+5)"),
+        "[[-1-2*I, 1], [-1+2*I, 1]]"
+    );
     // Symbolic coefficients: only the root independent of the parameters is
     // reported.
     assert_eq!(
