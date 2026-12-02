@@ -690,6 +690,11 @@ fn d_operator() {
     assert_eq!(symbolic("D(sin)"), "cos");
     // D(exp) = exp
     assert_eq!(symbolic("D(exp)"), "exp");
+    // Applying the derivative operator to a point.
+    assert_eq!(symbolic("D(sin)(x)"), "cos(x)");
+    assert_eq!(symbolic("D(exp)(x)"), "exp(x)");
+    assert_eq!(symbolic("D(cos)(x)"), "-sin(x)");
+    assert_eq!(symbolic("D[1](sin)(x)"), "cos(x)");
 }
 
 #[test]

@@ -3426,6 +3426,9 @@ fn apply_command(children: &[Term]) -> Option<Term> {
             Some(Term::Call("__quoted_call".to_owned(), quoted))
         });
     }
+    if let Some(term) = applied_known_function(operator, points) {
+        return Some(term);
+    }
     if let Term::Call(name, dargs) = operator
         && name == "D"
         && dargs.len() >= 2
@@ -3438,6 +3441,13 @@ fn apply_command(children: &[Term]) -> Option<Term> {
         let count = points.len();
         if indices.iter().any(|index| *index == 0 || *index > count) {
             return None;
+        }
+        // With symbolic points, differentiate the applied expression directly
+        // so `D[1](sin)(x)` becomes `cos(x)` instead of an inert `fdiff`.
+        if points.iter().any(|point| !is_numeric_point(point))
+            && let Some(term) = symbolic_derivative_application(function, &indices, points)
+        {
+            return Some(term);
         }
         let arguments = (1..=count)
             .map(|index| Term::Var(synthetic_variable(index)))
@@ -3479,6 +3489,68 @@ fn apply_command(children: &[Term]) -> Option<Term> {
     let mut factors = vec![operator.clone()];
     factors.extend(points.iter().cloned());
     Some(Term::Op(OpKind::Mul, factors))
+}
+
+/// Applies a bare known function name to arguments, as in `D(sin)(x)` or
+/// `(cos)(x)`. Unknown names keep the ordinary product fallback.
+fn applied_known_function(operator: &Term, points: &[Term]) -> Option<Term> {
+    if points.is_empty() {
+        return None;
+    }
+    let known = |name: &str| {
+        matches!(
+            name,
+            "sin" | "cos" | "tan" | "cot" | "sec" | "csc" | "sinh" | "cosh" | "tanh"
+                | "exp" | "ln" | "log" | "sqrt" | "abs" | "arcsin" | "arccos" | "arctan"
+        )
+    };
+    match operator {
+        Term::Var(name) if known(name) => Some(Term::Call(name.clone(), points.to_vec())),
+        Term::Op(OpKind::Neg, args)
+            if matches!(args.as_slice(), [Term::Var(name)] if known(name)) =>
+        {
+            let Term::Var(name) = &args[0] else {
+                return None;
+            };
+            Some(Term::Op(
+                OpKind::Neg,
+                vec![Term::Call(name.clone(), points.to_vec())],
+            ))
+        }
+        _ => None,
+    }
+}
+
+/// Whether a point is a plain number or constant rather than a free symbol.
+fn is_numeric_point(term: &Term) -> bool {
+    matches!(term, Term::Num(_) | Term::Const(_))
+}
+
+/// Differentiates `function` at symbolic points, e.g. `D[1](sin)(x)`.
+fn symbolic_derivative_application(
+    function: &Term,
+    indices: &[usize],
+    points: &[Term],
+) -> Option<Term> {
+    let synthetic = |index: usize| Term::Var(synthetic_variable(index));
+    let arguments = (1..=points.len()).map(synthetic).collect::<Vec<_>>();
+    let mut expression = match function {
+        Term::Var(name) => Term::Call(name.clone(), arguments),
+        Term::Call(name, existing) => {
+            let mut args = existing.clone();
+            args.extend(arguments);
+            Term::Call(name.clone(), args)
+        }
+        _ => return None,
+    };
+    for index in indices {
+        let variable = synthetic_variable(*index);
+        expression = diff::derivative(&expression, &variable)?;
+    }
+    for (position, point) in points.iter().enumerate() {
+        expression = substitute(&expression, &synthetic_variable(position + 1), point);
+    }
+    Some(identity::simplify(&expression))
 }
 
 /// Resolves `'f'(args)` to the user's `evalf/f` subroutine when one exists.
