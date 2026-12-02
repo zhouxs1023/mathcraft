@@ -101,6 +101,7 @@ Anything exported only from `src/symbolic/mod.rs` and not referenced by those th
 | `Laplacian` | ⚠️ | `Laplacian(f, [x, y, ...])` adds the second partial derivative with respect to each listed variable | Requires a list or `Vector` of plain variable names; unsupported derivatives stay unevaluated |
 | `DirectionalDiff` | ⚠️ | `DirectionalDiff(f, v, [x, y, ...])` computes the gradient dotted with the direction and normalizes the direction for scalar fields | Requires a list or `Vector` of plain variable names matching the direction length; vector fields and non-scalar normalization cases are not covered |
 | `evalVF` | ⚠️ | `evalVF(F, [x=a, y=b, ...])` and `evalVF(F, [a, b, ...], [x, y, ...])` substitute a point into every component | Requires an explicit binding list or a point plus variable list; no `VectorField` coordinate metadata |
+| `CrossProduct` | ⚠️ | `CrossProduct(u, v)` returns the three-dimensional cross product of two `Vector`/list arguments | Only three-component vectors are supported |
 
 ### 1.3 Solvers
 

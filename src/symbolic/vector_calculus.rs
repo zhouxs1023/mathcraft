@@ -22,6 +22,7 @@ pub fn command(name: &str, children: &[Term]) -> Option<Term> {
         "Laplacian" => laplacian(children),
         "DirectionalDiff" => directional_diff(children),
         "evalVF" => eval_vf(children),
+        "CrossProduct" => cross_product(children),
         _ => None,
     }
 }
@@ -113,11 +114,6 @@ fn laplacian(children: &[Term]) -> Option<Term> {
     Some(fold(sum(terms)))
 }
 
-/// Whether `term` is the exact integer one.
-fn is_one(term: &Term) -> bool {
-    matches!(term, Term::Num(Value::Exact(r)) if r.num == 1 && r.den == 1)
-}
-
 /// `DirectionalDiff(f, v, [x, y, ...])` — the derivative of a scalar field
 /// along `v`. Maple normalizes the direction for scalar fields.
 fn directional_diff(children: &[Term]) -> Option<Term> {
@@ -188,21 +184,21 @@ fn eval_vf(children: &[Term]) -> Option<Term> {
     })
 }
 
-/// Replaces every occurrence of `name` in `term` with `value`.
-fn substitute(term: &Term, name: &str, value: &Term) -> Term {
-    match term {
-        Term::Var(bound) if bound == name => value.clone(),
-        Term::Const(bound) if *bound == name => value.clone(),
-        Term::Op(op, args) => Term::Op(
-            *op,
-            args.iter().map(|arg| substitute(arg, name, value)).collect(),
-        ),
-        Term::Call(func, args) => Term::Call(
-            func.clone(),
-            args.iter().map(|arg| substitute(arg, name, value)).collect(),
-        ),
-        _ => term.clone(),
+/// `CrossProduct(u, v)` — the three-dimensional cross product of two vectors.
+fn cross_product(children: &[Term]) -> Option<Term> {
+    let [left, right] = children else {
+        return None;
+    };
+    let left = vector_components(left)?;
+    let right = vector_components(right)?;
+    if left.len() != 3 || right.len() != 3 {
+        return None;
     }
+    let product = |a: &Term, b: &Term| Term::Op(OpKind::Mul, vec![a.clone(), b.clone()]);
+    let x = difference(product(&left[1], &right[2]), product(&left[2], &right[1]));
+    let y = difference(product(&left[2], &right[0]), product(&left[0], &right[2]));
+    let z = difference(product(&left[0], &right[1]), product(&left[1], &right[0]));
+    Some(build_vector(vec![fold(x), fold(y), fold(z)]))
 }
 
 /// Reads a list of `x = value` equations.
@@ -223,6 +219,28 @@ fn equations(term: &Term) -> Option<Vec<(String, Term)>> {
             Some((variable.clone(), args[1].clone()))
         })
         .collect()
+}
+
+/// Whether `term` is the exact integer one.
+fn is_one(term: &Term) -> bool {
+    matches!(term, Term::Num(Value::Exact(r)) if r.num == 1 && r.den == 1)
+}
+
+/// Replaces every occurrence of `name` in `term` with `value`.
+fn substitute(term: &Term, name: &str, value: &Term) -> Term {
+    match term {
+        Term::Var(bound) if bound == name => value.clone(),
+        Term::Const(bound) if *bound == name => value.clone(),
+        Term::Op(op, args) => Term::Op(
+            *op,
+            args.iter().map(|arg| substitute(arg, name, value)).collect(),
+        ),
+        Term::Call(func, args) => Term::Call(
+            func.clone(),
+            args.iter().map(|arg| substitute(arg, name, value)).collect(),
+        ),
+        _ => term.clone(),
+    }
 }
 
 /// Reads a comma-separated list or `Vector` of plain variable names.

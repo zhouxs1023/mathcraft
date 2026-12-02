@@ -728,6 +728,14 @@ fn vector_calculus_eval_vf() {
 }
 
 #[test]
+fn vector_calculus_cross_product() {
+    assert_eq!(
+        symbolic("CrossProduct([1,2,3], [4,5,6])"),
+        "Vector(-3, 6, -3)"
+    );
+}
+
+#[test]
 fn matrix_constructors() {
     // Matrix(Vector(1,2), Vector(3,4)) — 2x2 matrix
     let result = symbolic("Matrix(Vector(1,2), Vector(3,4))");
