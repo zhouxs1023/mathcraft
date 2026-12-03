@@ -373,50 +373,244 @@ fn dot_product_command(children: &[Term]) -> Option<Term> {
     Some(Term::Num(acc))
 }
 
-/// `Norm(v)` — Euclidean norm of a vector (sqrt of dot product with itself).
+/// `Norm(v)` / `Norm(A, p)` — vector and matrix norms.
+///
+/// The one-argument vector form keeps the calculator's historical Euclidean
+/// default.  A matrix defaults to Maple's infinity norm.  Explicit orders `0`,
+/// `1`, `2`, `infinity`, `-infinity`, and `Frobenius` are supported; other
+/// positive orders use floating-point arithmetic.
 fn norm_command(children: &[Term]) -> Option<Term> {
-    let v = extract_vector(&children[0])?;
-    let mut acc = Value::from_int(0);
-    for a in &v {
-        acc = acc.add(a.mul(*a));
+    let order = match children.get(1) {
+        Some(term) => Some(norm_order(term)?),
+        None => None,
+    };
+    if let Some(vector) = extract_vector(children.first()?) {
+        return vector_norm(&vector, order.unwrap_or(NormOrder::Two));
     }
-    // sqrt
-    match acc {
-        Value::Exact(r) => {
-            if let Some(root) = crate::symbolic::value::Algebraic::sqrt_rational(r) {
-                Some(Term::Num(Value::algebraic(root)))
+    if let Some(matrix) = extract_matrix(children.first()?) {
+        return matrix_norm(&matrix, order.unwrap_or(NormOrder::Infinity));
+    }
+    None
+}
+
+#[derive(Clone, Copy)]
+enum NormOrder {
+    Zero,
+    One,
+    Two,
+    Infinity,
+    NegativeInfinity,
+    Frobenius,
+    General(f64),
+}
+
+/// Reads the optional norm-order argument.  Returns `None` for an argument the
+/// command does not understand, which leaves the call unevaluated.
+fn norm_order(term: &Term) -> Option<NormOrder> {
+    match term {
+        Term::Const("infinity") => Some(NormOrder::Infinity),
+        Term::Var(name) if name == "infinity" => Some(NormOrder::Infinity),
+        Term::Op(OpKind::Neg, parts)
+            if matches!(parts.as_slice(), [Term::Const("infinity")]) =>
+        {
+            Some(NormOrder::NegativeInfinity)
+        }
+        Term::Const(name) if name.eq_ignore_ascii_case("frobenius") => {
+            Some(NormOrder::Frobenius)
+        }
+        Term::Var(name) if name.eq_ignore_ascii_case("frobenius") => {
+            Some(NormOrder::Frobenius)
+        }
+        Term::Const(name) if name.eq_ignore_ascii_case("euclidean") => Some(NormOrder::Two),
+        Term::Var(name) if name.eq_ignore_ascii_case("euclidean") => Some(NormOrder::Two),
+        _ => match collapse(term) {
+            Ok(Some(Value::Exact(r))) if r.den == 1 && r.num == 0 => Some(NormOrder::Zero),
+            Ok(Some(Value::Exact(r))) if r.den == 1 && r.num == 1 => Some(NormOrder::One),
+            Ok(Some(Value::Exact(r))) if r.den == 1 && r.num == 2 => Some(NormOrder::Two),
+            Ok(Some(Value::Float(f))) if f.is_infinite() => Some(if f.is_sign_negative() {
+                NormOrder::NegativeInfinity
             } else {
-                Some(Term::Num(Value::Float(r.to_f64().sqrt())))
+                NormOrder::Infinity
+            }),
+            Ok(Some(value)) if value.to_f64().is_finite() && value.to_f64() >= 0.0 => {
+                Some(NormOrder::General(value.to_f64()))
+            }
+            _ => None,
+        },
+    }
+}
+
+/// A vector `p`-norm.
+fn vector_norm(vector: &[Value], order: NormOrder) -> Option<Term> {
+    let magnitudes: Vec<Value> = vector.iter().map(|value| value.abs()).collect();
+    match order {
+        NormOrder::Zero => {
+            let count = magnitudes.iter().filter(|value| !value.is_zero()).count();
+            Some(Term::Num(Value::from_int(count as i128)))
+        }
+        NormOrder::One => {
+            let mut total = Value::from_int(0);
+            for value in &magnitudes {
+                total = total.add(*value);
+            }
+            Some(Term::Num(total))
+        }
+        NormOrder::Two | NormOrder::Frobenius => {
+            let mut total = Value::from_int(0);
+            for value in &magnitudes {
+                total = total.add(value.mul(*value));
+            }
+            Some(Term::Num(total.sqrt()))
+        }
+        NormOrder::Infinity => {
+            let maximum = magnitudes
+                .into_iter()
+                .max_by(|a, b| a.to_f64().total_cmp(&b.to_f64()))?;
+            Some(Term::Num(maximum))
+        }
+        NormOrder::NegativeInfinity => {
+            let minimum = magnitudes
+                .into_iter()
+                .min_by(|a, b| a.to_f64().total_cmp(&b.to_f64()))?;
+            Some(Term::Num(minimum))
+        }
+        NormOrder::General(p) => {
+            if p == 0.0 {
+                return vector_norm(vector, NormOrder::Zero);
+            }
+            let mut total = 0.0;
+            for value in &magnitudes {
+                total += value.to_f64().powf(p);
+            }
+            Some(Term::Num(Value::Float(total.powf(1.0 / p))))
+        }
+    }
+}
+
+/// A matrix `p`-norm.  The default infinity norm is the largest absolute row
+/// sum; `1` is the largest absolute column sum; `2` is the spectral norm.
+fn matrix_norm(matrix: &Matrix, order: NormOrder) -> Option<Term> {
+    let columns = matrix.first()?.len();
+    if matrix.iter().any(|row| row.len() != columns) {
+        return None;
+    }
+    match order {
+        NormOrder::One => {
+            let mut best = Value::from_int(0);
+            for column in 0..columns {
+                let mut total = Value::from_int(0);
+                for row in matrix {
+                    total = total.add(row.get(column)?.abs());
+                }
+                if total.to_f64() > best.to_f64() {
+                    best = total;
+                }
+            }
+            Some(Term::Num(best))
+        }
+        NormOrder::Infinity => {
+            let mut best = Value::from_int(0);
+            for row in matrix {
+                let mut total = Value::from_int(0);
+                for value in row {
+                    total = total.add(value.abs());
+                }
+                if total.to_f64() > best.to_f64() {
+                    best = total;
+                }
+            }
+            Some(Term::Num(best))
+        }
+        NormOrder::Two => {
+            let values = singular_value_list(matrix)?;
+            Some(Term::Num(*values.first()?))
+        }
+        NormOrder::Frobenius => {
+            let mut total = Value::from_int(0);
+            for row in matrix {
+                for value in row {
+                    total = total.add(value.mul(*value));
+                }
+            }
+            Some(Term::Num(total.sqrt()))
+        }
+        NormOrder::Zero | NormOrder::NegativeInfinity => None,
+        NormOrder::General(p) => {
+            let mut total = 0.0;
+            for row in matrix {
+                for value in row {
+                    total += value.abs().to_f64().powf(p);
+                }
+            }
+            Some(Term::Num(Value::Float(total.powf(1.0 / p))))
+        }
+    }
+}
+
+/// The singular values of a numeric matrix, in decreasing order.
+///
+/// Exact eigenvalues of `A^T A` are used when its dimension is one or two, and
+/// diagonal matrices are read off directly.  Other matrices stay unevaluated.
+fn singular_value_list(matrix: &Matrix) -> Option<Vec<Value>> {
+    let rows = matrix.len();
+    let columns = matrix.first()?.len();
+    if matrix.iter().any(|row| row.len() != columns) {
+        return None;
+    }
+    if rows == 0 || columns == 0 {
+        return Some(Vec::new());
+    }
+    let mut values = if columns <= 2 {
+        let gram = gram_matrix(matrix)?;
+        eigenvalue_list(&gram)?
+            .into_iter()
+            .map(Value::sqrt)
+            .collect::<Vec<_>>()
+    } else if is_diagonal_matrix(matrix) {
+        (0..rows.min(columns))
+            .map(|index| matrix.get(index)?.get(index).map(|value| value.abs()))
+            .collect::<Option<Vec<_>>>()?
+    } else {
+        return None;
+    };
+    values.sort_by(|a, b| b.to_f64().total_cmp(&a.to_f64()));
+    Some(values)
+}
+
+/// `A^T A` for a numeric matrix.
+fn gram_matrix(matrix: &Matrix) -> Option<Matrix> {
+    let columns = matrix.first()?.len();
+    if matrix.iter().any(|row| row.len() != columns) {
+        return None;
+    }
+    let mut result = vec![vec![Value::from_int(0); columns]; columns];
+    for i in 0..columns {
+        for j in 0..columns {
+            let mut total = Value::from_int(0);
+            for row in matrix {
+                total = total.add(row.get(i)?.mul(*row.get(j)?));
+            }
+            if let Some(entry) = result.get_mut(i).and_then(|values| values.get_mut(j)) {
+                *entry = total;
             }
         }
-        Value::Float(f) => Some(Term::Num(Value::Float(f.sqrt()))),
-        _ => Some(Term::Num(Value::Float(acc.to_f64().sqrt()))),
     }
+    Some(result)
+}
+
+fn is_diagonal_matrix(matrix: &Matrix) -> bool {
+    matrix.iter().enumerate().all(|(i, row)| {
+        row.iter().enumerate().all(|(j, value)| {
+            i == j || value.is_zero()
+        })
+    })
 }
 
 /// `MatrixMultiply(A, B)` — matrix multiplication.
 fn matrix_mul_command(children: &[Term]) -> Option<Term> {
     let a = extract_matrix(&children[0])?;
     let b = extract_matrix(&children[1])?;
-    if a.is_empty() || b.is_empty() || a[0].len() != b.len() {
-        return None;
-    }
-    let m = a.len();
-    let n = b[0].len();
-    let p = b.len();
-    let mut result: Matrix = Vec::with_capacity(m);
-    for i in 0..m {
-        let mut row = Vec::with_capacity(n);
-        for j in 0..n {
-            let mut acc = Value::from_int(0);
-            for k in 0..p {
-                acc = acc.add(a[i][k].mul(b[k][j]));
-            }
-            row.push(acc);
-        }
-        result.push(row);
-    }
-    Some(build_matrix(&result))
+    matrix_product(&a, &b)
 }
 
 // ============================================================================

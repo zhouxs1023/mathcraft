@@ -879,6 +879,32 @@ fn matrix_dot_product_norm() {
 }
 
 #[test]
+fn matrix_norms() {
+    assert_eq!(symbolic("Norm(Vector(3,4),1)"), "7");
+    assert_eq!(symbolic("Norm(Vector(3,4),2)"), "5");
+    assert_eq!(symbolic("Norm(Vector(3,-4),infinity)"), "4");
+    assert_eq!(symbolic("Norm(Vector(3,4),0)"), "2");
+    // A matrix defaults to the infinity norm (largest absolute row sum).
+    assert_eq!(
+        symbolic("Norm(Matrix(Vector(1,2),Vector(3,4)))"),
+        "7"
+    );
+    assert_eq!(
+        symbolic("Norm(Matrix(Vector(1,2),Vector(3,4)),1)"),
+        "6"
+    );
+    assert_eq!(
+        symbolic("Norm(Matrix(Vector(1,2),Vector(3,4)),Frobenius)"),
+        "sqrt(30)"
+    );
+    // The spectral 2-norm of a diagonal matrix is its largest entry.
+    assert_eq!(
+        symbolic("Norm(Matrix(Vector(3,0),Vector(0,4)),2)"),
+        "4"
+    );
+}
+
+#[test]
 fn matrix_multiply() {
     // MatrixMultiply(Matrix(Vector(1,2), Vector(3,4)), Matrix(Vector(5,6), Vector(7,8)))
     // = [[1*5+2*7, 1*6+2*8], [3*5+4*7, 3*6+4*8]] = [[19, 22], [43, 50]]

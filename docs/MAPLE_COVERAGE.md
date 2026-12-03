@@ -270,7 +270,7 @@ The implementation lives in `src/packages/algcurves/`: `curves.rs` holds the fou
 | `GramSchmidt` | ✅ | Exact Gram-Schmidt | Numeric vectors only; no normalization option |
 | `DotProduct` | ✅ | Vector dot product | Vectors only |
 | `Multiply` | ✅ | Scalar × vector/matrix, matrix × matrix, matrix × vector, vector × vector | Numeric exact entries; no options |
-| `Norm` | ⚠️ | Euclidean vector norm | No p-norms, matrix norms, or options |
+| `Norm` | ⚠️ | Vector 1/2/∞/0-norms and matrix 1/2/∞/Frobenius norms | Vector default is Euclidean, unlike Maple's infinity default; general `p` norms are floating-point; matrix 2-norm only when singular values are available |
 | `MatrixMultiply` | ⚠️ | Matrix product | **Not a standard Maple top-level name**; Maple uses `.` or `MatrixMatrixMultiply` |
 
 Missing linear-algebra surface includes `Rank` (canonical name), `RowSpace`, `ColumnSpace`, `Adjoint`, `JordanForm`, `LUDecomposition`, `QRDecomposition`, `SingularValues`, `LeastSquares`, `MatrixExponential`, `MatrixPower`, symbolic matrices, and indexing/slicing.
