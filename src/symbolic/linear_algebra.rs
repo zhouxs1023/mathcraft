@@ -99,6 +99,7 @@ pub fn linear_algebra_command(name: &str, children: &[Term]) -> Option<Term> {
         "GaussJordan" => gauss_jordan_command(children),
         "ReducedRowEchelonForm" => gauss_jordan_command(children),
         "LUDecomposition" => lu_decomposition_command(children),
+        "QRDecomposition" => qr_decomposition_command(children),
         "MatrixRank" => rank_command(children),
         "Rank" => rank_command(children),
         "CharacteristicPolynomial" => charpoly_command(children),
@@ -1110,6 +1111,59 @@ fn lu_decomposition_command(children: &[Term]) -> Option<Term> {
         "exprseq".to_owned(),
         vec![build_matrix(&p), build_matrix(&lower), build_matrix(&upper)],
     ))
+}
+
+/// `QRDecomposition(A)` — `Q, R` with `A = Q R` via Gram-Schmidt.
+///
+/// `Q` has orthonormal columns and `R` is upper triangular.  Full-column-rank
+/// numeric matrices with at least as many rows as columns are supported.
+fn qr_decomposition_command(children: &[Term]) -> Option<Term> {
+    let matrix = extract_matrix(children.first()?)?;
+    let rows = matrix.len();
+    let columns = matrix.first()?.len();
+    if rows == 0 || columns == 0 || rows < columns || matrix.iter().any(|row| row.len() != columns)
+    {
+        return None;
+    }
+    // Columns of the input, in order.
+    let mut source_columns: Vec<Vec<Value>> = Vec::with_capacity(columns);
+    for column in 0..columns {
+        let mut values = Vec::with_capacity(rows);
+        for row in &matrix {
+            values.push(*row.get(column)?);
+        }
+        source_columns.push(values);
+    }
+    let mut orthonormal: Vec<Vec<Value>> = Vec::with_capacity(columns);
+    let mut upper = vec![vec![Value::from_int(0); columns]; columns];
+    for column in 0..columns {
+        let mut work = source_columns[column].clone();
+        for previous in 0..column {
+            let mut projection = Value::from_int(0);
+            for (value, direction) in source_columns[column].iter().zip(orthonormal[previous].iter())
+            {
+                projection = projection.add(value.mul(*direction));
+            }
+            *upper.get_mut(previous)?.get_mut(column)? = projection;
+            for (value, direction) in work.iter_mut().zip(orthonormal[previous].iter()) {
+                *value = value.sub(projection.mul(*direction));
+            }
+        }
+        let mut squared = Value::from_int(0);
+        for value in &work {
+            squared = squared.add(value.mul(*value));
+        }
+        let norm = squared.sqrt();
+        if norm.is_zero() {
+            return None;
+        }
+        *upper.get_mut(column)?.get_mut(column)? = norm;
+        let direction: Vec<Value> = work.iter().map(|value| value.div(norm)).collect();
+        orthonormal.push(direction);
+    }
+    let q = build_matrix_columns(&orthonormal);
+    let r = build_matrix(&upper);
+    Some(Term::Call("exprseq".to_owned(), vec![q, r]))
 }
 
 /// `MatrixRank(A)` — rank via Gaussian elimination.

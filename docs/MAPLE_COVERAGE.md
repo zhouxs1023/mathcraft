@@ -268,6 +268,7 @@ The implementation lives in `src/packages/algcurves/`: `curves.rs` holds the fou
 | `GaussJordan` | ✅ | Reduced row echelon form | Numeric exact matrices |
 | `ReducedRowEchelonForm` | ✅ | Alias of `GaussJordan` | Numeric exact matrices |
 | `LUDecomposition` | ⚠️ | `P, L, U` with `A = P L U` and partial pivoting | Square numeric matrices; always returns all three factors (no `output` option) |
+| `QRDecomposition` | ⚠️ | `Q, R` with `A = Q R` via Gram-Schmidt | Numeric full-column-rank matrices with rows ≥ columns; no conjugation or options |
 | `MatrixRank` | ⚠️ | Exact rank | **Maple uses `Rank`**, not `MatrixRank` |
 | `Rank` | ✅ | Exact rank via Gaussian elimination | Numeric exact matrices |
 | `CharacteristicPolynomial` | ✅ | Cofactor expansion, including symbolic variable | Small matrices only |
