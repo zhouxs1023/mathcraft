@@ -110,6 +110,7 @@ pub fn command(name: &str, children: &[Term]) -> Option<Term> {
         "diff" => diff_command(children),
         "implicitdiff" => implicitdiff_command(children),
         "residue" => residue_command(children),
+        "asympt" => asympt_command(children),
         "fdiff" => fdiff_command(children),
         "__apply" => apply_command(children),
         // Maple's `f(n, x)` differentiation forms. The one-argument calls fall
@@ -3801,7 +3802,7 @@ fn series_command(children: &[Term]) -> Option<Term> {
             power = Term::Op(OpKind::Mul, vec![power, delta.clone()]);
         }
         // term = f^(k)(a) / k! * (x-a)^k
-        let f_at_a = substitute(&current, &var, point);
+        let f_at_a = identity::simplify(&substitute(&current, &var, point));
         // Try exact evaluation; if f^(k)(a) is transcendental (e.g. sin(1)),
         // keep it symbolic rather than converting to a float.  When k! = 1
         // there is nothing to divide, so skip the division node entirely.
@@ -4929,6 +4930,176 @@ fn residue_command(children: &[Term]) -> Option<Term> {
     let at = substitute(&normalized, x, point);
     let value = value_of(&at)?;
     Some(Term::Num(value))
+}
+
+/// `asympt(f, x, n)` — the first `n` terms of the asymptotic expansion at
+/// infinity, obtained by expanding `f(1/t)` at `t = 0` and substituting back.
+fn asympt_command(children: &[Term]) -> Option<Term> {
+    let [f, Term::Var(variable), order] = children else {
+        return None;
+    };
+    let _ = exact_positive_integer(order)?;
+    if let Some(coefficients) = laurent_coefficients(f, variable)
+        && coefficients.keys().all(|power| *power >= 0)
+    {
+        return Some(identity::simplify(f));
+    }
+    let temporary = "__asympt_t";
+    let inverse = Term::Op(OpKind::Div, vec![
+        Term::Num(Value::from_int(1)),
+        Term::Var(temporary.to_owned()),
+    ]);
+    let substituted = substitute(f, variable, &inverse);
+    let normalized = crate::symbolic::normal::normal(&substituted);
+    let stripped = strip_expansion_markers(&normalized);
+    let rewritten = division_to_powers(&stripped);
+    let binding = Term::Call("eq".to_owned(), vec![
+        Term::Var(temporary.to_owned()),
+        Term::Num(Value::from_int(0)),
+    ]);
+    let truncated = series_command(&[rewritten, binding, order.clone()])?;
+    let back = substitute(
+        &truncated,
+        temporary,
+        &Term::Op(OpKind::Div, vec![
+            Term::Num(Value::from_int(1)),
+            Term::Var(variable.clone()),
+        ]),
+    );
+    let folded = collapse_inverse_powers(&back);
+    Some(folded)
+}
+
+/// Rewrites `(1/x)^n` as `1/x^n` after the back-substitution, which keeps the
+/// asymptotic answer in the usual descending-power form.
+fn collapse_inverse_powers(term: &Term) -> Term {
+    match term {
+        Term::Op(OpKind::Pow, args) if args.len() == 2 => {
+            let base = collapse_inverse_powers(&args[0]);
+            let exponent = collapse_inverse_powers(&args[1]);
+            if let (Term::Op(OpKind::Div, parts), Term::Num(Value::Exact(power))) =
+                (&base, &exponent)
+                && parts.len() == 2
+                && matches!(&parts[0], Term::Num(Value::Exact(r)) if r.num == r.den)
+                && power.den == 1
+                && power.num > 0
+            {
+                return Term::Op(
+                    OpKind::Div,
+                    vec![
+                        Term::Num(Value::from_int(1)),
+                        Term::Op(OpKind::Pow, vec![parts[1].clone(), exponent]),
+                    ],
+                );
+            }
+            Term::Op(OpKind::Pow, vec![base, exponent])
+        }
+        Term::Op(OpKind::Mul, args) => {
+            let mut mapped: Vec<Term> = Vec::new();
+            for argument in args {
+                let folded = collapse_inverse_powers(argument);
+                match folded {
+                    Term::Op(OpKind::Mul, inner) => mapped.extend(inner),
+                    other => mapped.push(other),
+                }
+            }
+            let mut inverse_base: Option<Term> = None;
+            let mut inverse_terms = Vec::new();
+            let mut others = Vec::new();
+            for argument in mapped.iter().cloned() {
+                let is_inverse = matches!(
+                    &argument,
+                    Term::Op(OpKind::Div, parts)
+                        if parts.len() == 2
+                            && matches!(&parts[0], Term::Num(Value::Exact(r)) if r.num == r.den)
+                );
+                if is_inverse {
+                    let Term::Op(OpKind::Div, parts) = &argument else {
+                        unreachable!()
+                    };
+                    let same_base = inverse_base
+                        .as_ref()
+                        .is_none_or(|base| base == &parts[1]);
+                    if same_base {
+                        inverse_base = Some(parts[1].clone());
+                        inverse_terms.push(argument);
+                        continue;
+                    }
+                }
+                others.push(argument);
+            }
+            if let Some(base) = inverse_base {
+                if inverse_terms.len() == 1 {
+                    others.extend(inverse_terms);
+                } else {
+                    others.push(Term::Op(
+                        OpKind::Div,
+                        vec![
+                            Term::Num(Value::from_int(1)),
+                            Term::Op(
+                                OpKind::Pow,
+                                vec![
+                                    base,
+                                    Term::Num(Value::from_int(inverse_terms.len() as i128)),
+                                ],
+                            ),
+                        ],
+                    ));
+                }
+            }
+            let parts = if others.is_empty() { mapped } else { others };
+            Term::Op(OpKind::Mul, parts)
+        }
+        Term::Op(op, args) => Term::Op(
+            *op,
+            args.iter().map(collapse_inverse_powers).collect(),
+        ),
+        Term::Call(name, args) => Term::Call(
+            name.clone(),
+            args.iter().map(collapse_inverse_powers).collect(),
+        ),
+        _ => term.clone(),
+    }
+}
+
+/// Removes `expand`/`collect` markers throughout `term`, so the series engine
+/// sees the underlying expression instead of a non-differentiable marker call.
+fn strip_expansion_markers(term: &Term) -> Term {
+    let stripped = crate::symbolic::expand::expanded(term).unwrap_or(term);
+    match stripped {
+        Term::Op(op, args) => Term::Op(
+            *op,
+            args.iter().map(strip_expansion_markers).collect(),
+        ),
+        Term::Call(name, args) => Term::Call(
+            name.clone(),
+            args.iter().map(strip_expansion_markers).collect(),
+        ),
+        _ => stripped.clone(),
+    }
+}
+
+/// Rewrites divisions as multiplication by a negative power so repeated
+/// differentiation keeps a rational expression in product form.
+fn division_to_powers(term: &Term) -> Term {
+    match term {
+        Term::Op(OpKind::Div, args) if args.len() == 2 => Term::Op(OpKind::Mul, vec![
+            division_to_powers(&args[0]),
+            Term::Op(OpKind::Pow, vec![
+                division_to_powers(&args[1]),
+                Term::Num(Value::from_int(-1)),
+            ]),
+        ]),
+        Term::Op(op, args) => Term::Op(
+            *op,
+            args.iter().map(division_to_powers).collect(),
+        ),
+        Term::Call(name, args) => Term::Call(
+            name.clone(),
+            args.iter().map(division_to_powers).collect(),
+        ),
+        _ => term.clone(),
+    }
 }
 
 /// `D(f)` — differential operator.  `D(sin)` is `cos`, `D(exp)` is `exp`,

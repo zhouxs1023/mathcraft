@@ -784,6 +784,12 @@ fn residue_computes_simple_poles() {
 }
 
 #[test]
+fn asympt_expands_rational_at_infinity() {
+    assert_eq!(symbolic("asympt(1/(x+1), x, 3)"), "-1/x^2+1/x");
+    assert_eq!(symbolic("asympt(1/(x-1), x, 3)"), "1/x^2+1/x");
+}
+
+#[test]
 fn matrix_constructors() {
     // Matrix(Vector(1,2), Vector(3,4)) — 2x2 matrix
     let result = symbolic("Matrix(Vector(1,2), Vector(3,4))");

@@ -89,6 +89,7 @@ Anything exported only from `src/symbolic/mod.rs` and not referenced by those th
 | `value` | ⚠️ | Evaluates `Limit`, `Diff`, `Int`, `Eval` | Does not evaluate other inert Maple forms (`Sum`, `Product`, `RootOf`, etc.) |
 | `limit` | ⚠️ | Direct substitution, numerical two-sided/one-sided probing, infinities | Numerical sampling, not series-based; can misclassify oscillatory or parameterized limits |
 | `series` | ⚠️ | Taylor polynomial around a point via repeated differentiation | No order term, no Laurent/Puiseux series, no general `series` options |
+| `asympt` | ⚠️ | `asympt(f, x, n)` expands at infinity by substituting `x = 1/t`, using the existing truncated series engine, and substituting back | Limited to rational expressions the series engine can differentiate repeatedly; no order term, no general asymptotic forms or options |
 | `taylor` | ⚠️ | Same as `series` | Maple `taylor` returns an order-carrying series; this returns a truncated polynomial |
 | `sum` | ⚠️ | `sum(i, i=a..b)`, `sum(i^2, ...)`, `sum(i^3, ...)`, constants; `evalf(sum(...))` and `evalf(Sum(...))` evaluate finite ranges, `1/x^p` tails on `infinity`, and sums over `RootOf` roots at the requested precision | No general symbolic summation, geometric sums, or other infinite series; inert `Sum` is preserved until `evalf` |
 | `product` | ⚠️ | `product(k, k=1..n) -> n!`, constant products | No general products or `Product` inert form |

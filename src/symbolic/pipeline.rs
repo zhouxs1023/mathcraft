@@ -379,16 +379,25 @@ pub fn collapse(term: &Term) -> Result<Option<Value>, String> {
             let a = args.first().copied().unwrap_or(Value::Float(f64::NAN));
             let b = args.get(1).copied().unwrap_or(Value::Float(f64::NAN));
             let value = match op {
-                OpKind::Add => match add_exact_or_symbolic(a, b, false) {
-                    Some(value) => value,
-                    None => return Ok(None),
-                },
-                OpKind::Sub => match add_exact_or_symbolic(a, b, true) {
-                    Some(value) => value,
-                    None => return Ok(None),
-                },
-                OpKind::Mul => a.mul(b),
-                OpKind::Div => a.div(b),
+                OpKind::Add | OpKind::Sub | OpKind::Mul | OpKind::Div => {
+                    let mut iter = args.iter().copied();
+                    let Some(mut accumulated) = iter.next() else {
+                        return Ok(None);
+                    };
+                    for argument in iter {
+                        let folded = match op {
+                            OpKind::Add => add_exact_or_symbolic(accumulated, argument, false),
+                            OpKind::Sub => add_exact_or_symbolic(accumulated, argument, true),
+                            OpKind::Mul => Some(accumulated.mul(argument)),
+                            _ => Some(accumulated.div(argument)),
+                        };
+                        let Some(next) = folded else {
+                            return Ok(None);
+                        };
+                        accumulated = next;
+                    }
+                    accumulated
+                }
                 // `convert(..., surd)` and `simplify(..., radical)` read the
                 // written power, so a negative base with an odd denominator
                 // stays structural there instead of collapsing to its real
