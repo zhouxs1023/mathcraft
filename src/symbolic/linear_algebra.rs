@@ -107,6 +107,7 @@ pub fn linear_algebra_command(name: &str, children: &[Term]) -> Option<Term> {
         "Eigenvalues" => eigenvalues_command(children),
         "Eigenvectors" => eigenvectors_command(children),
         "JordanForm" => jordan_form_command(children),
+        "SchurForm" => schur_form_command(children),
         "LinearSolve" => linear_solve_command(children),
         "LeastSquares" => least_squares_command(children),
         "NullSpace" => nullspace_command(children),
@@ -1379,6 +1380,20 @@ fn eigenvector_columns(matrix: &Matrix, values: &[Value]) -> Option<Vec<Vec<Valu
     Some(columns)
 }
 
+/// Reads an output name, unwrapping Maple's unevaluation quotes (`'T'`).
+fn output_name(term: &Term) -> Option<String> {
+    match term {
+        Term::Var(name) => Some(name.clone()),
+        Term::Call(name, args) if name == "uneval" && args.len() == 1 => {
+            let Term::Var(value) = &args[0] else {
+                return None;
+            };
+            Some(value.clone())
+        }
+        _ => None,
+    }
+}
+
 /// Reads the optional `output=...` argument.
 ///
 /// The default selection is used when no `output` option is present.  A single
@@ -1395,16 +1410,22 @@ fn output_selection(children: &[Term], default: &str) -> Option<Vec<String>> {
                     return None;
                 }
                 selected = match &args[1] {
-                    Term::Var(value) => vec![value.clone()],
-                    Term::Call(list, items) if list == "list" => {
-                        let mut names = Vec::with_capacity(items.len());
-                        for item in items {
-                            let Term::Var(name) = item else {
+                    Term::Var(_) | Term::Call(..) => {
+                        if let Some(name) = output_name(&args[1]) {
+                            vec![name]
+                        } else {
+                            let Term::Call(list, items) = &args[1] else {
                                 return None;
                             };
-                            names.push(name.clone());
+                            if list != "list" {
+                                return None;
+                            }
+                            let mut names = Vec::with_capacity(items.len());
+                            for item in items {
+                                names.push(output_name(item)?);
+                            }
+                            names
                         }
-                        names
                     }
                     _ => return None,
                 };
@@ -1493,6 +1514,90 @@ fn solve_consistent_system(a: &Matrix, b: &[Value]) -> Option<Vec<Value>> {
         }
     }
     Some(solution)
+}
+
+/// `SchurForm(A)` / `SchurForm(A, output=['T','Z'])` — Schur form.
+///
+/// Supports diagonal matrices and real-eigenvalue 2×2 matrices, where `Z` is a
+/// rotation built from a real eigenvector.  Complex-eigenvalue matrices and
+/// larger non-diagonal matrices stay unevaluated.
+fn schur_form_command(children: &[Term]) -> Option<Term> {
+    let matrix = extract_matrix(children.first()?)?;
+    let n = matrix.len();
+    if n == 0 || matrix.iter().any(|row| row.len() != n) {
+        return None;
+    }
+    let (t, z) = if n == 1 {
+        (matrix.clone(), vec![vec![Value::from_int(1)]])
+    } else if is_diagonal_matrix(&matrix) {
+        (matrix.clone(), identity_values(n))
+    } else if n == 2 {
+        let values = eigenvalue_list(&matrix)?;
+        if values
+            .iter()
+            .any(|value| matches!(value, Value::Complex(..) | Value::FloatComplex(..)))
+        {
+            return None;
+        }
+        let shifted = shift_matrix(&matrix, values[0])?;
+        let vector = nullspace_basis(&shifted)?.into_iter().next()?;
+        let mut squared = Value::from_int(0);
+        for value in &vector {
+            squared = squared.add(value.mul(*value));
+        }
+        let norm = squared.sqrt();
+        if norm.is_zero() {
+            return None;
+        }
+        let cosine = vector[0].div(norm);
+        let sine = vector[1].div(norm);
+        let z = vec![
+            vec![cosine, sine.neg()],
+            vec![sine, cosine],
+        ];
+        let z_transpose = transpose_matrix(&z);
+        let left = matrix_product_values(&z_transpose, &matrix)?;
+        let t = matrix_product_values(&left, &z)?;
+        (t, z)
+    } else {
+        return None;
+    };
+    let outputs = [("T", build_matrix(&t)), ("Z", build_matrix(&z))];
+    let selection = output_selection(children, "T")?;
+    select_outputs(&outputs, &selection)
+}
+
+/// The `n x n` identity matrix as exact values.
+fn identity_values(n: usize) -> Matrix {
+    let mut rows = vec![vec![Value::from_int(0); n]; n];
+    for (index, row) in rows.iter_mut().enumerate() {
+        row[index] = Value::from_int(1);
+    }
+    rows
+}
+
+/// Exact matrix product over [`Value`] entries.
+fn matrix_product_values(a: &Matrix, b: &Matrix) -> Option<Matrix> {
+    let columns = b.first()?.len();
+    if a.first()?.len() != b.len() || b.iter().any(|row| row.len() != columns) {
+        return None;
+    }
+    let mut result = Vec::with_capacity(a.len());
+    for row in a {
+        if row.len() != b.len() {
+            return None;
+        }
+        let mut output = Vec::with_capacity(columns);
+        for column in 0..columns {
+            let mut total = Value::from_int(0);
+            for (k, value) in row.iter().enumerate() {
+                total = total.add(value.mul(*b.get(k)?.get(column)?));
+            }
+            output.push(total);
+        }
+        result.push(output);
+    }
+    Some(result)
 }
 
 /// The exact eigenvalues of a small or triangular matrix.

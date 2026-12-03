@@ -276,6 +276,7 @@ The implementation lives in `src/packages/algcurves/`: `curves.rs` holds the fou
 | `Eigenvalues` | ⚠️ | Exact eigenvalues for 1×1, 2×2, and triangular matrices | Larger non-triangular matrices stay unevaluated rather than returning a polynomial |
 | `Eigenvectors` | ⚠️ | `[eigenvalues, eigenvector matrix]` from exact null spaces | Defined only when a full eigenbasis is found; defective or unsupported matrices stay unevaluated |
 | `JordanForm` | ⚠️ | `J` by default; `output=Q` gives the transition matrix | Same shapes as `Eigenvalues`; defective only supported for 2×2 |
+| `SchurForm` | ⚠️ | `T` by default; `output=['T','Z']` gives both factors | Diagonal matrices and real-eigenvalue 2×2 matrices only |
 | `LinearSolve` | ✅ | Exact Gaussian elimination | Square numeric systems only |
 | `LeastSquares` | ⚠️ | Exact normal-equation minimizer | Numeric full-column-rank matrices; rank-deficient systems stay unevaluated |
 | `NullSpace` | ✅ | Exact RREF null-space basis as a list of vectors | Numeric exact matrices; no symbolic entries or options |

@@ -857,6 +857,22 @@ fn matrix_determinant_inverse() {
 }
 
 #[test]
+fn matrix_schur_form() {
+    assert_eq!(
+        symbolic("SchurForm(Matrix(Vector(2,0),Vector(0,3)))"),
+        "Matrix(Vector(2, 0), Vector(0, 3))"
+    );
+    assert_eq!(
+        symbolic("SchurForm(Matrix(Vector(2,0),Vector(0,3)), output=['T','Z'])"),
+        "Matrix(Vector(2, 0), Vector(0, 3)), Matrix(Vector(1, 0), Vector(0, 1))"
+    );
+    assert_eq!(
+        symbolic("SchurForm(Matrix(Vector(2,1),Vector(1,2)))"),
+        "Matrix(Vector(3, 0), Vector(0, 1))"
+    );
+}
+
+#[test]
 fn matrix_jordan_form() {
     assert_eq!(
         symbolic("JordanForm(Matrix(Vector(2,0),Vector(0,3)))"),

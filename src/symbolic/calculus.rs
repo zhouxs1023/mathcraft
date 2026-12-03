@@ -187,6 +187,7 @@ pub fn command(name: &str, children: &[Term]) -> Option<Term> {
         "Eigenvalues" => linear_algebra::linear_algebra_command("Eigenvalues", children),
         "Eigenvectors" => linear_algebra::linear_algebra_command("Eigenvectors", children),
         "JordanForm" => linear_algebra::linear_algebra_command("JordanForm", children),
+        "SchurForm" => linear_algebra::linear_algebra_command("SchurForm", children),
         "LinearSolve" => linear_algebra::linear_algebra_command("LinearSolve", children),
         "LeastSquares" => linear_algebra::linear_algebra_command("LeastSquares", children),
         "NullSpace" => linear_algebra::linear_algebra_command("NullSpace", children),
