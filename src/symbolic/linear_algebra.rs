@@ -104,6 +104,7 @@ pub fn linear_algebra_command(name: &str, children: &[Term]) -> Option<Term> {
         "NullSpace" => nullspace_command(children),
         "GramSchmidt" => gram_schmidt_command(children),
         "DotProduct" => dot_product_command(children),
+        "OuterProduct" => outer_product_command(children),
         "Multiply" => multiply_command(children),
         "Norm" => norm_command(children),
         "MatrixMultiply" => matrix_mul_command(children),
@@ -397,6 +398,18 @@ fn dot_product_command(children: &[Term]) -> Option<Term> {
         acc = acc.add(a.mul(*b));
     }
     Some(Term::Num(acc))
+}
+
+/// `OuterProduct(u, v)` — the matrix `u v^T` (no conjugation, like `DotProduct`).
+fn outer_product_command(children: &[Term]) -> Option<Term> {
+    let u = extract_vector(children.first()?)?;
+    let v = extract_vector(children.get(1)?)?;
+    let mut rows: Matrix = Vec::with_capacity(u.len());
+    for left in &u {
+        let row: Vec<Value> = v.iter().map(|right| left.mul(*right)).collect();
+        rows.push(row);
+    }
+    Some(build_matrix(&rows))
 }
 
 /// `Norm(v)` / `Norm(A, p)` — vector and matrix norms.

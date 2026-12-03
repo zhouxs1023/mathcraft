@@ -857,6 +857,14 @@ fn matrix_determinant_inverse() {
 }
 
 #[test]
+fn matrix_outer_product() {
+    assert_eq!(
+        symbolic("OuterProduct(Vector(1,2), Vector(3,4))"),
+        "Matrix(Vector(3, 4), Vector(6, 8))"
+    );
+}
+
+#[test]
 fn matrix_dimension() {
     assert_eq!(symbolic("Dimension(Vector(1,2,3))"), "3");
     assert_eq!(
