@@ -857,6 +857,18 @@ fn matrix_determinant_inverse() {
 }
 
 #[test]
+fn matrix_diagonal() {
+    assert_eq!(
+        symbolic("DiagonalMatrix(Vector(1,2,3))"),
+        "Matrix(Vector(1, 0, 0), Vector(0, 2, 0), Vector(0, 0, 3))"
+    );
+    assert_eq!(
+        symbolic("DiagonalMatrix([1,2])"),
+        "Matrix(Vector(1, 0), Vector(0, 2))"
+    );
+}
+
+#[test]
 fn matrix_normalize() {
     assert_eq!(
         symbolic("Normalize(Vector(3,4))"),

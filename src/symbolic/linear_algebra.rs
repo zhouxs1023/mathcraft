@@ -86,6 +86,7 @@ pub fn linear_algebra_command(name: &str, children: &[Term]) -> Option<Term> {
         "Vector" => vector_command(children),
         "IdentityMatrix" => identity_matrix_command(children),
         "ZeroMatrix" => zero_matrix_command(children),
+        "DiagonalMatrix" => diagonal_matrix_command(children),
         "Transpose" => transpose_command(children),
         "HermitianTranspose" => hermitian_transpose_command(children),
         "Dimension" => dimension_command(children),
@@ -180,6 +181,29 @@ fn zero_matrix_command(children: &[Term]) -> Option<Term> {
         _ => return None,
     };
     let rows = vec![vec![Value::from_int(0); n]; m];
+    Some(build_matrix(&rows))
+}
+
+/// `DiagonalMatrix(V)` — a diagonal matrix from a vector or list.
+fn diagonal_matrix_command(children: &[Term]) -> Option<Term> {
+    let argument = children.first()?;
+    let values: Vec<Value> = match argument {
+        Term::Call(name, elems) if name == "Vector" || name == "list" => {
+            let mut values = Vec::with_capacity(elems.len());
+            for elem in elems {
+                values.push(collapse(elem).ok()??);
+            }
+            values
+        }
+        _ => return None,
+    };
+    let n = values.len();
+    let mut rows = vec![vec![Value::from_int(0); n]; n];
+    for (index, value) in values.into_iter().enumerate() {
+        if let Some(entry) = rows.get_mut(index).and_then(|row| row.get_mut(index)) {
+            *entry = value;
+        }
+    }
     Some(build_matrix(&rows))
 }
 
