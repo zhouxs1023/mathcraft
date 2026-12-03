@@ -109,6 +109,7 @@ pub fn linear_algebra_command(name: &str, children: &[Term]) -> Option<Term> {
         "Basis" => basis_command(children),
         "DotProduct" => dot_product_command(children),
         "OuterProduct" => outer_product_command(children),
+        "Angle" => angle_command(children),
         "Multiply" => multiply_command(children),
         "Norm" => norm_command(children),
         "Normalize" => normalize_command(children),
@@ -472,6 +473,46 @@ fn outer_product_command(children: &[Term]) -> Option<Term> {
         rows.push(row);
     }
     Some(build_matrix(&rows))
+}
+
+/// `Angle(u, v)` — the angle between two vectors, `arccos((u·v)/|u||v|)`.
+fn angle_command(children: &[Term]) -> Option<Term> {
+    let u = extract_vector(children.first()?)?;
+    let v = extract_vector(children.get(1)?)?;
+    if u.len() != v.len() || u.is_empty() {
+        return None;
+    }
+    let mut dot = Value::from_int(0);
+    let mut u_squared = Value::from_int(0);
+    let mut v_squared = Value::from_int(0);
+    for (left, right) in u.iter().zip(v.iter()) {
+        dot = dot.add(left.mul(*right));
+        u_squared = u_squared.add(left.mul(*left));
+        v_squared = v_squared.add(right.mul(*right));
+    }
+    let denominator = u_squared.sqrt().mul(v_squared.sqrt());
+    if denominator.is_zero() {
+        return None;
+    }
+    let ratio = dot.div(denominator).to_f64();
+    if !ratio.is_finite() || ratio > 1.0 + 1e-9 || ratio < -1.0 - 1e-9 {
+        return None;
+    }
+    let ratio = ratio.clamp(-1.0, 1.0);
+    if ratio.abs() <= 1e-12 {
+        let half = Term::Num(Value::from_int(1).div(Value::from_int(2)));
+        return Some(Term::Op(
+            OpKind::Mul,
+            vec![half, Term::Const("pi")],
+        ));
+    }
+    if (ratio - 1.0).abs() <= 1e-12 {
+        return Some(Term::Num(Value::from_int(0)));
+    }
+    if (ratio + 1.0).abs() <= 1e-12 {
+        return Some(Term::Const("pi"));
+    }
+    Some(Term::Num(Value::Float(ratio.acos())))
 }
 
 /// `Norm(v)` / `Norm(A, p)` — vector and matrix norms.

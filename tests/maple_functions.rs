@@ -857,6 +857,19 @@ fn matrix_determinant_inverse() {
 }
 
 #[test]
+fn matrix_angle() {
+    let result = symbolic("Angle(Vector(1,0),Vector(0,1))");
+    assert!(
+        result.contains("pi") || result.contains("1.570"),
+        "unexpected right angle: {result}"
+    );
+    assert_eq!(symbolic("Angle(Vector(1,0),Vector(2,0))"), "0");
+    assert_eq!(symbolic("Angle(Vector(1,0),Vector(-2,0))"), "pi");
+    let result = symbolic("Angle(Vector(1,0),Vector(1,1))");
+    assert!(result.contains("0.785398"), "unexpected angle: {result}");
+}
+
+#[test]
 fn matrix_basis() {
     assert_eq!(
         symbolic("Basis([Vector(1,2),Vector(2,4)])"),
