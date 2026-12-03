@@ -167,6 +167,7 @@ pub fn command(name: &str, children: &[Term]) -> Option<Term> {
         "Determinant" => linear_algebra::linear_algebra_command("Determinant", children),
         "MatrixInverse" => linear_algebra::linear_algebra_command("MatrixInverse", children),
         "MatrixRank" => linear_algebra::linear_algebra_command("MatrixRank", children),
+        "Rank" => linear_algebra::linear_algebra_command("Rank", children),
         "CharacteristicPolynomial" => {
             linear_algebra::linear_algebra_command("CharacteristicPolynomial", children)
         }

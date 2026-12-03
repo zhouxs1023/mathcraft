@@ -92,6 +92,7 @@ pub fn linear_algebra_command(name: &str, children: &[Term]) -> Option<Term> {
         "Determinant" => determinant_command(children),
         "MatrixInverse" => inverse_command(children),
         "MatrixRank" => rank_command(children),
+        "Rank" => rank_command(children),
         "CharacteristicPolynomial" => charpoly_command(children),
         "Eigenvalues" => eigenvalues_command(children),
         "Eigenvectors" => eigenvectors_command(children),

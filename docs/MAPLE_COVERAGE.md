@@ -262,6 +262,7 @@ The implementation lives in `src/packages/algcurves/`: `curves.rs` holds the fou
 | `Determinant` | ✅ | Exact Gaussian elimination | Numeric exact matrices; no symbolic determinant |
 | `MatrixInverse` | ✅ | Exact Gauss-Jordan inverse | Numeric exact matrices; singular returns unevaluated |
 | `MatrixRank` | ⚠️ | Exact rank | **Maple uses `Rank`**, not `MatrixRank` |
+| `Rank` | ✅ | Exact rank via Gaussian elimination | Numeric exact matrices |
 | `CharacteristicPolynomial` | ✅ | Cofactor expansion, including symbolic variable | Small matrices only |
 | `Eigenvalues` | ⚠️ | Exact eigenvalues for 1×1, 2×2, and triangular matrices | Larger non-triangular matrices stay unevaluated rather than returning a polynomial |
 | `Eigenvectors` | ⚠️ | `[eigenvalues, eigenvector matrix]` from exact null spaces | Defined only when a full eigenbasis is found; defective or unsupported matrices stay unevaluated |
@@ -273,7 +274,7 @@ The implementation lives in `src/packages/algcurves/`: `curves.rs` holds the fou
 | `Norm` | ⚠️ | Vector 1/2/∞/0-norms and matrix 1/2/∞/Frobenius norms | Vector default is Euclidean, unlike Maple's infinity default; general `p` norms are floating-point; matrix 2-norm only when singular values are available |
 | `MatrixMultiply` | ⚠️ | Matrix product | **Not a standard Maple top-level name**; Maple uses `.` or `MatrixMatrixMultiply` |
 
-Missing linear-algebra surface includes `Rank` (canonical name), `RowSpace`, `ColumnSpace`, `Adjoint`, `JordanForm`, `LUDecomposition`, `QRDecomposition`, `SingularValues`, `LeastSquares`, `MatrixExponential`, `MatrixPower`, symbolic matrices, and indexing/slicing.
+Missing linear-algebra surface includes `RowSpace`, `ColumnSpace`, `Adjoint`, `JordanForm`, `LUDecomposition`, `QRDecomposition`, `SingularValues`, `LeastSquares`, `MatrixExponential`, `MatrixPower`, symbolic matrices, and indexing/slicing.
 
 ### 1.7 `modp1` data structure
 

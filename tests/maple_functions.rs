@@ -865,6 +865,10 @@ fn matrix_rank() {
     // MatrixRank(Matrix(Vector(1,2), Vector(2,4))) = 1 (rows are proportional)
     let result = symbolic("MatrixRank(Matrix(Vector(1,2), Vector(2,4)))");
     assert_eq!(result, "1", "unexpected rank: {result}");
+
+    // Canonical LinearAlgebra name.
+    assert_eq!(symbolic("Rank(Matrix(Vector(1,2), Vector(3,4)))"), "2");
+    assert_eq!(symbolic("Rank(Matrix(Vector(1,2), Vector(2,4)))"), "1");
 }
 
 #[test]
