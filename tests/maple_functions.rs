@@ -857,6 +857,27 @@ fn matrix_determinant_inverse() {
 }
 
 #[test]
+fn matrix_jordan_form() {
+    assert_eq!(
+        symbolic("JordanForm(Matrix(Vector(2,0),Vector(0,3)))"),
+        "Matrix(Vector(3, 0), Vector(0, 2))"
+    );
+    assert_eq!(
+        symbolic("JordanForm(Matrix(Vector(2,1),Vector(0,3)))"),
+        "Matrix(Vector(3, 0), Vector(0, 2))"
+    );
+    // A defective 2x2 block.
+    assert_eq!(
+        symbolic("JordanForm(Matrix(Vector(2,1),Vector(0,2)))"),
+        "Matrix(Vector(2, 1), Vector(0, 2))"
+    );
+    assert_eq!(
+        symbolic("JordanForm(Matrix(Vector(2,0),Vector(0,3)), output=Q)"),
+        "Matrix(Vector(0, 1), Vector(1, 0))"
+    );
+}
+
+#[test]
 fn matrix_singular_values() {
     assert_eq!(
         symbolic("SingularValues(Matrix(Vector(3,0),Vector(0,4)))"),

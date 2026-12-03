@@ -106,6 +106,7 @@ pub fn linear_algebra_command(name: &str, children: &[Term]) -> Option<Term> {
         "CharacteristicPolynomial" => charpoly_command(children),
         "Eigenvalues" => eigenvalues_command(children),
         "Eigenvectors" => eigenvectors_command(children),
+        "JordanForm" => jordan_form_command(children),
         "LinearSolve" => linear_solve_command(children),
         "LeastSquares" => least_squares_command(children),
         "NullSpace" => nullspace_command(children),
@@ -1342,10 +1343,21 @@ fn eigenvalues_command(children: &[Term]) -> Option<Term> {
 fn eigenvectors_command(children: &[Term]) -> Option<Term> {
     let matrix = extract_matrix(children.first()?)?;
     let values = eigenvalue_list(&matrix)?;
+    let columns = eigenvector_columns(&matrix, &values)?;
+    let vectors = build_matrix_columns(&columns);
+    Some(Term::Call(
+        "list".to_owned(),
+        vec![build_vector(&values), vectors],
+    ))
+}
+
+/// One eigenvector column per eigenvalue, or `None` when the null spaces do
+/// not supply a full basis.
+fn eigenvector_columns(matrix: &Matrix, values: &[Value]) -> Option<Vec<Vec<Value>>> {
     let n = matrix.len();
     let mut columns: Vec<Vec<Value>> = Vec::new();
-    for value in &values {
-        let shifted = shift_matrix(&matrix, *value)?;
+    for value in values {
+        let shifted = shift_matrix(matrix, *value)?;
         for vector in nullspace_basis(&shifted)? {
             if !columns.contains(&vector) {
                 columns.push(vector);
@@ -1364,11 +1376,123 @@ fn eigenvectors_command(children: &[Term]) -> Option<Term> {
     if columns.len() != n {
         return None;
     }
-    let vectors = build_matrix_columns(&columns);
-    Some(Term::Call(
-        "list".to_owned(),
-        vec![build_vector(&values), vectors],
-    ))
+    Some(columns)
+}
+
+/// Reads the optional `output=...` argument.
+///
+/// The default selection is used when no `output` option is present.  A single
+/// symbol and a list of symbols (`output=['J','Q']`) are both accepted.
+fn output_selection(children: &[Term], default: &str) -> Option<Vec<String>> {
+    let mut selected = vec![default.to_owned()];
+    for option in children.iter().skip(1) {
+        match option {
+            Term::Call(name, args) if name == "eq" && args.len() == 2 => {
+                let Term::Var(key) = &args[0] else {
+                    return None;
+                };
+                if key != "output" {
+                    return None;
+                }
+                selected = match &args[1] {
+                    Term::Var(value) => vec![value.clone()],
+                    Term::Call(list, items) if list == "list" => {
+                        let mut names = Vec::with_capacity(items.len());
+                        for item in items {
+                            let Term::Var(name) = item else {
+                                return None;
+                            };
+                            names.push(name.clone());
+                        }
+                        names
+                    }
+                    _ => return None,
+                };
+            }
+            _ => return None,
+        }
+    }
+    Some(selected)
+}
+
+/// Picks the requested outputs, returning one term or an expression sequence.
+fn select_outputs(outputs: &[(&str, Term)], selection: &[String]) -> Option<Term> {
+    let mut chosen = Vec::with_capacity(selection.len());
+    for name in selection {
+        let value = outputs.iter().find(|(key, _)| key == name)?;
+        chosen.push(value.1.clone());
+    }
+    if chosen.len() == 1 {
+        chosen.pop()
+    } else {
+        Some(Term::Call("exprseq".to_owned(), chosen))
+    }
+}
+
+/// `JordanForm(A)` / `JordanForm(A, output=Q)` — Jordan form and transition.
+///
+/// Supported for the matrices [`eigenvalue_list`] handles, including the
+/// defective 2×2 Jordan block.  Larger non-diagonalizable matrices stay
+/// unevaluated.
+fn jordan_form_command(children: &[Term]) -> Option<Term> {
+    let matrix = extract_matrix(children.first()?)?;
+    let n = matrix.len();
+    if n == 0 || matrix.iter().any(|row| row.len() != n) {
+        return None;
+    }
+    let values = eigenvalue_list(&matrix)?;
+    let mut jordan = vec![vec![Value::from_int(0); n]; n];
+    for (index, value) in values.iter().enumerate() {
+        jordan[index][index] = *value;
+    }
+    let columns = match eigenvector_columns(&matrix, &values) {
+        Some(columns) => columns,
+        None if n == 2 && values[0] == values[1] => {
+            jordan[0][1] = Value::from_int(1);
+            let shifted = shift_matrix(&matrix, values[0])?;
+            let vector = nullspace_basis(&shifted)?.into_iter().next()?;
+            let generalized = solve_consistent_system(&shifted, &vector)?;
+            vec![vector, generalized]
+        }
+        None => return None,
+    };
+    let outputs = [
+        ("J", build_matrix(&jordan)),
+        ("Q", build_matrix_columns(&columns)),
+    ];
+    let selection = output_selection(children, "J")?;
+    select_outputs(&outputs, &selection)
+}
+
+/// Solves a consistent (possibly rank-deficient) system, setting free
+/// variables to zero.
+fn solve_consistent_system(a: &Matrix, b: &[Value]) -> Option<Vec<Value>> {
+    let n = a.len();
+    if n == 0 || b.len() != n || a.iter().any(|row| row.len() != n) {
+        return None;
+    }
+    let mut augmented: Vec<Vec<Value>> = Vec::with_capacity(n);
+    for (row, value) in a.iter().zip(b.iter()) {
+        let mut extended = row.clone();
+        extended.push(*value);
+        augmented.push(extended);
+    }
+    let (reduced, pivots) = rref(&augmented)?;
+    for row in &reduced {
+        let coefficients = row.get(..n)?;
+        if coefficients.iter().all(|value| value.is_zero())
+            && row.get(n).is_some_and(|value| !value.is_zero())
+        {
+            return None;
+        }
+    }
+    let mut solution = vec![Value::from_int(0); n];
+    for (row, column) in pivots.iter().enumerate() {
+        if *column < n {
+            *solution.get_mut(*column)? = *reduced.get(row)?.get(n)?;
+        }
+    }
+    Some(solution)
 }
 
 /// The exact eigenvalues of a small or triangular matrix.
