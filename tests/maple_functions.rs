@@ -857,6 +857,22 @@ fn matrix_determinant_inverse() {
 }
 
 #[test]
+fn matrix_basis() {
+    assert_eq!(
+        symbolic("Basis([Vector(1,2),Vector(2,4)])"),
+        "[Vector(1, 2)]"
+    );
+    assert_eq!(
+        symbolic("Basis({Vector(1,0),Vector(0,1)})"),
+        "{Vector(1, 0), Vector(0, 1)}"
+    );
+    assert_eq!(
+        symbolic("Basis(Matrix(Vector(1,2),Vector(2,4)))"),
+        "{Vector(1, 2)}"
+    );
+}
+
+#[test]
 fn matrix_random() {
     let result = symbolic("RandomMatrix(2,3)");
     assert!(result.starts_with("Matrix(Vector("), "unexpected: {result}");

@@ -275,6 +275,7 @@ The implementation lives in `src/packages/algcurves/`: `curves.rs` holds the fou
 | `LinearSolve` | ✅ | Exact Gaussian elimination | Square numeric systems only |
 | `NullSpace` | ✅ | Exact RREF null-space basis as a list of vectors | Numeric exact matrices; no symbolic entries or options |
 | `GramSchmidt` | ✅ | Exact Gram-Schmidt | Numeric vectors only; no normalization option |
+| `Basis` | ⚠️ | Basis of the span of a list/set of vectors, a matrix's rows, or a single vector | Numeric entries; no row/column-space distinction; no options |
 | `DotProduct` | ✅ | Vector dot product | Vectors only |
 | `OuterProduct` | ✅ | Matrix `u v^T` | Numeric vectors; no conjugation |
 | `Multiply` | ✅ | Scalar × vector/matrix, matrix × matrix, matrix × vector, vector × vector | Numeric exact entries; no options |

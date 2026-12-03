@@ -106,6 +106,7 @@ pub fn linear_algebra_command(name: &str, children: &[Term]) -> Option<Term> {
         "LinearSolve" => linear_solve_command(children),
         "NullSpace" => nullspace_command(children),
         "GramSchmidt" => gram_schmidt_command(children),
+        "Basis" => basis_command(children),
         "DotProduct" => dot_product_command(children),
         "OuterProduct" => outer_product_command(children),
         "Multiply" => multiply_command(children),
@@ -1310,6 +1311,64 @@ fn nullspace_command(children: &[Term]) -> Option<Term> {
     let basis = nullspace_basis(&matrix)?;
     let vectors = basis.iter().map(|vector| build_vector(vector)).collect();
     Some(Term::Call("list".to_owned(), vectors))
+}
+
+/// `Basis(list)` / `Basis(set)` / `Basis(A)` — a basis for the span.
+///
+/// A list argument answers with a list; sets, matrices, and a single vector
+/// answer with a set, matching Maple's return type for those forms.
+fn basis_command(children: &[Term]) -> Option<Term> {
+    let (vectors, as_list) = match children {
+        [only] => match only {
+            Term::Call(name, elems) if name == "list" || name == "set" => {
+                let mut vectors = Vec::with_capacity(elems.len());
+                for elem in elems {
+                    vectors.push(extract_vector(elem)?);
+                }
+                (vectors, name == "list")
+            }
+            Term::Call(name, _) if name == "Matrix" => {
+                let matrix = extract_matrix(only)?;
+                (matrix, false)
+            }
+            _ => (vec![extract_vector(only)?], false),
+        },
+        many if !many.is_empty() => {
+            let mut vectors = Vec::with_capacity(many.len());
+            for child in many {
+                vectors.push(extract_vector(child)?);
+            }
+            (vectors, false)
+        }
+        _ => return None,
+    };
+    if vectors.is_empty() {
+        return Some(Term::Call(
+            if as_list { "list" } else { "set" }.to_owned(),
+            Vec::new(),
+        ));
+    }
+    let dimension = vectors.first()?.len();
+    if vectors.iter().any(|vector| vector.len() != dimension) {
+        return None;
+    }
+    let mut independent: Vec<Vec<Value>> = Vec::new();
+    for vector in vectors {
+        if vector.iter().all(|value| value.is_zero()) {
+            continue;
+        }
+        let mut candidate = independent.clone();
+        candidate.push(vector);
+        let (_, pivots) = rref(&candidate)?;
+        if pivots.len() > independent.len() {
+            independent = candidate;
+        }
+    }
+    let terms: Vec<Term> = independent.iter().map(|vector| build_vector(vector)).collect();
+    Some(Term::Call(
+        if as_list { "list" } else { "set" }.to_owned(),
+        terms,
+    ))
 }
 
 /// `GramSchmidt([v1, v2, ...])` — orthogonalize vectors.

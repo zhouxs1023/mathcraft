@@ -186,6 +186,7 @@ pub fn command(name: &str, children: &[Term]) -> Option<Term> {
         "LinearSolve" => linear_algebra::linear_algebra_command("LinearSolve", children),
         "NullSpace" => linear_algebra::linear_algebra_command("NullSpace", children),
         "GramSchmidt" => linear_algebra::linear_algebra_command("GramSchmidt", children),
+        "Basis" => linear_algebra::linear_algebra_command("Basis", children),
         "DotProduct" => linear_algebra::linear_algebra_command("DotProduct", children),
         "OuterProduct" => linear_algebra::linear_algebra_command("OuterProduct", children),
         "Multiply" => linear_algebra::linear_algebra_command("Multiply", children),
