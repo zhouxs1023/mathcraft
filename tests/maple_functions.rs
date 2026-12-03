@@ -857,6 +857,18 @@ fn matrix_determinant_inverse() {
 }
 
 #[test]
+fn matrix_gaussian_elimination() {
+    assert_eq!(
+        symbolic("GaussianElimination(Matrix(Vector(1,2),Vector(3,4)))"),
+        "Matrix(Vector(1, 2), Vector(0, -2))"
+    );
+    assert_eq!(
+        symbolic("GaussianElimination(Matrix(Vector(1,2,3),Vector(4,5,6)))"),
+        "Matrix(Vector(1, 2, 3), Vector(0, -3, -6))"
+    );
+}
+
+#[test]
 fn matrix_rank() {
     // MatrixRank(Matrix(Vector(1,2), Vector(3,4))) = 2
     let result = symbolic("MatrixRank(Matrix(Vector(1,2), Vector(3,4)))");

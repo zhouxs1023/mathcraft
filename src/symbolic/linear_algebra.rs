@@ -91,6 +91,7 @@ pub fn linear_algebra_command(name: &str, children: &[Term]) -> Option<Term> {
         "Trace" => trace_command(children),
         "Determinant" => determinant_command(children),
         "MatrixInverse" => inverse_command(children),
+        "GaussianElimination" => gaussian_elimination_command(children),
         "MatrixRank" => rank_command(children),
         "Rank" => rank_command(children),
         "CharacteristicPolynomial" => charpoly_command(children),
@@ -724,6 +725,51 @@ fn inverse_command(children: &[Term]) -> Option<Term> {
         inv_rows.push(aug[i][n..].to_vec());
     }
     Some(build_matrix(&inv_rows))
+}
+
+/// `GaussianElimination(A)` — the upper echelon factor `U` of `A`.
+///
+/// The pivots are used as found (they are not scaled to one) and only the
+/// entries below each pivot are cleared, matching Maple's plain Gaussian
+/// elimination output.
+fn gaussian_elimination_command(children: &[Term]) -> Option<Term> {
+    let matrix = extract_matrix(children.first()?)?;
+    let rows = matrix.len();
+    let columns = matrix.first()?.len();
+    if matrix.iter().any(|row| row.len() != columns) {
+        return None;
+    }
+    let mut working = matrix;
+    let mut pivot_row = 0usize;
+    for column in 0..columns {
+        if pivot_row >= rows {
+            break;
+        }
+        let Some(found) = (pivot_row..rows).find(|row| {
+            working
+                .get(*row)
+                .and_then(|values| values.get(column))
+                .is_some_and(|value| !value.is_zero())
+        }) else {
+            continue;
+        };
+        working.swap(pivot_row, found);
+        let pivot = *working.get(pivot_row)?.get(column)?;
+        for row in pivot_row + 1..rows {
+            let factor = *working.get(row)?.get(column)?;
+            if factor.is_zero() {
+                continue;
+            }
+            let factor = factor.div(pivot);
+            let pivot_values = working.get(pivot_row)?.clone();
+            let target = working.get_mut(row)?;
+            for (value, pivot_value) in target.iter_mut().zip(pivot_values.iter()) {
+                *value = value.sub(factor.mul(*pivot_value));
+            }
+        }
+        pivot_row += 1;
+    }
+    Some(build_matrix(&working))
 }
 
 /// `MatrixRank(A)` — rank via Gaussian elimination.

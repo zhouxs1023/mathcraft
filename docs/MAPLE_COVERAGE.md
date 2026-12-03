@@ -261,6 +261,7 @@ The implementation lives in `src/packages/algcurves/`: `curves.rs` holds the fou
 | `Trace` | ✅ | Diagonal sum | Numeric matrices |
 | `Determinant` | ✅ | Exact Gaussian elimination | Numeric exact matrices; no symbolic determinant |
 | `MatrixInverse` | ✅ | Exact Gauss-Jordan inverse | Numeric exact matrices; singular returns unevaluated |
+| `GaussianElimination` | ✅ | Upper echelon factor `U` via Gaussian elimination | Numeric exact matrices; no pivoting options |
 | `MatrixRank` | ⚠️ | Exact rank | **Maple uses `Rank`**, not `MatrixRank` |
 | `Rank` | ✅ | Exact rank via Gaussian elimination | Numeric exact matrices |
 | `CharacteristicPolynomial` | ✅ | Cofactor expansion, including symbolic variable | Small matrices only |
