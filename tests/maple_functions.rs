@@ -857,6 +857,18 @@ fn matrix_determinant_inverse() {
 }
 
 #[test]
+fn matrix_singular_values() {
+    assert_eq!(
+        symbolic("SingularValues(Matrix(Vector(3,0),Vector(0,4)))"),
+        "Vector(4, 3)"
+    );
+    let result = symbolic("SingularValues(Matrix(Vector(1,0),Vector(0,1),Vector(1,1)))");
+    assert!(result.starts_with("Vector("), "unexpected: {result}");
+    assert!(result.contains("sqrt(3)"), "unexpected: {result}");
+    assert!(result.contains("1"), "unexpected: {result}");
+}
+
+#[test]
 fn matrix_qr_decomposition() {
     assert_eq!(
         symbolic("QRDecomposition(Matrix(Vector(3,0),Vector(0,4)))"),

@@ -100,6 +100,7 @@ pub fn linear_algebra_command(name: &str, children: &[Term]) -> Option<Term> {
         "ReducedRowEchelonForm" => gauss_jordan_command(children),
         "LUDecomposition" => lu_decomposition_command(children),
         "QRDecomposition" => qr_decomposition_command(children),
+        "SingularValues" => singular_values_command(children),
         "MatrixRank" => rank_command(children),
         "Rank" => rank_command(children),
         "CharacteristicPolynomial" => charpoly_command(children),
@@ -723,10 +724,18 @@ fn singular_value_list(matrix: &Matrix) -> Option<Vec<Value>> {
     }
     let mut values = if columns <= 2 {
         let gram = gram_matrix(matrix)?;
-        eigenvalue_list(&gram)?
+        let eigenvalues = eigenvalue_list(&gram)?;
+        // A non-square Gram matrix has the same non-zero eigenvalues as the
+        // other Gram matrix, but it can carry spurious zeros for wide matrices.
+        eigenvalues
             .into_iter()
             .map(Value::sqrt)
             .collect::<Vec<_>>()
+    } else if rows <= 2 {
+        let transposed = transpose_matrix(matrix);
+        let gram = gram_matrix(&transposed)?;
+        let eigenvalues = eigenvalue_list(&gram)?;
+        eigenvalues.into_iter().map(Value::sqrt).collect::<Vec<_>>()
     } else if is_diagonal_matrix(matrix) {
         (0..rows.min(columns))
             .map(|index| matrix.get(index)?.get(index).map(|value| value.abs()))
@@ -734,8 +743,29 @@ fn singular_value_list(matrix: &Matrix) -> Option<Vec<Value>> {
     } else {
         return None;
     };
+    values.retain(|value| !value.is_zero());
     values.sort_by(|a, b| b.to_f64().total_cmp(&a.to_f64()));
     Some(values)
+}
+
+/// The transpose of a numeric matrix (used for `A A^T`).
+fn transpose_matrix(matrix: &Matrix) -> Matrix {
+    let columns = matrix.first().map_or(0, Vec::len);
+    let mut result = Vec::with_capacity(columns);
+    for column in 0..columns {
+        let mut row = Vec::with_capacity(matrix.len());
+        for source in matrix {
+            row.push(source[column]);
+        }
+        result.push(row);
+    }
+    result
+}
+
+/// `SingularValues(A)` — the singular values as a column vector, largest first.
+fn singular_values_command(children: &[Term]) -> Option<Term> {
+    let matrix = extract_matrix(children.first()?)?;
+    Some(build_vector(&singular_value_list(&matrix)?))
 }
 
 /// `LeastSquares(A, b)` — the vector `x` minimizing `|A x - b|`.
