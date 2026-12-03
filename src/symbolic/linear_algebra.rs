@@ -9,6 +9,7 @@
 use crate::dag::symbol::OpKind;
 use crate::symbolic::pipeline::{Term, collapse};
 use crate::symbolic::value::Value;
+use rand::Rng;
 
 /// A matrix: rows of exact (or float) values.
 type Matrix = Vec<Vec<Value>>;
@@ -87,6 +88,7 @@ pub fn linear_algebra_command(name: &str, children: &[Term]) -> Option<Term> {
         "IdentityMatrix" => identity_matrix_command(children),
         "ZeroMatrix" => zero_matrix_command(children),
         "DiagonalMatrix" => diagonal_matrix_command(children),
+        "RandomMatrix" => random_matrix_command(children),
         "Transpose" => transpose_command(children),
         "HermitianTranspose" => hermitian_transpose_command(children),
         "Dimension" => dimension_command(children),
@@ -205,6 +207,40 @@ fn diagonal_matrix_command(children: &[Term]) -> Option<Term> {
         }
     }
     Some(build_matrix(&rows))
+}
+
+/// `RandomMatrix(r)` / `RandomMatrix(r, c)` — an `r x c` matrix of random
+/// integers in `-99..=99`.  `c` defaults to `r` and `r` defaults to zero.
+fn random_matrix_command(children: &[Term]) -> Option<Term> {
+    let dimension = |term: &Term| -> Option<usize> {
+        match collapse(term) {
+            Ok(Some(Value::Exact(r))) if r.den == 1 && r.num >= 0 => usize::try_from(r.num).ok(),
+            _ => None,
+        }
+    };
+    let (rows, columns) = match children {
+        [] => (0, 0),
+        [single] => {
+            let n = dimension(single)?;
+            (n, n)
+        }
+        [first, second] => (dimension(first)?, dimension(second)?),
+        _ => return None,
+    };
+    if rows == 0 || columns == 0 {
+        return Some(build_matrix(&Vec::new()));
+    }
+    let mut generator = rand::thread_rng();
+    let mut data: Matrix = Vec::with_capacity(rows);
+    for _ in 0..rows {
+        let mut row = Vec::with_capacity(columns);
+        for _ in 0..columns {
+            let value = generator.gen_range(-99..=99);
+            row.push(Value::from_int(value));
+        }
+        data.push(row);
+    }
+    Some(build_matrix(&data))
 }
 
 // ============================================================================

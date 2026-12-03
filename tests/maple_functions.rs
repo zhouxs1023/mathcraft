@@ -857,6 +857,15 @@ fn matrix_determinant_inverse() {
 }
 
 #[test]
+fn matrix_random() {
+    let result = symbolic("RandomMatrix(2,3)");
+    assert!(result.starts_with("Matrix(Vector("), "unexpected: {result}");
+    assert_eq!(result.matches("Vector(").count(), 2, "unexpected: {result}");
+    let result = symbolic("RandomMatrix(2)");
+    assert_eq!(result.matches("Vector(").count(), 2, "unexpected: {result}");
+}
+
+#[test]
 fn matrix_diagonal() {
     assert_eq!(
         symbolic("DiagonalMatrix(Vector(1,2,3))"),

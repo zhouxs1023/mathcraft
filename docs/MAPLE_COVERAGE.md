@@ -257,6 +257,7 @@ The implementation lives in `src/packages/algcurves/`: `curves.rs` holds the fou
 | `IdentityMatrix` | ✅ | `n x n` identity | Integer size only |
 | `ZeroMatrix` | ✅ | `m x n` zero matrix | Integer sizes only |
 | `DiagonalMatrix` | ✅ | Diagonal matrix from a vector or list | Scalar entries only; no block-matrix form |
+| `RandomMatrix` | ⚠️ | `r x c` matrix of integers in `-99..=99`; `c` defaults to `r` | No generator, density, or shape options |
 | `Transpose` | ✅ | Matrix transpose | Numeric matrices |
 | `HermitianTranspose` | ✅ | Conjugate transpose | Numeric matrices |
 | `Dimension` | ✅ | Vector length; matrix `(rows, columns)` as an expression sequence | Numeric vectors and matrices |
