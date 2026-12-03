@@ -26,6 +26,7 @@ pub fn command(name: &str, children: &[Term]) -> Option<Term> {
         "PathInt" => path_int(children),
         "LineIntegral" => line_integral(children),
         "SurfaceIntegral" => surface_integral(children),
+        "Flux" => flux(children),
         _ => None,
     }
 }
@@ -249,6 +250,79 @@ fn surface_integral(children: &[Term]) -> Option<Term> {
     ]));
     let inner = integrate_over(&integrand, v_binding)?;
     Some(fold(integrate_over(&fold(inner), u_binding)?))
+}
+
+/// `Flux(F, ...)` — flux across a parameterized surface or a plane curve.
+///
+/// `Flux(F, [x(u,v), y(u,v), z(u,v)], [u, v], u=a..b, v=c..d)` integrates
+/// `F · (r_u × r_v)` over a surface. `Flux(F, [x(t), y(t)], [x, y], t=a..b)`
+/// integrates the planar flux `F1 y' - F2 x'` along a curve.
+fn flux(children: &[Term]) -> Option<Term> {
+    match children {
+        [field, surface, variables, u_binding, v_binding] => {
+            let field = vector_components(field)?;
+            let surface = vector_components(surface)?;
+            let variables = variable_list(variables)?;
+            if field.len() != 3 || surface.len() != 3 || variables.len() != 2 {
+                return None;
+            }
+            let u = range_variable(u_binding)?;
+            let v = range_variable(v_binding)?;
+            if u != variables[0] || v != variables[1] {
+                return None;
+            }
+            let pairs = variables
+                .iter()
+                .zip(surface)
+                .map(|(variable, component)| (*variable, component.clone()))
+                .collect::<Vec<_>>();
+            let tangent_u = surface
+                .iter()
+                .map(|component| diff::derivative(component, u))
+                .collect::<Option<Vec<_>>>()?;
+            let tangent_v = surface
+                .iter()
+                .map(|component| diff::derivative(component, v))
+                .collect::<Option<Vec<_>>>()?;
+            let normal = cross_terms(&tangent_u, &tangent_v)?;
+            let terms = field
+                .iter()
+                .zip(&normal)
+                .map(|(component, normal)| {
+                    Term::Op(OpKind::Mul, vec![
+                        substitute_many(component, &pairs),
+                        normal.clone(),
+                    ])
+                })
+                .collect();
+            let inner = integrate_over(&fold(sum(terms)), v_binding)?;
+            Some(fold(integrate_over(&fold(inner), u_binding)?))
+        }
+        [field, curve, variables, binding] => {
+            let field = vector_components(field)?;
+            let curve = vector_components(curve)?;
+            let variables = variable_list(variables)?;
+            if field.len() != 2 || curve.len() != 2 || variables.len() != 2 {
+                return None;
+            }
+            let parameter = range_variable(binding)?;
+            let pairs = variables
+                .iter()
+                .zip(curve)
+                .map(|(variable, component)| (*variable, component.clone()))
+                .collect::<Vec<_>>();
+            let dx = diff::derivative(&curve[0], parameter)?;
+            let dy = diff::derivative(&curve[1], parameter)?;
+            let p = substitute_many(&field[0], &pairs);
+            let q = substitute_many(&field[1], &pairs);
+            let integrand = fold(difference(
+                Term::Op(OpKind::Mul, vec![p, dy]),
+                Term::Op(OpKind::Mul, vec![q, dx]),
+            ));
+            Some(fold(integrate_over(&integrand, binding)?))
+        }
+        _ => None,
+    }
 }
 
 /// `PathInt(f, [x(t), y(t), ...], [x, y, ...], t=a..b)` — the scalar path

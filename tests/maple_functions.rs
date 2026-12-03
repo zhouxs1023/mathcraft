@@ -760,6 +760,18 @@ fn surface_integral_computes_scalar_surface_integral() {
 }
 
 #[test]
+fn flux_computes_curve_and_surface_flux() {
+    assert_eq!(
+        symbolic("Flux([x, 0], [t, t^2], [x, y], t=0..1)"),
+        "2/3"
+    );
+    assert_eq!(
+        symbolic("Flux([0, 0, 1], [u, v, u+v], [u, v], u=0..1, v=0..1)"),
+        "1"
+    );
+}
+
+#[test]
 fn matrix_constructors() {
     // Matrix(Vector(1,2), Vector(3,4)) — 2x2 matrix
     let result = symbolic("Matrix(Vector(1,2), Vector(3,4))");

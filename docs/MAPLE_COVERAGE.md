@@ -105,6 +105,7 @@ Anything exported only from `src/symbolic/mod.rs` and not referenced by those th
 | `PathInt` | ⚠️ | `PathInt(f, [x(t), y(t), ...], [x, y, ...], t=a..b)` integrates a scalar field over an explicitly parameterized curve using `∫ f ds` | Only explicit coordinate parameterizations with a numeric range are supported; no `Path`/`Arc`/`Circle` objects |
 | `LineIntegral` | ⚠️ | `LineIntegral(F, [x(t), y(t), ...], [x, y, ...], t=a..b)` integrates the tangential component `∫ F · dr` | Only explicit coordinate parameterizations with a numeric range are supported; no `Path`/`Arc`/`Circle` objects |
 | `SurfaceIntegral` | ⚠️ | `SurfaceIntegral(f, [x(u,v), y(u,v), z(u,v)], [u, v], u=a..b, v=c..d)` integrates a scalar field over a parameterized surface using `|r_u × r_v|` | Only explicit three-component parameterizations and numeric ranges are supported; no `Surface` objects, graphs, or symbolic bounds |
+| `Flux` | ⚠️ | `Flux(F, [x(u,v), y(u,v), z(u,v)], [u, v], u=a..b, v=c..d)` integrates `F · (r_u × r_v)` over a surface; `Flux(F, [x(t), y(t)], [x, y], t=a..b)` computes planar flux `F1 y' - F2 x'` along a curve | Only explicit parameterizations with numeric ranges are supported; no `Surface`/`Path` objects, closed-surface orientation options, or symbolic bounds |
 
 ### 1.3 Solvers
 

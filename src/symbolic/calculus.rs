@@ -185,6 +185,7 @@ pub fn command(name: &str, children: &[Term]) -> Option<Term> {
         "SurfaceIntegral" => {
             crate::symbolic::vector_calculus::command("SurfaceIntegral", children)
         }
+        "Flux" => crate::symbolic::vector_calculus::command("Flux", children),
         "MatrixMultiply" => linear_algebra::linear_algebra_command("MatrixMultiply", children),
         "&^" => power_inert(children),
         "mod" => mod_command(children, symmetric_mod()),
