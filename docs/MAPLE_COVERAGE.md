@@ -277,6 +277,7 @@ The implementation lives in `src/packages/algcurves/`: `curves.rs` holds the fou
 | `OuterProduct` | ✅ | Matrix `u v^T` | Numeric vectors; no conjugation |
 | `Multiply` | ✅ | Scalar × vector/matrix, matrix × matrix, matrix × vector, vector × vector | Numeric exact entries; no options |
 | `Norm` | ⚠️ | Vector 1/2/∞/0-norms and matrix 1/2/∞/Frobenius norms | Vector default is Euclidean, unlike Maple's infinity default; general `p` norms are floating-point; matrix 2-norm only when singular values are available |
+| `Normalize` | ✅ | Divide a vector or matrix by its infinity norm (or explicit `p`) | Numeric entries; zero vectors/matrices stay unevaluated |
 | `MatrixMultiply` | ⚠️ | Matrix product | **Not a standard Maple top-level name**; Maple uses `.` or `MatrixMatrixMultiply` |
 
 Missing linear-algebra surface includes `RowSpace`, `ColumnSpace`, `Adjoint`, `JordanForm`, `LUDecomposition`, `QRDecomposition`, `SingularValues`, `LeastSquares`, `MatrixExponential`, `MatrixPower`, symbolic matrices, and indexing/slicing.

@@ -107,6 +107,7 @@ pub fn linear_algebra_command(name: &str, children: &[Term]) -> Option<Term> {
         "OuterProduct" => outer_product_command(children),
         "Multiply" => multiply_command(children),
         "Norm" => norm_command(children),
+        "Normalize" => normalize_command(children),
         "MatrixMultiply" => matrix_mul_command(children),
         _ => None,
     }
@@ -643,6 +644,37 @@ fn is_diagonal_matrix(matrix: &Matrix) -> bool {
             i == j || value.is_zero()
         })
     })
+}
+
+/// `Normalize(V)` / `Normalize(A, p)` — divide by the infinity norm (or `p`).
+fn normalize_command(children: &[Term]) -> Option<Term> {
+    let order = match children.get(1) {
+        Some(term) => norm_order(term)?,
+        None => NormOrder::Infinity,
+    };
+    let argument = children.first()?;
+    if let Some(vector) = extract_vector(argument) {
+        let Term::Num(norm) = vector_norm(&vector, order)? else {
+            return None;
+        };
+        if norm.is_zero() {
+            return None;
+        }
+        let scaled: Vec<Value> = vector.iter().map(|value| value.div(norm)).collect();
+        return Some(build_vector(&scaled));
+    }
+    let matrix = extract_matrix(argument)?;
+    let Term::Num(norm) = matrix_norm(&matrix, order)? else {
+        return None;
+    };
+    if norm.is_zero() {
+        return None;
+    }
+    let scaled: Matrix = matrix
+        .iter()
+        .map(|row| row.iter().map(|value| value.div(norm)).collect())
+        .collect();
+    Some(build_matrix(&scaled))
 }
 
 /// `MatrixMultiply(A, B)` — matrix multiplication.

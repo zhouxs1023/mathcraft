@@ -188,6 +188,7 @@ pub fn command(name: &str, children: &[Term]) -> Option<Term> {
         "OuterProduct" => linear_algebra::linear_algebra_command("OuterProduct", children),
         "Multiply" => linear_algebra::linear_algebra_command("Multiply", children),
         "Norm" => linear_algebra::linear_algebra_command("Norm", children),
+        "Normalize" => linear_algebra::linear_algebra_command("Normalize", children),
         "Gradient" => crate::symbolic::vector_calculus::command("Gradient", children),
         "Divergence" => crate::symbolic::vector_calculus::command("Divergence", children),
         "Curl" => crate::symbolic::vector_calculus::command("Curl", children),

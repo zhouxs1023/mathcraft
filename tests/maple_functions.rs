@@ -857,6 +857,22 @@ fn matrix_determinant_inverse() {
 }
 
 #[test]
+fn matrix_normalize() {
+    assert_eq!(
+        symbolic("Normalize(Vector(3,4))"),
+        "Vector(3/4, 1)"
+    );
+    assert_eq!(
+        symbolic("Normalize(Vector(3,4),2)"),
+        "Vector(3/5, 4/5)"
+    );
+    assert_eq!(
+        symbolic("Normalize(Matrix(Vector(1,2),Vector(3,4)))"),
+        "Matrix(Vector(1/7, 2/7), Vector(3/7, 4/7))"
+    );
+}
+
+#[test]
 fn matrix_outer_product() {
     assert_eq!(
         symbolic("OuterProduct(Vector(1,2), Vector(3,4))"),
