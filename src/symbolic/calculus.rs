@@ -190,6 +190,7 @@ pub fn command(name: &str, children: &[Term]) -> Option<Term> {
         "DotProduct" => linear_algebra::linear_algebra_command("DotProduct", children),
         "OuterProduct" => linear_algebra::linear_algebra_command("OuterProduct", children),
         "Angle" => linear_algebra::linear_algebra_command("Angle", children),
+        "Distance" => linear_algebra::linear_algebra_command("Distance", children),
         "Multiply" => linear_algebra::linear_algebra_command("Multiply", children),
         "Norm" => linear_algebra::linear_algebra_command("Norm", children),
         "Normalize" => linear_algebra::linear_algebra_command("Normalize", children),

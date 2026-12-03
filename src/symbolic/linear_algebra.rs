@@ -110,6 +110,7 @@ pub fn linear_algebra_command(name: &str, children: &[Term]) -> Option<Term> {
         "DotProduct" => dot_product_command(children),
         "OuterProduct" => outer_product_command(children),
         "Angle" => angle_command(children),
+        "Distance" => distance_command(children),
         "Multiply" => multiply_command(children),
         "Norm" => norm_command(children),
         "Normalize" => normalize_command(children),
@@ -513,6 +514,21 @@ fn angle_command(children: &[Term]) -> Option<Term> {
         return Some(Term::Const("pi"));
     }
     Some(Term::Num(Value::Float(ratio.acos())))
+}
+
+/// `Distance(u, v)` — Euclidean distance between two vectors.
+fn distance_command(children: &[Term]) -> Option<Term> {
+    let u = extract_vector(children.first()?)?;
+    let v = extract_vector(children.get(1)?)?;
+    if u.len() != v.len() {
+        return None;
+    }
+    let mut total = Value::from_int(0);
+    for (left, right) in u.iter().zip(v.iter()) {
+        let difference = left.sub(*right);
+        total = total.add(difference.mul(difference));
+    }
+    Some(Term::Num(total.sqrt()))
 }
 
 /// `Norm(v)` / `Norm(A, p)` — vector and matrix norms.

@@ -857,6 +857,18 @@ fn matrix_determinant_inverse() {
 }
 
 #[test]
+fn matrix_distance() {
+    assert_eq!(
+        symbolic("Distance(Vector(0,0),Vector(3,4))"),
+        "5"
+    );
+    assert_eq!(
+        symbolic("Distance(Vector(1,2,3),Vector(1,2,3))"),
+        "0"
+    );
+}
+
+#[test]
 fn matrix_angle() {
     let result = symbolic("Angle(Vector(1,0),Vector(0,1))");
     assert!(
