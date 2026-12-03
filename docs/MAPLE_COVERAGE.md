@@ -291,7 +291,7 @@ The implementation lives in `src/packages/algcurves/`: `curves.rs` holds the fou
 | `Normalize` | ✅ | Divide a vector or matrix by its infinity norm (or explicit `p`) | Numeric entries; zero vectors/matrices stay unevaluated |
 | `MatrixMultiply` | ⚠️ | Matrix product | **Not a standard Maple top-level name**; Maple uses `.` or `MatrixMatrixMultiply` |
 
-Missing linear-algebra surface includes `RowSpace`, `ColumnSpace`, `Adjoint`, `JordanForm`, `LUDecomposition`, `QRDecomposition`, `SingularValues`, `LeastSquares`, `MatrixExponential`, `MatrixPower`, symbolic matrices, and indexing/slicing.
+Missing linear-algebra surface includes `RowSpace`, `ColumnSpace`, `Adjoint`, `MatrixExponential`, `MatrixPower`, symbolic matrices, and indexing/slicing.
 
 ### 1.7 `modp1` data structure
 
