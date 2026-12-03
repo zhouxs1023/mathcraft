@@ -857,6 +857,18 @@ fn matrix_determinant_inverse() {
 }
 
 #[test]
+fn matrix_lu_decomposition() {
+    assert_eq!(
+        symbolic("LUDecomposition(Matrix(Vector(2,0),Vector(0,3)))"),
+        "Matrix(Vector(1, 0), Vector(0, 1)), Matrix(Vector(1, 0), Vector(0, 1)), Matrix(Vector(2, 0), Vector(0, 3))"
+    );
+    assert_eq!(
+        symbolic("LUDecomposition(Matrix(Vector(0,1),Vector(1,0)))"),
+        "Matrix(Vector(0, 1), Vector(1, 0)), Matrix(Vector(1, 0), Vector(0, 1)), Matrix(Vector(1, 0), Vector(0, 1))"
+    );
+}
+
+#[test]
 fn matrix_least_squares() {
     assert_eq!(
         symbolic("LeastSquares(Matrix(Vector(1,0),Vector(0,1),Vector(1,1)), Vector(1,2,3))"),

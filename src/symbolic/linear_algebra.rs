@@ -98,6 +98,7 @@ pub fn linear_algebra_command(name: &str, children: &[Term]) -> Option<Term> {
         "GaussianElimination" => gaussian_elimination_command(children),
         "GaussJordan" => gauss_jordan_command(children),
         "ReducedRowEchelonForm" => gauss_jordan_command(children),
+        "LUDecomposition" => lu_decomposition_command(children),
         "MatrixRank" => rank_command(children),
         "Rank" => rank_command(children),
         "CharacteristicPolynomial" => charpoly_command(children),
@@ -1044,6 +1045,71 @@ fn gauss_jordan_command(children: &[Term]) -> Option<Term> {
     let matrix = extract_matrix(children.first()?)?;
     let (reduced, _) = rref(&matrix)?;
     Some(build_matrix(&reduced))
+}
+
+/// `LUDecomposition(A)` — `P, L, U` with `A = P L U`.
+///
+/// Partial pivoting chooses the largest available pivot.  The returned
+/// expression sequence is ordered `P, L, U`, like Maple's default.
+fn lu_decomposition_command(children: &[Term]) -> Option<Term> {
+    let matrix = extract_matrix(children.first()?)?;
+    let n = matrix.len();
+    if n == 0 || matrix.iter().any(|row| row.len() != n) {
+        return None;
+    }
+    let mut lu = matrix;
+    let mut permutation: Vec<usize> = (0..n).collect();
+    for column in 0..n {
+        let pivot = (column..n)
+            .filter(|row| {
+                lu.get(*row)
+                    .and_then(|values| values.get(column))
+                    .is_some_and(|value| !value.is_zero())
+            })
+            .max_by(|a, b| {
+                let left = lu[*a][column].abs().to_f64();
+                let right = lu[*b][column].abs().to_f64();
+                left.total_cmp(&right)
+            })?;
+        if pivot != column {
+            lu.swap(column, pivot);
+            permutation.swap(column, pivot);
+        }
+        let pivot_value = *lu.get(column)?.get(column)?;
+        for row in column + 1..n {
+            let factor = lu[row][column].div(pivot_value);
+            *lu.get_mut(row)?.get_mut(column)? = factor;
+            for j in column + 1..n {
+                lu[row][j] = lu[row][j].sub(factor.mul(lu[column][j]));
+            }
+        }
+    }
+    let mut lower = vec![vec![Value::from_int(0); n]; n];
+    let mut upper = vec![vec![Value::from_int(0); n]; n];
+    for i in 0..n {
+        for j in 0..n {
+            if i > j {
+                lower[i][j] = lu[i][j];
+            } else {
+                upper[i][j] = lu[i][j];
+            }
+            if i == j {
+                lower[i][j] = Value::from_int(1);
+            }
+        }
+    }
+    let mut p = vec![vec![Value::from_int(0); n]; n];
+    for i in 0..n {
+        for j in 0..n {
+            if permutation[j] == i {
+                p[i][j] = Value::from_int(1);
+            }
+        }
+    }
+    Some(Term::Call(
+        "exprseq".to_owned(),
+        vec![build_matrix(&p), build_matrix(&lower), build_matrix(&upper)],
+    ))
 }
 
 /// `MatrixRank(A)` — rank via Gaussian elimination.

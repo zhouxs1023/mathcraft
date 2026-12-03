@@ -176,6 +176,7 @@ pub fn command(name: &str, children: &[Term]) -> Option<Term> {
         "ReducedRowEchelonForm" => {
             linear_algebra::linear_algebra_command("ReducedRowEchelonForm", children)
         }
+        "LUDecomposition" => linear_algebra::linear_algebra_command("LUDecomposition", children),
         "MatrixRank" => linear_algebra::linear_algebra_command("MatrixRank", children),
         "Rank" => linear_algebra::linear_algebra_command("Rank", children),
         "CharacteristicPolynomial" => {
