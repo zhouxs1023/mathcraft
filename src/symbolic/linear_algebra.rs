@@ -88,6 +88,7 @@ pub fn linear_algebra_command(name: &str, children: &[Term]) -> Option<Term> {
         "ZeroMatrix" => zero_matrix_command(children),
         "Transpose" => transpose_command(children),
         "HermitianTranspose" => hermitian_transpose_command(children),
+        "Dimension" => dimension_command(children),
         "Trace" => trace_command(children),
         "Determinant" => determinant_command(children),
         "MatrixInverse" => inverse_command(children),
@@ -218,6 +219,27 @@ fn hermitian_transpose_command(children: &[Term]) -> Option<Term> {
         rows.push(row);
     }
     Some(build_matrix(&rows))
+}
+
+/// `Dimension(V)` / `Dimension(A)` — length of a vector or `(rows, columns)`.
+fn dimension_command(children: &[Term]) -> Option<Term> {
+    let argument = children.first()?;
+    if let Some(vector) = extract_vector(argument) {
+        return Some(Term::Num(Value::from_int(vector.len() as i128)));
+    }
+    let matrix = extract_matrix(argument)?;
+    let rows = matrix.len();
+    let columns = matrix.first().map_or(0, Vec::len);
+    if matrix.iter().any(|row| row.len() != columns) {
+        return None;
+    }
+    Some(Term::Call(
+        "exprseq".to_owned(),
+        vec![
+            Term::Num(Value::from_int(rows as i128)),
+            Term::Num(Value::from_int(columns as i128)),
+        ],
+    ))
 }
 
 /// `Trace(A)` — sum of diagonal elements.

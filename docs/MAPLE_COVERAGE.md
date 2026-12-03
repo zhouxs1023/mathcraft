@@ -258,6 +258,7 @@ The implementation lives in `src/packages/algcurves/`: `curves.rs` holds the fou
 | `ZeroMatrix` | ✅ | `m x n` zero matrix | Integer sizes only |
 | `Transpose` | ✅ | Matrix transpose | Numeric matrices |
 | `HermitianTranspose` | ✅ | Conjugate transpose | Numeric matrices |
+| `Dimension` | ✅ | Vector length; matrix `(rows, columns)` as an expression sequence | Numeric vectors and matrices |
 | `Trace` | ✅ | Diagonal sum | Numeric matrices |
 | `Determinant` | ✅ | Exact Gaussian elimination | Numeric exact matrices; no symbolic determinant |
 | `MatrixInverse` | ✅ | Exact Gauss-Jordan inverse | Numeric exact matrices; singular returns unevaluated |

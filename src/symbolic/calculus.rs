@@ -163,6 +163,7 @@ pub fn command(name: &str, children: &[Term]) -> Option<Term> {
         "HermitianTranspose" => {
             linear_algebra::linear_algebra_command("HermitianTranspose", children)
         }
+        "Dimension" => linear_algebra::linear_algebra_command("Dimension", children),
         "Trace" => linear_algebra::linear_algebra_command("Trace", children),
         "Determinant" => linear_algebra::linear_algebra_command("Determinant", children),
         "MatrixInverse" => linear_algebra::linear_algebra_command("MatrixInverse", children),

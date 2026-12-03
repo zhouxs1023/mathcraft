@@ -857,6 +857,15 @@ fn matrix_determinant_inverse() {
 }
 
 #[test]
+fn matrix_dimension() {
+    assert_eq!(symbolic("Dimension(Vector(1,2,3))"), "3");
+    assert_eq!(
+        symbolic("Dimension(Matrix(Vector(1,2,3),Vector(4,5,6)))"),
+        "2, 3"
+    );
+}
+
+#[test]
 fn matrix_gaussian_elimination() {
     assert_eq!(
         symbolic("GaussianElimination(Matrix(Vector(1,2),Vector(3,4)))"),
