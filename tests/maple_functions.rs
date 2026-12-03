@@ -869,6 +869,22 @@ fn matrix_gaussian_elimination() {
 }
 
 #[test]
+fn matrix_gauss_jordan() {
+    assert_eq!(
+        symbolic("GaussJordan(Matrix(Vector(1,2),Vector(3,4)))"),
+        "Matrix(Vector(1, 0), Vector(0, 1))"
+    );
+    assert_eq!(
+        symbolic("GaussJordan(Matrix(Vector(1,2),Vector(2,4)))"),
+        "Matrix(Vector(1, 2), Vector(0, 0))"
+    );
+    assert_eq!(
+        symbolic("ReducedRowEchelonForm(Matrix(Vector(1,2),Vector(3,4)))"),
+        "Matrix(Vector(1, 0), Vector(0, 1))"
+    );
+}
+
+#[test]
 fn matrix_rank() {
     // MatrixRank(Matrix(Vector(1,2), Vector(3,4))) = 2
     let result = symbolic("MatrixRank(Matrix(Vector(1,2), Vector(3,4)))");

@@ -92,6 +92,8 @@ pub fn linear_algebra_command(name: &str, children: &[Term]) -> Option<Term> {
         "Determinant" => determinant_command(children),
         "MatrixInverse" => inverse_command(children),
         "GaussianElimination" => gaussian_elimination_command(children),
+        "GaussJordan" => gauss_jordan_command(children),
+        "ReducedRowEchelonForm" => gauss_jordan_command(children),
         "MatrixRank" => rank_command(children),
         "Rank" => rank_command(children),
         "CharacteristicPolynomial" => charpoly_command(children),
@@ -770,6 +772,13 @@ fn gaussian_elimination_command(children: &[Term]) -> Option<Term> {
         pivot_row += 1;
     }
     Some(build_matrix(&working))
+}
+
+/// `GaussJordan(A)` / `ReducedRowEchelonForm(A)` — the reduced row echelon form.
+fn gauss_jordan_command(children: &[Term]) -> Option<Term> {
+    let matrix = extract_matrix(children.first()?)?;
+    let (reduced, _) = rref(&matrix)?;
+    Some(build_matrix(&reduced))
 }
 
 /// `MatrixRank(A)` — rank via Gaussian elimination.

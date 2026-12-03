@@ -169,6 +169,10 @@ pub fn command(name: &str, children: &[Term]) -> Option<Term> {
         "GaussianElimination" => {
             linear_algebra::linear_algebra_command("GaussianElimination", children)
         }
+        "GaussJordan" => linear_algebra::linear_algebra_command("GaussJordan", children),
+        "ReducedRowEchelonForm" => {
+            linear_algebra::linear_algebra_command("ReducedRowEchelonForm", children)
+        }
         "MatrixRank" => linear_algebra::linear_algebra_command("MatrixRank", children),
         "Rank" => linear_algebra::linear_algebra_command("Rank", children),
         "CharacteristicPolynomial" => {
