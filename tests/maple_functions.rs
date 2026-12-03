@@ -778,6 +778,12 @@ fn implicitdiff_computes_first_derivative() {
 }
 
 #[test]
+fn residue_computes_simple_poles() {
+    assert_eq!(symbolic("residue(1/x, x=0)"), "1");
+    assert_eq!(symbolic("residue((x+1)/(x-1), x=1)"), "2");
+}
+
+#[test]
 fn matrix_constructors() {
     // Matrix(Vector(1,2), Vector(3,4)) — 2x2 matrix
     let result = symbolic("Matrix(Vector(1,2), Vector(3,4))");

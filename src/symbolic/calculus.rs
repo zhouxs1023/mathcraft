@@ -109,6 +109,7 @@ pub fn command(name: &str, children: &[Term]) -> Option<Term> {
         "iscont" => iscont_command(children),
         "diff" => diff_command(children),
         "implicitdiff" => implicitdiff_command(children),
+        "residue" => residue_command(children),
         "fdiff" => fdiff_command(children),
         "__apply" => apply_command(children),
         // Maple's `f(n, x)` differentiation forms. The one-argument calls fall
@@ -4913,6 +4914,21 @@ fn implicitdiff_command(children: &[Term]) -> Option<Term> {
     let quotient = Term::Op(OpKind::Div, vec![f_x, f_y]);
     let negative = Term::Op(OpKind::Neg, vec![quotient]);
     Some(identity::simplify(&crate::symbolic::normal::normal(&negative)))
+}
+
+/// `residue(f, x=a)` — the residue at a simple pole, computed by removing the
+/// pole factor and evaluating `(x-a) f(x)` at `a`.
+fn residue_command(children: &[Term]) -> Option<Term> {
+    let [f, binding] = children else {
+        return None;
+    };
+    let (x, point) = as_equation(binding)?;
+    let shifted = Term::Op(OpKind::Sub, vec![Term::Var(x.to_owned()), point.clone()]);
+    let product = Term::Op(OpKind::Mul, vec![shifted, f.clone()]);
+    let normalized = crate::symbolic::normal::normal(&product);
+    let at = substitute(&normalized, x, point);
+    let value = value_of(&at)?;
+    Some(Term::Num(value))
 }
 
 /// `D(f)` — differential operator.  `D(sin)` is `cos`, `D(exp)` is `exp`,
