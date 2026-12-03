@@ -87,6 +87,7 @@ pub fn linear_algebra_command(name: &str, children: &[Term]) -> Option<Term> {
         "IdentityMatrix" => identity_matrix_command(children),
         "ZeroMatrix" => zero_matrix_command(children),
         "Transpose" => transpose_command(children),
+        "HermitianTranspose" => hermitian_transpose_command(children),
         "Trace" => trace_command(children),
         "Determinant" => determinant_command(children),
         "MatrixInverse" => inverse_command(children),
@@ -194,6 +195,24 @@ fn transpose_command(children: &[Term]) -> Option<Term> {
         result.push(row);
     }
     Some(build_matrix(&result))
+}
+
+/// `HermitianTranspose(A)` — conjugate transpose of a matrix.
+fn hermitian_transpose_command(children: &[Term]) -> Option<Term> {
+    let matrix = extract_matrix(children.first()?)?;
+    let columns = matrix.first()?.len();
+    if matrix.iter().any(|row| row.len() != columns) {
+        return None;
+    }
+    let mut rows: Matrix = Vec::with_capacity(columns);
+    for column in 0..columns {
+        let mut row = Vec::with_capacity(matrix.len());
+        for source in &matrix {
+            row.push(source.get(column)?.conjugate());
+        }
+        rows.push(row);
+    }
+    Some(build_matrix(&rows))
 }
 
 /// `Trace(A)` — sum of diagonal elements.

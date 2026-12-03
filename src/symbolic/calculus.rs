@@ -160,6 +160,9 @@ pub fn command(name: &str, children: &[Term]) -> Option<Term> {
         "IdentityMatrix" => linear_algebra::linear_algebra_command("IdentityMatrix", children),
         "ZeroMatrix" => linear_algebra::linear_algebra_command("ZeroMatrix", children),
         "Transpose" => linear_algebra::linear_algebra_command("Transpose", children),
+        "HermitianTranspose" => {
+            linear_algebra::linear_algebra_command("HermitianTranspose", children)
+        }
         "Trace" => linear_algebra::linear_algebra_command("Trace", children),
         "Determinant" => linear_algebra::linear_algebra_command("Determinant", children),
         "MatrixInverse" => linear_algebra::linear_algebra_command("MatrixInverse", children),

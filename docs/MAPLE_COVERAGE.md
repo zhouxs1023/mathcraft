@@ -257,6 +257,7 @@ The implementation lives in `src/packages/algcurves/`: `curves.rs` holds the fou
 | `IdentityMatrix` | ✅ | `n x n` identity | Integer size only |
 | `ZeroMatrix` | ✅ | `m x n` zero matrix | Integer sizes only |
 | `Transpose` | ✅ | Matrix transpose | Numeric matrices |
+| `HermitianTranspose` | ✅ | Conjugate transpose | Numeric matrices |
 | `Trace` | ✅ | Diagonal sum | Numeric matrices |
 | `Determinant` | ✅ | Exact Gaussian elimination | Numeric exact matrices; no symbolic determinant |
 | `MatrixInverse` | ✅ | Exact Gauss-Jordan inverse | Numeric exact matrices; singular returns unevaluated |
@@ -271,7 +272,7 @@ The implementation lives in `src/packages/algcurves/`: `curves.rs` holds the fou
 | `Norm` | ⚠️ | Euclidean vector norm | No p-norms, matrix norms, or options |
 | `MatrixMultiply` | ⚠️ | Matrix product | **Not a standard Maple top-level name**; Maple uses `.` or `MatrixMatrixMultiply` |
 
-Missing linear-algebra surface includes `Rank` (canonical name), `RowSpace`, `ColumnSpace`, `Adjoint`, `HermitianTranspose`, `JordanForm`, `LUDecomposition`, `QRDecomposition`, `SingularValues`, `LeastSquares`, `MatrixExponential`, `MatrixPower`, symbolic matrices, and indexing/slicing.
+Missing linear-algebra surface includes `Rank` (canonical name), `RowSpace`, `ColumnSpace`, `Adjoint`, `JordanForm`, `LUDecomposition`, `QRDecomposition`, `SingularValues`, `LeastSquares`, `MatrixExponential`, `MatrixPower`, symbolic matrices, and indexing/slicing.
 
 ### 1.7 `modp1` data structure
 

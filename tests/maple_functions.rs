@@ -830,6 +830,18 @@ fn matrix_transpose_trace() {
 }
 
 #[test]
+fn matrix_hermitian_transpose() {
+    assert_eq!(
+        symbolic("HermitianTranspose(Matrix(Vector(1,2),Vector(3,4)))"),
+        "Matrix(Vector(1, 3), Vector(2, 4))"
+    );
+    assert_eq!(
+        symbolic("HermitianTranspose(Matrix(Vector(1,2+I),Vector(3-4*I,5)))"),
+        "Matrix(Vector(1, 3+4*I), Vector(2-I, 5))"
+    );
+}
+
+#[test]
 fn matrix_determinant_inverse() {
     // Determinant(Matrix(Vector(1,2), Vector(3,4))) = 1*4 - 2*3 = -2
     let result = symbolic("Determinant(Matrix(Vector(1,2), Vector(3,4)))");
