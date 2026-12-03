@@ -184,6 +184,7 @@ pub fn command(name: &str, children: &[Term]) -> Option<Term> {
         "Eigenvalues" => linear_algebra::linear_algebra_command("Eigenvalues", children),
         "Eigenvectors" => linear_algebra::linear_algebra_command("Eigenvectors", children),
         "LinearSolve" => linear_algebra::linear_algebra_command("LinearSolve", children),
+        "LeastSquares" => linear_algebra::linear_algebra_command("LeastSquares", children),
         "NullSpace" => linear_algebra::linear_algebra_command("NullSpace", children),
         "GramSchmidt" => linear_algebra::linear_algebra_command("GramSchmidt", children),
         "Basis" => linear_algebra::linear_algebra_command("Basis", children),

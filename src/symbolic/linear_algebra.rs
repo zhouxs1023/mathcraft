@@ -104,6 +104,7 @@ pub fn linear_algebra_command(name: &str, children: &[Term]) -> Option<Term> {
         "Eigenvalues" => eigenvalues_command(children),
         "Eigenvectors" => eigenvectors_command(children),
         "LinearSolve" => linear_solve_command(children),
+        "LeastSquares" => least_squares_command(children),
         "NullSpace" => nullspace_command(children),
         "GramSchmidt" => gram_schmidt_command(children),
         "Basis" => basis_command(children),
@@ -733,6 +734,85 @@ fn singular_value_list(matrix: &Matrix) -> Option<Vec<Value>> {
     };
     values.sort_by(|a, b| b.to_f64().total_cmp(&a.to_f64()));
     Some(values)
+}
+
+/// `LeastSquares(A, b)` — the vector `x` minimizing `|A x - b|`.
+///
+/// The normal equations `A^T A x = A^T b` are solved exactly.  Matrices whose
+/// columns are linearly dependent stay unevaluated rather than returning a
+/// non-unique minimizer.
+fn least_squares_command(children: &[Term]) -> Option<Term> {
+    let a = extract_matrix(children.first()?)?;
+    let b = extract_vector(children.get(1)?)?;
+    let rows = a.len();
+    let columns = a.first()?.len();
+    if rows == 0 || columns == 0 || b.len() != rows || a.iter().any(|row| row.len() != columns) {
+        return None;
+    }
+    let mut normal = vec![vec![Value::from_int(0); columns]; columns];
+    let mut rhs = vec![Value::from_int(0); columns];
+    for i in 0..columns {
+        for j in 0..columns {
+            let mut total = Value::from_int(0);
+            for row in &a {
+                total = total.add(row.get(i)?.mul(*row.get(j)?));
+            }
+            *normal.get_mut(i)?.get_mut(j)? = total;
+        }
+        let mut total = Value::from_int(0);
+        for (row, value) in a.iter().zip(b.iter()) {
+            total = total.add(row.get(i)?.mul(*value));
+        }
+        *rhs.get_mut(i)? = total;
+    }
+    solve_exact_system(&normal, &rhs).map(|solution| build_vector(&solution))
+}
+
+/// Solves the square system `A x = b` exactly, or returns `None`.
+fn solve_exact_system(a: &Matrix, b: &[Value]) -> Option<Vec<Value>> {
+    let n = a.len();
+    if n == 0 || b.len() != n || a.iter().any(|row| row.len() != n) {
+        return None;
+    }
+    let mut augmented: Vec<Vec<Value>> = Vec::with_capacity(n);
+    for (row, value) in a.iter().zip(b.iter()) {
+        let mut extended = row.clone();
+        extended.push(*value);
+        augmented.push(extended);
+    }
+    for column in 0..n {
+        let pivot = (column..n).find(|row| {
+            augmented
+                .get(*row)
+                .and_then(|values| values.get(column))
+                .is_some_and(|value| !value.is_zero())
+        })?;
+        augmented.swap(column, pivot);
+        let pivot_value = *augmented.get(column)?.get(column)?;
+        for value in augmented.get_mut(column)? {
+            *value = value.div(pivot_value);
+        }
+        for row in 0..n {
+            if row == column {
+                continue;
+            }
+            let factor = *augmented.get(row)?.get(column)?;
+            if factor.is_zero() {
+                continue;
+            }
+            let pivot_row = augmented.get(column)?.clone();
+            let target = augmented.get_mut(row)?;
+            for (value, pivot_value) in target.iter_mut().zip(pivot_row.iter()) {
+                *value = value.sub(factor.mul(*pivot_value));
+            }
+        }
+    }
+    (!augmented.is_empty()).then(|| {
+        augmented
+            .iter()
+            .filter_map(|row| row.last().copied())
+            .collect()
+    })
 }
 
 /// `A^T A` for a numeric matrix.

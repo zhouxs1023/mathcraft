@@ -857,6 +857,18 @@ fn matrix_determinant_inverse() {
 }
 
 #[test]
+fn matrix_least_squares() {
+    assert_eq!(
+        symbolic("LeastSquares(Matrix(Vector(1,0),Vector(0,1),Vector(1,1)), Vector(1,2,3))"),
+        "Vector(1, 2)"
+    );
+    assert_eq!(
+        symbolic("LeastSquares(Matrix(Vector(1,0),Vector(0,1)), Vector(3,4))"),
+        "Vector(3, 4)"
+    );
+}
+
+#[test]
 fn matrix_distance() {
     assert_eq!(
         symbolic("Distance(Vector(0,0),Vector(3,4))"),

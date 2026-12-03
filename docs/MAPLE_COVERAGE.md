@@ -273,6 +273,7 @@ The implementation lives in `src/packages/algcurves/`: `curves.rs` holds the fou
 | `Eigenvalues` | ⚠️ | Exact eigenvalues for 1×1, 2×2, and triangular matrices | Larger non-triangular matrices stay unevaluated rather than returning a polynomial |
 | `Eigenvectors` | ⚠️ | `[eigenvalues, eigenvector matrix]` from exact null spaces | Defined only when a full eigenbasis is found; defective or unsupported matrices stay unevaluated |
 | `LinearSolve` | ✅ | Exact Gaussian elimination | Square numeric systems only |
+| `LeastSquares` | ⚠️ | Exact normal-equation minimizer | Numeric full-column-rank matrices; rank-deficient systems stay unevaluated |
 | `NullSpace` | ✅ | Exact RREF null-space basis as a list of vectors | Numeric exact matrices; no symbolic entries or options |
 | `GramSchmidt` | ✅ | Exact Gram-Schmidt | Numeric vectors only; no normalization option |
 | `Basis` | ⚠️ | Basis of the span of a list/set of vectors, a matrix's rows, or a single vector | Numeric entries; no row/column-space distinction; no options |
