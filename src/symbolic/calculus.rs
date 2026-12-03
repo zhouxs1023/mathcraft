@@ -108,6 +108,7 @@ pub fn command(name: &str, children: &[Term]) -> Option<Term> {
         "fdiscont" => fdiscont_command(children),
         "iscont" => iscont_command(children),
         "diff" => diff_command(children),
+        "implicitdiff" => implicitdiff_command(children),
         "fdiff" => fdiff_command(children),
         "__apply" => apply_command(children),
         // Maple's `f(n, x)` differentiation forms. The one-argument calls fall
@@ -4888,6 +4889,31 @@ fn power_of_var(term: &Term, var: &str) -> Option<i128> {
 // ---------------------------------------------------------------------------
 // D operator
 // ---------------------------------------------------------------------------
+
+/// `implicitdiff(F, y, x)` — the first implicit derivative `dy/dx` of an
+/// equation or expression `F(x, y)`, computed as `-F_x / F_y`.
+fn implicitdiff_command(children: &[Term]) -> Option<Term> {
+    let [expression, dependent, independent] = children else {
+        return None;
+    };
+    let (Term::Var(y), Term::Var(x)) = (dependent, independent) else {
+        return None;
+    };
+    let equation = match expression {
+        Term::Call(name, args) if name == "eq" && args.len() == 2 => {
+            Term::Op(OpKind::Sub, args.clone())
+        }
+        _ => expression.clone(),
+    };
+    let f_x = diff::derivative(&equation, x)?;
+    let f_y = diff::derivative(&equation, y)?;
+    if is_zero_term(&f_y) {
+        return None;
+    }
+    let quotient = Term::Op(OpKind::Div, vec![f_x, f_y]);
+    let negative = Term::Op(OpKind::Neg, vec![quotient]);
+    Some(identity::simplify(&crate::symbolic::normal::normal(&negative)))
+}
 
 /// `D(f)` — differential operator.  `D(sin)` is `cos`, `D(exp)` is `exp`,
 /// `D(f)(x)` applies the operator to `x`.

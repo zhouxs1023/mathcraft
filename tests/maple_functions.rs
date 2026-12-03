@@ -772,6 +772,12 @@ fn flux_computes_curve_and_surface_flux() {
 }
 
 #[test]
+fn implicitdiff_computes_first_derivative() {
+    assert_eq!(symbolic("implicitdiff(x^2+y^2-1, y, x)"), "-x/y");
+    assert_eq!(symbolic("implicitdiff(x^2+y^2=1, y, x)"), "-x/y");
+}
+
+#[test]
 fn matrix_constructors() {
     // Matrix(Vector(1,2), Vector(3,4)) — 2x2 matrix
     let result = symbolic("Matrix(Vector(1,2), Vector(3,4))");
