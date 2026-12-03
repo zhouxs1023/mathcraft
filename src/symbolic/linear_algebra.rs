@@ -99,6 +99,7 @@ pub fn linear_algebra_command(name: &str, children: &[Term]) -> Option<Term> {
         "NullSpace" => nullspace_command(children),
         "GramSchmidt" => gram_schmidt_command(children),
         "DotProduct" => dot_product_command(children),
+        "Multiply" => multiply_command(children),
         "Norm" => norm_command(children),
         "MatrixMultiply" => matrix_mul_command(children),
         _ => None,
@@ -227,6 +228,135 @@ fn trace_command(children: &[Term]) -> Option<Term> {
         acc = acc.add(m[i][i]);
     }
     Some(Term::Num(acc))
+}
+
+/// `Multiply(A, B, ...)` — scalar, matrix, and vector products.
+///
+/// The arguments are folded left to right.  Scalars scale a vector or matrix,
+/// matrix × matrix and matrix × vector use the usual row-by-column rule, and a
+/// vector × vector is the dot product.
+fn multiply_command(children: &[Term]) -> Option<Term> {
+    let (first, rest) = children.split_first()?;
+    let mut product = first.clone();
+    for factor in rest {
+        product = multiply_pair(&product, factor)?;
+    }
+    Some(product)
+}
+
+fn multiply_pair(left: &Term, right: &Term) -> Option<Term> {
+    if let (Ok(Some(a)), Ok(Some(b))) = (collapse(left), collapse(right)) {
+        return Some(Term::Num(a.mul(b)));
+    }
+    if let Ok(Some(scalar)) = collapse(left) {
+        return scale_term(right, scalar);
+    }
+    if let Ok(Some(scalar)) = collapse(right) {
+        return scale_term(left, scalar);
+    }
+    if let Some(matrix) = extract_matrix(left) {
+        if let Some(vector) = extract_vector(right) {
+            return matrix_vector_product(&matrix, &vector);
+        }
+        if let Some(other) = extract_matrix(right) {
+            return matrix_product(&matrix, &other);
+        }
+        return None;
+    }
+    if let Some(vector) = extract_vector(left) {
+        if let Some(other) = extract_vector(right) {
+            if vector.len() != other.len() {
+                return None;
+            }
+            let mut total = Value::from_int(0);
+            for (a, b) in vector.iter().zip(other.iter()) {
+                total = total.add(a.mul(*b));
+            }
+            return Some(Term::Num(total));
+        }
+        if let Some(matrix) = extract_matrix(right) {
+            return vector_matrix_product(&vector, &matrix);
+        }
+    }
+    None
+}
+
+/// Multiplies every entry of a vector or matrix by `scalar`.
+fn scale_term(term: &Term, scalar: Value) -> Option<Term> {
+    if let Some(vector) = extract_vector(term) {
+        let scaled: Vec<Value> = vector.iter().map(|value| value.mul(scalar)).collect();
+        return Some(build_vector(&scaled));
+    }
+    if let Some(matrix) = extract_matrix(term) {
+        let scaled: Matrix = matrix
+            .iter()
+            .map(|row| row.iter().map(|value| value.mul(scalar)).collect())
+            .collect();
+        return Some(build_matrix(&scaled));
+    }
+    None
+}
+
+/// The matrix product `A B`, or `None` when the dimensions do not agree.
+fn matrix_product(a: &Matrix, b: &Matrix) -> Option<Term> {
+    if a.is_empty() || b.is_empty() || a[0].len() != b.len() {
+        return None;
+    }
+    let rows = a.len();
+    let columns = b[0].len();
+    let inner = b.len();
+    let mut result: Matrix = Vec::with_capacity(rows);
+    for row in a {
+        if row.len() != inner {
+            return None;
+        }
+        let mut out = Vec::with_capacity(columns);
+        for column in 0..columns {
+            let mut total = Value::from_int(0);
+            for (k, value) in row.iter().enumerate() {
+                total = total.add(value.mul(*b.get(k)?.get(column)?));
+            }
+            out.push(total);
+        }
+        result.push(out);
+    }
+    Some(build_matrix(&result))
+}
+
+/// The matrix-vector product `A v`.
+fn matrix_vector_product(a: &Matrix, v: &[Value]) -> Option<Term> {
+    if a.is_empty() {
+        return Some(build_vector(&[]));
+    }
+    if a.iter().any(|row| row.len() != v.len()) {
+        return None;
+    }
+    let mut result = Vec::with_capacity(a.len());
+    for row in a {
+        let mut total = Value::from_int(0);
+        for (value, factor) in row.iter().zip(v.iter()) {
+            total = total.add(value.mul(*factor));
+        }
+        result.push(total);
+    }
+    Some(build_vector(&result))
+}
+
+/// The row-vector times matrix product `v A`.
+fn vector_matrix_product(v: &[Value], a: &Matrix) -> Option<Term> {
+    let columns = a.first()?.len();
+    if a.len() != v.len() || a.iter().any(|row| row.len() != columns) {
+        return None;
+    }
+    let mut result = Vec::with_capacity(columns);
+    for column in 0..columns {
+        let mut total = Value::from_int(0);
+        for (row, factor) in a.iter().zip(v.iter()) {
+            total = total.add(row.get(column)?.mul(*factor));
+        }
+        result.push(total);
+    }
+    Some(build_vector(&result))
 }
 
 /// `DotProduct(u, v)` — dot product of two vectors.

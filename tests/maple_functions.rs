@@ -902,6 +902,17 @@ fn matrix_multiply() {
             && result.contains("50"),
         "unexpected infix matrix multiply: {result}"
     );
+
+    // Canonical LinearAlgebra name.
+    assert_eq!(
+        symbolic("Multiply(Matrix(Vector(1,2),Vector(3,4)), Vector(5,6))"),
+        "Vector(17, 39)"
+    );
+    assert_eq!(
+        symbolic("Multiply(2, Matrix(Vector(1,2),Vector(3,4)))"),
+        "Matrix(Vector(2, 4), Vector(6, 8))"
+    );
+    assert_eq!(symbolic("Multiply(Vector(1,2,3), Vector(4,5,6))"), "32");
 }
 
 #[test]

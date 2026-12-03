@@ -176,6 +176,7 @@ pub fn command(name: &str, children: &[Term]) -> Option<Term> {
         "NullSpace" => linear_algebra::linear_algebra_command("NullSpace", children),
         "GramSchmidt" => linear_algebra::linear_algebra_command("GramSchmidt", children),
         "DotProduct" => linear_algebra::linear_algebra_command("DotProduct", children),
+        "Multiply" => linear_algebra::linear_algebra_command("Multiply", children),
         "Norm" => linear_algebra::linear_algebra_command("Norm", children),
         "Gradient" => crate::symbolic::vector_calculus::command("Gradient", children),
         "Divergence" => crate::symbolic::vector_calculus::command("Divergence", children),

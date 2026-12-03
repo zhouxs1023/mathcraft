@@ -269,6 +269,7 @@ The implementation lives in `src/packages/algcurves/`: `curves.rs` holds the fou
 | `NullSpace` | ✅ | Exact RREF null-space basis as a list of vectors | Numeric exact matrices; no symbolic entries or options |
 | `GramSchmidt` | ✅ | Exact Gram-Schmidt | Numeric vectors only; no normalization option |
 | `DotProduct` | ✅ | Vector dot product | Vectors only |
+| `Multiply` | ✅ | Scalar × vector/matrix, matrix × matrix, matrix × vector, vector × vector | Numeric exact entries; no options |
 | `Norm` | ⚠️ | Euclidean vector norm | No p-norms, matrix norms, or options |
 | `MatrixMultiply` | ⚠️ | Matrix product | **Not a standard Maple top-level name**; Maple uses `.` or `MatrixMatrixMultiply` |
 
