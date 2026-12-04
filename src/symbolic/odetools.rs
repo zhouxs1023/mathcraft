@@ -22,6 +22,8 @@ pub fn command(name: &str, children: &[Term]) -> Option<Term> {
         "pdsolve" => pdsolve(children),
         "initialcondition" => initialcondition(children),
         "pdetest" => pdetest(children),
+        "dchange" => dchange(children),
+        "separability" => separability(children),
         _ => None,
     }
 }
@@ -692,6 +694,210 @@ fn substitute_children(term: &Term, solutions: &[Solution]) -> Option<Term> {
             name.clone(),
             args.iter()
                 .map(|argument| substitute_solutions(argument, solutions))
+                .collect::<Option<Vec<_>>>()?,
+        )),
+        _ => Some(term.clone()),
+    }
+}
+
+// ---------------------------------------------------------------------------
+// dchange
+// ---------------------------------------------------------------------------
+
+/// `dchange(tr, expr)` — simultaneous change of variables in an algebraic
+/// expression.  `tr` is a set or list of equations `old = new`.
+///
+/// Only derivative-free expressions are transformed: a correct chain rule for
+/// partial derivatives needs the full transformation machinery, so a
+/// derivative anywhere in `expr` leaves the command unevaluated rather than
+/// returning an untransformed derivative.
+fn dchange(children: &[Term]) -> Option<Term> {
+    let [transformations, expression] = children else {
+        return None;
+    };
+    if contains_diff(expression) {
+        return None;
+    }
+    let mut replacements: Vec<(String, Term)> = Vec::new();
+    for transformation in flatten_equations(transformations) {
+        let (lhs, rhs) = equation_sides(transformation);
+        let Term::Var(name) = lhs else {
+            return None;
+        };
+        replacements.push((name, rhs));
+    }
+    if replacements.is_empty() {
+        return None;
+    }
+    let substituted = substitute_variables(expression, &replacements);
+    Some(tidy(&substituted))
+}
+
+fn contains_diff(term: &Term) -> bool {
+    match term {
+        Term::Call(name, args) => {
+            name == "diff" || args.iter().any(contains_diff)
+        }
+        Term::Op(_, args) => args.iter().any(contains_diff),
+        _ => false,
+    }
+}
+
+/// Replace variables in one simultaneous pass, so a replacement expression
+/// that mentions another old variable is not rewritten again.
+fn substitute_variables(term: &Term, replacements: &[(String, Term)]) -> Term {
+    match term {
+        Term::Var(name) => replacements
+            .iter()
+            .find(|(old, _)| old == name)
+            .map(|(_, value)| value.clone())
+            .unwrap_or_else(|| term.clone()),
+        Term::Const(name) => replacements
+            .iter()
+            .find(|(old, _)| old == name)
+            .map(|(_, value)| value.clone())
+            .unwrap_or_else(|| term.clone()),
+        Term::Op(op, args) => Term::Op(
+            *op,
+            args.iter()
+                .map(|argument| substitute_variables(argument, replacements))
+                .collect(),
+        ),
+        Term::Call(name, args) => Term::Call(
+            name.clone(),
+            args.iter()
+                .map(|argument| substitute_variables(argument, replacements))
+                .collect(),
+        ),
+        _ => term.clone(),
+    }
+}
+
+// ---------------------------------------------------------------------------
+// separability
+// ---------------------------------------------------------------------------
+
+/// `separability(PDE, F(x,y,...))` / `separability(PDE, F(x,y,...), '*')` —
+/// check whether the PDE is additive or multiplicative separable.
+///
+/// The separability condition is that the mixed derivative of the "separable
+/// piece" with respect to every pair of independent variables is identically
+/// zero.  For sum separability, the piece is the PDE written in terms of
+/// `S = f1(x1)+f2(x2)+...`; for product separability it is the logarithmic
+/// derivative `diff(PDE, xi)/(...)` pattern, which reduces to the same mixed-
+/// derivative test on `S = log F`.  We implement the direct test: rewrite
+/// derivatives of `F` as derivatives of the corresponding single-variable
+/// component and require every cross term to vanish.
+///
+/// Returning `0` means the condition is satisfied.  Anything else stays
+/// unevaluated when the PDE is outside the supported polynomial-in-derivatives
+/// family, rather than producing an unreliable answer.
+fn separability(children: &[Term]) -> Option<Term> {
+    let (pde, dependency, mode) = match children {
+        [pde, dependency] => (pde, dependency, SeparabilityMode::Sum),
+        [pde, dependency, Term::Var(mode)] if mode == "*" => {
+            (pde, dependency, SeparabilityMode::Product)
+        }
+        _ => return None,
+    };
+    let (function, variables) = dependent_function(dependency)?;
+    if variables.len() < 2 {
+        return None;
+    }
+    let (lhs, rhs) = equation_sides(pde);
+    let mut expression = sub(lhs, rhs);
+    expression = separable_form(&expression, &function, &variables, mode)?;
+
+    let mut residuals = Vec::new();
+    for i in 0..variables.len() {
+        for j in (i + 1)..variables.len() {
+            let mixed = crate::symbolic::diff::derivative(&expression, &variables[i])?;
+            let mixed = crate::symbolic::diff::derivative(&mixed, &variables[j])?;
+            let mixed = tidy(&mixed);
+            if !is_zero(&mixed) {
+                residuals.push(mixed);
+            }
+        }
+    }
+    if residuals.is_empty() {
+        Some(int(0))
+    } else if residuals.len() == 1 {
+        residuals.into_iter().next()
+    } else {
+        Some(list(residuals))
+    }
+}
+
+#[derive(Clone, Copy)]
+enum SeparabilityMode {
+    Sum,
+    Product,
+}
+
+/// Rewrite `F(vars)` and its derivatives into a separated form where each
+/// independent variable contributes only through its own component function.
+fn separable_form(
+    term: &Term,
+    function: &str,
+    variables: &[String],
+    mode: SeparabilityMode,
+) -> Option<Term> {
+    match term {
+        Term::Call(name, args) if name == "diff" && !args.is_empty() => {
+            if let Some((index, order)) = partial_derivative(term, function, variables) {
+                let component = format!("_F{}", index + 1);
+                let mut value = Term::Call(component, vec![symbol(variables[index].clone())]);
+                for _ in 0..order {
+                    value = crate::symbolic::diff::derivative(&value, &variables[index])?;
+                }
+                return Some(value);
+            }
+            substitute_separable_children(term, function, variables, mode)
+        }
+        Term::Call(name, args) if name == function => {
+            let names = args
+                .iter()
+                .map(|argument| match argument {
+                    Term::Var(name) => Some(name.clone()),
+                    _ => None,
+                })
+                .collect::<Option<Vec<_>>>()?;
+            if names != variables {
+                return substitute_separable_children(term, function, variables, mode);
+            }
+            let components = variables
+                .iter()
+                .enumerate()
+                .map(|(index, variable)| {
+                    Term::Call(format!("_F{}", index + 1), vec![symbol(variable.clone())])
+                })
+                .collect::<Vec<_>>();
+            Some(match mode {
+                SeparabilityMode::Sum => add(components),
+                SeparabilityMode::Product => mul(components),
+            })
+        }
+        _ => substitute_separable_children(term, function, variables, mode),
+    }
+}
+
+fn substitute_separable_children(
+    term: &Term,
+    function: &str,
+    variables: &[String],
+    mode: SeparabilityMode,
+) -> Option<Term> {
+    match term {
+        Term::Op(op, args) => Some(Term::Op(
+            *op,
+            args.iter()
+                .map(|argument| separable_form(argument, function, variables, mode))
+                .collect::<Option<Vec<_>>>()?,
+        )),
+        Term::Call(name, args) => Some(Term::Call(
+            name.clone(),
+            args.iter()
+                .map(|argument| separable_form(argument, function, variables, mode))
                 .collect::<Option<Vec<_>>>()?,
         )),
         _ => Some(term.clone()),

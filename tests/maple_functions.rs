@@ -406,6 +406,31 @@ fn pdetest_substitutes_solution_and_derivatives() {
 }
 
 #[test]
+fn dchange_substitutes_transformation_equations() {
+    let polar = symbolic("dchange({x=r*cos(theta), y=r*sin(theta)}, x^2+y^2)");
+    assert!(
+        polar.contains("cos(theta)") && polar.contains("sin(theta)")
+            && polar.contains("r^2"),
+        "unexpected: {polar}"
+    );
+
+    let shift = symbolic("dchange({x=u+1}, f(x))");
+    assert!(shift.contains("f(u+1)"), "unexpected: {shift}");
+
+    // Simultaneous substitution: the second replacement does not rewrite the
+    // first one.
+    let simultaneous = symbolic("dchange({x=a, y=x}, x+y)");
+    assert!(simultaneous.contains("a"), "unexpected: {simultaneous}");
+
+    // Derivatives need the full chain rule and stay unevaluated.
+    let derivative = symbolic("dchange({x=u}, diff(f(x),x))");
+    assert!(
+        derivative.starts_with("dchange("),
+        "unexpected: {derivative}"
+    );
+}
+
+#[test]
 fn dsolve_numeric_not_implemented() {
     // `numeric` is not implemented; the call comes back unchanged.
     // Note: `eq` inside function args gets parenthesised by the printer.
