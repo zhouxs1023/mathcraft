@@ -20,6 +20,7 @@ use crate::symbolic::value::Value;
 pub fn command(name: &str, children: &[Term]) -> Option<Term> {
     match name {
         "pdsolve" => pdsolve(children),
+        "initialcondition" => initialcondition(children),
         _ => None,
     }
 }
@@ -460,6 +461,113 @@ fn solve_constant_transport(
         return None;
     }
     Some(Term::Call("_F1".to_owned(), arguments))
+}
+
+// ---------------------------------------------------------------------------
+// initialcondition
+// ---------------------------------------------------------------------------
+
+/// `initialcondition[f](eqns...)` — collect the given equations and append one
+/// initial-condition equation.  With no derivative of `f` in the input the new
+/// equation is `f(0) = a0`; when derivatives appear the added equation is the
+/// inert first-derivative condition `fdiff(f(x), x = 0) = 0`, matching the
+/// documented behaviour of the Maple command.
+fn initialcondition(children: &[Term]) -> Option<Term> {
+    let (name, equations) = match children.split_first()? {
+        (Term::Var(name), rest) if !rest.is_empty() => (Some(name.clone()), rest),
+        _ => (None, children),
+    };
+
+    let mut given = Vec::new();
+    for argument in equations {
+        match argument {
+            Term::Call(kind, items) if kind == "set" || kind == "list" => {
+                given.extend(items.iter().cloned());
+            }
+            other => given.push(other.clone()),
+        }
+    }
+    if given.is_empty() {
+        return None;
+    }
+
+    let (function, variables) = match name {
+        Some(name) => {
+            let variables = given
+                .iter()
+                .find_map(|equation| dependent_variables(equation, &name))
+                .unwrap_or_else(|| vec!["x".to_owned()]);
+            (name, variables)
+        }
+        None => {
+            // No indexed function name: use the only differentiated function
+            // in the input, if there is one; otherwise Maple's generated
+            // `f0`.
+            match first_dependency(&set(given.clone()))
+                .and_then(|dependency| dependent_function(&dependency))
+            {
+                Some((name, variables)) => (name, variables),
+                None => ("f0".to_owned(), vec!["x".to_owned()]),
+            }
+        }
+    };
+
+    let has_derivative = given
+        .iter()
+        .any(|equation| contains_function_derivative(equation, &function));
+    let condition = if has_derivative {
+        let dependent = dep_call(&function, &variables);
+        let evaluation = equation(symbol(variables[0].clone()), int(0));
+        equation(
+            Term::Call("fdiff".to_owned(), vec![dependent, evaluation]),
+            int(0),
+        )
+    } else {
+        equation(
+            Term::Call(function.clone(), vec![int(0)]),
+            symbol("a0"),
+        )
+    };
+
+    let mut result = given;
+    result.push(condition);
+    Some(set(result))
+}
+
+/// The first call of `function` in `term`, returning its independent variables.
+fn dependent_variables(term: &Term, function: &str) -> Option<Vec<String>> {
+    match term {
+        Term::Call(name, args) if name == function && !args.is_empty() => {
+            let mut variables = Vec::with_capacity(args.len());
+            for argument in args {
+                let Term::Var(variable) = argument else {
+                    return None;
+                };
+                variables.push(variable.clone());
+            }
+            Some(variables)
+        }
+        Term::Call(_, args) | Term::Op(_, args) => args
+            .iter()
+            .find_map(|argument| dependent_variables(argument, function)),
+        _ => None,
+    }
+}
+
+fn contains_function_derivative(term: &Term, function: &str) -> bool {
+    match term {
+        Term::Call(name, args) if name == "diff" => {
+            args.first()
+                .is_some_and(|argument| contains_dependent(argument, function))
+                || args
+                    .iter()
+                    .any(|argument| contains_function_derivative(argument, function))
+        }
+        Term::Call(_, args) | Term::Op(_, args) => args
+            .iter()
+            .any(|argument| contains_function_derivative(argument, function)),
+        _ => false,
+    }
 }
 
 // Keep the helper reachable for later commands without exposing it beyond this

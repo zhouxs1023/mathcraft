@@ -354,6 +354,37 @@ fn pdsolve_unsupported_stays_unevaluated() {
 }
 
 #[test]
+fn initialcondition_augments_equations() {
+    // No derivatives: a fresh algebraic equation `f0(0) = a0` is appended.
+    let algebraic =
+        symbolic("initialcondition(x^3-y^2*x+x*y=3, x^2+y^2=1)");
+    assert!(
+        algebraic.starts_with('{')
+            && algebraic.contains("x^2+y^2=1")
+            && algebraic.contains("f0(0)=a0"),
+        "unexpected: {algebraic}"
+    );
+
+    // A differentiated function gets an inert initial condition for its first
+    // derivative at zero.
+    let differential = symbolic("initialcondition[f](diff(f(x),x,x)=sin(x))");
+    assert!(
+        differential.contains("diff(f(x), x, x)=sin(x)")
+            && differential.contains("fdiff(f(x)")
+            && differential.contains("=0"),
+        "unexpected: {differential}"
+    );
+
+    // Existing equations are preserved alongside the generated one.
+    let with_condition =
+        symbolic("initialcondition[f](diff(f(x),x)=f(x), f(0)=1)");
+    assert!(
+        with_condition.contains("f(0)=1") && with_condition.contains("fdiff("),
+        "unexpected: {with_condition}"
+    );
+}
+
+#[test]
 fn dsolve_numeric_not_implemented() {
     // `numeric` is not implemented; the call comes back unchanged.
     // Note: `eq` inside function args gets parenthesised by the printer.

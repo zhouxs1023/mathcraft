@@ -57,6 +57,7 @@ pub fn command(name: &str, children: &[Term]) -> Option<Term> {
         "fsolve" => fsolve(children),
         "dsolve" => dsolve(children),
         "pdsolve" => crate::symbolic::odetools::command("pdsolve", children),
+        "initialcondition" => crate::symbolic::odetools::command("initialcondition", children),
         "rsolve" => rsolve(children),
         "isolve" => isolve(children),
         "msolve" => msolve(children),
