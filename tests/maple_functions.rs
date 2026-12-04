@@ -311,6 +311,49 @@ fn dsolve_second_order_constant_coefficients() {
 }
 
 #[test]
+fn pdsolve_integrates_single_partial_derivative() {
+    // f_x = x*y  =>  f = x^2*y/2 + F(y)
+    let result = symbolic("pdsolve(diff(f(x,y),x)=x*y, f(x,y))");
+    assert!(
+        result.contains("f(x, y)=")
+            && result.contains("x^2/2")
+            && result.contains("_F1(y)"),
+        "unexpected: {result}"
+    );
+    // f_xx = 0  =>  f = F1(y)*x + F2(y)
+    let repeated = symbolic("pdsolve(diff(f(x,y),x,x)=0, f(x,y))");
+    assert!(
+        repeated.contains("_F1(y)") && repeated.contains("_F2(y)"),
+        "unexpected: {repeated}"
+    );
+}
+
+#[test]
+fn pdsolve_solves_constant_coefficient_transport() {
+    // f_x - f_y = 0  =>  f = F(x+y)
+    let result = symbolic("pdsolve(diff(f(x,y),x)=diff(f(x,y),y), f(x,y))");
+    assert!(
+        result.contains("_F1(") && (result.contains("x+y") || result.contains("y+x")),
+        "unexpected: {result}"
+    );
+    // f_x + f_y = 0  =>  f = F(x-y)
+    let other = symbolic("pdsolve(diff(f(x,y),x)+diff(f(x,y),y)=0, f(x,y))");
+    assert!(
+        other.contains("_F1(") && (other.contains("x-y") || other.contains("y-x")),
+        "unexpected: {other}"
+    );
+}
+
+#[test]
+fn pdsolve_unsupported_stays_unevaluated() {
+    let result = symbolic("pdsolve(diff(f(x,y),x)*diff(f(x,y),y)=0, f(x,y))");
+    assert!(
+        result.starts_with("pdsolve("),
+        "unsupported PDE should stay unevaluated: {result}"
+    );
+}
+
+#[test]
 fn dsolve_numeric_not_implemented() {
     // `numeric` is not implemented; the call comes back unchanged.
     // Note: `eq` inside function args gets parenthesised by the printer.

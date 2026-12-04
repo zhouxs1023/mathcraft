@@ -56,6 +56,7 @@ pub fn command(name: &str, children: &[Term]) -> Option<Term> {
         "isolate" => isolate_command(children),
         "fsolve" => fsolve(children),
         "dsolve" => dsolve(children),
+        "pdsolve" => crate::symbolic::odetools::command("pdsolve", children),
         "rsolve" => rsolve(children),
         "isolve" => isolve(children),
         "msolve" => msolve(children),
@@ -1985,7 +1986,7 @@ fn linear_coeff_in_y<'a>(term: &'a Term, dep_name: &str) -> Option<Term> {
 /// Integrates `expr` with respect to `var`.  Handles constants, powers of
 /// `var`, exponentials `exp(a*var)`, and linear combinations.  Returns `None`
 /// when no rule applies.
-fn integrate_wrt(expr: &Term, var: &str) -> Option<Term> {
+pub(crate) fn integrate_wrt(expr: &Term, var: &str) -> Option<Term> {
     if !mentions(expr, var) {
         // Constant: ∫c dx = c*x.
         return Some(Term::Op(
