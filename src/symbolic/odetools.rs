@@ -795,7 +795,7 @@ fn substitute_variables(term: &Term, replacements: &[(String, Term)]) -> Term {
 fn separability(children: &[Term]) -> Option<Term> {
     let (pde, dependency, mode) = match children {
         [pde, dependency] => (pde, dependency, SeparabilityMode::Sum),
-        [pde, dependency, Term::Var(mode)] if mode == "*" => {
+        [pde, dependency, Term::Var(mode)] if mode == "*" || mode == "product" => {
             (pde, dependency, SeparabilityMode::Product)
         }
         _ => return None,
@@ -805,18 +805,31 @@ fn separability(children: &[Term]) -> Option<Term> {
         return None;
     }
     let (lhs, rhs) = equation_sides(pde);
-    let mut expression = sub(lhs, rhs);
-    expression = separable_form(&expression, &function, &variables, mode)?;
+    let expression = sub(lhs, rhs);
+    let separated = match mode {
+        SeparabilityMode::Sum => separable_form(&expression, &function, &variables, mode)?,
+        SeparabilityMode::Product => product_form(&expression, &function, &variables)?,
+    };
+    // Distribute products so every additive piece is visible.  Deliberately do
+    // not fold the pieces into one fraction: a quotient such as `f''/f` depends
+    // on just one variable, but a common denominator would mix them all and
+    // hide that structure.
+    let separated =
+        crate::symbolic::expand::strip_markers(crate::symbolic::expand::expand(&separated));
+
+    // Flatten additive terms.  A term that mentions more than one independent
+    // variable is an obstruction to separation.
+    let mut pieces = Vec::new();
+    signed_terms(&separated, 1, &mut pieces);
 
     let mut residuals = Vec::new();
-    for i in 0..variables.len() {
-        for j in (i + 1)..variables.len() {
-            let mixed = crate::symbolic::diff::derivative(&expression, &variables[i])?;
-            let mixed = crate::symbolic::diff::derivative(&mixed, &variables[j])?;
-            let mixed = tidy(&mixed);
-            if !is_zero(&mixed) {
-                residuals.push(mixed);
-            }
+    for (sign, piece) in pieces {
+        let mentioned = variables
+            .iter()
+            .filter(|variable| mentions(&piece, variable))
+            .count();
+        if mentioned > 1 {
+            residuals.push(tidy(&sign_term(sign, piece)));
         }
     }
     if residuals.is_empty() {
@@ -828,6 +841,45 @@ fn separability(children: &[Term]) -> Option<Term> {
     }
 }
 
+/// Rewrite the PDE as `PDE / (F1*...*Fn)` for product separability.  Additive
+/// pieces that do not mention the dependent function still have to be divided
+/// by the product, exactly as the differential equation would be.
+fn product_form(expression: &Term, function: &str, variables: &[String]) -> Option<Term> {
+    let product = mul((0..variables.len()).map(|index| component(index, variables)).collect());
+    let mut pieces = Vec::new();
+    signed_terms(expression, 1, &mut pieces);
+    let mut result = Vec::new();
+    for (sign, piece) in pieces {
+        let transformed = if contains_dependent(&piece, function) {
+            separable_form(&piece, function, variables, SeparabilityMode::Product)?
+        } else {
+            div(piece, product.clone())
+        };
+        result.push(sign_term(sign, transformed));
+    }
+    Some(add(result))
+}
+
+fn component(index: usize, variables: &[String]) -> Term {
+    Term::Call(
+        format!("_F{}", index + 1),
+        vec![symbol(variables[index].clone())],
+    )
+}
+
+fn component_derivative(index: usize, order: usize, variables: &[String]) -> Term {
+    let base = component(index, variables);
+    if order == 0 {
+        return base;
+    }
+    let mut args = Vec::with_capacity(1 + order);
+    args.push(base);
+    for _ in 0..order {
+        args.push(symbol(variables[index].clone()));
+    }
+    Term::Call("diff".to_owned(), args)
+}
+
 #[derive(Clone, Copy)]
 enum SeparabilityMode {
     Sum,
@@ -836,6 +888,12 @@ enum SeparabilityMode {
 
 /// Rewrite `F(vars)` and its derivatives into a separated form where each
 /// independent variable contributes only through its own component function.
+///
+/// In sum mode `F = f1(x1)+...+fn(xn)`, so a pure derivative of `F` becomes a
+/// derivative of the corresponding component and a mixed derivative vanishes.
+/// In product mode `F = f1(x1)*...*fn(xn)` and the expression has already been
+/// divided by the product, so `F` becomes `1` and each derivative contributes a
+/// logarithmic derivative `f_i^(k)/f_i`.
 fn separable_form(
     term: &Term,
     function: &str,
@@ -843,14 +901,28 @@ fn separable_form(
     mode: SeparabilityMode,
 ) -> Option<Term> {
     match term {
-        Term::Call(name, args) if name == "diff" && !args.is_empty() => {
-            if let Some((index, order)) = partial_derivative(term, function, variables) {
-                let component = format!("_F{}", index + 1);
-                let mut value = Term::Call(component, vec![symbol(variables[index].clone())]);
-                for _ in 0..order {
-                    value = crate::symbolic::diff::derivative(&value, &variables[index])?;
-                }
-                return Some(value);
+        Term::Call(name, args) if name == "diff" && args.len() >= 2 => {
+            if let Some(counts) = derivative_counts(term, function, variables) {
+                return Some(match mode {
+                    SeparabilityMode::Sum => {
+                        let [(index, order)] = counts.as_slice() else {
+                            // Mixed partials of a sum-separable function are zero.
+                            return Some(int(0));
+                        };
+                        component_derivative(*index, *order, variables)
+                    }
+                    SeparabilityMode::Product => mul(
+                        counts
+                            .iter()
+                            .map(|(index, order)| {
+                                div(
+                                    component_derivative(*index, *order, variables),
+                                    component(*index, variables),
+                                )
+                            })
+                            .collect(),
+                    ),
+                });
             }
             substitute_separable_children(term, function, variables, mode)
         }
@@ -861,24 +933,65 @@ fn separable_form(
                     Term::Var(name) => Some(name.clone()),
                     _ => None,
                 })
-                .collect::<Option<Vec<_>>>()?;
+                .collect::<Option<Vec<_>>>();
+            let Some(names) = names else {
+                return substitute_separable_children(term, function, variables, mode);
+            };
             if names != variables {
                 return substitute_separable_children(term, function, variables, mode);
             }
-            let components = variables
-                .iter()
-                .enumerate()
-                .map(|(index, variable)| {
-                    Term::Call(format!("_F{}", index + 1), vec![symbol(variable.clone())])
-                })
-                .collect::<Vec<_>>();
             Some(match mode {
-                SeparabilityMode::Sum => add(components),
-                SeparabilityMode::Product => mul(components),
+                SeparabilityMode::Sum => add(
+                    (0..variables.len())
+                        .map(|index| component(index, variables))
+                        .collect(),
+                ),
+                SeparabilityMode::Product => int(1),
             })
         }
         _ => substitute_separable_children(term, function, variables, mode),
     }
+}
+
+/// For `diff(F(vars), v1, ..., vk)` return how many times each independent
+/// variable is differentiated, in first-appearance order.
+fn derivative_counts(
+    term: &Term,
+    function: &str,
+    variables: &[String],
+) -> Option<Vec<(usize, usize)>> {
+    let Term::Call(name, args) = term else {
+        return None;
+    };
+    if name != "diff" || args.len() < 2 {
+        return None;
+    }
+    let Term::Call(dep_name, dep_args) = &args[0] else {
+        return None;
+    };
+    if dep_name != function || dep_args.len() != variables.len() {
+        return None;
+    }
+    for (argument, expected) in dep_args.iter().zip(variables) {
+        let Term::Var(actual) = argument else {
+            return None;
+        };
+        if actual != expected {
+            return None;
+        }
+    }
+    let mut counts: Vec<(usize, usize)> = Vec::new();
+    for argument in &args[1..] {
+        let Term::Var(variable) = argument else {
+            return None;
+        };
+        let index = variables.iter().position(|expected| expected == variable)?;
+        match counts.iter_mut().find(|(seen, _)| *seen == index) {
+            Some((_, order)) => *order += 1,
+            None => counts.push((index, 1)),
+        }
+    }
+    if counts.is_empty() { None } else { Some(counts) }
 }
 
 fn substitute_separable_children(

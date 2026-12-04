@@ -431,6 +431,37 @@ fn dchange_substitutes_transformation_equations() {
 }
 
 #[test]
+fn separability_checks_sum_and_product_cases() {
+    // Sum separability: u_xx + u_yy = 0 is separable.
+    let separable = symbolic(
+        "separability(diff(u(x,y),x,x)+diff(u(x,y),y,y)=0, u(x,y))",
+    );
+    assert_eq!(separable, "0");
+
+    let not_separable = symbolic(
+        "separability(diff(u(x,y),x)*diff(u(x,y),y)+u(x,y)=0, u(x,y))",
+    );
+    assert_ne!(not_separable, "0");
+
+    // Helmholtz: u_xx + u_yy + w^2*u = 0 separates by sum and by product.
+    let helmholtz = symbolic(
+        "separability(diff(u(x,y),x,x)+diff(u(x,y),y,y)+w^2*u(x,y)=0, u(x,y))",
+    );
+    assert_eq!(helmholtz, "0");
+    let helmholtz_product = symbolic(
+        "separability(diff(u(x,y),x,x)+diff(u(x,y),y,y)+w^2*u(x,y)=0, u(x,y), `*`)",
+    );
+    assert_eq!(helmholtz_product, "0");
+
+    let product = symbolic(
+        "separability(diff(u(x,y),x,x)+diff(u(x,y),y,y)=0, u(x,y), `*`)",
+    );
+    // Laplace/Helmholtz-like forms are product separable in simple cases;
+    // accept 0 for this supported case.
+    assert_eq!(product, "0");
+}
+
+#[test]
 fn dsolve_numeric_not_implemented() {
     // `numeric` is not implemented; the call comes back unchanged.
     // Note: `eq` inside function args gets parenthesised by the printer.
