@@ -21,6 +21,7 @@ pub fn command(name: &str, children: &[Term]) -> Option<Term> {
     match name {
         "pdsolve" => pdsolve(children),
         "initialcondition" => initialcondition(children),
+        "pdetest" => pdetest(children),
         _ => None,
     }
 }
@@ -567,6 +568,133 @@ fn contains_function_derivative(term: &Term, function: &str) -> bool {
             .iter()
             .any(|argument| contains_function_derivative(argument, function)),
         _ => false,
+    }
+}
+
+// ---------------------------------------------------------------------------
+// pdetest
+// ---------------------------------------------------------------------------
+
+struct Solution {
+    function: String,
+    variables: Vec<String>,
+    value: Term,
+}
+
+/// `pdetest(sol, PDE)` — substitute `sol` into each equation of `PDE` and
+/// return `0` when every residual vanishes.  A single equation returns a single
+/// residual; a system returns a list of residuals.
+fn pdetest(children: &[Term]) -> Option<Term> {
+    let [solution, pde] = children else {
+        return None;
+    };
+    let solutions = solution_map(solution)?;
+    if solutions.is_empty() {
+        return None;
+    }
+    let equations = flatten_equations(pde);
+    if equations.is_empty() {
+        return None;
+    }
+    let mut residuals = Vec::with_capacity(equations.len());
+    for equation_term in equations {
+        let (lhs, rhs) = equation_sides(equation_term);
+        let expression = sub(lhs, rhs);
+        let substituted = substitute_solutions(&expression, &solutions)?;
+        residuals.push(tidy(&substituted));
+    }
+    if residuals.len() == 1 {
+        residuals.into_iter().next()
+    } else {
+        Some(list(residuals))
+    }
+}
+
+fn flatten_equations(term: &Term) -> Vec<&Term> {
+    match term {
+        Term::Call(kind, items) if kind == "set" || kind == "list" => {
+            items.iter().collect()
+        }
+        other => vec![other],
+    }
+}
+
+fn solution_map(term: &Term) -> Option<Vec<Solution>> {
+    let mut solutions = Vec::new();
+    for item in flatten_equations(term) {
+        let (lhs, rhs) = equation_sides(item);
+        let (function, variables) = dependent_function(&lhs)?;
+        solutions.push(Solution {
+            function,
+            variables,
+            value: rhs,
+        });
+    }
+    Some(solutions)
+}
+
+fn substitute_solutions(term: &Term, solutions: &[Solution]) -> Option<Term> {
+    match term {
+        Term::Call(name, args) if name == "diff" && !args.is_empty() => {
+            let Term::Call(function, variables) = &args[0] else {
+                return substitute_children(term, solutions);
+            };
+            let names = variables
+                .iter()
+                .map(|variable| match variable {
+                    Term::Var(name) => Some(name.clone()),
+                    _ => None,
+                })
+                .collect::<Option<Vec<_>>>();
+            let Some(names) = names else {
+                return substitute_children(term, solutions);
+            };
+            let solution = solutions.iter().find(|solution| {
+                solution.function == *function && solution.variables == names
+            });
+            let Some(solution) = solution else {
+                return substitute_children(term, solutions);
+            };
+            let mut value = solution.value.clone();
+            for variable in &args[1..] {
+                let Term::Var(variable) = variable else {
+                    return None;
+                };
+                value = crate::symbolic::diff::derivative(&value, variable)?;
+            }
+            Some(value)
+        }
+        Term::Call(name, args) => {
+            if let Some(solution) = solutions.iter().find(|solution| {
+                solution.function == *name
+                    && args.len() == solution.variables.len()
+                    && args.iter().zip(&solution.variables).all(|(argument, variable)| {
+                        matches!(argument, Term::Var(name) if name == variable)
+                    })
+            }) {
+                return Some(solution.value.clone());
+            }
+            substitute_children(term, solutions)
+        }
+        _ => substitute_children(term, solutions),
+    }
+}
+
+fn substitute_children(term: &Term, solutions: &[Solution]) -> Option<Term> {
+    match term {
+        Term::Op(op, args) => Some(Term::Op(
+            *op,
+            args.iter()
+                .map(|argument| substitute_solutions(argument, solutions))
+                .collect::<Option<Vec<_>>>()?,
+        )),
+        Term::Call(name, args) => Some(Term::Call(
+            name.clone(),
+            args.iter()
+                .map(|argument| substitute_solutions(argument, solutions))
+                .collect::<Option<Vec<_>>>()?,
+        )),
+        _ => Some(term.clone()),
     }
 }
 

@@ -385,6 +385,27 @@ fn initialcondition_augments_equations() {
 }
 
 #[test]
+fn pdetest_substitutes_solution_and_derivatives() {
+    let valid = symbolic("pdetest(f(x,y)=x^2*y/2+_F1(y), diff(f(x,y),x)=x*y)");
+    assert_eq!(valid, "0");
+
+    let residual = symbolic("pdetest(f(x,y)=x^2, diff(f(x,y),x)=x*y)");
+    assert!(
+        residual != "0" && residual.contains("x*y"),
+        "unexpected residual: {residual}"
+    );
+
+    // Systems return a list of residuals.
+    let system = symbolic(
+        "pdetest({f(x,y)=x^2*y/2+_F1(y), g(x,y)=y}, {diff(f(x,y),x)=x*y, diff(g(x,y),y)=1})",
+    );
+    assert!(
+        system.starts_with("[") && system.contains("0"),
+        "unexpected: {system}"
+    );
+}
+
+#[test]
 fn dsolve_numeric_not_implemented() {
     // `numeric` is not implemented; the call comes back unchanged.
     // Note: `eq` inside function args gets parenthesised by the printer.
