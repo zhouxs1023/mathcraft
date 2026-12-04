@@ -279,6 +279,38 @@ fn dsolve_with_initial_condition() {
 }
 
 #[test]
+fn dsolve_second_order_direct_integration() {
+    // y'' = x  =>  y = x^3/6 + C1*x + C2
+    let result = symbolic("dsolve(diff(y(x),x,x)=x, y(x))");
+    assert!(
+        result.contains("x^3/6") && result.contains("_C1*x") && result.contains("_C2"),
+        "unexpected: {result}"
+    );
+}
+
+#[test]
+fn dsolve_second_order_constant_coefficients() {
+    // y'' - y = 0  =>  y = C1*exp(x) + C2*exp(-x)
+    let result = symbolic("dsolve(diff(y(x),x,x)-y(x)=0, y(x))");
+    assert!(
+        result.contains("_C1*exp(x)") && result.contains("_C2*exp(-x)"),
+        "unexpected: {result}"
+    );
+    // Complex roots stay in exponential form.
+    let oscillatory = symbolic("dsolve(diff(y(x),x,x)+y(x)=0, y(x))");
+    assert!(
+        oscillatory.contains("exp(I*x)") && oscillatory.contains("exp(-I*x)"),
+        "unexpected: {oscillatory}"
+    );
+    // A repeated root multiplies a linear factor.
+    let repeated = symbolic("dsolve(diff(y(x),x,x)-2*diff(y(x),x)+y(x)=0, y(x))");
+    assert!(
+        (repeated.contains("_C2*x") || repeated.contains("x*_C2")) && repeated.contains("exp(x)"),
+        "unexpected: {repeated}"
+    );
+}
+
+#[test]
 fn dsolve_numeric_not_implemented() {
     // `numeric` is not implemented; the call comes back unchanged.
     // Note: `eq` inside function args gets parenthesised by the printer.

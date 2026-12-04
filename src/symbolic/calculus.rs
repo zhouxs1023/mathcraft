@@ -1431,7 +1431,7 @@ fn dsolve(children: &[Term]) -> Option<Term> {
             for arg in args {
                 match arg {
                     Term::Call(en, eargs) if en == "eq" && eargs.len() == 2 => {
-                        if is_derivative_eq(&eargs[0]) {
+                        if is_derivative_eq(arg) {
                             main = Some(arg);
                         } else {
                             conditions.push(arg);
@@ -1460,22 +1460,83 @@ fn dsolve(children: &[Term]) -> Option<Term> {
         _ => return None,
     };
 
-    // The derivative must be `diff(dep(ind), ind)`.
+    // Put the differentiated side on the left: `x = diff(y(x), x)` is the
+    // same equation as `diff(y(x), x) = x`.
+    let (lhs, rhs) = if is_diff_call(lhs) {
+        (lhs, rhs)
+    } else if is_diff_call(rhs) {
+        (rhs, lhs)
+    } else {
+        // A second-order linear ODE written in collected form, e.g.
+        // `diff(y(x), x, x) - y(x) = 0`.
+        if !ics.is_empty() {
+            return None;
+        }
+        return second_order_constant(lhs, rhs, dep_name, ind_name);
+    };
+
+    // The derivative must be `diff(dep(ind), ind, ...)`.
     let Term::Call(_, diff_args) = lhs else {
         return None;
     };
-    let [dep_call, ind_var] = diff_args.as_slice() else {
+    let [dep_call, ind_vars @ ..] = diff_args.as_slice() else {
         return None;
     };
+    if ind_vars.is_empty() {
+        return None;
+    }
     let Term::Call(dn, di) = dep_call else {
         return None;
     };
     if dn != dep_name || di.len() != 1 {
         return None;
     }
-    let Term::Var(iv) = ind_var else { return None };
+    let Term::Var(iv) = &di[0] else { return None };
     if iv.as_str() != ind_name {
         return None;
+    }
+    for ind_var in ind_vars {
+        let Term::Var(iv) = ind_var else { return None };
+        if iv.as_str() != ind_name {
+            return None;
+        }
+    }
+
+    // Higher-order direct integration: `y^(n) = f(x)`.
+    let order = ind_vars.len();
+    if order > 1 {
+        if !ics.is_empty() {
+            return None;
+        }
+        if contains_dep_call(rhs, dep_name) {
+            // `y'' = y`, `y'' + y' + y = 0`, … — collected linear form.
+            return second_order_constant(lhs, rhs, dep_name, ind_name);
+        }
+        let mut result = rhs.clone();
+        for _ in 0..order {
+            result = integrate_wrt(&result, ind_name)?;
+        }
+        // `_C1*x^(n-1) + _C2*x^(n-2) + ... + _Cn`.
+        for i in 1..=order {
+            let power = order - i;
+            let constant = Term::Var(format!("_C{i}"));
+            let term = if power == 0 {
+                constant
+            } else {
+                Term::Op(
+                    OpKind::Mul,
+                    vec![
+                        constant,
+                        Term::Op(
+                            OpKind::Pow,
+                            vec![Term::Var(ind_name.to_owned()), Term::Num(Value::from_int(power as i128))],
+                        ),
+                    ],
+                )
+            };
+            result = Term::Op(OpKind::Add, vec![result, term]);
+        }
+        return Some(result);
     }
 
     // Solve for the general solution.
@@ -1560,19 +1621,273 @@ fn dsolve(children: &[Term]) -> Option<Term> {
     Some(result)
 }
 
-/// Whether `term` is an equation whose left side is a derivative
-/// `diff(dep(ind), ind)`.
+/// Whether `term` is a `diff(...)` call.
+fn is_diff_call(term: &Term) -> bool {
+    matches!(term, Term::Call(name, _) if name == "diff")
+}
+
+/// Whether `term` is an equation containing a derivative somewhere.
 fn is_derivative_eq(term: &Term) -> bool {
     match term {
-        Term::Call(_, args) => {
-            let [f, v] = args.as_slice() else {
-                return false;
-            };
-            // `diff(dep(ind), ind)`: first arg is a call `dep(ind)`, second
-            // is the independent variable.
-            matches!(f, Term::Call(_, _)) && matches!(v, Term::Var(_))
+        Term::Call(name, args) if name == "eq" && args.len() == 2 => {
+            contains_derivative(&args[0]) || contains_derivative(&args[1])
         }
         _ => false,
+    }
+}
+
+fn contains_derivative(term: &Term) -> bool {
+    match term {
+        Term::Call(name, args) => {
+            name == "diff" || args.iter().any(contains_derivative)
+        }
+        Term::Op(_, args) => args.iter().any(contains_derivative),
+        _ => false,
+    }
+}
+
+/// Solve a second-order linear ODE with constant coefficients and no forcing,
+/// written as `lhs = rhs` in collected form.  Returns the general solution in
+/// terms of `exp`; complex characteristic roots stay in exponential form.
+fn second_order_constant(
+    lhs: &Term,
+    rhs: &Term,
+    dep_name: &str,
+    ind_name: &str,
+) -> Option<Term> {
+    let expression = Term::Op(OpKind::Sub, vec![lhs.clone(), rhs.clone()]);
+    let mut pieces = Vec::new();
+    signed_terms(&expression, 1, &mut pieces);
+
+    let mut coefficients = [
+        Term::Num(Value::from_int(0)),
+        Term::Num(Value::from_int(0)),
+        Term::Num(Value::from_int(0)),
+    ];
+    let mut forcing = Term::Num(Value::from_int(0));
+
+    for (sign, term) in pieces {
+        let mut matched = false;
+        for order in 0..=2 {
+            if let Some(coefficient) = linear_derivative_coefficient(&term, dep_name, ind_name, order)
+            {
+                let coefficient = if sign < 0 {
+                    diff::negate(coefficient)
+                } else {
+                    coefficient
+                };
+                coefficients[order] = diff::add(vec![coefficients[order].clone(), coefficient]);
+                matched = true;
+                break;
+            }
+        }
+        if !matched {
+            if contains_dep_call(&term, dep_name) {
+                return None;
+            }
+            let term = if sign < 0 {
+                diff::negate(term)
+            } else {
+                term
+            };
+            forcing = diff::add(vec![forcing, term]);
+        }
+    }
+
+    if !is_zero_term(&forcing) {
+        return None;
+    }
+    for coefficient in &coefficients {
+        if contains_dep_call(coefficient, dep_name) || mentions(coefficient, ind_name) {
+            return None;
+        }
+    }
+    if is_zero_term(&coefficients[2]) {
+        return None;
+    }
+
+    // a*r^2 + b*r + c = 0.
+    let characteristic = Term::Call(
+        "eq".to_owned(),
+        vec![
+            Term::Op(
+                OpKind::Add,
+                vec![
+                    Term::Op(
+                        OpKind::Mul,
+                        vec![coefficients[2].clone(), square(Term::Var("r".to_owned()))],
+                    ),
+                    Term::Op(OpKind::Mul, vec![coefficients[1].clone(), Term::Var("r".to_owned())]),
+                    coefficients[0].clone(),
+                ],
+            ),
+            Term::Num(Value::from_int(0)),
+        ],
+    );
+    let solved = solve(&[characteristic, Term::Var("r".to_owned())])?;
+    let roots = match solved {
+        Term::Call(name, items) if name == "set" || name == "list" => items,
+        other => vec![other],
+    };
+    match roots.as_slice() {
+        [root] => {
+            let exponential = exponential_of(root, ind_name);
+            let linear = Term::Op(
+                OpKind::Add,
+                vec![
+                    Term::Const("_C1"),
+                    Term::Op(
+                        OpKind::Mul,
+                        vec![Term::Const("_C2"), Term::Var(ind_name.to_owned())],
+                    ),
+                ],
+            );
+            Some(Term::Op(OpKind::Mul, vec![linear, exponential]))
+        }
+        [first, second] => Some(diff::add(vec![
+            Term::Op(
+                OpKind::Mul,
+                vec![Term::Const("_C1"), exponential_of(first, ind_name)],
+            ),
+            Term::Op(
+                OpKind::Mul,
+                vec![Term::Const("_C2"), exponential_of(second, ind_name)],
+            ),
+        ])),
+        _ => None,
+    }
+}
+
+/// `term` split into signed additive pieces.
+fn signed_terms(term: &Term, sign: i32, out: &mut Vec<(i32, Term)>) {
+    match term {
+        Term::Op(OpKind::Add, args) => {
+            for argument in args {
+                signed_terms(argument, sign, out);
+            }
+        }
+        Term::Op(OpKind::Sub, args) if !args.is_empty() => {
+            for (index, argument) in args.iter().enumerate() {
+                let piece_sign = if index == 0 { sign } else { -sign };
+                signed_terms(argument, piece_sign, out);
+            }
+        }
+        Term::Op(OpKind::Neg, args) if args.len() == 1 => {
+            signed_terms(&args[0], -sign, out);
+        }
+        _ => out.push((sign, term.clone())),
+    }
+}
+
+fn square(term: Term) -> Term {
+    Term::Op(OpKind::Pow, vec![term, Term::Num(Value::from_int(2))])
+}
+
+fn exponential_of(root: &Term, ind_name: &str) -> Term {
+    if is_zero_term(root) {
+        return Term::Num(Value::from_int(1));
+    }
+    let variable = Term::Var(ind_name.to_owned());
+    let argument = match root {
+        Term::Num(value) if value.to_f64() == 1.0 => variable,
+        Term::Num(value) if value.to_f64() == -1.0 => {
+            Term::Op(OpKind::Neg, vec![variable])
+        }
+        _ => Term::Op(OpKind::Mul, vec![root.clone(), variable]),
+    };
+    Term::Call("exp".to_owned(), vec![argument])
+}
+
+/// The order of `term` when it is exactly `diff(dep(ind), ind$order)`, or
+/// `Some(0)` for `dep(ind)`.
+fn derivative_of_order(term: &Term, dep_name: &str, ind_name: &str) -> Option<usize> {
+    match term {
+        Term::Call(name, args) if name == dep_name && args.len() == 1 => {
+            matches!(&args[0], Term::Var(v) if v == ind_name).then_some(0)
+        }
+        Term::Call(name, args) if name == "diff" && args.len() >= 2 => {
+            let Term::Call(dn, di) = &args[0] else {
+                return None;
+            };
+            if dn != dep_name || di.len() != 1 {
+                return None;
+            }
+            let Term::Var(iv) = &di[0] else { return None };
+            if iv != ind_name {
+                return None;
+            }
+            let mut order = 0;
+            for variable in &args[1..] {
+                let Term::Var(v) = variable else {
+                    return None;
+                };
+                if v != ind_name {
+                    return None;
+                }
+                order += 1;
+            }
+            Some(order)
+        }
+        _ => None,
+    }
+}
+
+/// If `term` is `c * dep^(order)` for a coefficient `c` that does not mention
+/// the dependent function, return `c`.
+fn linear_derivative_coefficient(
+    term: &Term,
+    dep_name: &str,
+    ind_name: &str,
+    order: usize,
+) -> Option<Term> {
+    if derivative_of_order(term, dep_name, ind_name) == Some(order) {
+        return Some(Term::Num(Value::from_int(1)));
+    }
+    match term {
+        Term::Op(OpKind::Neg, args) if args.len() == 1 => Some(diff::negate(
+            linear_derivative_coefficient(&args[0], dep_name, ind_name, order)?,
+        )),
+        Term::Op(OpKind::Mul, factors) => {
+            let mut found = false;
+            let mut coefficient = Vec::new();
+            for factor in factors {
+                if derivative_of_order(factor, dep_name, ind_name) == Some(order) {
+                    if found {
+                        return None;
+                    }
+                    found = true;
+                } else if contains_dep_call(factor, dep_name) {
+                    return None;
+                } else {
+                    coefficient.push(factor.clone());
+                }
+            }
+            if !found {
+                return None;
+            }
+            Some(product_of(coefficient))
+        }
+        Term::Op(OpKind::Div, args) if args.len() == 2 => {
+            if derivative_of_order(&args[0], dep_name, ind_name) == Some(order)
+                && !contains_dep_call(&args[1], dep_name)
+            {
+                Some(Term::Op(
+                    OpKind::Div,
+                    vec![Term::Num(Value::from_int(1)), args[1].clone()],
+                ))
+            } else {
+                None
+            }
+        }
+        _ => None,
+    }
+}
+
+fn product_of(mut factors: Vec<Term>) -> Term {
+    match factors.len() {
+        0 => Term::Num(Value::from_int(1)),
+        1 => factors.remove(0),
+        _ => Term::Op(OpKind::Mul, factors),
     }
 }
 
@@ -1708,6 +2023,16 @@ fn integrate_wrt(expr: &Term, var: &str) -> Option<Term> {
         Term::Op(OpKind::Neg, args) => {
             let [arg] = args.as_slice() else { return None };
             Some(crate::symbolic::diff::negate(integrate_wrt(arg, var)?))
+        }
+        Term::Op(OpKind::Div, args) if args.len() == 2 => {
+            // A constant denominator pulls out of the integral.
+            if mentions(&args[1], var) {
+                return None;
+            }
+            Some(Term::Op(
+                OpKind::Div,
+                vec![integrate_wrt(&args[0], var)?, args[1].clone()],
+            ))
         }
         Term::Op(OpKind::Mul, args) => {
             // Split into constant factor (no var) and var-dependent part.
