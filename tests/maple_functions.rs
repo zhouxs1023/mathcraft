@@ -521,6 +521,22 @@ fn intfactor_handles_linear_and_separable_odes() {
 }
 
 #[test]
+fn reduce_order_uses_a_known_solution() {
+    let reduced = symbolic(
+        "reduceOrder(diff(y(x),x,x)-diff(y(x),x)-2*y(x)=0, y(x)=exp(-x))",
+    );
+    assert!(
+        reduced.contains("diff(_v(x), x)") && reduced.contains("3*_v(x)"),
+        "unexpected: {reduced}"
+    );
+    // Alias used by Maple's DEtools package.
+    let alias = symbolic(
+        "reduce_order(diff(y(x),x,x)-diff(y(x),x)-2*y(x)=0, y(x)=exp(-x))",
+    );
+    assert_eq!(alias, reduced);
+}
+
+#[test]
 fn dsolve_numeric_not_implemented() {
     // `numeric` is not implemented; the call comes back unchanged.
     // Note: `eq` inside function args gets parenthesised by the printer.

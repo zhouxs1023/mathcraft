@@ -64,6 +64,9 @@ pub fn command(name: &str, children: &[Term]) -> Option<Term> {
         "odeadvisor" => crate::symbolic::odetools::command("odeadvisor", children),
         "symgen" => crate::symbolic::odetools::command("symgen", children),
         "intfactor" => crate::symbolic::odetools::command("intfactor", children),
+        "reduceOrder" | "reduce_order" => {
+            crate::symbolic::odetools::command("reduceOrder", children)
+        }
         "rsolve" => rsolve(children),
         "isolve" => isolve(children),
         "msolve" => msolve(children),

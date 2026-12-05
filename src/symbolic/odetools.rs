@@ -27,6 +27,7 @@ pub fn command(name: &str, children: &[Term]) -> Option<Term> {
         "odeadvisor" => odeadvisor(children),
         "symgen" => symgen(children),
         "intfactor" => intfactor(children),
+        "reduceOrder" | "reduce_order" => reduce_order(children),
         _ => None,
     }
 }
@@ -972,6 +973,57 @@ fn intfactor(children: &[Term]) -> Option<Term> {
         int(1),
         mul(vec![factor, derivative_coefficient]),
     )))
+}
+
+// ---------------------------------------------------------------------------
+// reduceOrder
+// ---------------------------------------------------------------------------
+
+/// `reduceOrder(ODE, y(x)=known)` — reduce a second-order linear ODE by one
+/// order using a known solution.  With `y = known * v` and `v' = _v`, the
+/// returned equation is the first-order ODE satisfied by `_v(x)`.
+fn reduce_order(children: &[Term]) -> Option<Term> {
+    let [ode, solution] = children else {
+        return None;
+    };
+    let (function, variable) = ode_function_variable(ode, None)?;
+    let (lhs, rhs) = equation_sides(ode);
+    let expression = sub(lhs, rhs);
+    if ode_order(&expression, &function, &variable)? != 2 {
+        return None;
+    }
+    let (coefficients, _forcing) = linear_ode_coefficients(&expression, &function, &variable)?;
+    if coefficients.len() != 3 || is_zero(&coefficients[2]) {
+        return None;
+    }
+    let leading = coefficients[2].clone();
+    let damping = div(coefficients[1].clone(), leading);
+
+    let (solution_lhs, solution_rhs) = equation_sides(solution);
+    let (solution_function, solution_variables) = dependent_function(&solution_lhs)?;
+    if solution_function != function
+        || solution_variables.len() != 1
+        || solution_variables[0] != variable
+    {
+        return None;
+    }
+    let known = solution_rhs;
+    let known_derivative = derivative(&known, &variable)?;
+
+    let coefficient = add(vec![
+        div(mul(vec![int(2), known_derivative]), known),
+        damping,
+    ]);
+    let reduced_unknown = Term::Call("_v".to_owned(), vec![symbol(variable.clone())]);
+    let reduced_derivative = Term::Call(
+        "diff".to_owned(),
+        vec![reduced_unknown.clone(), symbol(variable.clone())],
+    );
+    let reduced_left = tidy(&add(vec![
+        reduced_derivative,
+        mul(vec![coefficient, reduced_unknown]),
+    ]));
+    Some(equation(reduced_left, int(0)))
 }
 
 // ---------------------------------------------------------------------------
