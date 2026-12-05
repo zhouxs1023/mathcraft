@@ -25,6 +25,7 @@ pub fn command(name: &str, children: &[Term]) -> Option<Term> {
         "dchange" => dchange(children),
         "separability" => separability(children),
         "odeadvisor" => odeadvisor(children),
+        "symgen" => symgen(children),
         _ => None,
     }
 }
@@ -771,6 +772,108 @@ fn odeadvisor(children: &[Term]) -> Option<Term> {
     }
 
     Some(list(labels))
+}
+
+// ---------------------------------------------------------------------------
+// symgen
+// ---------------------------------------------------------------------------
+
+/// Split `p(x)*y + q(x)` into `(p, q)`, or return `None` when the unknown
+/// occurs nonlinearly.
+fn split_affine_in_function(
+    term: &Term,
+    function: &str,
+    variable: &str,
+) -> Option<(Term, Term)> {
+    let mut pieces = Vec::new();
+    signed_terms(term, 1, &mut pieces);
+    let mut dependent = Vec::new();
+    let mut independent = Vec::new();
+    for (sign, piece) in pieces {
+        if contains_dependent(&piece, function) {
+            let (order, coefficient) = linear_term(&piece, function, variable)?;
+            if order != 0 {
+                return None;
+            }
+            dependent.push(sign_term(sign, coefficient));
+        } else {
+            independent.push(sign_term(sign, piece));
+        }
+    }
+    Some((add(dependent), add(independent)))
+}
+
+/// `symgen(ODE, y(x))` — return a list of infinitesimal pairs `[xi, eta]`
+/// admitted by an ODE in a supported family.
+fn symgen(children: &[Term]) -> Option<Term> {
+    let (ode, dependency) = match children {
+        [ode] => (ode, None),
+        [ode, dependency] => (ode, Some(dependency)),
+        _ => return None,
+    };
+    let (function, variable) = ode_function_variable(ode, dependency)?;
+    let (lhs, rhs) = equation_sides(ode);
+    let expression = sub(lhs, rhs);
+    let order = ode_order(&expression, &function, &variable)?;
+    if order == 0 {
+        return None;
+    }
+
+    let mut generators = Vec::new();
+    if order == 1 {
+        // An autonomous equation is invariant under translations in x.
+        if !mentions_independent(&expression, &function, &variable) {
+            generators.push(list(vec![int(1), int(0)]));
+        }
+        if let Some((coefficients, forcing)) =
+            linear_ode_coefficients(&expression, &function, &variable)
+        {
+            if coefficients.len() >= 2 && !is_zero(&coefficients[1]) {
+                let unknown = dep_call(&function, &[variable.clone()]);
+                let numerator = add(vec![
+                    mul(vec![coefficients[0].clone(), unknown.clone()]),
+                    forcing.clone(),
+                ]);
+                let slope =
+                    clear_markers(&tidy(&div(negate(numerator), coefficients[1].clone())));
+                if !contains_dependent(&slope, &function) {
+                    // y' = f(x): translation in y.
+                    generators.push(list(vec![int(0), int(1)]));
+                } else if let Some((_, constant)) =
+                    split_affine_in_function(&slope, &function, &variable)
+                {
+                    // Homogeneous linear: scaling in y.
+                    if is_zero(&constant) {
+                        generators.push(list(vec![int(0), unknown]));
+                    }
+                }
+            }
+        }
+    } else if let Some((coefficients, forcing)) =
+        linear_ode_coefficients(&expression, &function, &variable)
+    {
+        let leading = coefficients.last()?;
+        if !is_zero(leading) && is_zero(&forcing) {
+            // Scaling in y for any linear homogeneous equation.
+            generators.push(list(vec![
+                int(0),
+                dep_call(&function, &[variable.clone()]),
+            ]));
+            // Missing y: translation in y.
+            if coefficients.first().is_none_or(is_zero) {
+                generators.push(list(vec![int(0), int(1)]));
+            }
+            // Constant coefficients: translation in x.
+            if coefficients
+                .iter()
+                .all(|coefficient| !mentions(coefficient, &variable))
+            {
+                generators.push(list(vec![int(1), int(0)]));
+            }
+        }
+    }
+
+    Some(list(generators))
 }
 
 // ---------------------------------------------------------------------------

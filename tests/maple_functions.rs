@@ -482,6 +482,28 @@ fn odeadvisor_classifies_supported_ode_families() {
 }
 
 #[test]
+fn symgen_returns_supported_infinitesimals() {
+    let linear = symbolic("symgen(diff(y(x),x)=y(x), y(x))");
+    assert!(
+        linear.contains("[1, 0]") && linear.contains("[0, y(x)]"),
+        "unexpected: {linear}"
+    );
+    assert_eq!(
+        symbolic("symgen(diff(y(x),x)=x, y(x))"),
+        "[[0, 1]]"
+    );
+    assert_eq!(
+        symbolic("symgen(diff(y(x),x)=x*y(x), y(x))"),
+        "[[0, y(x)]]"
+    );
+    let second_order = symbolic("symgen(diff(y(x),x,x)+y(x)=0, y(x))");
+    assert!(
+        second_order.contains("[1, 0]") && second_order.contains("[0, y(x)]"),
+        "unexpected: {second_order}"
+    );
+}
+
+#[test]
 fn dsolve_numeric_not_implemented() {
     // `numeric` is not implemented; the call comes back unchanged.
     // Note: `eq` inside function args gets parenthesised by the printer.
