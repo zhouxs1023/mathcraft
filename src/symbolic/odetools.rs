@@ -30,6 +30,7 @@ pub fn command(name: &str, children: &[Term]) -> Option<Term> {
         "reduceOrder" | "reduce_order" => reduce_order(children),
         "ODEInvariants" => ode_invariants(children),
         "ConservedCurrents" => conserved_currents(children),
+        "ConservedCurrentTest" => conserved_current_test(children),
         _ => None,
     }
 }

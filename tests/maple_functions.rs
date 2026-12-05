@@ -550,6 +550,18 @@ fn conserved_currents_constant_transport() {
 }
 
 #[test]
+fn conserved_current_test_checks_divergence() {
+    assert_eq!(
+        symbolic("ConservedCurrentTest([u(x,y), u(x,y)], diff(u(x,y),x)+diff(u(x,y),y)=0, u(x,y))"),
+        "0"
+    );
+    let residual = symbolic(
+        "ConservedCurrentTest([u(x,y), -u(x,y)], diff(u(x,y),x)+diff(u(x,y),y)=0, u(x,y))",
+    );
+    assert_ne!(residual, "0");
+}
+
+#[test]
 fn dsolve_numeric_not_implemented() {
     // `numeric` is not implemented; the call comes back unchanged.
     // Note: `eq` inside function args gets parenthesised by the printer.
