@@ -537,6 +537,11 @@ fn reduce_order_uses_a_known_solution() {
 }
 
 #[test]
+fn odeinvariants_computes_third_order_linear_invariant() {
+    assert_eq!(symbolic("ODEInvariants(diff(y(x),x,x,x)=y(x), y(x))"), "[2]");
+}
+
+#[test]
 fn dsolve_numeric_not_implemented() {
     // `numeric` is not implemented; the call comes back unchanged.
     // Note: `eq` inside function args gets parenthesised by the printer.

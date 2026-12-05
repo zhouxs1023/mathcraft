@@ -28,6 +28,7 @@ pub fn command(name: &str, children: &[Term]) -> Option<Term> {
         "symgen" => symgen(children),
         "intfactor" => intfactor(children),
         "reduceOrder" | "reduce_order" => reduce_order(children),
+        "ODEInvariants" => ode_invariants(children),
         _ => None,
     }
 }
@@ -1025,6 +1026,53 @@ fn reduce_order(children: &[Term]) -> Option<Term> {
     ]));
     Some(equation(reduced_left, int(0)))
 }
+
+// ---------------------------------------------------------------------------
+// ODEInvariants
+// ---------------------------------------------------------------------------
+
+/// `ODEInvariants(ODE, y(x))` — the relative invariant (Wilczynski/Laguerre
+/// form) of a third-order linear ODE.
+///
+/// For `y''' = c2 y'' + c1 y' + c0 y` the invariant is
+/// `2 c0 + (2/3) c1 c2 + (4/27) c2^3 + c2''/3 - c1' - (2/3) c2' c2`.
+fn ode_invariants(children: &[Term]) -> Option<Term> {
+    let (ode, dependency) = match children {
+        [ode] => (ode, None),
+        [ode, dependency] => (ode, Some(dependency)),
+        _ => return None,
+    };
+    let (function, variable) = ode_function_variable(ode, dependency)?;
+    let (lhs, rhs) = equation_sides(ode);
+    let expression = sub(lhs, rhs);
+    if ode_order(&expression, &function, &variable)? != 3 {
+        return None;
+    }
+    let (coefficients, _forcing) = linear_ode_coefficients(&expression, &function, &variable)?;
+    if coefficients.len() != 4 || is_zero(&coefficients[3]) {
+        return None;
+    }
+    let leading = coefficients[3].clone();
+    let c2 = negate(div(coefficients[2].clone(), leading.clone()));
+    let c1 = negate(div(coefficients[1].clone(), leading.clone()));
+    let c0 = negate(div(coefficients[0].clone(), leading));
+
+    let c1_prime = derivative(&c1, &variable)?;
+    let c2_prime = derivative(&c2, &variable)?;
+    let c2_second = derivative(&c2_prime, &variable)?;
+    let c2_cubed = Term::Op(OpKind::Pow, vec![c2.clone(), int(3)]);
+
+    let invariant = add(vec![
+        mul(vec![int(2), c0]),
+        div(mul(vec![int(2), c1, c2.clone()]), int(3)),
+        div(mul(vec![int(4), c2_cubed]), int(27)),
+        div(c2_second, int(3)),
+        negate(c1_prime),
+        negate(div(mul(vec![int(2), c2_prime, c2]), int(3))),
+    ]);
+    Some(list(vec![tidy(&invariant)]))
+}
+
 
 // ---------------------------------------------------------------------------
 // pdsolve

@@ -67,6 +67,7 @@ pub fn command(name: &str, children: &[Term]) -> Option<Term> {
         "reduceOrder" | "reduce_order" => {
             crate::symbolic::odetools::command("reduceOrder", children)
         }
+        "ODEInvariants" => crate::symbolic::odetools::command("ODEInvariants", children),
         "rsolve" => rsolve(children),
         "isolve" => isolve(children),
         "msolve" => msolve(children),
