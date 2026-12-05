@@ -135,6 +135,7 @@ Anything exported only from `src/symbolic/mod.rs` and not referenced by those th
 | `ODEInvariants` | ⚠️ | Third-order linear Wilczynski relative invariant, returned as a one-element list; for `y''' = c2*y'' + c1*y' + c0*y` it returns `[2*c0 + (2/3)*c1*c2 + (4/27)*c2^3 + c2''/3 - c1' - (2/3)*c2'*c2]` | Only third-order linear ODEs in normal form; nonlinear equations, fourth and higher orders, and the remaining relative invariants stay unevaluated |
 | `ConservedCurrents` | ⚠️ | Returns a current `[[a1*f, ..., an*f]]` for constant-coefficient transport PDEs `a1*f_x1 + ... + an*f_xn = 0` | No general PDE systems, variable coefficients, higher-order conservation laws, arbitrary-function families, or `order`/`split` options; unsupported inputs stay unevaluated |
 | `ConservedCurrentTest` | ⚠️ | Computes the divergence of a current and returns `0` when it vanishes or matches a PDE residual, otherwise returns the residual | No reduction modulo differential consequences, no arbitrary-function currents, and unsupported call shapes stay unevaluated |
+| `DEplot` | ⚠️ | Validates a differential expression, dependent variable, and range and returns an inert `PLOT(DEplot_data(...))` descriptor; initial conditions and options are preserved as arguments | The text calculator does not render graphics; no numerical integration, direction fields, or Maple plot options are interpreted |
 
 ### 1.4 Number theory
 

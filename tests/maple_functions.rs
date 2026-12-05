@@ -562,6 +562,13 @@ fn conserved_current_test_checks_divergence() {
 }
 
 #[test]
+fn deplot_returns_inert_plot_descriptor() {
+    let plot = symbolic("DEplot(diff(y(x),x)=x*y(x), y(x), x=0..1)");
+    assert!(plot.starts_with("PLOT("), "unexpected: {plot}");
+    assert!(plot.contains("DEplot_data"), "unexpected: {plot}");
+}
+
+#[test]
 fn dsolve_numeric_not_implemented() {
     // `numeric` is not implemented; the call comes back unchanged.
     // Note: `eq` inside function args gets parenthesised by the printer.

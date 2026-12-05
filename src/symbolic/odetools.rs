@@ -31,6 +31,7 @@ pub fn command(name: &str, children: &[Term]) -> Option<Term> {
         "ODEInvariants" => ode_invariants(children),
         "ConservedCurrents" => conserved_currents(children),
         "ConservedCurrentTest" => conserved_current_test(children),
+        "DEplot" => deplot(children),
         _ => None,
     }
 }
@@ -1177,6 +1178,51 @@ fn conserved_current_test(children: &[Term]) -> Option<Term> {
         }
     }
     Some(divergence)
+}
+
+// ---------------------------------------------------------------------------
+// Plotting commands
+// ---------------------------------------------------------------------------
+
+/// Whether `term` contains a derivative call anywhere.
+fn contains_diff_call(term: &Term) -> bool {
+    match term {
+        Term::Call(name, args) => name == "diff" || args.iter().any(contains_diff_call),
+        Term::Op(_, args) => args.iter().any(contains_diff_call),
+        _ => false,
+    }
+}
+
+/// Whether `term` contains a range `a..b` anywhere.
+fn contains_range(term: &Term) -> bool {
+    match term {
+        Term::Call(name, args) if name == ".." && args.len() == 2 => true,
+        Term::Call(_, args) | Term::Op(_, args) => args.iter().any(contains_range),
+        _ => false,
+    }
+}
+
+/// Build an inert `PLOT(...)` descriptor.  The calculator is text-only, so the
+/// command validates the plotting call and keeps its arguments inside a plot
+/// structure instead of trying to render anything.
+fn plot_structure(name: &str, children: &[Term], minimum: usize) -> Option<Term> {
+    if children.len() < minimum {
+        return None;
+    }
+    if !contains_diff_call(&children[0]) {
+        return None;
+    }
+    if !children.iter().any(contains_range) {
+        return None;
+    }
+    Some(Term::Call(
+        "PLOT".to_owned(),
+        vec![Term::Call(format!("{name}_data"), children.to_vec())],
+    ))
+}
+
+fn deplot(children: &[Term]) -> Option<Term> {
+    plot_structure("DEplot", children, 3)
 }
 
 // ---------------------------------------------------------------------------
