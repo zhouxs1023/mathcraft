@@ -11,7 +11,7 @@
 
 use crate::dag::symbol::OpKind;
 use crate::symbolic::calculus::integrate_wrt;
-use crate::symbolic::diff::mentions;
+use crate::symbolic::diff::{derivative, mentions};
 use crate::symbolic::pipeline::{Term, collapse};
 use crate::symbolic::value::Value;
 
@@ -24,6 +24,7 @@ pub fn command(name: &str, children: &[Term]) -> Option<Term> {
         "pdetest" => pdetest(children),
         "dchange" => dchange(children),
         "separability" => separability(children),
+        "odeadvisor" => odeadvisor(children),
         _ => None,
     }
 }
@@ -132,6 +133,20 @@ fn tidy(term: &Term) -> Term {
     let expanded = crate::symbolic::expand::expand(term);
     let normalized = crate::symbolic::normal::normal(&expanded);
     crate::symbolic::identity::simplify(&normalized)
+}
+
+/// Remove `expand`/`collect` markers at every level.  `tidy` can leave a
+/// marker around the argument of an unknown, e.g. `y(expand(x))`, which hides
+/// the variable from the ODE shape checks.
+fn clear_markers(term: &Term) -> Term {
+    let stripped = crate::symbolic::expand::strip_markers(term.clone());
+    match stripped {
+        Term::Op(op, args) => Term::Op(op, args.iter().map(clear_markers).collect()),
+        Term::Call(name, args) => {
+            Term::Call(name, args.iter().map(clear_markers).collect())
+        }
+        other => other,
+    }
 }
 
 fn is_zero(term: &Term) -> bool {
@@ -275,6 +290,487 @@ fn arbitrary_function(order: usize, variables: &[String], index: usize) -> Term 
         }
     }
     Term::Call(format!("_F{order}"), arguments)
+}
+
+// ---------------------------------------------------------------------------
+// Shared ODE shape helpers
+// ---------------------------------------------------------------------------
+
+/// Read an ODE together with its optional dependent-function argument.
+fn ode_function_variable(
+    ode: &Term,
+    dependency: Option<&Term>,
+) -> Option<(String, String)> {
+    if let Some(dependency) = dependency {
+        let (function, variables) = dependent_function(dependency)?;
+        if variables.len() != 1 {
+            return None;
+        }
+        return Some((function, variables[0].clone()));
+    }
+    ode_function_and_variable(ode)
+}
+
+/// Find a derivative of a single-variable unknown, `diff(y(x), x, ...)`, and
+/// return its function name and independent variable.
+fn ode_function_and_variable(term: &Term) -> Option<(String, String)> {
+    match term {
+        Term::Call(name, args) if name == "diff" && args.len() >= 2 => {
+            if let Term::Call(dep, dep_args) = &args[0] {
+                if dep_args.len() == 1 {
+                    if let Term::Var(variable) = &dep_args[0] {
+                        if args[1..]
+                            .iter()
+                            .all(|argument| matches!(argument, Term::Var(name) if name.as_str() == variable))
+                        {
+                            return Some((dep.clone(), variable.clone()));
+                        }
+                    }
+                }
+            }
+            args.iter().find_map(ode_function_and_variable)
+        }
+        Term::Call(_, args) | Term::Op(_, args) => {
+            args.iter().find_map(ode_function_and_variable)
+        }
+        _ => None,
+    }
+}
+
+/// If `term` is `y^(k)(x)` (or the bare `y(x)` when `k = 0`), return `k`.
+fn derivative_order_of_call(term: &Term, function: &str, variable: &str) -> Option<usize> {
+    match term {
+        Term::Call(name, args) if name == "diff" && args.len() >= 2 => {
+            let Term::Call(dep, dep_args) = &args[0] else {
+                return None;
+            };
+            if dep != function || dep_args.len() != 1 {
+                return None;
+            }
+            let Term::Var(actual) = &dep_args[0] else {
+                return None;
+            };
+            if actual.as_str() != variable
+                || !args[1..]
+                    .iter()
+                    .all(|argument| matches!(argument, Term::Var(name) if name.as_str() == variable))
+            {
+                return None;
+            }
+            Some(args.len() - 1)
+        }
+        Term::Call(name, args) if name == function && args.len() == 1 => {
+            matches!(&args[0], Term::Var(actual) if actual.as_str() == variable).then_some(0)
+        }
+        _ => None,
+    }
+}
+
+/// Highest derivative order of `function` appearing anywhere in `term`.
+fn ode_order(term: &Term, function: &str, variable: &str) -> Option<usize> {
+    match term {
+        Term::Call(name, args) if name == "diff" => {
+            if let Some(order) = derivative_order_of_call(term, function, variable) {
+                return Some(order);
+            }
+            args.iter()
+                .filter_map(|argument| ode_order(argument, function, variable))
+                .max()
+        }
+        Term::Call(_, args) | Term::Op(_, args) => args
+            .iter()
+            .filter_map(|argument| ode_order(argument, function, variable))
+            .max(),
+        _ => None,
+    }
+}
+
+/// Whether the independent variable appears explicitly, ignoring the argument
+/// of the unknown and the differentiation variables.  This is what makes
+/// `y'(x) = y(x)` count as autonomous even though the symbol `x` is present.
+fn mentions_independent(term: &Term, function: &str, variable: &str) -> bool {
+    match term {
+        Term::Call(name, args) if name == "diff" && !args.is_empty() => {
+            let derivative_of_unknown = matches!(&args[0], Term::Call(dep, _) if dep == function)
+                && args[1..]
+                    .iter()
+                    .all(|argument| matches!(argument, Term::Var(name) if name.as_str() == variable));
+            if derivative_of_unknown {
+                false
+            } else {
+                args.iter()
+                    .any(|argument| mentions_independent(argument, function, variable))
+            }
+        }
+        Term::Call(name, args) if name == function && args.len() == 1 => match &args[0] {
+            Term::Var(actual) => actual.as_str() != variable,
+            other => mentions_independent(other, function, variable),
+        },
+        Term::Var(name) => name.as_str() == variable,
+        Term::Call(_, args) | Term::Op(_, args) => args
+            .iter()
+            .any(|argument| mentions_independent(argument, function, variable)),
+        _ => false,
+    }
+}
+
+/// Whether `function` or a derivative of order below `order` appears.
+fn mentions_dependent_below(
+    term: &Term,
+    function: &str,
+    variable: &str,
+    order: usize,
+) -> bool {
+    match term {
+        Term::Call(name, args) if name == "diff" => {
+            if let Some(found) = derivative_order_of_call(term, function, variable) {
+                return found < order;
+            }
+            args.iter()
+                .any(|argument| mentions_dependent_below(argument, function, variable, order))
+        }
+        Term::Call(name, args) if name == function && args.len() == 1 => {
+            order > 0 && matches!(&args[0], Term::Var(actual) if actual.as_str() == variable)
+        }
+        Term::Call(_, args) | Term::Op(_, args) => args
+            .iter()
+            .any(|argument| mentions_dependent_below(argument, function, variable, order)),
+        _ => false,
+    }
+}
+
+/// Split a term into `(derivative order, coefficient)` when it is linear in the
+/// unknown, or into `(0, term)` when it does not mention the unknown at all.
+fn linear_term(term: &Term, function: &str, variable: &str) -> Option<(usize, Term)> {
+    if let Some(order) = derivative_order_of_call(term, function, variable) {
+        return Some((order, int(1)));
+    }
+    match term {
+        Term::Op(OpKind::Mul, factors) => {
+            let mut order = None;
+            let mut coefficient = Vec::new();
+            for factor in factors {
+                if contains_dependent(factor, function) {
+                    if order.is_some() {
+                        return None;
+                    }
+                    order = Some(derivative_order_of_call(factor, function, variable)?);
+                } else {
+                    coefficient.push(factor.clone());
+                }
+            }
+            Some((order?, mul(coefficient)))
+        }
+        Term::Op(OpKind::Div, args) if args.len() == 2 => {
+            if contains_dependent(&args[1], function) {
+                return None;
+            }
+            let (order, coefficient) = linear_term(&args[0], function, variable)?;
+            Some((order, div(coefficient, args[1].clone())))
+        }
+        Term::Op(OpKind::Neg, args) if args.len() == 1 => {
+            let (order, coefficient) = linear_term(&args[0], function, variable)?;
+            Some((order, negate(coefficient)))
+        }
+        _ if !contains_dependent(term, function) => Some((0, term.clone())),
+        _ => None,
+    }
+}
+
+/// Coefficients `c_0, ..., c_n` and the forcing `g` of
+/// `c_n y^(n) + ... + c_0 y + g = 0`, with every `c_k` and `g` free of the
+/// unknown.  Returns `None` as soon as a nonlinear occurrence of the unknown is
+/// found.
+fn linear_ode_coefficients(
+    expression: &Term,
+    function: &str,
+    variable: &str,
+) -> Option<(Vec<Term>, Term)> {
+    let mut pieces = Vec::new();
+    signed_terms(expression, 1, &mut pieces);
+
+    let mut coefficients: Vec<Term> = Vec::new();
+    let mut forcing = Vec::new();
+    for (sign, piece) in pieces {
+        if !contains_dependent(&piece, function) {
+            forcing.push(sign_term(sign, piece));
+            continue;
+        }
+        let (order, coefficient) = linear_term(&piece, function, variable)?;
+        let coefficient = sign_term(sign, coefficient);
+        if coefficients.len() <= order {
+            coefficients.resize(order + 1, int(0));
+        }
+        coefficients[order] = add(vec![coefficients[order].clone(), coefficient]);
+    }
+
+    while coefficients.len() > 1 && is_zero(coefficients.last()?) {
+        coefficients.pop();
+    }
+    if coefficients.is_empty() || is_zero(coefficients.last()?) {
+        return None;
+    }
+    Some((coefficients, add(forcing)))
+}
+
+/// Degree of `term` as a polynomial in the unknown; `None` for nonlinear
+/// constructs such as `sin(y)` or negative powers.
+fn term_degree(term: &Term, function: &str, variable: &str) -> Option<usize> {
+    if !contains_dependent(term, function) {
+        return Some(0);
+    }
+    if let Some(order) = derivative_order_of_call(term, function, variable) {
+        return if order == 0 { Some(1) } else { None };
+    }
+    match term {
+        Term::Op(OpKind::Pow, args) if args.len() == 2 => {
+            let base = args.first()?;
+            let exponent = args.get(1)?;
+            if derivative_order_of_call(base, function, variable)? != 0 {
+                return None;
+            }
+            if let Term::Num(Value::Exact(rational)) = exponent {
+                if rational.den == 1 && rational.num >= 0 {
+                    return Some(rational.num as usize);
+                }
+            }
+            None
+        }
+        Term::Op(OpKind::Mul, factors) => {
+            let mut total = 0;
+            for factor in factors {
+                total += term_degree(factor, function, variable)?;
+            }
+            Some(total)
+        }
+        Term::Op(OpKind::Div, args) if args.len() == 2 => {
+            if contains_dependent(args.get(1)?, function) {
+                return None;
+            }
+            term_degree(args.first()?, function, variable)
+        }
+        Term::Op(OpKind::Neg, args) if args.len() == 1 => {
+            term_degree(args.first()?, function, variable)
+        }
+        _ => None,
+    }
+}
+
+/// Highest polynomial degree in the unknown after expanding `term`.
+fn degree_in_function(term: &Term, function: &str, variable: &str) -> Option<usize> {
+    let expanded = clear_markers(&crate::symbolic::expand::expand(term));
+    let mut pieces = Vec::new();
+    signed_terms(&expanded, 1, &mut pieces);
+    let mut degree = 0;
+    for (_, piece) in pieces {
+        degree = degree.max(term_degree(&piece, function, variable)?);
+    }
+    Some(degree)
+}
+
+/// Split `term` into multiplicative factors, turning `a/b` into `a * (1/b)`.
+fn flatten_multiplicative(term: &Term, out: &mut Vec<Term>) {
+    match term {
+        Term::Op(OpKind::Mul, factors) => {
+            for factor in factors {
+                flatten_multiplicative(factor, out);
+            }
+        }
+        Term::Op(OpKind::Div, args) if args.len() == 2 => {
+            flatten_multiplicative(&args[0], out);
+            let mut denominator = Vec::new();
+            flatten_multiplicative(&args[1], &mut denominator);
+            for factor in denominator {
+                out.push(div(int(1), factor));
+            }
+        }
+        Term::Op(OpKind::Neg, args) if args.len() == 1 => {
+            out.push(int(-1));
+            flatten_multiplicative(&args[0], out);
+        }
+        _ => out.push(term.clone()),
+    }
+}
+
+/// If `term = f(x) * g(y)`, return `g(y)`.  A factor that mixes the independent
+/// variable with the unknown stops the search.
+fn separable_function_factor(term: &Term, function: &str, variable: &str) -> Option<Term> {
+    let factored = crate::symbolic::factor::factor(term);
+    let mut factors = Vec::new();
+    flatten_multiplicative(&factored, &mut factors);
+
+    let mut dependent = Vec::new();
+    for factor in factors {
+        if contains_dependent(&factor, function) {
+            if mentions_independent(&factor, function, variable) {
+                return None;
+            }
+            dependent.push(factor);
+        }
+    }
+    if dependent.is_empty() {
+        None
+    } else {
+        Some(mul(dependent))
+    }
+}
+
+/// Replace `y(x)` by a plain symbol so ordinary partial differentiation can be
+/// used for exactness tests.  A derivative of the unknown aborts the rewrite.
+fn dependent_as_variable(term: &Term, function: &str, variable: &str) -> Option<Term> {
+    match term {
+        Term::Call(name, args) if name == function && args.len() == 1 => {
+            if matches!(&args[0], Term::Var(actual) if actual.as_str() == variable) {
+                Some(symbol("_ode_y"))
+            } else {
+                Some(Term::Call(
+                    name.clone(),
+                    args.iter()
+                        .map(|argument| dependent_as_variable(argument, function, variable))
+                        .collect::<Option<Vec<_>>>()?,
+                ))
+            }
+        }
+        Term::Call(name, args) if name == "diff" => {
+            if matches!(&args[0], Term::Call(dep, _) if dep == function) {
+                None
+            } else {
+                Some(Term::Call(
+                    name.clone(),
+                    args.iter()
+                        .map(|argument| dependent_as_variable(argument, function, variable))
+                        .collect::<Option<Vec<_>>>()?,
+                ))
+            }
+        }
+        Term::Call(name, args) => Some(Term::Call(
+            name.clone(),
+            args.iter()
+                .map(|argument| dependent_as_variable(argument, function, variable))
+                .collect::<Option<Vec<_>>>()?,
+        )),
+        Term::Op(op, args) => Some(Term::Op(
+            *op,
+            args.iter()
+                .map(|argument| dependent_as_variable(argument, function, variable))
+                .collect::<Option<Vec<_>>>()?,
+        )),
+        _ => Some(term.clone()),
+    }
+}
+
+/// Exactness of `m(x, y) + n(x, y) y' = 0`.
+fn is_exact_ode(m: &Term, n: &Term, function: &str, variable: &str) -> Option<bool> {
+    let m = dependent_as_variable(m, function, variable)?;
+    let n = dependent_as_variable(n, function, variable)?;
+    let m_y = derivative(&m, "_ode_y")?;
+    let n_x = derivative(&n, variable)?;
+    Some(is_zero(&tidy(&sub(m_y, n_x))))
+}
+
+// ---------------------------------------------------------------------------
+// odeadvisor
+// ---------------------------------------------------------------------------
+
+/// `odeadvisor(ODE, y(x))` — classify an ODE into the supported textbook
+/// families and return a list of type labels.
+fn odeadvisor(children: &[Term]) -> Option<Term> {
+    let (ode, dependency) = match children {
+        [ode] => (ode, None),
+        [ode, dependency] => (ode, Some(dependency)),
+        _ => return None,
+    };
+    let (function, variable) = ode_function_variable(ode, dependency)?;
+    let (lhs, rhs) = equation_sides(ode);
+    let expression = sub(lhs, rhs);
+    let order = ode_order(&expression, &function, &variable)?;
+    if order == 0 {
+        return None;
+    }
+
+    let mut labels = Vec::new();
+    labels.push(symbol(match order {
+        1 => "_1st_order",
+        2 => "_2nd_order",
+        3 => "_3rd_order",
+        _ => "_high_order",
+    }));
+
+    let linear = linear_ode_coefficients(&expression, &function, &variable);
+
+    if order == 1 {
+        if let Some((coefficients, forcing)) = &linear {
+            if coefficients.len() >= 2 && !is_zero(&coefficients[1]) {
+                let unknown = dep_call(&function, &[variable.clone()]);
+                let numerator = add(vec![
+                    mul(vec![coefficients[0].clone(), unknown]),
+                    forcing.clone(),
+                ]);
+                let rhs = clear_markers(&tidy(&div(
+                    negate(numerator),
+                    coefficients[1].clone(),
+                )));
+
+                let m = add(vec![
+                    mul(vec![coefficients[0].clone(), dep_call(&function, &[variable.clone()])]),
+                    forcing.clone(),
+                ]);
+                if contains_dependent(&rhs, &function)
+                    && is_exact_ode(&m, &coefficients[1], &function, &variable).unwrap_or(false)
+                {
+                    labels.push(symbol("_exact"));
+                }
+
+                if !contains_dependent(&rhs, &function) {
+                    labels.push(symbol("_quadrature"));
+                } else {
+                    if separable_function_factor(&rhs, &function, &variable).is_some() {
+                        labels.push(symbol("_separable"));
+                    }
+                    if let Some(degree) = degree_in_function(&rhs, &function, &variable) {
+                        match degree {
+                            1 => labels.push(symbol("_linear")),
+                            2 => labels.push(symbol("_Riccati")),
+                            3 => labels.push(symbol("_Abel")),
+                            _ => {}
+                        }
+                    }
+                }
+            }
+        }
+        return Some(list(labels));
+    }
+
+    if let Some((coefficients, forcing)) = &linear {
+        labels.push(symbol("_linear"));
+        if coefficients
+            .iter()
+            .all(|coefficient| !mentions(coefficient, &variable))
+            && !mentions(forcing, &variable)
+        {
+            labels.push(symbol("_const_coeff"));
+        }
+        if order == 2 && !mentions_dependent_below(&expression, &function, &variable, 2) {
+            labels.push(symbol("_missing"));
+            labels.push(symbol("_y"));
+        }
+        if !mentions_independent(&expression, &function, &variable) {
+            labels.push(symbol("_missing"));
+            labels.push(symbol("_x"));
+        }
+        let pivots = coefficients.len();
+        if coefficients[..pivots - 1]
+            .iter()
+            .all(is_zero)
+        {
+            let candidate = tidy(&div(negate(forcing.clone()), coefficients[pivots - 1].clone()));
+            if !contains_dependent(&candidate, &function) {
+                labels.push(symbol("_quadrature"));
+            }
+        }
+    }
+
+    Some(list(labels))
 }
 
 // ---------------------------------------------------------------------------

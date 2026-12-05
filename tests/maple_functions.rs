@@ -462,6 +462,26 @@ fn separability_checks_sum_and_product_cases() {
 }
 
 #[test]
+fn odeadvisor_classifies_supported_ode_families() {
+    assert_eq!(
+        symbolic("odeadvisor(diff(y(x),x)=y(x))"),
+        "[_1st_order, _separable, _linear]"
+    );
+    assert_eq!(
+        symbolic("odeadvisor(diff(y(x),x)=x)"),
+        "[_1st_order, _quadrature]"
+    );
+    assert_eq!(
+        symbolic("odeadvisor(diff(y(x),x,x)+y(x)=0, y(x))"),
+        "[_2nd_order, _linear, _const_coeff, _missing, _x]"
+    );
+    assert_eq!(
+        symbolic("odeadvisor(diff(y(x),x,x)=x, y(x))"),
+        "[_2nd_order, _linear, _missing, _y, _quadrature]"
+    );
+}
+
+#[test]
 fn dsolve_numeric_not_implemented() {
     // `numeric` is not implemented; the call comes back unchanged.
     // Note: `eq` inside function args gets parenthesised by the printer.
