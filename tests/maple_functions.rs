@@ -504,6 +504,23 @@ fn symgen_returns_supported_infinitesimals() {
 }
 
 #[test]
+fn intfactor_handles_linear_and_separable_odes() {
+    assert_eq!(
+        symbolic("intfactor(diff(y(x),x)+y(x)=0, y(x))"),
+        "exp(x)"
+    );
+    assert_eq!(
+        symbolic("intfactor(diff(y(x),x)=x*y(x), y(x))"),
+        "exp(-x^2/2)"
+    );
+    let separable = symbolic("intfactor(diff(y(x),x)=x*y(x)^2, y(x))");
+    assert!(
+        separable.contains("1/") && separable.contains("y(x)^2"),
+        "unexpected: {separable}"
+    );
+}
+
+#[test]
 fn dsolve_numeric_not_implemented() {
     // `numeric` is not implemented; the call comes back unchanged.
     // Note: `eq` inside function args gets parenthesised by the printer.

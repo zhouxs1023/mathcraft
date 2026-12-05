@@ -26,6 +26,7 @@ pub fn command(name: &str, children: &[Term]) -> Option<Term> {
         "separability" => separability(children),
         "odeadvisor" => odeadvisor(children),
         "symgen" => symgen(children),
+        "intfactor" => intfactor(children),
         _ => None,
     }
 }
@@ -874,6 +875,103 @@ fn symgen(children: &[Term]) -> Option<Term> {
     }
 
     Some(list(generators))
+}
+
+// ---------------------------------------------------------------------------
+// intfactor
+// ---------------------------------------------------------------------------
+
+/// Whether a first derivative of the unknown appears anywhere in `term`.
+fn contains_first_derivative(term: &Term, function: &str, variable: &str) -> bool {
+    match term {
+        Term::Call(name, args) if name == "diff" => {
+            if let Some(order) = derivative_order_of_call(term, function, variable) {
+                return order >= 1;
+            }
+            args.iter()
+                .any(|argument| contains_first_derivative(argument, function, variable))
+        }
+        Term::Call(_, args) | Term::Op(_, args) => args
+            .iter()
+            .any(|argument| contains_first_derivative(argument, function, variable)),
+        _ => false,
+    }
+}
+
+/// Write a first-order expression as `D(x) y' + R(x, y)`, returning `(D, R)`.
+fn isolate_derivative_part(
+    expression: &Term,
+    function: &str,
+    variable: &str,
+) -> Option<(Term, Term)> {
+    let mut pieces = Vec::new();
+    signed_terms(expression, 1, &mut pieces);
+
+    let mut coefficient = None;
+    let mut remainder = Vec::new();
+    for (sign, piece) in pieces {
+        let derivative_term = match linear_term(&piece, function, variable) {
+            Some((1, value)) => Some(value),
+            _ => None,
+        };
+        if let Some(value) = derivative_term {
+            if coefficient.is_some() {
+                return None;
+            }
+            coefficient = Some(sign_term(sign, value));
+        } else {
+            if contains_first_derivative(&piece, function, variable) {
+                return None;
+            }
+            remainder.push(sign_term(sign, piece));
+        }
+    }
+    Some((coefficient?, add(remainder)))
+}
+
+/// `intfactor(ODE, y(x))` — an integrating factor for a supported first-order
+/// ODE: `exp(int(P, x))` for linear equations and `1/(g(y) D(x))` for
+/// separable ones.
+fn intfactor(children: &[Term]) -> Option<Term> {
+    let (ode, dependency) = match children {
+        [ode] => (ode, None),
+        [ode, dependency] => (ode, Some(dependency)),
+        _ => return None,
+    };
+    let (function, variable) = ode_function_variable(ode, dependency)?;
+    let (lhs, rhs) = equation_sides(ode);
+    let expression = sub(lhs, rhs);
+    if ode_order(&expression, &function, &variable)? != 1 {
+        return None;
+    }
+
+    if let Some((coefficients, forcing)) =
+        linear_ode_coefficients(&expression, &function, &variable)
+    {
+        if coefficients.len() >= 2 && !is_zero(&coefficients[1]) {
+            let unknown = dep_call(&function, &[variable.clone()]);
+            let linear = add(vec![
+                mul(vec![coefficients[0].clone(), unknown]),
+                forcing,
+            ]);
+            if let Some((coefficient, _)) =
+                split_affine_in_function(&linear, &function, &variable)
+            {
+                let p = div(coefficient, coefficients[1].clone());
+                let integral = integrate_wrt(&p, &variable)?;
+                return Some(tidy(&Term::Call("exp".to_owned(), vec![integral])));
+            }
+        }
+    }
+
+    let (derivative_coefficient, remainder) =
+        isolate_derivative_part(&expression, &function, &variable)?;
+    let rhs = div(negate(remainder), derivative_coefficient.clone());
+    let factor = separable_function_factor(&rhs, &function, &variable)?;
+    Some(tidy(&div(
+        int(1),
+        mul(vec![factor, derivative_coefficient]),
+    )))
 }
 
 // ---------------------------------------------------------------------------
