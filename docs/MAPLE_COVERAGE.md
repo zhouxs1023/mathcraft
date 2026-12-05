@@ -133,6 +133,7 @@ Anything exported only from `src/symbolic/mod.rs` and not referenced by those th
 | `intfactor` | ⚠️ | Integrating factor `exp(int(P,x))` for first-order linear `y' + P(x) y = Q(x)`, and `1/(g(y) D(x))` for separable `D(x) y' = g(y)` | Nonlinear non-separable equations, higher-order equations, and equations whose required integral is not elementary stay unevaluated; no `mu`-form or function-field search |
 | `reduceOrder` | ⚠️ | Reduces a second-order linear homogeneous ODE by one order using a known solution `y(x)=u(x)`; with `y=u*v` and `_v=v'` it returns the first-order equation for `_v(x)` (`reduce_order` is accepted as an alias) | Returns the reduced equation directly rather than Maple's `ODESolStruc`; no symmetry-based reduction, no multiple known solutions or basis form, no options, and non-linear or higher-order equations stay unevaluated |
 | `ODEInvariants` | ⚠️ | Third-order linear Wilczynski relative invariant, returned as a one-element list; for `y''' = c2*y'' + c1*y' + c0*y` it returns `[2*c0 + (2/3)*c1*c2 + (4/27)*c2^3 + c2''/3 - c1' - (2/3)*c2'*c2]` | Only third-order linear ODEs in normal form; nonlinear equations, fourth and higher orders, and the remaining relative invariants stay unevaluated |
+| `ConservedCurrents` | ⚠️ | Returns a current `[[a1*f, ..., an*f]]` for constant-coefficient transport PDEs `a1*f_x1 + ... + an*f_xn = 0` | No general PDE systems, variable coefficients, higher-order conservation laws, arbitrary-function families, or `order`/`split` options; unsupported inputs stay unevaluated |
 
 ### 1.4 Number theory
 

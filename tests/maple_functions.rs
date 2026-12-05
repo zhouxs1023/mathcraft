@@ -542,6 +542,14 @@ fn odeinvariants_computes_third_order_linear_invariant() {
 }
 
 #[test]
+fn conserved_currents_constant_transport() {
+    assert_eq!(
+        symbolic("ConservedCurrents(diff(u(x,y),x)+diff(u(x,y),y)=0, u(x,y))"),
+        "[[u(x, y), u(x, y)]]"
+    );
+}
+
+#[test]
 fn dsolve_numeric_not_implemented() {
     // `numeric` is not implemented; the call comes back unchanged.
     // Note: `eq` inside function args gets parenthesised by the printer.

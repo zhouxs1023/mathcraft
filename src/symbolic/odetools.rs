@@ -29,6 +29,7 @@ pub fn command(name: &str, children: &[Term]) -> Option<Term> {
         "intfactor" => intfactor(children),
         "reduceOrder" | "reduce_order" => reduce_order(children),
         "ODEInvariants" => ode_invariants(children),
+        "ConservedCurrents" => conserved_currents(children),
         _ => None,
     }
 }
@@ -54,11 +55,7 @@ fn sub(left: Term, right: Term) -> Term {
 }
 
 fn mul(terms: Vec<Term>) -> Term {
-    match terms.len() {
-        0 => int(1),
-        1 => terms.into_iter().next().unwrap_or_else(|| int(1)),
-        _ => Term::Op(OpKind::Mul, terms),
-    }
+    crate::symbolic::diff::mul(terms)
 }
 
 fn div(left: Term, right: Term) -> Term {
@@ -1073,6 +1070,113 @@ fn ode_invariants(children: &[Term]) -> Option<Term> {
     Some(list(vec![tidy(&invariant)]))
 }
 
+
+// ---------------------------------------------------------------------------
+// ConservedCurrents / ConservedCurrentTest
+// ---------------------------------------------------------------------------
+
+/// Coefficients of a constant-coefficient first-order transport equation
+/// `sum a_i f_{x_i} = 0`.
+fn constant_transport_coefficients(
+    expression: &Term,
+    function: &str,
+    variables: &[String],
+) -> Option<Vec<Term>> {
+    let mut pieces = Vec::new();
+    signed_terms(expression, 1, &mut pieces);
+
+    let mut coefficients = vec![int(0); variables.len()];
+    for (sign, piece) in pieces {
+        let Some((index, coefficient)) =
+            first_derivative_coefficient(&piece, function, variables)
+        else {
+            if contains_dependent(&piece, function) || !is_zero(&piece) {
+                return None;
+            }
+            continue;
+        };
+        if contains_dependent(&coefficient, function)
+            || !is_constant_outside(&coefficient, variables)
+        {
+            return None;
+        }
+        coefficients[index] = add(vec![
+            coefficients[index].clone(),
+            sign_term(sign, coefficient),
+        ]);
+    }
+    if coefficients.iter().all(is_zero) {
+        return None;
+    }
+    Some(coefficients)
+}
+
+/// `ConservedCurrents(PDE, f(x, y, ...))` — conserved currents for a constant
+/// coefficient transport equation, where the current is `[a1 f, ..., an f]`.
+fn conserved_currents(children: &[Term]) -> Option<Term> {
+    let [pde, dependency] = children else {
+        return None;
+    };
+    let (function, variables) = dependent_function(dependency)?;
+    if variables.len() < 2 {
+        return None;
+    }
+    let equations = flatten_equations(pde);
+    if equations.len() != 1 {
+        return None;
+    }
+    let (lhs, rhs) = equation_sides(equations[0]);
+    let expression = sub(lhs, rhs);
+    let coefficients = constant_transport_coefficients(&expression, &function, &variables)?;
+    let unknown = dep_call(&function, &variables);
+    let current = coefficients
+        .into_iter()
+        .map(|coefficient| mul(vec![coefficient, unknown.clone()]))
+        .collect();
+    Some(list(vec![list(current)]))
+}
+
+/// `ConservedCurrentTest(J, PDE, f(...))` — return `0` when `J` is a conserved
+/// current for the PDE, otherwise the divergence residual.
+fn conserved_current_test(children: &[Term]) -> Option<Term> {
+    let [current, pde, dependency] = children else {
+        return None;
+    };
+    let (_function, variables) = dependent_function(dependency)?;
+    let components = match current {
+        Term::Call(kind, items) if kind == "list" || kind == "set" => items.clone(),
+        other if variables.len() == 1 => vec![other.clone()],
+        _ => return None,
+    };
+    if components.len() != variables.len() {
+        return None;
+    }
+
+    let mut divergence = int(0);
+    for (component, variable) in components.iter().zip(&variables) {
+        divergence = add(vec![
+            divergence,
+            Term::Call(
+                "diff".to_owned(),
+                vec![component.clone(), symbol(variable.clone())],
+            ),
+        ]);
+    }
+    let divergence = tidy(&divergence);
+    if is_zero(&divergence) {
+        return Some(int(0));
+    }
+    for equation in flatten_equations(pde) {
+        let (lhs, rhs) = equation_sides(equation);
+        let residual = sub(lhs, rhs);
+        if is_zero(&tidy(&sub(divergence.clone(), residual.clone())))
+            || is_zero(&tidy(&sub(divergence.clone(), negate(residual))))
+        {
+            return Some(int(0));
+        }
+    }
+    Some(divergence)
+}
 
 // ---------------------------------------------------------------------------
 // pdsolve
