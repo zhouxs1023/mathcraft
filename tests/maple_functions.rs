@@ -583,6 +583,13 @@ fn dfieldplot_returns_inert_plot_descriptor() {
 }
 
 #[test]
+fn phaseportrait_returns_inert_plot_descriptor() {
+    let plot = symbolic("phaseportrait([diff(x(t),t)=y(t),diff(y(t),t)=-x(t)], [x(t),y(t)], t=0..1, [[x(0)=1,y(0)=0]])");
+    assert!(plot.starts_with("PLOT("), "unexpected: {plot}");
+    assert!(plot.contains("phaseportrait_data"), "unexpected: {plot}");
+}
+
+#[test]
 fn dsolve_numeric_not_implemented() {
     // `numeric` is not implemented; the call comes back unchanged.
     // Note: `eq` inside function args gets parenthesised by the printer.

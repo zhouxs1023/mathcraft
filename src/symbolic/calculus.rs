@@ -75,6 +75,7 @@ pub fn command(name: &str, children: &[Term]) -> Option<Term> {
         "DEplot" => crate::symbolic::odetools::command("DEplot", children),
         "DEplot3d" => crate::symbolic::odetools::command("DEplot3d", children),
         "dfieldplot" => crate::symbolic::odetools::command("dfieldplot", children),
+        "phaseportrait" => crate::symbolic::odetools::command("phaseportrait", children),
         "rsolve" => rsolve(children),
         "isolve" => isolve(children),
         "msolve" => msolve(children),
