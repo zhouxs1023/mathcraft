@@ -32,6 +32,7 @@ pub fn command(name: &str, children: &[Term]) -> Option<Term> {
         "ConservedCurrents" => conserved_currents(children),
         "ConservedCurrentTest" => conserved_current_test(children),
         "DEplot" => deplot(children),
+        "DEplot3d" => deplot3d(children),
         _ => None,
     }
 }
@@ -1221,8 +1222,29 @@ fn plot_structure(name: &str, children: &[Term], minimum: usize) -> Option<Term>
     ))
 }
 
+/// Build an inert three-dimensional plot descriptor.
+fn plot3d_structure(name: &str, children: &[Term], minimum: usize) -> Option<Term> {
+    if children.len() < minimum {
+        return None;
+    }
+    if !contains_diff_call(&children[0]) {
+        return None;
+    }
+    if !children.iter().any(contains_range) {
+        return None;
+    }
+    Some(Term::Call(
+        "PLOT3D".to_owned(),
+        vec![Term::Call(format!("{name}_data"), children.to_vec())],
+    ))
+}
+
 fn deplot(children: &[Term]) -> Option<Term> {
     plot_structure("DEplot", children, 3)
+}
+
+fn deplot3d(children: &[Term]) -> Option<Term> {
+    plot3d_structure("DEplot3d", children, 3)
 }
 
 // ---------------------------------------------------------------------------

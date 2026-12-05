@@ -73,6 +73,7 @@ pub fn command(name: &str, children: &[Term]) -> Option<Term> {
             crate::symbolic::odetools::command("ConservedCurrentTest", children)
         }
         "DEplot" => crate::symbolic::odetools::command("DEplot", children),
+        "DEplot3d" => crate::symbolic::odetools::command("DEplot3d", children),
         "rsolve" => rsolve(children),
         "isolve" => isolve(children),
         "msolve" => msolve(children),
