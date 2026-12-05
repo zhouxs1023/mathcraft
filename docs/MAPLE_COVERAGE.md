@@ -139,6 +139,7 @@ Anything exported only from `src/symbolic/mod.rs` and not referenced by those th
 | `DEplot3d` | ⚠️ | Validates a 3D DE plotting call and returns an inert `PLOT3D(DEplot3d_data(...))` descriptor with the original arguments preserved | The text calculator does not render graphics; no numerical solution, scene selection, or Maple plot options are interpreted |
 | `dfieldplot` | ⚠️ | Validates a direction-field call and returns an inert `PLOT(dfieldplot_data(...))` descriptor with the original arguments preserved | The text calculator does not render graphics; no numeric field sampling or arrows are produced |
 | `phaseportrait` | ⚠️ | Validates a phase-portrait call and returns an inert `PLOT(phaseportrait_data(...))` descriptor with the original arguments preserved | The text calculator does not render graphics; no trajectory integration or plot styling is performed |
+| `PDEplot` | ⚠️ | Validates a PDE plotting call and returns an inert `PLOT3D(PDEplot_data(...))` descriptor with the original arguments preserved | The text calculator does not render graphics; no PDE solution or surface sampling is performed |
 
 ### 1.4 Number theory
 

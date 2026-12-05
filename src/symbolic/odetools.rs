@@ -35,6 +35,7 @@ pub fn command(name: &str, children: &[Term]) -> Option<Term> {
         "DEplot3d" => deplot3d(children),
         "dfieldplot" => dfieldplot(children),
         "phaseportrait" => phaseportrait(children),
+        "PDEplot" => pdeplot(children),
         _ => None,
     }
 }
@@ -1255,6 +1256,10 @@ fn dfieldplot(children: &[Term]) -> Option<Term> {
 
 fn phaseportrait(children: &[Term]) -> Option<Term> {
     plot_structure("phaseportrait", children, 3)
+}
+
+fn pdeplot(children: &[Term]) -> Option<Term> {
+    plot3d_structure("PDEplot", children, 3)
 }
 
 // ---------------------------------------------------------------------------

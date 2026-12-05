@@ -590,6 +590,13 @@ fn phaseportrait_returns_inert_plot_descriptor() {
 }
 
 #[test]
+fn pdeplot_returns_inert_plot_descriptor() {
+    let plot = symbolic("PDEplot(diff(u(x,t),t)=diff(u(x,t),x), u(x,t), x=0..1, t=0..1)");
+    assert!(plot.starts_with("PLOT3D("), "unexpected: {plot}");
+    assert!(plot.contains("PDEplot_data"), "unexpected: {plot}");
+}
+
+#[test]
 fn dsolve_numeric_not_implemented() {
     // `numeric` is not implemented; the call comes back unchanged.
     // Note: `eq` inside function args gets parenthesised by the printer.
