@@ -137,6 +137,7 @@ Anything exported only from `src/symbolic/mod.rs` and not referenced by those th
 | `ConservedCurrentTest` | ⚠️ | Computes the divergence of a current and returns `0` when it vanishes or matches a PDE residual, otherwise returns the residual | No reduction modulo differential consequences, no arbitrary-function currents, and unsupported call shapes stay unevaluated |
 | `DEplot` | ⚠️ | Validates a differential expression, dependent variable, and range and returns an inert `PLOT(DEplot_data(...))` descriptor; initial conditions and options are preserved as arguments | The text calculator does not render graphics; no numerical integration, direction fields, or Maple plot options are interpreted |
 | `DEplot3d` | ⚠️ | Validates a 3D DE plotting call and returns an inert `PLOT3D(DEplot3d_data(...))` descriptor with the original arguments preserved | The text calculator does not render graphics; no numerical solution, scene selection, or Maple plot options are interpreted |
+| `dfieldplot` | ⚠️ | Validates a direction-field call and returns an inert `PLOT(dfieldplot_data(...))` descriptor with the original arguments preserved | The text calculator does not render graphics; no numeric field sampling or arrows are produced |
 
 ### 1.4 Number theory
 

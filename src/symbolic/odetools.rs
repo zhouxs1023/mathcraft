@@ -33,6 +33,7 @@ pub fn command(name: &str, children: &[Term]) -> Option<Term> {
         "ConservedCurrentTest" => conserved_current_test(children),
         "DEplot" => deplot(children),
         "DEplot3d" => deplot3d(children),
+        "dfieldplot" => dfieldplot(children),
         _ => None,
     }
 }
@@ -1245,6 +1246,10 @@ fn deplot(children: &[Term]) -> Option<Term> {
 
 fn deplot3d(children: &[Term]) -> Option<Term> {
     plot3d_structure("DEplot3d", children, 3)
+}
+
+fn dfieldplot(children: &[Term]) -> Option<Term> {
+    plot_structure("dfieldplot", children, 3)
 }
 
 // ---------------------------------------------------------------------------

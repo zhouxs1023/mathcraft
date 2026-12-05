@@ -576,6 +576,13 @@ fn deplot3d_returns_inert_plot_descriptor() {
 }
 
 #[test]
+fn dfieldplot_returns_inert_plot_descriptor() {
+    let plot = symbolic("dfieldplot(diff(y(x),x)=x*y(x), y(x), x=0..1, y=-1..1)");
+    assert!(plot.starts_with("PLOT("), "unexpected: {plot}");
+    assert!(plot.contains("dfieldplot_data"), "unexpected: {plot}");
+}
+
+#[test]
 fn dsolve_numeric_not_implemented() {
     // `numeric` is not implemented; the call comes back unchanged.
     // Note: `eq` inside function args gets parenthesised by the printer.
