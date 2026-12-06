@@ -345,6 +345,19 @@ fn interpolation_matches_polynomial_interpolation() {
 }
 
 #[test]
+fn curve_fitting_spline_matches_endpoints() {
+    // Evaluate the first cubic segment at x=0.5 (natural spline gives 0.6875).
+    let at_half = evalf_decimal("subs(x=0.5, op(2, op(1, Spline([[0,0],[1,1],[2,0]], x))))");
+    assert!((at_half - 0.6875).abs() < 1e-6, "Spline at 0.5 was {at_half}");
+    // Evaluate the second segment at x=1.5 (symmetric).
+    let at_one_half = evalf_decimal("subs(x=1.5, op(2, op(2, Spline([[0,0],[1,1],[2,0]], x))))");
+    assert!(
+        (at_one_half - 0.6875).abs() < 1e-6,
+        "Spline at 1.5 was {at_one_half}"
+    );
+}
+
+#[test]
 fn dsolve_separable_ode() {
     // y' = x*y  =>  y = C*exp(x^2/2)
     assert_eq!(

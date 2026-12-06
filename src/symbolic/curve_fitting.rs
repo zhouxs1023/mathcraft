@@ -1,7 +1,11 @@
 //! Curve fitting and interpolation commands.
 
-use crate::symbolic::numerical::{as_list, build_polynomial, number, value_from_f64, variable};
+use crate::dag::symbol::OpKind;
+use crate::symbolic::numerical::{
+    as_list, build_list, build_polynomial, number, solve_linear, value_from_f64, variable,
+};
 use crate::symbolic::pipeline::Term;
+use crate::symbolic::value::Value;
 
 fn paired_points(data: &Term) -> Option<(Vec<f64>, Vec<f64>)> {
     let mut xs = Vec::new();
@@ -93,11 +97,145 @@ pub fn interpolation_command(children: &[Term]) -> Option<Term> {
     polynomial_interpolation_command(children)
 }
 
+fn cubic_term(coefficients: [f64; 4], x0: f64, variable_name: &str) -> Term {
+    let base = Term::Op(
+        OpKind::Sub,
+        vec![
+            Term::Var(variable_name.to_owned()),
+            Term::Num(value_from_f64(x0)),
+        ],
+    );
+    let mut terms = Vec::new();
+    for (power, coefficient) in coefficients.into_iter().enumerate() {
+        if coefficient.abs() < 1e-14 {
+            continue;
+        }
+        let monomial = match power {
+            0 => Term::Num(value_from_f64(coefficient)),
+            1 => {
+                let value = value_from_f64(coefficient);
+                if value == Value::from_int(1) {
+                    base.clone()
+                } else {
+                    Term::Op(OpKind::Mul, vec![Term::Num(value), base.clone()])
+                }
+            }
+            _ => {
+                let power_term = Term::Op(
+                    OpKind::Pow,
+                    vec![
+                        base.clone(),
+                        Term::Num(Value::from_int(i128::try_from(power).unwrap_or(i128::MAX))),
+                    ],
+                );
+                let value = value_from_f64(coefficient);
+                if value == Value::from_int(1) {
+                    power_term
+                } else {
+                    Term::Op(OpKind::Mul, vec![Term::Num(value), power_term])
+                }
+            }
+        };
+        terms.push(monomial);
+    }
+    let sum = match terms.as_slice() {
+        [] => Term::Num(Value::from_int(0)),
+        [single] => single.clone(),
+        _ => Term::Op(OpKind::Add, terms),
+    };
+    crate::symbolic::identity::simplify(&crate::symbolic::expand::expand(&sum))
+}
+
+/// `Spline(data, x [, degree=3])` — natural cubic spline interpolation.
+pub fn spline_command(children: &[Term]) -> Option<Term> {
+    let (data, var_term, degree) = match children {
+        [data, var_term] => (data, var_term, 3_usize),
+        [data, var_term, opt] => {
+            let degree = if let Term::Call(name, pair) = opt
+                && name == "eq"
+                && pair.len() == 2
+                && matches!(&pair[0], Term::Var(name) if name == "degree" || name == "d")
+            {
+                let value = number(&pair[1])?;
+                #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+                {
+                    value as usize
+                }
+            } else {
+                let value = number(opt)?;
+                #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+                {
+                    value as usize
+                }
+            };
+            (data, var_term, degree)
+        }
+        _ => return None,
+    };
+    if degree != 3 {
+        return None;
+    }
+    let variable_name = variable(var_term)?.to_owned();
+    let (xs, ys) = paired_points(data)?;
+    let n = xs.len();
+    if ys.len() != n || n < 2 {
+        return None;
+    }
+    for window in xs.windows(2) {
+        if !(window[1] > window[0]) {
+            return None;
+        }
+    }
+    if n == 2 {
+        let slope = (ys[1] - ys[0]) / (xs[1] - xs[0]);
+        return Some(cubic_term([ys[0], slope, 0.0, 0.0], xs[0], &variable_name));
+    }
+
+    let segments = n - 1;
+    let mut matrix = vec![vec![0.0; n]; n];
+    let mut rhs = vec![0.0; n];
+    matrix[0][0] = 1.0;
+    matrix[n - 1][n - 1] = 1.0;
+    for i in 1..(n - 1) {
+        let h_prev = xs[i] - xs[i - 1];
+        let h_next = xs[i + 1] - xs[i];
+        matrix[i][i - 1] = h_prev;
+        matrix[i][i] = 2.0 * (h_prev + h_next);
+        matrix[i][i + 1] = h_next;
+        rhs[i] = 6.0 * ((ys[i + 1] - ys[i]) / h_next - (ys[i] - ys[i - 1]) / h_prev);
+    }
+    let second = solve_linear(&matrix, &rhs)?;
+
+    let mut pieces = Vec::new();
+    for i in 0..segments {
+        let h = xs[i + 1] - xs[i];
+        let a = ys[i];
+        let b = (ys[i + 1] - ys[i]) / h - h * (2.0 * second[i] + second[i + 1]) / 6.0;
+        let c = second[i] / 2.0;
+        let d = (second[i + 1] - second[i]) / (6.0 * h);
+        let poly = cubic_term([a, b, c, d], xs[i], &variable_name);
+        let condition = if i + 1 == segments {
+            Term::Call(
+                "le".to_owned(),
+                vec![Term::Var(variable_name.clone()), Term::Num(value_from_f64(xs[i + 1]))],
+            )
+        } else {
+            Term::Call(
+                "lt".to_owned(),
+                vec![Term::Var(variable_name.clone()), Term::Num(value_from_f64(xs[i + 1]))],
+            )
+        };
+        pieces.push(build_list(vec![condition, poly]));
+    }
+    Some(Term::Call("piecewise".to_owned(), pieces))
+}
+
 /// Dispatcher for the `CurveFitting` package.
 pub fn command(name: &str, children: &[Term]) -> Option<Term> {
     match name {
         "PolynomialInterpolation" => polynomial_interpolation_command(children),
         "Interpolation" => interpolation_command(children),
+        "Spline" => spline_command(children),
         _ => None,
     }
 }
