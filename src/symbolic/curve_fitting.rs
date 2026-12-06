@@ -88,10 +88,16 @@ pub fn polynomial_interpolation_command(children: &[Term]) -> Option<Term> {
     Some(polynomial_from_floats(&coefficients, &variable_name))
 }
 
+/// `Interpolation(...)` — alias for polynomial interpolation.
+pub fn interpolation_command(children: &[Term]) -> Option<Term> {
+    polynomial_interpolation_command(children)
+}
+
 /// Dispatcher for the `CurveFitting` package.
 pub fn command(name: &str, children: &[Term]) -> Option<Term> {
     match name {
         "PolynomialInterpolation" => polynomial_interpolation_command(children),
+        "Interpolation" => interpolation_command(children),
         _ => None,
     }
 }

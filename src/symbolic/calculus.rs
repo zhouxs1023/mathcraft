@@ -136,6 +136,7 @@ pub fn command(name: &str, children: &[Term]) -> Option<Term> {
         "PolynomialInterpolation" | "polynomial_interpolation" => {
             crate::symbolic::curve_fitting::polynomial_interpolation_command(children)
         }
+        "Interpolation" => crate::symbolic::curve_fitting::interpolation_command(children),
         "iscont" => iscont_command(children),
         "diff" => diff_command(children),
         "implicitdiff" => implicitdiff_command(children),

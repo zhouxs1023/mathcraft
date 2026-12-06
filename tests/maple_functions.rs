@@ -339,6 +339,12 @@ fn curve_fitting_polynomial_interpolation_fits_points() {
 }
 
 #[test]
+fn interpolation_matches_polynomial_interpolation() {
+    let result = symbolic("subs(x=2, Interpolation([0,1,3], [1,2,10], x))");
+    assert_eq!(result, "5");
+}
+
+#[test]
 fn dsolve_separable_ode() {
     // y' = x*y  =>  y = C*exp(x^2/2)
     assert_eq!(
