@@ -331,6 +331,14 @@ fn numapprox_continued_fraction_terms() {
 }
 
 #[test]
+fn curve_fitting_polynomial_interpolation_fits_points() {
+    let result = symbolic("subs(x=2, PolynomialInterpolation([0,1,3], [1,2,10], x))");
+    assert_eq!(result, "5");
+    let paired = symbolic("subs(x=2, CurveFitting[PolynomialInterpolation]([[0,1],[1,2],[3,10]], x))");
+    assert_eq!(paired, "5");
+}
+
+#[test]
 fn dsolve_separable_ode() {
     // y' = x*y  =>  y = C*exp(x^2/2)
     assert_eq!(

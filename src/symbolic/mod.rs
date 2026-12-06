@@ -51,6 +51,7 @@ pub mod legendre;
 pub mod linear_algebra;
 pub mod modp1;
 pub mod modp2;
+pub mod curve_fitting;
 pub mod normal;
 pub mod numapprox;
 pub mod numerical;

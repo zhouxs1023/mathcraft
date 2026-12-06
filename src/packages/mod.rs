@@ -247,6 +247,11 @@ pub(crate) const PACKAGES: &[Package] = &[
         commands: &["chebyshev", "pade", "minimax", "rational", "continued_fraction"],
         eval: crate::symbolic::numapprox::command,
     },
+    Package {
+        name: "CurveFitting",
+        commands: &["PolynomialInterpolation"],
+        eval: crate::symbolic::curve_fitting::command,
+    },
 ];
 
 /// True when `name` is a package name or one of its commands.

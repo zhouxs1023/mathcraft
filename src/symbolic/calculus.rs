@@ -133,6 +133,9 @@ pub fn command(name: &str, children: &[Term]) -> Option<Term> {
         "minimax" => crate::symbolic::numapprox::minimax_command(children),
         "rational" => crate::symbolic::numapprox::rational_command(children),
         "continued_fraction" => crate::symbolic::numapprox::continued_fraction_command(children),
+        "PolynomialInterpolation" | "polynomial_interpolation" => {
+            crate::symbolic::curve_fitting::polynomial_interpolation_command(children)
+        }
         "iscont" => iscont_command(children),
         "diff" => diff_command(children),
         "implicitdiff" => implicitdiff_command(children),
