@@ -372,6 +372,12 @@ fn curve_fitting_fit_linear_model() {
 }
 
 #[test]
+fn root_finding_bisection_finds_root() {
+    let value = evalf_decimal("Bisection(cos(x)-x, x=0..1)");
+    assert!((value - 0.7390851332).abs() < 1e-6, "Bisection gave {value}");
+}
+
+#[test]
 fn dsolve_separable_ode() {
     // y' = x*y  =>  y = C*exp(x^2/2)
     assert_eq!(

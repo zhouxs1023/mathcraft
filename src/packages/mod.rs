@@ -258,6 +258,11 @@ pub(crate) const PACKAGES: &[Package] = &[
         ],
         eval: crate::symbolic::curve_fitting::command,
     },
+    Package {
+        name: "RootFinding",
+        commands: &["Bisection"],
+        eval: crate::symbolic::root_finding::command,
+    },
 ];
 
 /// True when `name` is a package name or one of its commands.

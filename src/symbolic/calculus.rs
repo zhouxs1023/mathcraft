@@ -139,6 +139,7 @@ pub fn command(name: &str, children: &[Term]) -> Option<Term> {
         "Interpolation" => crate::symbolic::curve_fitting::interpolation_command(children),
         "Spline" => crate::symbolic::curve_fitting::spline_command(children),
         "Fit" => crate::symbolic::curve_fitting::fit_command(children),
+        "Bisection" => crate::symbolic::root_finding::bisection_command(children),
         "iscont" => iscont_command(children),
         "diff" => diff_command(children),
         "implicitdiff" => implicitdiff_command(children),
