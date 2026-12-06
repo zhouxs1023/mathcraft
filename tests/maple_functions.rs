@@ -366,6 +366,12 @@ fn curve_fitting_least_squares_linear_fit() {
 }
 
 #[test]
+fn curve_fitting_fit_linear_model() {
+    let value = evalf_decimal("subs(x=3, Fit(a+b*x, [0,1,2], [1,3,5], x))");
+    assert!((value - 7.0).abs() < 1e-6, "Fit gave {value}");
+}
+
+#[test]
 fn dsolve_separable_ode() {
     // y' = x*y  =>  y = C*exp(x^2/2)
     assert_eq!(

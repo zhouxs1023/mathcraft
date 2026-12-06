@@ -254,6 +254,7 @@ pub(crate) const PACKAGES: &[Package] = &[
             "Interpolation",
             "Spline",
             "LeastSquares",
+            "Fit",
         ],
         eval: crate::symbolic::curve_fitting::command,
     },
