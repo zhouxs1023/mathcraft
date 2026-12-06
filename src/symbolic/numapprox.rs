@@ -2,11 +2,11 @@
 
 use crate::dag::symbol::OpKind;
 use crate::symbolic::numerical::{
-    as_list, build_polynomial, evaluate_at, free_variables, interval, number, solve_linear,
-    value_from_f64, variable, variable_interval,
+    as_list, build_list, build_polynomial, evaluate_at, free_variables, interval, number,
+    rationalize_with, solve_linear, value_from_f64, value_of, variable, variable_interval,
 };
 use crate::symbolic::pipeline::Term;
-use crate::symbolic::value::Value;
+use crate::symbolic::value::{Rat, Value};
 
 fn domain(expression: &Term, term: &Term) -> Option<(String, f64, f64)> {
     if let Some(found) = variable_interval(term) {
@@ -323,14 +323,79 @@ pub fn rational_command(children: &[Term]) -> Option<Term> {
         }
         _ => return None,
     };
-    let value = crate::symbolic::numerical::value_of(expression)?;
+    let value = value_of(expression)?;
     let rational = match value {
         Value::Exact(rational) => rational,
-        Value::Radical(algebraic) => crate::symbolic::numerical::rationalize_with(algebraic.to_f64(), max_denominator)?,
-        Value::Float(float) => crate::symbolic::numerical::rationalize_with(float, max_denominator)?,
+        Value::Radical(algebraic) => rationalize_with(algebraic.to_f64(), max_denominator)?,
+        Value::Float(float) => rationalize_with(float, max_denominator)?,
         _ => return None,
     };
     Some(Term::Num(Value::Exact(rational)))
+}
+
+fn float_continued_fraction(x: f64, limit: usize) -> Vec<i128> {
+    let mut terms = Vec::new();
+    let mut current = x;
+    for _ in 0..limit.min(64) {
+        if !current.is_finite() {
+            break;
+        }
+        let whole = current.floor();
+        if whole.abs() > i128::MAX as f64 {
+            break;
+        }
+        #[allow(clippy::cast_possible_truncation)]
+        terms.push(whole as i128);
+        let remainder = current - whole;
+        if remainder.abs() < 1e-13 {
+            break;
+        }
+        current = 1.0 / remainder;
+    }
+    terms
+}
+
+fn rational_continued_fraction(rational: Rat, limit: usize) -> Vec<i128> {
+    let mut numerator = rational.num;
+    let mut denominator = rational.den;
+    if denominator < 0 {
+        numerator = -numerator;
+        denominator = -denominator;
+    }
+    let mut terms = Vec::new();
+    while denominator != 0 && terms.len() < limit {
+        let whole = numerator.div_euclid(denominator);
+        terms.push(whole);
+        let remainder = numerator - whole * denominator;
+        numerator = denominator;
+        denominator = remainder;
+    }
+    terms
+}
+
+/// `continued_fraction(x[, n])` — simple continued-fraction terms.
+pub fn continued_fraction_command(children: &[Term]) -> Option<Term> {
+    let [expression, rest @ ..] = children else {
+        return None;
+    };
+    let limit = match rest {
+        [] => usize::MAX,
+        [term] => usize_of(term)?,
+        _ => return None,
+    };
+    if limit == 0 {
+        return Some(build_list(Vec::new()));
+    }
+    let value = value_of(expression)?;
+    let terms = match value {
+        Value::Exact(rational) => rational_continued_fraction(rational, limit),
+        Value::Radical(algebraic) => float_continued_fraction(algebraic.to_f64(), limit),
+        Value::Float(float) => float_continued_fraction(float, limit),
+        _ => return None,
+    };
+    Some(build_list(
+        terms.into_iter().map(|term| Term::Num(Value::from_int(term))).collect(),
+    ))
 }
 
 /// Dispatcher for `numapprox`.
@@ -340,6 +405,7 @@ pub fn command(name: &str, children: &[Term]) -> Option<Term> {
         "pade" => pade_command(children),
         "minimax" => minimax_command(children),
         "rational" => rational_command(children),
+        "continued_fraction" => continued_fraction_command(children),
         _ => None,
     }
 }

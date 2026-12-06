@@ -325,6 +325,12 @@ fn numapprox_rational_recovers_simple_fractions() {
 }
 
 #[test]
+fn numapprox_continued_fraction_terms() {
+    assert_eq!(symbolic("continued_fraction(415/93)"), "[4, 2, 6, 7]");
+    assert_eq!(symbolic("continued_fraction(Pi, 4)"), "[3, 7, 15, 1]");
+}
+
+#[test]
 fn dsolve_separable_ode() {
     // y' = x*y  =>  y = C*exp(x^2/2)
     assert_eq!(
