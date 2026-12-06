@@ -378,6 +378,12 @@ fn root_finding_bisection_finds_root() {
 }
 
 #[test]
+fn root_finding_newton_finds_root() {
+    let value = evalf_decimal("Newton(cos(x)-x, x=0.5)");
+    assert!((value - 0.7390851332).abs() < 1e-8, "Newton gave {value}");
+}
+
+#[test]
 fn dsolve_separable_ode() {
     // y' = x*y  =>  y = C*exp(x^2/2)
     assert_eq!(

@@ -1,7 +1,7 @@
 //! Simple numerical root-finding commands (`RootFinding`).
 
 use crate::dag::symbol::OpKind;
-use crate::symbolic::numerical::{evaluate_at, interval, variable_interval};
+use crate::symbolic::numerical::{evaluate_at, interval, number, variable, variable_interval};
 use crate::symbolic::pipeline::Term;
 use crate::symbolic::value::Value;
 
@@ -61,10 +61,66 @@ pub fn bisection_command(children: &[Term]) -> Option<Term> {
     Some(Term::Num(Value::Float(0.5 * (low + high))))
 }
 
+fn derivative(expression: &Term, variable_name: &str) -> Option<Term> {
+    Some(crate::symbolic::identity::simplify(
+        &crate::symbolic::diff::derivative(expression, variable_name)?,
+    ))
+}
+
+/// `Newton(expr, x=a [, maxiter])` — Newton's method from an initial point.
+pub fn newton_command(children: &[Term]) -> Option<Term> {
+    let [first, second, rest @ ..] = children else {
+        return None;
+    };
+    let (variable_name, mut current) = if let Some((name, low, high)) = variable_interval(second) {
+        (name, 0.5 * (low + high))
+    } else if let Term::Call(name, args) = second
+        && name == "eq"
+        && args.len() == 2
+    {
+        let var = variable(&args[0])?.to_owned();
+        let value = number(&args[1])?;
+        (var, value)
+    } else {
+        return None;
+    };
+    let max_iter = match rest {
+        [] => 50_usize,
+        [term] => {
+            let value = number(term)?;
+            #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+            { value.max(1.0) as usize }
+        }
+        _ => return None,
+    };
+    let expression = equation_zero(first);
+    let derivative_term = derivative(&expression, &variable_name)?;
+    for _ in 0..max_iter {
+        let value = evaluate_at(&expression, &variable_name, current)?;
+        if value.abs() <= 1e-12 {
+            return Some(Term::Num(Value::Float(current)));
+        }
+        let slope = evaluate_at(&derivative_term, &variable_name, current)?;
+        if slope.abs() < 1e-14 || !slope.is_finite() {
+            return None;
+        }
+        let next = current - value / slope;
+        if !next.is_finite() {
+            return None;
+        }
+        if (next - current).abs() <= 1e-12 {
+            return Some(Term::Num(Value::Float(next)));
+        }
+        current = next;
+    }
+    Some(Term::Num(Value::Float(current)))
+}
+
 /// Dispatcher for the `RootFinding` package.
 pub fn command(name: &str, children: &[Term]) -> Option<Term> {
     match name {
         "Bisection" => bisection_command(children),
+        "Newton" => newton_command(children),
         _ => None,
     }
 }
