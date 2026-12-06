@@ -242,6 +242,11 @@ pub(crate) const PACKAGES: &[Package] = &[
         commands: &["powpoly", "tpsform"],
         eval: powseries::command,
     },
+    Package {
+        name: "numapprox",
+        commands: &["chebyshev"],
+        eval: crate::symbolic::numapprox::command,
+    },
 ];
 
 /// True when `name` is a package name or one of its commands.

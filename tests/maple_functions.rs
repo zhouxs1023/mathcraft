@@ -269,6 +269,31 @@ fn fnormal_suppresses_tiny_floats_and_rounds() {
     assert_eq!(symbolic("fnormal(1e-6, 10, 1e-5)"), "0");
 }
 
+/// Evaluates a numeric expression and parses the rendered decimal.
+fn evalf_decimal(expr: &str) -> f64 {
+    let text = symbolic(&format!("evalf({expr})"));
+    let text = text
+        .strip_prefix("evalf(")
+        .and_then(|rest| rest.strip_suffix(')'))
+        .unwrap_or(text.as_str());
+    text.parse()
+        .unwrap_or_else(|_| panic!("expected a decimal, got {text:?} for {expr}"))
+}
+
+#[test]
+fn numapprox_chebyshev_approximates_a_function() {
+    let approx = evalf_decimal("subs(x=0.5, chebyshev(exp(x), x=0..1, 1e-8))");
+    assert!(
+        (approx - 0.5_f64.exp()).abs() < 1e-6,
+        "Chebyshev approximation was {approx}"
+    );
+    let package = evalf_decimal("subs(x=0.5, numapprox[chebyshev](exp(x), x=0..1, 1e-8))");
+    assert!(
+        (package - 0.5_f64.exp()).abs() < 1e-6,
+        "Chebyshev approximation was {package}"
+    );
+}
+
 #[test]
 fn dsolve_separable_ode() {
     // y' = x*y  =>  y = C*exp(x^2/2)

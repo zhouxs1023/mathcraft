@@ -128,6 +128,7 @@ pub fn command(name: &str, children: &[Term]) -> Option<Term> {
         "discont" => discont_command(children),
         "fdiscont" => crate::symbolic::numerical::fdiscont_command(children),
         "fnormal" => crate::symbolic::numerical::fnormal_command(children),
+        "chebyshev" => crate::symbolic::numapprox::chebyshev_command(children),
         "iscont" => iscont_command(children),
         "diff" => diff_command(children),
         "implicitdiff" => implicitdiff_command(children),

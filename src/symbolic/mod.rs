@@ -52,6 +52,7 @@ pub mod linear_algebra;
 pub mod modp1;
 pub mod modp2;
 pub mod normal;
+pub mod numapprox;
 pub mod numerical;
 pub mod odetools;
 pub mod pipeline;
