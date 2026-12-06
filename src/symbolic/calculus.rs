@@ -131,6 +131,7 @@ pub fn command(name: &str, children: &[Term]) -> Option<Term> {
         "chebyshev" => crate::symbolic::numapprox::chebyshev_command(children),
         "pade" => crate::symbolic::numapprox::pade_command(children),
         "minimax" => crate::symbolic::numapprox::minimax_command(children),
+        "rational" => crate::symbolic::numapprox::rational_command(children),
         "iscont" => iscont_command(children),
         "diff" => diff_command(children),
         "implicitdiff" => implicitdiff_command(children),

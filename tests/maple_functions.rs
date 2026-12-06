@@ -318,6 +318,13 @@ fn numapprox_minimax_approximates_a_function() {
 }
 
 #[test]
+fn numapprox_rational_recovers_simple_fractions() {
+    assert_eq!(symbolic("rational(0.125)"), "1/8");
+    assert_eq!(symbolic("rational(0.333333333333)"), "1/3");
+    assert_eq!(symbolic("rational(0.1, 10)"), "1/10");
+}
+
+#[test]
 fn dsolve_separable_ode() {
     // y' = x*y  =>  y = C*exp(x^2/2)
     assert_eq!(

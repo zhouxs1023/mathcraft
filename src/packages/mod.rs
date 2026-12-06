@@ -244,7 +244,7 @@ pub(crate) const PACKAGES: &[Package] = &[
     },
     Package {
         name: "numapprox",
-        commands: &["chebyshev", "pade", "minimax"],
+        commands: &["chebyshev", "pade", "minimax", "rational"],
         eval: crate::symbolic::numapprox::command,
     },
 ];

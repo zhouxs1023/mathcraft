@@ -305,12 +305,41 @@ pub fn minimax_command(children: &[Term]) -> Option<Term> {
     ))
 }
 
+/// `rational(x[, maxden])` — convert a float to a simple exact fraction.
+pub fn rational_command(children: &[Term]) -> Option<Term> {
+    let [expression, rest @ ..] = children else {
+        return None;
+    };
+    let max_denominator = match rest {
+        [] => 1_000_000,
+        [term] => {
+            let value = number(term)?;
+            if !(value >= 1.0) {
+                return None;
+            }
+            #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+            let value = value as i128;
+            value
+        }
+        _ => return None,
+    };
+    let value = crate::symbolic::numerical::value_of(expression)?;
+    let rational = match value {
+        Value::Exact(rational) => rational,
+        Value::Radical(algebraic) => crate::symbolic::numerical::rationalize_with(algebraic.to_f64(), max_denominator)?,
+        Value::Float(float) => crate::symbolic::numerical::rationalize_with(float, max_denominator)?,
+        _ => return None,
+    };
+    Some(Term::Num(Value::Exact(rational)))
+}
+
 /// Dispatcher for `numapprox`.
 pub fn command(name: &str, children: &[Term]) -> Option<Term> {
     match name {
         "chebyshev" => chebyshev_command(children),
         "pade" => pade_command(children),
         "minimax" => minimax_command(children),
+        "rational" => rational_command(children),
         _ => None,
     }
 }
