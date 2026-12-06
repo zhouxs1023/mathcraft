@@ -279,11 +279,38 @@ pub fn chebyshev_command(children: &[Term]) -> Option<Term> {
     ))
 }
 
+/// `minimax(expr, x=a..b, [m,n])` — near-minimax polynomial approximation.
+///
+/// Only polynomial degree `[m,0]` is supported (Chebyshev truncation).
+pub fn minimax_command(children: &[Term]) -> Option<Term> {
+    let [expression, domain_term, degree_term] = children else {
+        return None;
+    };
+    let (variable, low, high) = domain(expression, domain_term)?;
+    if !(high > low) {
+        return None;
+    }
+    let (m, n) = degrees(degree_term)?;
+    if n != 0 || m > 63 {
+        return None;
+    }
+    let coefficients = chebyshev_coefficients(expression, &variable, low, high, 64)?;
+    let polynomial = chebyshev_to_polynomial(&coefficients, m, low, high);
+    Some(build_polynomial(
+        &polynomial
+            .iter()
+            .map(|&coefficient| value_from_f64(coefficient))
+            .collect::<Vec<_>>(),
+        &variable,
+    ))
+}
+
 /// Dispatcher for `numapprox`.
 pub fn command(name: &str, children: &[Term]) -> Option<Term> {
     match name {
         "chebyshev" => chebyshev_command(children),
         "pade" => pade_command(children),
+        "minimax" => minimax_command(children),
         _ => None,
     }
 }

@@ -309,6 +309,15 @@ fn numapprox_pade_matches_taylor_series() {
 }
 
 #[test]
+fn numapprox_minimax_approximates_a_function() {
+    let approx = evalf_decimal("subs(x=0.5, minimax(exp(x), x=0..1, [4,0]))");
+    assert!(
+        (approx - 0.5_f64.exp()).abs() < 1e-3,
+        "minimax approximation was {approx}"
+    );
+}
+
+#[test]
 fn dsolve_separable_ode() {
     // y' = x*y  =>  y = C*exp(x^2/2)
     assert_eq!(

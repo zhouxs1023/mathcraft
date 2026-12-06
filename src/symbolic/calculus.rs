@@ -130,6 +130,7 @@ pub fn command(name: &str, children: &[Term]) -> Option<Term> {
         "fnormal" => crate::symbolic::numerical::fnormal_command(children),
         "chebyshev" => crate::symbolic::numapprox::chebyshev_command(children),
         "pade" => crate::symbolic::numapprox::pade_command(children),
+        "minimax" => crate::symbolic::numapprox::minimax_command(children),
         "iscont" => iscont_command(children),
         "diff" => diff_command(children),
         "implicitdiff" => implicitdiff_command(children),
