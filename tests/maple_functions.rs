@@ -295,6 +295,20 @@ fn numapprox_chebyshev_approximates_a_function() {
 }
 
 #[test]
+fn numapprox_pade_matches_taylor_series() {
+    let first = evalf_decimal("subs(x=0.1, pade(exp(x), x=0, [1,1]))");
+    assert!(
+        (first - 0.1_f64.exp()).abs() < 2e-4,
+        "Padé [1/1] approximation was {first}"
+    );
+    let second = evalf_decimal("subs(x=0.5, pade(exp(x), x=0, [2,2]))");
+    assert!(
+        (second - 0.5_f64.exp()).abs() < 1e-4,
+        "Padé [2/2] approximation was {second}"
+    );
+}
+
+#[test]
 fn dsolve_separable_ode() {
     // y' = x*y  =>  y = C*exp(x^2/2)
     assert_eq!(

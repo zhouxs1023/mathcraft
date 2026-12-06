@@ -1,10 +1,12 @@
 //! Numerical approximation commands (`numapprox`).
 
+use crate::dag::symbol::OpKind;
 use crate::symbolic::numerical::{
-    build_polynomial, evaluate_at, free_variables, interval, number, value_from_f64,
-    variable_interval,
+    as_list, build_polynomial, evaluate_at, free_variables, interval, number, solve_linear,
+    value_from_f64, variable, variable_interval,
 };
 use crate::symbolic::pipeline::Term;
+use crate::symbolic::value::Value;
 
 fn domain(expression: &Term, term: &Term) -> Option<(String, f64, f64)> {
     if let Some(found) = variable_interval(term) {
@@ -16,6 +18,64 @@ fn domain(expression: &Term, term: &Term) -> Option<(String, f64, f64)> {
         return None;
     };
     Some((variable.clone(), low, high))
+}
+
+fn expansion_point(term: &Term) -> Option<(String, f64)> {
+    if let Some((variable, low, _)) = variable_interval(term) {
+        return Some((variable, low));
+    }
+    if let Term::Call(eq, pair) = term
+        && eq == "eq"
+        && pair.len() == 2
+    {
+        let variable = variable(&pair[0])?.to_owned();
+        let center = number(&pair[1])?;
+        return Some((variable, center));
+    }
+    Some((variable(term)?.to_owned(), 0.0))
+}
+
+fn build_shifted_polynomial(coeffs: &[f64], variable: &str, center: f64) -> Term {
+    let base = if center == 0.0 {
+        Term::Var(variable.to_owned())
+    } else {
+        Term::Op(
+            OpKind::Sub,
+            vec![
+                Term::Var(variable.to_owned()),
+                Term::Num(Value::from_f64(center)),
+            ],
+        )
+    };
+    let mut terms = Vec::new();
+    for (degree, &coefficient) in coeffs.iter().enumerate() {
+        if coefficient.abs() < 1e-14 {
+            continue;
+        }
+        let power = match degree {
+            0 => Term::Num(Value::from_int(1)),
+            1 => base.clone(),
+            _ => Term::Op(
+                OpKind::Pow,
+                vec![
+                    base.clone(),
+                    Term::Num(Value::from_int(i128::try_from(degree).unwrap_or(i128::MAX))),
+                ],
+            ),
+        };
+        let value = value_from_f64(coefficient);
+        if value == Value::from_int(1) {
+            terms.push(power);
+        } else {
+            terms.push(Term::Op(OpKind::Mul, vec![Term::Num(value), power]));
+        }
+    }
+    let sum = match terms.as_slice() {
+        [] => Term::Num(Value::from_int(0)),
+        [single] => single.clone(),
+        _ => Term::Op(OpKind::Add, terms),
+    };
+    crate::symbolic::identity::simplify(&crate::symbolic::expand::expand(&sum))
 }
 
 fn chebyshev_coefficients(
@@ -92,6 +152,101 @@ fn chebyshev_to_polynomial(
     result
 }
 
+fn taylor_coefficients(
+    expression: &Term,
+    variable: &str,
+    center: f64,
+    degree: usize,
+) -> Option<Vec<f64>> {
+    let mut coefficients = Vec::with_capacity(degree + 1);
+    let mut current = expression.clone();
+    let mut factorial = 1.0_f64;
+    for k in 0..=degree {
+        if k > 0 {
+            current = crate::symbolic::diff::derivative(&current, variable)?;
+            factorial *= k as f64;
+        }
+        let value = evaluate_at(&current, variable, center)?;
+        coefficients.push(value / factorial);
+    }
+    Some(coefficients)
+}
+
+fn degrees(term: &Term) -> Option<(usize, usize)> {
+    let [first, second] = as_list(term)? else {
+        return None;
+    };
+    Some((usize_of(first)?, usize_of(second)?))
+}
+
+fn usize_of(term: &Term) -> Option<usize> {
+    let value = number(term)?;
+    if value < 0.0 || value.fract().abs() > 0.0 {
+        return None;
+    }
+    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+    let value = value as usize;
+    Some(value)
+}
+
+/// `pade(expr, x=a, [m,n])` — the [m/n] Padé approximant.
+pub fn pade_command(children: &[Term]) -> Option<Term> {
+    let [expression, point, rest @ ..] = children else {
+        return None;
+    };
+    let (variable, center) = expansion_point(point)?;
+    let (m, n) = match rest {
+        [term] => degrees(term)?,
+        [first, second] => (usize_of(first)?, usize_of(second)?),
+        _ => return None,
+    };
+    if m + n > 48 {
+        return None;
+    }
+    let series = taylor_coefficients(expression, &variable, center, m + n)?;
+    let coefficient = |index: isize| -> f64 {
+        usize::try_from(index)
+            .ok()
+            .and_then(|index| series.get(index).copied())
+            .unwrap_or(0.0)
+    };
+
+    let mut denominator = vec![0.0; n + 1];
+    denominator[0] = 1.0;
+    if n > 0 {
+        let mut matrix = vec![vec![0.0; n]; n];
+        let mut rhs = vec![0.0; n];
+        for row in 0..n {
+            let k = m + 1 + row;
+            for column in 0..n {
+                matrix[row][column] = coefficient(k as isize - (column as isize + 1));
+            }
+            rhs[row] = -coefficient(k as isize);
+        }
+        let solution = solve_linear(&matrix, &rhs)?;
+        denominator[1..].copy_from_slice(&solution);
+    }
+
+    let mut numerator = vec![0.0; m + 1];
+    for (k, value) in numerator.iter_mut().enumerate() {
+        let mut sum = 0.0;
+        for j in 0..=n.min(k) {
+            sum += denominator[j] * coefficient(k as isize - j as isize);
+        }
+        *value = sum;
+    }
+
+    let numerator_term = build_shifted_polynomial(&numerator, &variable, center);
+    let denominator_term = build_shifted_polynomial(&denominator, &variable, center);
+    if denominator_term == Term::Num(Value::from_int(1)) {
+        return Some(numerator_term);
+    }
+    let quotient = Term::Op(OpKind::Div, vec![numerator_term, denominator_term]);
+    Some(crate::symbolic::identity::simplify(
+        &crate::symbolic::normal::normal(&quotient),
+    ))
+}
+
 /// `chebyshev(expr, x=a..b[, epsilon])` — Chebyshev polynomial approximation.
 pub fn chebyshev_command(children: &[Term]) -> Option<Term> {
     let [expression, domain_term, rest @ ..] = children else {
@@ -128,6 +283,7 @@ pub fn chebyshev_command(children: &[Term]) -> Option<Term> {
 pub fn command(name: &str, children: &[Term]) -> Option<Term> {
     match name {
         "chebyshev" => chebyshev_command(children),
+        "pade" => pade_command(children),
         _ => None,
     }
 }
