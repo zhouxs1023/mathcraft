@@ -126,7 +126,7 @@ pub fn command(name: &str, children: &[Term]) -> Option<Term> {
         "polar" => polar_command(children),
         "charfcn" => charfcn_command(children),
         "discont" => discont_command(children),
-        "fdiscont" => fdiscont_command(children),
+        "fdiscont" => crate::symbolic::numerical::fdiscont_command(children),
         "iscont" => iscont_command(children),
         "diff" => diff_command(children),
         "implicitdiff" => implicitdiff_command(children),
@@ -8749,10 +8749,7 @@ fn single_variable(children: &[Term]) -> Option<String> {
 /// `fdiscont` — numerically find discontinuities (full Maple form).
 /// Maple: `fdiscont(f, domain, res, ivar, eqns)`
 pub fn fdiscont_command(children: &[Term]) -> Option<Term> {
-    if children.len() < 2 || children.len() > 5 {
-        return None;
-    }
-    Some(Term::Call("fdiscont".to_owned(), children.to_vec()))
+    crate::symbolic::numerical::fdiscont_command(children)
 }
 
 /// `discont` / `fdiscont` — find discontinuities (simplified).

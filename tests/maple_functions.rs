@@ -251,6 +251,17 @@ fn fsolve_finds_float_root() {
 }
 
 #[test]
+fn fdiscont_locates_simple_pole() {
+    // The sampling mesh is 0, 0.1, …, 2; the pole at x=1 is bracketed by the
+    // two bins that touch it, and the merged range is reported.
+    assert_eq!(symbolic("fdiscont(1/(x-1), x=0..2)"), "0.9..1.1");
+    assert_eq!(
+        symbolic("fdiscont(1/(x-1), x=0..2, 0.001, newton=true)"),
+        "1"
+    );
+}
+
+#[test]
 fn dsolve_separable_ode() {
     // y' = x*y  =>  y = C*exp(x^2/2)
     assert_eq!(

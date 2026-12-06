@@ -77,6 +77,8 @@ pub fn precedence_of(term: &Term) -> u8 {
         Term::Call(name, _) if name == "exprseq" => PREC_ATOM,
         // `=` is an infix function node, and it binds looser than anything.
         Term::Call(name, args) if name == "eq" && args.len() == 2 => PREC_EQ,
+        // A range `a..b` also prints infix.
+        Term::Call(name, args) if name == ".." && args.len() == 2 => PREC_EQ,
         // Relational operators and type assertions print infix as well.
         Term::Call(name, args)
             if args.len() == 2
@@ -392,8 +394,14 @@ pub fn raw_render(term: &Term, digits: usize) -> String {
                     raw_at(&args[1], PREC_EQ + 1, digits)
                 );
             }
-            // `=` is a function node but reads as an infix operator.
-            if name == "eq" && args.len() == 2 {
+            // A range reads as an infix `..` operator.
+            if name == ".." && args.len() == 2 {
+                format!(
+                    "{}..{}",
+                    raw_at(&args[0], PREC_EQ + 1, digits),
+                    raw_at(&args[1], PREC_EQ + 1, digits)
+                )
+            } else if name == "eq" && args.len() == 2 {
                 format!(
                     "{}={}",
                     raw_at(&args[0], PREC_EQ + 1, digits),

@@ -767,9 +767,10 @@ pub fn simplify(term: &Term, digits: usize) -> String {
     {
         return raw_render(term, digits);
     }
-    // `x=2` is a call node that reads as an infix equation.
+    // `x=2` is a call node that reads as an infix equation, and `a..b` reads as
+    // an infix range; neither should be taken for a parenthesised factor.
     if let Term::Call(name, args) = term
-        && name == "eq"
+        && (name == "eq" || name == "..")
         && args.len() == 2
     {
         return raw_render(term, digits);
