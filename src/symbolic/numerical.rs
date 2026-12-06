@@ -256,6 +256,78 @@ fn discontinuity_domain(expression: &Term, domain: &Term) -> Option<(String, f64
     Some((variable.clone(), low, high))
 }
 
+/// Rounds `x` to `digits` significant decimal figures.
+fn round_significant(x: f64, digits: usize) -> f64 {
+    if !x.is_finite() || x == 0.0 {
+        return x;
+    }
+    let digits = digits.clamp(1, 17) as i32;
+    let exponent = x.abs().log10().floor() as i32;
+    let scale = 10_f64.powi(digits - 1 - exponent);
+    let rounded = (x * scale).round() / scale;
+    if rounded.is_finite() { rounded } else { x }
+}
+
+fn normalize_floats(term: &Term, digits: usize, epsilon: f64) -> Term {
+    match term {
+        Term::Num(Value::Float(value)) => {
+            if value.abs() < epsilon {
+                Term::Num(Value::Float(0.0))
+            } else {
+                Term::Num(Value::Float(round_significant(*value, digits)))
+            }
+        }
+        Term::Num(Value::FloatComplex(re, im)) => {
+            let re = if re.abs() < epsilon { 0.0 } else { round_significant(*re, digits) };
+            let im = if im.abs() < epsilon { 0.0 } else { round_significant(*im, digits) };
+            Term::Num(Value::FloatComplex(re, im))
+        }
+        Term::Num(_) => term.clone(),
+        Term::Const(name) => Term::Const(*name),
+        Term::Var(name) => Term::Var(name.clone()),
+        Term::Op(op, args) => Term::Op(
+            *op,
+            args.iter()
+                .map(|argument| normalize_floats(argument, digits, epsilon))
+                .collect(),
+        ),
+        Term::Call(name, args) => Term::Call(
+            name.clone(),
+            args.iter()
+                .map(|argument| normalize_floats(argument, digits, epsilon))
+                .collect(),
+        ),
+    }
+}
+
+/// `fnormal(e[, digits[, epsilon]])` removes tiny floating-point noise.
+pub fn fnormal_command(children: &[Term]) -> Option<Term> {
+    if !(1..=3).contains(&children.len()) {
+        return None;
+    }
+    let expression = &children[0];
+    let digits = match children.get(1) {
+        None => crate::symbolic::bigfloat::default_digits(),
+        Some(term) => {
+            let value = number(term)?;
+            if !(value >= 1.0) {
+                return None;
+            }
+            #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+            let digits = value as usize;
+            if digits > 100_000 {
+                return None;
+            }
+            digits
+        }
+    };
+    let epsilon = match children.get(2) {
+        None => 10_f64.powi(2 - i32::try_from(digits).ok()?),
+        Some(term) => number(term)?.abs(),
+    };
+    Some(normalize_floats(expression, digits, epsilon))
+}
+
 /// Numerically locates discontinuities of an expression over a real interval.
 pub fn fdiscont_command(children: &[Term]) -> Option<Term> {
     if !(2..=5).contains(&children.len()) {

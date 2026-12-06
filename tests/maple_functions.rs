@@ -262,6 +262,14 @@ fn fdiscont_locates_simple_pole() {
 }
 
 #[test]
+fn fnormal_suppresses_tiny_floats_and_rounds() {
+    assert_eq!(symbolic("fnormal(1e-10)"), "0");
+    assert_eq!(symbolic("fnormal(1.23456789, 4)"), "1.235");
+    assert_eq!(symbolic("fnormal([1e-10, 2.3456789], 4)"), "[0, 2.346]");
+    assert_eq!(symbolic("fnormal(1e-6, 10, 1e-5)"), "0");
+}
+
+#[test]
 fn dsolve_separable_ode() {
     // y' = x*y  =>  y = C*exp(x^2/2)
     assert_eq!(

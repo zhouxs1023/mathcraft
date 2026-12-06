@@ -127,6 +127,7 @@ pub fn command(name: &str, children: &[Term]) -> Option<Term> {
         "charfcn" => charfcn_command(children),
         "discont" => discont_command(children),
         "fdiscont" => crate::symbolic::numerical::fdiscont_command(children),
+        "fnormal" => crate::symbolic::numerical::fnormal_command(children),
         "iscont" => iscont_command(children),
         "diff" => diff_command(children),
         "implicitdiff" => implicitdiff_command(children),
