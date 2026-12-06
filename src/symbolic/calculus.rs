@@ -227,7 +227,8 @@ pub fn command(name: &str, children: &[Term]) -> Option<Term> {
         "JordanForm" => linear_algebra::linear_algebra_command("JordanForm", children),
         "SchurForm" => linear_algebra::linear_algebra_command("SchurForm", children),
         "LinearSolve" => linear_algebra::linear_algebra_command("LinearSolve", children),
-        "LeastSquares" => linear_algebra::linear_algebra_command("LeastSquares", children),
+        "LeastSquares" => linear_algebra::linear_algebra_command("LeastSquares", children)
+            .or_else(|| crate::symbolic::curve_fitting::least_squares_command(children)),
         "NullSpace" => linear_algebra::linear_algebra_command("NullSpace", children),
         "GramSchmidt" => linear_algebra::linear_algebra_command("GramSchmidt", children),
         "Basis" => linear_algebra::linear_algebra_command("Basis", children),

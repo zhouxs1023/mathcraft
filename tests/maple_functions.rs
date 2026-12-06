@@ -358,6 +358,14 @@ fn curve_fitting_spline_matches_endpoints() {
 }
 
 #[test]
+fn curve_fitting_least_squares_linear_fit() {
+    let value = evalf_decimal("subs(x=3, LeastSquares([[0,1],[1,3],[2,5]], x))");
+    assert!((value - 7.0).abs() < 1e-6, "LeastSquares fit gave {value}");
+    let pkg = evalf_decimal("subs(x=3, CurveFitting[LeastSquares]([[0,1],[1,3],[2,5]], x))");
+    assert!((pkg - 7.0).abs() < 1e-6, "CurveFitting LeastSquares gave {pkg}");
+}
+
+#[test]
 fn dsolve_separable_ode() {
     // y' = x*y  =>  y = C*exp(x^2/2)
     assert_eq!(

@@ -2,7 +2,8 @@
 
 use crate::dag::symbol::OpKind;
 use crate::symbolic::numerical::{
-    as_list, build_list, build_polynomial, number, solve_linear, value_from_f64, variable,
+    as_list, build_list, build_polynomial, evaluate_at, free_variables, number, solve_linear,
+    substitute, value_from_f64, variable,
 };
 use crate::symbolic::pipeline::Term;
 use crate::symbolic::value::Value;
@@ -71,6 +72,94 @@ fn polynomial_from_floats(coefficients: &[f64], variable: &str) -> Term {
         &coefficients.iter().map(|&coefficient| value_from_f64(coefficient)).collect::<Vec<_>>(),
         variable,
     )
+}
+
+fn curve_expression(children: &[Term]) -> Option<Term> {
+    for child in children {
+        if let Term::Call(name, pair) = child
+            && name == "eq"
+            && pair.len() == 2
+            && matches!(&pair[0], Term::Var(name) if name == "curve")
+        {
+            return Some(pair[1].clone());
+        }
+    }
+    None
+}
+
+fn basis_parameters(curve: &Term, variable_name: &str) -> Vec<String> {
+    let mut names = free_variables(curve);
+    names.retain(|name| name != variable_name);
+    names.sort();
+    names.dedup();
+    names
+}
+
+fn least_squares_fit(
+    xs: &[f64],
+    ys: &[f64],
+    variable_name: &str,
+    curve: &Term,
+) -> Option<Term> {
+    let parameters = basis_parameters(curve, variable_name);
+    let basis: Vec<Term> = if parameters.is_empty() {
+        vec![Term::Num(Value::from_int(1)), Term::Var(variable_name.to_owned())]
+    } else {
+        parameters
+            .iter()
+            .map(|name| {
+                let mut probe = curve.clone();
+                for other in &parameters {
+                    let value = if other == name {
+                        Term::Num(Value::from_int(1))
+                    } else {
+                        Term::Num(Value::from_int(0))
+                    };
+                    probe = substitute(&probe, other, &value);
+                }
+                // Remove any constant offset by subtracting value at parameter-zero baseline.
+                // For linear-in-parameters curves this gives the coefficient basis.
+                let mut zeroed = curve.clone();
+                for other in &parameters {
+                    zeroed = substitute(&zeroed, other, &Term::Num(Value::from_int(0)));
+                }
+                let basis_term = Term::Op(OpKind::Sub, vec![probe, zeroed]);
+                crate::symbolic::identity::simplify(&basis_term)
+            })
+            .collect()
+    };
+
+    let m = basis.len();
+    let mut matrix = vec![vec![0.0; m]; m];
+    let mut rhs = vec![0.0; m];
+    for (index, &x) in xs.iter().enumerate() {
+        let mut values = Vec::with_capacity(m);
+        for term in &basis {
+            values.push(evaluate_at(term, variable_name, x)?);
+        }
+        let y = ys[index];
+        for row in 0..m {
+            rhs[row] += values[row] * y;
+            for col in 0..m {
+                matrix[row][col] += values[row] * values[col];
+            }
+        }
+    }
+    let solution = solve_linear(&matrix, &rhs)?;
+
+    if parameters.is_empty() {
+        // Default linear fit: a + b*x, basis was [1, x]
+        if solution.len() != 2 {
+            return None;
+        }
+        return Some(polynomial_from_floats(&solution, variable_name));
+    }
+
+    let mut result = curve.clone();
+    for (name, coefficient) in parameters.iter().zip(solution.iter()) {
+        result = substitute(&result, name, &Term::Num(value_from_f64(*coefficient)));
+    }
+    Some(crate::symbolic::identity::simplify(&crate::symbolic::expand::expand(&result)))
 }
 
 /// `PolynomialInterpolation(data, x)` or `(xdata, ydata, x)`.
@@ -144,6 +233,29 @@ fn cubic_term(coefficients: [f64; 4], x0: f64, variable_name: &str) -> Term {
         _ => Term::Op(OpKind::Add, terms),
     };
     crate::symbolic::identity::simplify(&crate::symbolic::expand::expand(&sum))
+}
+
+/// `LeastSquares(data, x [, options])` — least-squares fit.
+/// Supports default linear fit and explicit `curve=...` with linear parameters.
+pub fn least_squares_command(children: &[Term]) -> Option<Term> {
+    let [first, second, rest @ ..] = children else {
+        return None;
+    };
+    let variable_name = variable(second)?.to_owned();
+    let (xs, ys) = read_points(first, None)?;
+    let curve = curve_expression(rest).unwrap_or_else(|| {
+        Term::Op(
+            OpKind::Add,
+            vec![
+                Term::Var("a".to_owned()),
+                Term::Op(
+                    OpKind::Mul,
+                    vec![Term::Var("b".to_owned()), Term::Var(variable_name.clone())],
+                ),
+            ],
+        )
+    });
+    least_squares_fit(&xs, &ys, &variable_name, &curve)
 }
 
 /// `Spline(data, x [, degree=3])` — natural cubic spline interpolation.
@@ -236,6 +348,7 @@ pub fn command(name: &str, children: &[Term]) -> Option<Term> {
         "PolynomialInterpolation" => polynomial_interpolation_command(children),
         "Interpolation" => interpolation_command(children),
         "Spline" => spline_command(children),
+        "LeastSquares" => least_squares_command(children),
         _ => None,
     }
 }

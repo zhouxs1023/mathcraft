@@ -249,7 +249,12 @@ pub(crate) const PACKAGES: &[Package] = &[
     },
     Package {
         name: "CurveFitting",
-        commands: &["PolynomialInterpolation", "Interpolation", "Spline"],
+        commands: &[
+            "PolynomialInterpolation",
+            "Interpolation",
+            "Spline",
+            "LeastSquares",
+        ],
         eval: crate::symbolic::curve_fitting::command,
     },
 ];
