@@ -260,7 +260,7 @@ pub(crate) const PACKAGES: &[Package] = &[
     },
     Package {
         name: "RootFinding",
-        commands: &["Bisection", "Newton"],
+        commands: &["Bisection", "Newton", "Secant"],
         eval: crate::symbolic::root_finding::command,
     },
 ];

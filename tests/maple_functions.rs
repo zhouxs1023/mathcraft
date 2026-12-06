@@ -384,6 +384,12 @@ fn root_finding_newton_finds_root() {
 }
 
 #[test]
+fn root_finding_secant_finds_root() {
+    let value = evalf_decimal("Secant(cos(x)-x, x=0..1)");
+    assert!((value - 0.7390851332).abs() < 1e-8, "Secant gave {value}");
+}
+
+#[test]
 fn dsolve_separable_ode() {
     // y' = x*y  =>  y = C*exp(x^2/2)
     assert_eq!(

@@ -116,11 +116,79 @@ pub fn newton_command(children: &[Term]) -> Option<Term> {
     Some(Term::Num(Value::Float(current)))
 }
 
+/// `Secant(expr, x=a..b)` or `Secant(expr, x=a, x=b)` — secant method.
+pub fn secant_command(children: &[Term]) -> Option<Term> {
+    let (expression, variable_name, mut a, mut b, max_iter) = match children {
+        [expression, domain] => {
+            let (variable_name, low, high) = if let Some(found) = variable_interval(domain) {
+                found
+            } else {
+                let vars = crate::symbolic::numerical::free_variables(expression);
+                let [name] = vars.as_slice() else { return None; };
+                let (low, high) = interval(domain)?;
+                (name.clone(), low, high)
+            };
+            (equation_zero(expression), variable_name, low, high, 80_usize)
+        }
+        [expression, first, second, rest @ ..] => {
+            let (variable_name, a) = if let Term::Call(name, args) = first
+                && name == "eq"
+                && args.len() == 2
+            {
+                (variable(&args[0])?.to_owned(), number(&args[1])?)
+            } else {
+                return None;
+            };
+            let b = if let Term::Call(name, args) = second
+                && name == "eq"
+                && args.len() == 2
+            {
+                number(&args[1])?
+            } else {
+                number(second)?
+            };
+            let max_iter = match rest {
+                [] => 80_usize,
+                [term] => {
+                    let value = number(term)?;
+                    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+                    { value.max(1.0) as usize }
+                }
+                _ => return None,
+            };
+            (equation_zero(expression), variable_name, a, b, max_iter)
+        }
+        _ => return None,
+    };
+    let mut fa = evaluate_at(&expression, &variable_name, a)?;
+    let mut fb = evaluate_at(&expression, &variable_name, b)?;
+    for _ in 0..max_iter {
+        let denom = fb - fa;
+        if denom.abs() < 1e-14 || !denom.is_finite() {
+            return None;
+        }
+        let next = b - fb * (b - a) / denom;
+        if !next.is_finite() {
+            return None;
+        }
+        let f_next = evaluate_at(&expression, &variable_name, next)?;
+        if f_next.abs() <= 1e-12 || (next - b).abs() <= 1e-12 {
+            return Some(Term::Num(Value::Float(next)));
+        }
+        a = b;
+        fa = fb;
+        b = next;
+        fb = f_next;
+    }
+    Some(Term::Num(Value::Float(b)))
+}
+
 /// Dispatcher for the `RootFinding` package.
 pub fn command(name: &str, children: &[Term]) -> Option<Term> {
     match name {
         "Bisection" => bisection_command(children),
         "Newton" => newton_command(children),
+        "Secant" => secant_command(children),
         _ => None,
     }
 }

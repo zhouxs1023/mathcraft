@@ -141,6 +141,7 @@ pub fn command(name: &str, children: &[Term]) -> Option<Term> {
         "Fit" => crate::symbolic::curve_fitting::fit_command(children),
         "Bisection" => crate::symbolic::root_finding::bisection_command(children),
         "Newton" => crate::symbolic::root_finding::newton_command(children),
+        "Secant" => crate::symbolic::root_finding::secant_command(children),
         "iscont" => iscont_command(children),
         "diff" => diff_command(children),
         "implicitdiff" => implicitdiff_command(children),
