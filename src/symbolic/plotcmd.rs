@@ -91,6 +91,7 @@ pub fn command(name: &str, children: &[Term]) -> Option<Term> {
         "densityplot" => cmd_densityplot(children),
         "logplot" => cmd_logplot(children),
         "semilogplot" => cmd_semilogplot(children),
+        "loglogplot" => cmd_loglogplot(children),
         _ => None,
     }
 }
@@ -248,4 +249,11 @@ fn cmd_semilogplot(children: &[Term]) -> Option<Term> {
         return None;
     }
     Some(plot2d("semilogplot", children))
+}
+
+fn cmd_loglogplot(children: &[Term]) -> Option<Term> {
+    if children.is_empty() {
+        return None;
+    }
+    Some(plot2d("loglogplot", children))
 }

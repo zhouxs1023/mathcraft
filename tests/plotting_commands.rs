@@ -147,3 +147,9 @@ fn semilogplot_command() {
     let out = symbolic("semilogplot(x, x=0..1)");
     assert!(out.starts_with("PLOT("), "unexpected: {out}");
 }
+
+#[test]
+fn loglogplot_command() {
+    let out = symbolic("loglogplot(x, x=0..1)");
+    assert!(out.starts_with("PLOT("), "unexpected: {out}");
+}

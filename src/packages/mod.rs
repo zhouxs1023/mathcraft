@@ -178,6 +178,7 @@ const PLOTS_COMMANDS: &[&str] = &[
     "densityplot",
     "logplot",
     "semilogplot",
+    "loglogplot",
 ];
 
 /// The commands exported by the `plottools` package.
