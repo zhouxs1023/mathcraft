@@ -51,3 +51,9 @@ fn pointplot3d_command() {
     let out = symbolic("pointplot3d([[1,2,3],[4,5,6]])");
     assert!(out.starts_with("PLOT3D("), "unexpected: {out}");
 }
+
+#[test]
+fn polarplot_command() {
+    let out = symbolic("polarplot(sin(2*theta), theta=0..2*Pi)");
+    assert!(out.starts_with("PLOT("), "unexpected: {out}");
+}

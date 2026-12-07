@@ -47,6 +47,7 @@ pub fn command(name: &str, children: &[Term]) -> Option<Term> {
         "animate" => cmd_animate(children),
         "pointplot" => cmd_pointplot(children),
         "pointplot3d" => cmd_pointplot3d(children),
+        "polarplot" => cmd_polarplot(children),
         _ => None,
     }
 }
@@ -93,4 +94,11 @@ fn cmd_pointplot3d(children: &[Term]) -> Option<Term> {
     let [points, ..] = children else { return None; };
     list_items(points)?;
     Some(plot3d("pointplot3d", children))
+}
+
+fn cmd_polarplot(children: &[Term]) -> Option<Term> {
+    if children.is_empty() {
+        return None;
+    }
+    Some(plot2d("polarplot", children))
 }

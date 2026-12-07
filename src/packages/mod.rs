@@ -162,6 +162,7 @@ const PLOTS_COMMANDS: &[&str] = &[
     "animate",
     "pointplot",
     "pointplot3d",
+    "polarplot",
 ];
 
 /// The commands exported by the `plottools` package.
