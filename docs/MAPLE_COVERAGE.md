@@ -28,9 +28,9 @@ Anything exported only from `src/symbolic/mod.rs` and not referenced by those di
 - **Roughly 100 built-in spellings are wired**, including aliases such as `sine`, `lg`, `pow`, `J`, and `Y`.
 - **A conservative assumption system is wired**: `assume`, `forget`, `is`, `coulditbe` and the `assuming` operator, with the properties feeding `simplify` (§1.8).
 - **Set/list literals and relational syntax parse**: `{a,b}`, `[a,b]`, `<`, `<=`, `>`, `>=`, `<>`, `::` and `assuming` (§1.8).
-- **Three substantial modules remain library-only**: `special_fn`, `plot`, and `control_flow`. `statistics` is now wired through the `Statistics` package (§2.2), and `packages` provides the package-dispatch layer.
+- **One substantial module remains library-only**: `control_flow`; `special_fn` is reachable through its built-in spellings, `statistics` is wired through the `Statistics` package (§2.2), and the plotting surface is wired through the `plots`/`plottools` packages as inert descriptors (§2.3).
 - The wired core is strongest for: exact rational arithmetic, elementary functions, basic differentiation, basic polynomial rewriting, univariate polynomial `rem`/`quo`/`divide`/`realroot`/`roots`, multivariate/algebraic polynomial `gcd`/`lcm`/`psqrt`/`proot`, integer number theory, small exact matrices, and first/second-order constant-coefficient recurrences.
-- The largest gaps are: assumptions, general equation solving, general recurrence solving, integration techniques, ODE/PDE solving, asymptotic/series/transforms, arbitrary-precision/complex `evalf`, plotting, and Maple package breadth.
+- The largest gaps are: assumptions, general equation solving, general recurrence solving, integration techniques, ODE/PDE solving, asymptotic/series/transforms, arbitrary-precision/complex `evalf`, rendered graphics, and Maple package breadth.
 - Several wired names are **not Maple names** or have **different Maple semantics**; the most important remaining ones are `MatrixMultiply`, `MatrixRank`, and the `J/Y/I/K` Bessel aliases.
 - **Track B corrections are in place**: polynomial `rem`/`quo`/`divide`/`realroot`/`roots`, `gcd`/`lcm`, `psqrt`/`proot`, `erfc`, limited `rsolve`, exact `Eigenvalues`/`Eigenvectors`/`NullSpace` for supported shapes, and corrected `special_fn` formulas with regression tests.
 
@@ -439,7 +439,7 @@ not `-1^n`.
 
 ---
 
-## 2. Library-only modules (implemented but unreachable)
+## 2. Library and descriptor modules
 
 These modules are exported from `src/symbolic/mod.rs` but are not called by `calculus::command`, `call_builtin`, or the calculator REPL. From a user's point of view, they do not exist yet.
 
@@ -506,11 +506,26 @@ The numeric library functions (`mean`, `median`, `standard_deviation`, `variance
 | `Histogram`, `ScatterPlot`, `BoxPlot` | ⚠️ | Return data descriptors (`Histogram(edges, counts)`, `ScatterPlot(points)`, `BoxPlot(five-number summary)`) | Not rendered graphics; no Maple plot options |
 | `DataSeries` | ⚠️ | Wraps a numeric list so it is accepted by the descriptive commands | Wrapper only; no labels, metadata, or Maple data-structure operations |
 
-### 2.3 `plot` — 🟡/❌ library-only
+### 2.3 `plot` / `plots` / `plottools` — ⚠️ inert descriptors
 
-Implemented descriptors and samplers: `plot`, `plot3d`, `implicitplot`, `listplot`, `pointplot`, `spacecurve`, `animate`.
+The numeric `plot` library (`Plot2D`/`Plot3D` samplers, `implicitplot`, `listplot`, `pointplot`, `spacecurve`, `animate`) remains. The calculator now also registers `plots` and `plottools` packages, so the full table surface below is callable — qualified (`plots[pointplot](...)`, `plottools[circle](...)`) or unqualified. Because this is a text calculator, every command validates its arguments and returns an inert `PLOT(...)` or `PLOT3D(...)` descriptor that preserves the original call; `setoptions`/`setoptions3d` return inert option calls. Malformed or unsupported forms stay unevaluated.
 
-Status: **no rendering** and **no calculator command**. `Plot2D`/`Plot3D` sample expressions with a small internal evaluator; `implicitplot` is approximate; `animate` is only a parameter-range descriptor. This is not Maple's `plots` package.
+| Command | Status | What actually works | Main limitation |
+|---|---|---|---|
+| `plot`, `plot3d` | ⚠️ | Require at least one argument; return `PLOT(plot(...))` / `PLOT3D(plot3d(...))` | No rendering; no option handling |
+| `display` | ⚠️ | Combines plot descriptors/sets; chooses `PLOT3D` when any child is a 3D descriptor | No rendering or option merging |
+| `animate` | ⚠️ | Requires an expression and a parameter/range; returns an inert descriptor | No frame generation |
+| `pointplot`, `pointplot3d`, `listplot`, `listplot3d`, `matrixplot`, `textplot` | ⚠️ | Validate list/set data and return the matching descriptor | No rendering; no data validation beyond list shape |
+| `polarplot`, `logplot`, `semilogplot`, `loglogplot`, `complexplot` | ⚠️ | Require at least one argument; return an inert descriptor | No rendering, sampling, or axis transformations |
+| `contourplot`, `contourplot3d`, `densityplot` | ⚠️ | Require at least one range; return an inert descriptor | No contour/density computation |
+| `implicitplot`, `implicitplot3d` | ⚠️ | Require two/three ranges; return an inert descriptor | No curve/surface solving |
+| `fieldplot`, `fieldplot3d`, `gradplot` | ⚠️ | Require two/three ranges; return an inert descriptor | No vector-field evaluation |
+| `spacecurve`, `tubeplot` | ⚠️ | Require a range; return an inert 3D descriptor | No curve/tube geometry |
+| `inequal` | ⚠️ | Requires two ranges; returns an inert descriptor | No region computation |
+| `odeplot` | ⚠️ | Requires at least two arguments; returns an inert descriptor | No `dsolve` numerical-solution integration |
+| `arrow`, `dualaxisplot` | ⚠️ | Require coordinate lists / two arguments and return an inert descriptor | No rendering; 3D arrow chosen by coordinate length |
+| `setoptions`, `setoptions3d` | ⚠️ | Return the option call inertly | No global default-option state |
+| `plottools`: `line`, `point`, `circle`, `rectangle`, `polygon`, `sphere`, `cylinder`, `cone`, `cube` | ⚠️ | Primitive descriptors that can be passed to `display` | No rendering or geometric operations |
 
 ### 2.4 `control_flow` — ❌ library-only
 
@@ -652,7 +667,7 @@ Choose the track(s) to work on next.
 ### Track A — Wire what already exists (fastest visible coverage)
 - [ ] Expose `special_fn` through `call_builtin` (formulas are now corrected and tested).
 - [x] Expose `statistics` through a `Statistics` package and unqualified names (numeric distributions and tests; see §2.2).
-- [ ] Expose `plot` descriptors through calculator commands.
+- [x] Expose `plot` descriptors through the `plots`/`plottools` packages and unqualified names (inert `PLOT`/`PLOT3D` descriptors; see §2.3).
 - [ ] Replace `packages` placeholders or hide them from the public API.
 
 ### Track B — Fix correctness first (highest trust impact) — completed
