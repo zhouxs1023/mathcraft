@@ -174,6 +174,7 @@ const PLOTS_COMMANDS: &[&str] = &[
     "tubeplot",
     "listplot",
     "listplot3d",
+    "matrixplot",
 ];
 
 /// The commands exported by the `plottools` package.

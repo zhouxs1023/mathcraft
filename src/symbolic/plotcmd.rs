@@ -87,6 +87,7 @@ pub fn command(name: &str, children: &[Term]) -> Option<Term> {
         "tubeplot" => cmd_tubeplot(children),
         "listplot" => cmd_listplot(children),
         "listplot3d" => cmd_listplot3d(children),
+        "matrixplot" => cmd_matrixplot(children),
         _ => None,
     }
 }
@@ -217,4 +218,10 @@ fn cmd_listplot3d(children: &[Term]) -> Option<Term> {
         return None;
     }
     Some(plot3d("listplot3d", children))
+}
+
+fn cmd_matrixplot(children: &[Term]) -> Option<Term> {
+    let [data, ..] = children else { return None; };
+    list_items(data)?;
+    Some(plot3d("matrixplot", children))
 }

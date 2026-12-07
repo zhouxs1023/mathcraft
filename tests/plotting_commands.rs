@@ -123,3 +123,9 @@ fn listplot3d_command() {
     let out = symbolic("listplot3d([[1,2],[3,4]])");
     assert!(out.starts_with("PLOT3D("), "unexpected: {out}");
 }
+
+#[test]
+fn matrixplot_command() {
+    let out = symbolic("matrixplot([[1,2],[3,4]])");
+    assert!(out.starts_with("PLOT3D("), "unexpected: {out}");
+}
