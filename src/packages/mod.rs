@@ -194,6 +194,7 @@ const PLOTTOOLS_COMMANDS: &[&str] = &[
     "line",
     "point",
     "circle",
+    "rectangle",
 ];
 
 /// All registered packages.
