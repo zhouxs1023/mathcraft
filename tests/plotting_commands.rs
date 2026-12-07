@@ -177,3 +177,9 @@ fn odeplot_command() {
     let out = symbolic("odeplot(sol, [x,y], 0..1)");
     assert!(out.starts_with("PLOT("), "unexpected: {out}");
 }
+
+#[test]
+fn complexplot_command() {
+    let out = symbolic("complexplot(sin(z), z=0..1)");
+    assert!(out.starts_with("PLOT("), "unexpected: {out}");
+}

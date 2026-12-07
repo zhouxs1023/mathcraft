@@ -96,6 +96,7 @@ pub fn command(name: &str, children: &[Term]) -> Option<Term> {
         "arrow" => cmd_arrow(children),
         "inequal" => cmd_inequal(children),
         "odeplot" => cmd_odeplot(children),
+        "complexplot" => cmd_complexplot(children),
         _ => None,
     }
 }
@@ -294,4 +295,11 @@ fn cmd_odeplot(children: &[Term]) -> Option<Term> {
         return None;
     }
     Some(plot2d("odeplot", children))
+}
+
+fn cmd_complexplot(children: &[Term]) -> Option<Term> {
+    if children.is_empty() {
+        return None;
+    }
+    Some(plot2d("complexplot", children))
 }
