@@ -102,6 +102,7 @@ pub fn command(name: &str, children: &[Term]) -> Option<Term> {
         "setoptions3d" => cmd_setoptions3d(children),
         "line" => cmd_line(children),
         "point" => cmd_point(children),
+        "circle" => cmd_circle(children),
         _ => None,
     }
 }
@@ -342,4 +343,11 @@ fn cmd_point(children: &[Term]) -> Option<Term> {
         return None;
     }
     Some(plot2d("point", children))
+}
+
+fn cmd_circle(children: &[Term]) -> Option<Term> {
+    if children.len() < 2 {
+        return None;
+    }
+    Some(plot2d("circle", children))
 }

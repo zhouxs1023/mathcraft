@@ -213,3 +213,9 @@ fn point_command() {
     let out = symbolic("point([1,2])");
     assert!(out.starts_with("PLOT("), "unexpected: {out}");
 }
+
+#[test]
+fn circle_command() {
+    let out = symbolic("circle([0,0],1)");
+    assert!(out.starts_with("PLOT("), "unexpected: {out}");
+}

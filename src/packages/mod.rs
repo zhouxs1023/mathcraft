@@ -193,6 +193,7 @@ const PLOTS_COMMANDS: &[&str] = &[
 const PLOTTOOLS_COMMANDS: &[&str] = &[
     "line",
     "point",
+    "circle",
 ];
 
 /// All registered packages.
