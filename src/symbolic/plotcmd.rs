@@ -97,6 +97,7 @@ pub fn command(name: &str, children: &[Term]) -> Option<Term> {
         "inequal" => cmd_inequal(children),
         "odeplot" => cmd_odeplot(children),
         "complexplot" => cmd_complexplot(children),
+        "dualaxisplot" => cmd_dualaxisplot(children),
         _ => None,
     }
 }
@@ -302,4 +303,11 @@ fn cmd_complexplot(children: &[Term]) -> Option<Term> {
         return None;
     }
     Some(plot2d("complexplot", children))
+}
+
+fn cmd_dualaxisplot(children: &[Term]) -> Option<Term> {
+    if children.len() < 2 {
+        return None;
+    }
+    Some(plot2d("dualaxisplot", children))
 }

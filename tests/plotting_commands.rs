@@ -183,3 +183,9 @@ fn complexplot_command() {
     let out = symbolic("complexplot(sin(z), z=0..1)");
     assert!(out.starts_with("PLOT("), "unexpected: {out}");
 }
+
+#[test]
+fn dualaxisplot_command() {
+    let out = symbolic("dualaxisplot(sin(x), cos(x))");
+    assert!(out.starts_with("PLOT("), "unexpected: {out}");
+}

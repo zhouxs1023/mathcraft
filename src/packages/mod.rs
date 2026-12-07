@@ -184,6 +184,7 @@ const PLOTS_COMMANDS: &[&str] = &[
     "inequal",
     "odeplot",
     "complexplot",
+    "dualaxisplot",
 ];
 
 /// The commands exported by the `plottools` package.
