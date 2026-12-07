@@ -77,6 +77,7 @@ pub fn command(name: &str, children: &[Term]) -> Option<Term> {
         "fieldplot3d" => cmd_fieldplot3d(children),
         "gradplot" => cmd_gradplot(children),
         "spacecurve" => cmd_spacecurve(children),
+        "tubeplot" => cmd_tubeplot(children),
         _ => None,
     }
 }
@@ -186,4 +187,11 @@ fn cmd_spacecurve(children: &[Term]) -> Option<Term> {
         return None;
     }
     Some(plot3d("spacecurve", children))
+}
+
+fn cmd_tubeplot(children: &[Term]) -> Option<Term> {
+    if children.is_empty() || !has_range_arg(children) {
+        return None;
+    }
+    Some(plot3d("tubeplot", children))
 }

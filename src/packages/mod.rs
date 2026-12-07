@@ -171,6 +171,7 @@ const PLOTS_COMMANDS: &[&str] = &[
     "fieldplot3d",
     "gradplot",
     "spacecurve",
+    "tubeplot",
 ];
 
 /// The commands exported by the `plottools` package.

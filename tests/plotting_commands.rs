@@ -105,3 +105,9 @@ fn spacecurve_command() {
     let out = symbolic("spacecurve([cos(t),sin(t),t], t=0..1)");
     assert!(out.starts_with("PLOT3D("), "unexpected: {out}");
 }
+
+#[test]
+fn tubeplot_command() {
+    let out = symbolic("tubeplot([cos(t),sin(t),t], t=0..1)");
+    assert!(out.starts_with("PLOT3D("), "unexpected: {out}");
+}
