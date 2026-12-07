@@ -46,6 +46,7 @@ pub fn command(name: &str, children: &[Term]) -> Option<Term> {
         "display" => cmd_display(children),
         "animate" => cmd_animate(children),
         "pointplot" => cmd_pointplot(children),
+        "pointplot3d" => cmd_pointplot3d(children),
         _ => None,
     }
 }
@@ -86,4 +87,10 @@ fn cmd_pointplot(children: &[Term]) -> Option<Term> {
     let [points, ..] = children else { return None; };
     list_items(points)?;
     Some(plot2d("pointplot", children))
+}
+
+fn cmd_pointplot3d(children: &[Term]) -> Option<Term> {
+    let [points, ..] = children else { return None; };
+    list_items(points)?;
+    Some(plot3d("pointplot3d", children))
 }

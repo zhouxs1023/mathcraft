@@ -45,3 +45,9 @@ fn pointplot_command() {
     let out = symbolic("pointplot([[1,2],[3,4]])");
     assert!(out.starts_with("PLOT("), "unexpected: {out}");
 }
+
+#[test]
+fn pointplot3d_command() {
+    let out = symbolic("pointplot3d([[1,2,3],[4,5,6]])");
+    assert!(out.starts_with("PLOT3D("), "unexpected: {out}");
+}
