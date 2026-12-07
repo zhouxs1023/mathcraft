@@ -51,6 +51,13 @@ fn list_items(term: &Term) -> Option<&[Term]> {
     }
 }
 
+fn looks_numeric_matrix(term: &Term) -> bool {
+    let Some(rows) = list_items(term) else {
+        return false;
+    };
+    !rows.is_empty() && rows.iter().all(|row| list_items(row).is_some())
+}
+
 fn contains_3d_plot(term: &Term) -> bool {
     match term {
         Term::Call(name, _) if name == "PLOT3D" => true,
@@ -79,6 +86,7 @@ pub fn command(name: &str, children: &[Term]) -> Option<Term> {
         "spacecurve" => cmd_spacecurve(children),
         "tubeplot" => cmd_tubeplot(children),
         "listplot" => cmd_listplot(children),
+        "listplot3d" => cmd_listplot3d(children),
         _ => None,
     }
 }
@@ -201,4 +209,12 @@ fn cmd_listplot(children: &[Term]) -> Option<Term> {
     let [data, ..] = children else { return None; };
     list_items(data)?;
     Some(plot2d("listplot", children))
+}
+
+fn cmd_listplot3d(children: &[Term]) -> Option<Term> {
+    let [data, ..] = children else { return None; };
+    if !looks_numeric_matrix(data) && list_items(data).is_none() {
+        return None;
+    }
+    Some(plot3d("listplot3d", children))
 }
