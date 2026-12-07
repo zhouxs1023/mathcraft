@@ -92,6 +92,7 @@ pub fn command(name: &str, children: &[Term]) -> Option<Term> {
         "logplot" => cmd_logplot(children),
         "semilogplot" => cmd_semilogplot(children),
         "loglogplot" => cmd_loglogplot(children),
+        "textplot" => cmd_textplot(children),
         _ => None,
     }
 }
@@ -256,4 +257,10 @@ fn cmd_loglogplot(children: &[Term]) -> Option<Term> {
         return None;
     }
     Some(plot2d("loglogplot", children))
+}
+
+fn cmd_textplot(children: &[Term]) -> Option<Term> {
+    let [data, ..] = children else { return None; };
+    list_items(data)?;
+    Some(plot2d("textplot", children))
 }

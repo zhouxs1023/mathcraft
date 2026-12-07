@@ -153,3 +153,9 @@ fn loglogplot_command() {
     let out = symbolic("loglogplot(x, x=0..1)");
     assert!(out.starts_with("PLOT("), "unexpected: {out}");
 }
+
+#[test]
+fn textplot_command() {
+    let out = symbolic("textplot([[1,2],[3,4]])");
+    assert!(out.starts_with("PLOT("), "unexpected: {out}");
+}
