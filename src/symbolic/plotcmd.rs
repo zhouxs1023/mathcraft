@@ -95,6 +95,7 @@ pub fn command(name: &str, children: &[Term]) -> Option<Term> {
         "textplot" => cmd_textplot(children),
         "arrow" => cmd_arrow(children),
         "inequal" => cmd_inequal(children),
+        "odeplot" => cmd_odeplot(children),
         _ => None,
     }
 }
@@ -286,4 +287,11 @@ fn cmd_inequal(children: &[Term]) -> Option<Term> {
         return None;
     }
     Some(plot2d("inequal", children))
+}
+
+fn cmd_odeplot(children: &[Term]) -> Option<Term> {
+    if children.len() < 2 {
+        return None;
+    }
+    Some(plot2d("odeplot", children))
 }

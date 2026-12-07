@@ -182,6 +182,7 @@ const PLOTS_COMMANDS: &[&str] = &[
     "textplot",
     "arrow",
     "inequal",
+    "odeplot",
 ];
 
 /// The commands exported by the `plottools` package.

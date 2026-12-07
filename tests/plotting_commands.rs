@@ -171,3 +171,9 @@ fn inequal_command() {
     let out = symbolic("inequal(x+y<1, x=0..1, y=0..1)");
     assert!(out.starts_with("PLOT("), "unexpected: {out}");
 }
+
+#[test]
+fn odeplot_command() {
+    let out = symbolic("odeplot(sol, [x,y], 0..1)");
+    assert!(out.starts_with("PLOT("), "unexpected: {out}");
+}
