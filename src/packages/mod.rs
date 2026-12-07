@@ -167,6 +167,7 @@ const PLOTS_COMMANDS: &[&str] = &[
     "contourplot3d",
     "implicitplot",
     "implicitplot3d",
+    "fieldplot",
 ];
 
 /// The commands exported by the `plottools` package.
