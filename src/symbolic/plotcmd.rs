@@ -93,6 +93,7 @@ pub fn command(name: &str, children: &[Term]) -> Option<Term> {
         "semilogplot" => cmd_semilogplot(children),
         "loglogplot" => cmd_loglogplot(children),
         "textplot" => cmd_textplot(children),
+        "arrow" => cmd_arrow(children),
         _ => None,
     }
 }
@@ -263,4 +264,18 @@ fn cmd_textplot(children: &[Term]) -> Option<Term> {
     let [data, ..] = children else { return None; };
     list_items(data)?;
     Some(plot2d("textplot", children))
+}
+
+fn cmd_arrow(children: &[Term]) -> Option<Term> {
+    if children.is_empty() {
+        return None;
+    }
+    let is_3d = children
+        .iter()
+        .any(|child| matches!(list_items(child), Some(items) if items.len() == 3));
+    if is_3d {
+        Some(plot3d("arrow", children))
+    } else {
+        Some(plot2d("arrow", children))
+    }
 }

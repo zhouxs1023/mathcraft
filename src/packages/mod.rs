@@ -180,6 +180,7 @@ const PLOTS_COMMANDS: &[&str] = &[
     "semilogplot",
     "loglogplot",
     "textplot",
+    "arrow",
 ];
 
 /// The commands exported by the `plottools` package.

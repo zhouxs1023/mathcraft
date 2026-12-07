@@ -159,3 +159,9 @@ fn textplot_command() {
     let out = symbolic("textplot([[1,2],[3,4]])");
     assert!(out.starts_with("PLOT("), "unexpected: {out}");
 }
+
+#[test]
+fn arrow_command() {
+    let out = symbolic("arrow([0,0],[1,1])");
+    assert!(out.starts_with("PLOT("), "unexpected: {out}");
+}
