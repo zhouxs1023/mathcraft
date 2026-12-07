@@ -225,3 +225,9 @@ fn rectangle_command() {
     let out = symbolic("rectangle([0,0],[1,1])");
     assert!(out.starts_with("PLOT("), "unexpected: {out}");
 }
+
+#[test]
+fn polygon_command() {
+    let out = symbolic("polygon([[0,0],[1,0],[0,1]])");
+    assert!(out.starts_with("PLOT("), "unexpected: {out}");
+}
