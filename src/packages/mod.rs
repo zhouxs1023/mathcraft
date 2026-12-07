@@ -170,6 +170,7 @@ const PLOTS_COMMANDS: &[&str] = &[
     "fieldplot",
     "fieldplot3d",
     "gradplot",
+    "spacecurve",
 ];
 
 /// The commands exported by the `plottools` package.
