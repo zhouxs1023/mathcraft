@@ -23,6 +23,20 @@ fn plot3d(name: &str, children: &[Term]) -> Term {
     )
 }
 
+fn is_range(term: &Term) -> bool {
+    matches!(term, Term::Call(name, args) if name == ".." && args.len() == 2)
+}
+
+fn equation_has_range(term: &Term) -> bool {
+    matches!(term, Term::Call(name, args) if name == "eq" && args.len() == 2 && is_range(&args[1]))
+}
+
+fn has_range_arg(children: &[Term]) -> bool {
+    children
+        .iter()
+        .any(|child| equation_has_range(child) || is_range(child))
+}
+
 fn list_items(term: &Term) -> Option<&[Term]> {
     match term {
         Term::Call(name, args) if name == "list" || name == "set" => Some(args),
@@ -48,6 +62,7 @@ pub fn command(name: &str, children: &[Term]) -> Option<Term> {
         "pointplot" => cmd_pointplot(children),
         "pointplot3d" => cmd_pointplot3d(children),
         "polarplot" => cmd_polarplot(children),
+        "contourplot" => cmd_contourplot(children),
         _ => None,
     }
 }
@@ -101,4 +116,11 @@ fn cmd_polarplot(children: &[Term]) -> Option<Term> {
         return None;
     }
     Some(plot2d("polarplot", children))
+}
+
+fn cmd_contourplot(children: &[Term]) -> Option<Term> {
+    if children.is_empty() || !has_range_arg(children) {
+        return None;
+    }
+    Some(plot2d("contourplot", children))
 }

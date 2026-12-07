@@ -57,3 +57,9 @@ fn polarplot_command() {
     let out = symbolic("polarplot(sin(2*theta), theta=0..2*Pi)");
     assert!(out.starts_with("PLOT("), "unexpected: {out}");
 }
+
+#[test]
+fn contourplot_command() {
+    let out = symbolic("contourplot(x^2+y^2, x=0..1, y=0..1)");
+    assert!(out.starts_with("PLOT("), "unexpected: {out}");
+}
