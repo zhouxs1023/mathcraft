@@ -157,6 +157,7 @@ const STATISTICS_COMMANDS: &[&str] = &[
 /// The commands exported by the `plots` package.
 const PLOTS_COMMANDS: &[&str] = &[
     "plot",
+    "plot3d",
 ];
 
 /// The commands exported by the `plottools` package.
