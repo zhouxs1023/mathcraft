@@ -63,6 +63,7 @@ pub fn command(name: &str, children: &[Term]) -> Option<Term> {
         "pointplot3d" => cmd_pointplot3d(children),
         "polarplot" => cmd_polarplot(children),
         "contourplot" => cmd_contourplot(children),
+        "contourplot3d" => cmd_contourplot3d(children),
         _ => None,
     }
 }
@@ -123,4 +124,11 @@ fn cmd_contourplot(children: &[Term]) -> Option<Term> {
         return None;
     }
     Some(plot2d("contourplot", children))
+}
+
+fn cmd_contourplot3d(children: &[Term]) -> Option<Term> {
+    if children.is_empty() || !has_range_arg(children) {
+        return None;
+    }
+    Some(plot3d("contourplot3d", children))
 }

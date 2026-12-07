@@ -164,6 +164,7 @@ const PLOTS_COMMANDS: &[&str] = &[
     "pointplot3d",
     "polarplot",
     "contourplot",
+    "contourplot3d",
 ];
 
 /// The commands exported by the `plottools` package.
