@@ -72,6 +72,7 @@ pub fn command(name: &str, children: &[Term]) -> Option<Term> {
         "contourplot" => cmd_contourplot(children),
         "contourplot3d" => cmd_contourplot3d(children),
         "implicitplot" => cmd_implicitplot(children),
+        "implicitplot3d" => cmd_implicitplot3d(children),
         _ => None,
     }
 }
@@ -146,4 +147,11 @@ fn cmd_implicitplot(children: &[Term]) -> Option<Term> {
         return None;
     }
     Some(plot2d("implicitplot", children))
+}
+
+fn cmd_implicitplot3d(children: &[Term]) -> Option<Term> {
+    if children.is_empty() || range_count(children) < 3 {
+        return None;
+    }
+    Some(plot3d("implicitplot3d", children))
 }
