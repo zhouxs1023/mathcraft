@@ -89,6 +89,7 @@ pub fn command(name: &str, children: &[Term]) -> Option<Term> {
         "listplot3d" => cmd_listplot3d(children),
         "matrixplot" => cmd_matrixplot(children),
         "densityplot" => cmd_densityplot(children),
+        "logplot" => cmd_logplot(children),
         _ => None,
     }
 }
@@ -232,4 +233,11 @@ fn cmd_densityplot(children: &[Term]) -> Option<Term> {
         return None;
     }
     Some(plot2d("densityplot", children))
+}
+
+fn cmd_logplot(children: &[Term]) -> Option<Term> {
+    if children.is_empty() {
+        return None;
+    }
+    Some(plot2d("logplot", children))
 }

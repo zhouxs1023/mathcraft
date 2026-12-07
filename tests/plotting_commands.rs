@@ -135,3 +135,9 @@ fn densityplot_command() {
     let out = symbolic("densityplot(x^2+y^2, x=0..1, y=0..1)");
     assert!(out.starts_with("PLOT("), "unexpected: {out}");
 }
+
+#[test]
+fn logplot_command() {
+    let out = symbolic("logplot(x, x=0..1)");
+    assert!(out.starts_with("PLOT("), "unexpected: {out}");
+}
