@@ -37,6 +37,7 @@ pub fn command(name: &str, children: &[Term]) -> Option<Term> {
         "plot" => cmd_plot(children),
         "plot3d" => cmd_plot3d(children),
         "display" => cmd_display(children),
+        "animate" => cmd_animate(children),
         _ => None,
     }
 }
@@ -64,4 +65,11 @@ fn cmd_display(children: &[Term]) -> Option<Term> {
     } else {
         Some(plot2d("display", children))
     }
+}
+
+fn cmd_animate(children: &[Term]) -> Option<Term> {
+    if children.len() < 2 {
+        return None;
+    }
+    Some(plot2d("animate", children))
 }

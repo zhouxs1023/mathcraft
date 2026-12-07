@@ -33,3 +33,9 @@ fn display_command() {
     let out = symbolic("display(plot(sin(x), x=0..1))");
     assert!(out.starts_with("PLOT("), "unexpected: {out}");
 }
+
+#[test]
+fn animate_command() {
+    let out = symbolic("animate(sin(k*x), k=0..1)");
+    assert!(out.starts_with("PLOT("), "unexpected: {out}");
+}
