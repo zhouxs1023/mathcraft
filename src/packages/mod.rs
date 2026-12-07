@@ -175,6 +175,7 @@ const PLOTS_COMMANDS: &[&str] = &[
     "listplot",
     "listplot3d",
     "matrixplot",
+    "densityplot",
 ];
 
 /// The commands exported by the `plottools` package.

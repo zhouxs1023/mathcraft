@@ -129,3 +129,9 @@ fn matrixplot_command() {
     let out = symbolic("matrixplot([[1,2],[3,4]])");
     assert!(out.starts_with("PLOT3D("), "unexpected: {out}");
 }
+
+#[test]
+fn densityplot_command() {
+    let out = symbolic("densityplot(x^2+y^2, x=0..1, y=0..1)");
+    assert!(out.starts_with("PLOT("), "unexpected: {out}");
+}
