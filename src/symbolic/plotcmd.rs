@@ -94,6 +94,7 @@ pub fn command(name: &str, children: &[Term]) -> Option<Term> {
         "loglogplot" => cmd_loglogplot(children),
         "textplot" => cmd_textplot(children),
         "arrow" => cmd_arrow(children),
+        "inequal" => cmd_inequal(children),
         _ => None,
     }
 }
@@ -278,4 +279,11 @@ fn cmd_arrow(children: &[Term]) -> Option<Term> {
     } else {
         Some(plot2d("arrow", children))
     }
+}
+
+fn cmd_inequal(children: &[Term]) -> Option<Term> {
+    if children.is_empty() || range_count(children) < 2 {
+        return None;
+    }
+    Some(plot2d("inequal", children))
 }

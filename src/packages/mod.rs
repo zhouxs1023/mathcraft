@@ -181,6 +181,7 @@ const PLOTS_COMMANDS: &[&str] = &[
     "loglogplot",
     "textplot",
     "arrow",
+    "inequal",
 ];
 
 /// The commands exported by the `plottools` package.

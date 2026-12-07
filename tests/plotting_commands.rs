@@ -165,3 +165,9 @@ fn arrow_command() {
     let out = symbolic("arrow([0,0],[1,1])");
     assert!(out.starts_with("PLOT("), "unexpected: {out}");
 }
+
+#[test]
+fn inequal_command() {
+    let out = symbolic("inequal(x+y<1, x=0..1, y=0..1)");
+    assert!(out.starts_with("PLOT("), "unexpected: {out}");
+}
