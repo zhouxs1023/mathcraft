@@ -172,6 +172,7 @@ const PLOTS_COMMANDS: &[&str] = &[
     "gradplot",
     "spacecurve",
     "tubeplot",
+    "listplot",
 ];
 
 /// The commands exported by the `plottools` package.

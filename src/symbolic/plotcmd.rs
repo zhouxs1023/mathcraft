@@ -78,6 +78,7 @@ pub fn command(name: &str, children: &[Term]) -> Option<Term> {
         "gradplot" => cmd_gradplot(children),
         "spacecurve" => cmd_spacecurve(children),
         "tubeplot" => cmd_tubeplot(children),
+        "listplot" => cmd_listplot(children),
         _ => None,
     }
 }
@@ -194,4 +195,10 @@ fn cmd_tubeplot(children: &[Term]) -> Option<Term> {
         return None;
     }
     Some(plot3d("tubeplot", children))
+}
+
+fn cmd_listplot(children: &[Term]) -> Option<Term> {
+    let [data, ..] = children else { return None; };
+    list_items(data)?;
+    Some(plot2d("listplot", children))
 }
