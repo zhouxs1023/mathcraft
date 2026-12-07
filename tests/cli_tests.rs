@@ -2499,7 +2499,7 @@ fn evalf_numerically_integrates_inert_and_active_forms() {
     // Reversing the bounds negates the answer; without `evalf` the inert form
     // is still printed unevaluated.
     assert_eq!(eval("evalf(Int(x, x = 1 .. 0))"), "-0.5");
-    assert_eq!(eval("Int(exp(x^3), x = 0 .. 1)"), "Int(exp(x^3), (x=..(0, 1)))");
+    assert_eq!(eval("Int(exp(x^3), x = 0 .. 1)"), "Int(exp(x^3), (x=(0..1)))");
 }
 
 #[test]
@@ -2529,7 +2529,7 @@ fn evalf_numerically_sums_ranges_infinite_series_and_root_of() {
     // Without `evalf`, both inert spellings stay unevaluated.
     assert_eq!(
         eval("Sum(1/sqrt(x), x = 1 .. 3)"),
-        "Sum(1/sqrt(x), (x=..(1, 3)))"
+        "Sum(1/sqrt(x), (x=(1..3)))"
     );
 }
 

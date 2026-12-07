@@ -34,7 +34,7 @@ pub fn bisection_command(children: &[Term]) -> Option<Term> {
     }
     let expression = equation_zero(expression);
     let mut f_low = evaluate_at(&expression, &variable_name, low)?;
-    let mut f_high = evaluate_at(&expression, &variable_name, high)?;
+    let f_high = evaluate_at(&expression, &variable_name, high)?;
     if f_low == 0.0 {
         return Some(Term::Num(Value::Float(low)));
     }
@@ -55,7 +55,6 @@ pub fn bisection_command(children: &[Term]) -> Option<Term> {
             f_low = f_mid;
         } else {
             high = mid;
-            f_high = f_mid;
         }
     }
     Some(Term::Num(Value::Float(0.5 * (low + high))))
