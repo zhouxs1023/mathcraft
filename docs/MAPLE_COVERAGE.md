@@ -17,9 +17,10 @@ The calculator dispatches through:
 - `src/symbolic/calculus.rs:25` — `calculus::command`
 - `src/symbolic/builtins.rs:71` — `call_builtin`
 - `src/symbolic/linear_algebra.rs:83` — `linear_algebra_command`
+- `src/packages/mod.rs` — package dispatch (`packages::command`) for `CurveFitting`, `RootFinding`, `Statistics`, and the other registered packages
 - `src/symbolic/pipeline.rs:223` — `collapse`, which is the gate that makes a function callable
 
-Anything exported only from `src/symbolic/mod.rs` and not referenced by those three dispatch points is marked 🟡.
+Anything exported only from `src/symbolic/mod.rs` and not referenced by those dispatch points is marked 🟡.
 
 ## Executive summary
 
@@ -27,7 +28,7 @@ Anything exported only from `src/symbolic/mod.rs` and not referenced by those th
 - **Roughly 100 built-in spellings are wired**, including aliases such as `sine`, `lg`, `pow`, `J`, and `Y`.
 - **A conservative assumption system is wired**: `assume`, `forget`, `is`, `coulditbe` and the `assuming` operator, with the properties feeding `simplify` (§1.8).
 - **Set/list literals and relational syntax parse**: `{a,b}`, `[a,b]`, `<`, `<=`, `>`, `>=`, `<>`, `::` and `assuming` (§1.8).
-- **Five substantial modules are library-only**: `special_fn`, `statistics`, `plot`, `control_flow`, and `packages`.
+- **Three substantial modules remain library-only**: `special_fn`, `plot`, and `control_flow`. `statistics` is now wired through the `Statistics` package (§2.2), and `packages` provides the package-dispatch layer.
 - The wired core is strongest for: exact rational arithmetic, elementary functions, basic differentiation, basic polynomial rewriting, univariate polynomial `rem`/`quo`/`divide`/`realroot`/`roots`, multivariate/algebraic polynomial `gcd`/`lcm`/`psqrt`/`proot`, integer number theory, small exact matrices, and first/second-order constant-coefficient recurrences.
 - The largest gaps are: assumptions, general equation solving, general recurrence solving, integration techniques, ODE/PDE solving, asymptotic/series/transforms, arbitrary-precision/complex `evalf`, plotting, and Maple package breadth.
 - Several wired names are **not Maple names** or have **different Maple semantics**; the most important remaining ones are `MatrixMultiply`, `MatrixRank`, and the `J/Y/I/K` Bessel aliases.
@@ -480,11 +481,30 @@ The formulas were corrected in Track B and are covered by module tests, but the 
 | `fresnel_c` | ✅ | Series with the correct coefficients |
 | `fresnel_s` | ✅ | Series with the correct coefficients |
 
-### 2.2 `statistics` — 🟡 library-only
+### 2.2 `statistics` — ⚠️ callable through the `Statistics` package
 
-Implemented: `mean`, `median`, `standard_deviation`, `variance`, `quantile`, `mode`, `histogram`; distributions `Normal`, `Binomial`, `Poisson`, `Exponential`, `UniformDist`; `RandomVariable`, `cdf`, `pdf`, `sample`, `random_variable`.
+The numeric library functions (`mean`, `median`, `standard_deviation`, `variance`, `quantile`, `mode`, `histogram`, distribution constructors, `cdf`, `pdf`, `sample`) remain available, and the module now also registers a `Statistics` package in the calculator. Both the qualified bracket form (`Statistics[Mean]([...])`) and unqualified calls are dispatched.
 
-Status: mostly sound numerically, but **none of it is callable from the calculator**. `mode` is especially limited: it rounds values to integers and returns only the first mode. There is no Maple `Statistics:-...` package interface, no symbolic distributions, and no `with(Statistics)` support.
+| Command | Status | What actually works | Main limitation |
+|---|---|---|---|
+| `Statistics` / `with` | ⚠️ | `Statistics[Command](...)` and unqualified exports, plus `with(Statistics)` | `Statistics:-Command` spelling is not parsed; use brackets. `Beta` is exported only through the qualified form |
+| `RandomVariable` | ⚠️ | Wraps a distribution and accepts it in every distribution query | Numeric parameters only; no symbolic/parameterized distributions |
+| `Normal`, `Uniform`, `Binomial`, `Poisson`, `Exponential`, `Beta`, `Gamma`, `ChiSquare`, `StudentT`, `Bernoulli`, `DiscreteUniform`, `Geometric`, `LogNormal`, `Weibull` | ⚠️ | Distribution constructors with parameter validation | Numeric parameters only; bare `Beta(a,b)` remains the Beta function, so use `Statistics[Beta](a,b)` |
+| `PDF`, `CDF`, `Quantile` | ⚠️ | Numeric density, distribution function and inverse distribution function | The evaluation point/quantile must be numeric; symbolic points stay unevaluated |
+| `Probability` | ⚠️ | `Probability(X <= x)`, `<`, `>=`, `>`, `=`, `<>`, bounded `and` events, and `Probability(dist, a, b)` | No `or`, no symbolic events, and comparisons must reference the same distribution |
+| `Mean`, `Median`, `Mode`, `Variance`, `StandardDeviation` | ⚠️ | Data lists (`[1,2,3]`, `DataSeries(...)`) and distribution objects | Numeric data only; `Mode` returns a list for ties; sample variance uses `n-1` |
+| `Skewness`, `Kurtosis` | ⚠️ | Maple's coefficient of skewness and coefficient of kurtosis for data, closed forms for distributions | Requires enough data (`n >= 3` / `n >= 4`); kurtosis is not the excess form (a normal has kurtosis `3`) |
+| `Covariance`, `Correlation` | ⚠️ | Two equal-length numeric lists; sample covariance (`n-1`) | No matrix/list-of-pairs form or weights |
+| `Describe` | ⚠️ | `record` with count, mean, median, variance, standard deviation, min/max, quartiles, and (when available) skewness | Subset of Maple's summary record; no options |
+| `Sample` | ⚠️ | `Sample(dist, n)` returns a list; an optional third argument seeds the generator | Non-Maple seed argument; large binomial/Poisson/Student-T samples use normal approximations, so the stream is not Maple's |
+| `Regression` | ⚠️ | `Regression(X, Y, v)` returns the least-squares line; `Regression(X, Y)` returns `[intercept, slope]` | Linear only; no options or output modules |
+| `LinearFit` | ⚠️ | Simple linear form plus Maple's list-of-basis form (`LinearFit([1, x], X, Y, x)`) and point-list form | Algebraic parameter models, operator form, weights, `output`, and `summarize` are not handled |
+| `OneTTest` / `OneSampleTTest` | ⚠️ | Two-sided one-sample t-test returning `record(statistic=..., pvalue=..., degreesoffreedom=...)` | No options/alternatives/confidence intervals |
+| `TwoTTest` / `TwoSampleTTest` | ⚠️ | Welch's two-sample t-test record | No pooled-variance option, paired form, or alternatives |
+| `OneSampleChiSquareTest` | ⚠️ | Two-sided chi-square test for a variance against `sigma0^2` | No options or one-sided alternatives |
+| `OneWayANOVA` | ⚠️ | ANOVA record with `F`, `pvalue`, and both degrees of freedom | No table formatting, post-hoc tests, or options |
+| `Histogram`, `ScatterPlot`, `BoxPlot` | ⚠️ | Return data descriptors (`Histogram(edges, counts)`, `ScatterPlot(points)`, `BoxPlot(five-number summary)`) | Not rendered graphics; no Maple plot options |
+| `DataSeries` | ⚠️ | Wraps a numeric list so it is accepted by the descriptive commands | Wrapper only; no labels, metadata, or Maple data-structure operations |
 
 ### 2.3 `plot` — 🟡/❌ library-only
 
@@ -585,7 +605,7 @@ These are the most important compatibility issues to fix or document.
 - [ ] **Number theory package**: divisor/factorization subset done (`phi`, `tau`, `sigma`, `SumOfDivisors`, `mobius`, `divisors`, `ifactors`); quadratic symbols, `primroot`, `order`, `lambda`, `msqrt`, `mroot`, `bernoulli`, `euler`, `fibonacci`, and `numbpart` are also wired; `catalan` and `combinat` partition construction are still missing.
 - [ ] **Combinatorics**: `combinat` breadth (`choose`, `permute`, `partition`, `subsets`, `cartprod`, `bell`, `stirling1/2`).
 - [ ] **List/string tools**: real `ListTools`, `StringTools`, `map`, `select`, `remove`, `zip`, `seq`, `add`, `mul`.
-- [ ] **Statistics package**: wire the existing functions, add symbolic distributions, `with(Statistics)`, `Sample`, `Histogram`, `Fit`.
+- [x] **Statistics package**: wired the existing functions and added distributions, `with(Statistics)`, `Sample`, `Histogram`/`ScatterPlot`/`BoxPlot` descriptors, regression, and hypothesis-test records. Remaining: symbolic distributions, options/output modules, and rendered plots.
 - [ ] **Plotting**: actual rendering and calculator integration for `plot`, `plot3d`, `implicitplot`, `listplot`, `pointplot`, `spacecurve`, `animate`.
 - [ ] **Units/Physics**: `Units`, `Physics`, dimensional analysis, unit conversion.
 
@@ -631,7 +651,7 @@ Choose the track(s) to work on next.
 
 ### Track A — Wire what already exists (fastest visible coverage)
 - [ ] Expose `special_fn` through `call_builtin` (formulas are now corrected and tested).
-- [ ] Expose `statistics` through a `Statistics` package or top-level names.
+- [x] Expose `statistics` through a `Statistics` package and unqualified names (numeric distributions and tests; see §2.2).
 - [ ] Expose `plot` descriptors through calculator commands.
 - [ ] Replace `packages` placeholders or hide them from the public API.
 

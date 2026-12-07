@@ -274,6 +274,17 @@ pub fn raw_render(term: &Term, digits: usize) -> String {
         Term::Const(name) => (*name).to_owned(),
         Term::Var(name) => name.clone(),
         Term::Call(name, args) => {
+            // A `Statistics` distribution object prints as the constructor the
+            // user wrote (`Normal(0, 1)`), not as its internal marker.
+            if name == "__distribution" && !args.is_empty() {
+                let head = raw_at(&args[0], 0, digits);
+                let parameters = args[1..]
+                    .iter()
+                    .map(|argument| raw_at(argument, 0, digits))
+                    .collect::<Vec<_>>()
+                    .join(", ");
+                return format!("{head}({parameters})");
+            }
             // A `modp1` object prints as its reduced polynomial.
             if name == "__modp1" && args.len() == 3 {
                 return render(&args[0], digits);

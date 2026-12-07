@@ -105,6 +105,55 @@ const NUMBER_THEORY_COMMANDS: &[&str] = &[
     "mipolys",
 ];
 
+/// The commands exported by the `Statistics` package.
+///
+/// `Beta` is deliberately absent: the bare name is Maple's Beta function in
+/// this calculator, so the distribution is only reachable through the
+/// qualified form `Statistics[Beta](a, b)`.
+const STATISTICS_COMMANDS: &[&str] = &[
+    "RandomVariable",
+    "Normal",
+    "Uniform",
+    "Binomial",
+    "Poisson",
+    "Exponential",
+    "Gamma",
+    "ChiSquare",
+    "StudentT",
+    "Bernoulli",
+    "DiscreteUniform",
+    "Geometric",
+    "LogNormal",
+    "Weibull",
+    "PDF",
+    "CDF",
+    "Quantile",
+    "Probability",
+    "Mean",
+    "Median",
+    "Mode",
+    "Variance",
+    "StandardDeviation",
+    "Skewness",
+    "Kurtosis",
+    "Covariance",
+    "Correlation",
+    "Describe",
+    "Sample",
+    "Regression",
+    "LinearFit",
+    "OneTTest",
+    "OneSampleTTest",
+    "TwoTTest",
+    "TwoSampleTTest",
+    "OneSampleChiSquareTest",
+    "OneWayANOVA",
+    "Histogram",
+    "ScatterPlot",
+    "BoxPlot",
+    "DataSeries",
+];
+
 /// All registered packages.
 pub(crate) const PACKAGES: &[Package] = &[
     Package {
@@ -262,6 +311,11 @@ pub(crate) const PACKAGES: &[Package] = &[
         name: "RootFinding",
         commands: &["Bisection", "Newton", "Secant"],
         eval: crate::symbolic::root_finding::command,
+    },
+    Package {
+        name: "Statistics",
+        commands: STATISTICS_COMMANDS,
+        eval: crate::symbolic::statistics::command,
     },
 ];
 

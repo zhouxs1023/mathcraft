@@ -2028,3 +2028,136 @@ fn prem_and_sprem_match_maple_pseudo_division() {
     assert!(symbolic("prem(x^2+1, 0, x)").contains("division by zero"));
     assert!(symbolic("sprem(x^2+1, 0, x)").contains("division by zero"));
 }
+
+fn approx(expr: &str, expected: f64) {
+    let rendered = symbolic(expr);
+    let value: f64 = rendered
+        .parse()
+        .unwrap_or_else(|_| panic!("expected a number from {expr}, got {rendered}"));
+    assert!(
+        (value - expected).abs() < 1e-7,
+        "{expr}: expected {expected}, got {rendered}"
+    );
+}
+
+#[test]
+fn statistics_distributions_and_queries() {
+    assert_eq!(symbolic("RandomVariable(Normal(0, 1))"), "Normal(0, 1)");
+    assert_eq!(symbolic("Normal(0, 1)"), "Normal(0, 1)");
+    assert_eq!(
+        symbolic("Statistics[Normal](0, 1)"),
+        "Normal(0, 1)"
+    );
+
+    approx("PDF(Normal(0, 1), 0)", 0.398_942_280_4);
+    approx("CDF(Normal(0, 1), 0)", 0.5);
+    approx("Quantile(Normal(0, 1), 0.5)", 0.0);
+
+    approx("PDF(Uniform(0, 2), 1)", 0.5);
+    approx("PDF(Binomial(10, 0.5), 5)", 0.246_093_75);
+    approx("CDF(Binomial(10, 0.5), 5)", 0.623_046_875);
+    approx("PDF(Poisson(3), 2)", 0.224_041_807_7);
+    approx("CDF(Poisson(3), 2)", 0.423_190_082_1);
+    approx("CDF(Exponential(1), 1)", 0.632_120_558_8);
+    approx("PDF(Statistics[Beta](2, 3), 0.5)", 1.5);
+    assert_eq!(symbolic("Statistics[Beta](2, 3)"), "Beta(2, 3)");
+    // The unqualified name stays the Beta function, not a distribution.
+    assert_eq!(symbolic("Beta(2, 3)"), "Beta(2, 3)");
+    approx("CDF(Gamma(2, 1), 1)", 0.264_241_117_7);
+    approx("CDF(ChiSquare(2), 2)", 0.632_120_558_8);
+    approx("CDF(StudentT(10), 0)", 0.5);
+    approx("PDF(Bernoulli(0.3), 1)", 0.3);
+    approx("PDF(DiscreteUniform(1, 6), 3)", 1.0 / 6.0);
+    approx("PDF(Geometric(0.5), 1)", 0.5);
+    approx("CDF(LogNormal(0, 1), 1)", 0.5);
+    approx("CDF(Weibull(2, 1), 1)", 1.0 - (-1.0_f64).exp());
+
+    let exported = symbolic("with(Statistics)");
+    assert!(
+        exported.contains("Normal") && exported.contains("Mean") && exported.contains("Weibull"),
+        "unexpected export list: {exported}"
+    );
+}
+
+#[test]
+fn statistics_probability_events() {
+    approx("Probability(Normal(0, 1) <= 0)", 0.5);
+    approx("Probability(0 <= Normal(0, 1))", 0.5);
+    approx("Probability(-1 <= Normal(0, 1) and Normal(0, 1) <= 1)", 0.682_689_492_1);
+    approx("Probability(Uniform(0, 2) < 1)", 0.5);
+    // A continuous variable has probability zero of hitting an exact point.
+    approx("Probability(Normal(0, 1) = 0)", 0.0);
+    approx("Probability(Normal(0, 1) <> 0)", 1.0);
+    approx("Probability(Binomial(10, 0.5) = 5)", 0.246_093_75);
+    approx("Probability(Binomial(10, 0.5) <> 5)", 0.753_906_25);
+}
+
+#[test]
+fn statistics_descriptive_commands() {
+    assert_eq!(symbolic("Mean([1, 2, 3, 4])"), "2.5");
+    assert_eq!(symbolic("Mean([1, 2, 3, 4], 2)"), "Mean([1, 2, 3, 4], 2)");
+    assert_eq!(symbolic("Mean(Normal(3, 2))"), "3");
+    assert_eq!(symbolic("Median([1, 2, 3, 4])"), "2.5");
+    assert_eq!(symbolic("Mode([1, 2, 2, 3])"), "2");
+    assert_eq!(symbolic("Mode([1, 1, 2, 2])"), "[1, 2]");
+    approx("Variance([1, 2, 3, 4])", 5.0 / 3.0);
+    approx("Variance(Normal(0, 2))", 4.0);
+    approx("StandardDeviation([1, 2, 3, 4])", (5.0_f64 / 3.0).sqrt());
+    approx("Skewness([1, 2, 3, 4, 5])", 0.0);
+    approx("Kurtosis([1, 2, 3, 4, 5])", 1.36);
+    approx("Covariance([1, 2, 3], [2, 4, 6])", 2.0);
+    approx("Correlation([1, 2, 3], [2, 4, 6])", 1.0);
+    let describe = symbolic("Describe([1, 2, 3, 4])");
+    assert!(describe.starts_with("record("), "unexpected: {describe}");
+    assert!(describe.contains("mean=2.5"), "unexpected: {describe}");
+    assert!(describe.contains("median=2.5"), "unexpected: {describe}");
+}
+
+#[test]
+fn statistics_sampling_and_visualisation() {
+    assert_eq!(symbolic("nops(Sample(Normal(0, 1), 5))"), "5");
+    let samples = symbolic("Sample(DiscreteUniform(1, 6), 20, 42)");
+    assert!(samples.starts_with('['), "unexpected: {samples}");
+    assert_eq!(samples.matches(',').count(), 19);
+
+    let histogram = symbolic("Histogram([1, 2, 3, 4], 2)");
+    assert!(histogram.starts_with("Histogram("), "unexpected: {histogram}");
+    assert!(histogram.contains("2"), "missing counts: {histogram}");
+
+    let scatter = symbolic("ScatterPlot([1, 2, 3], [2, 4, 6])");
+    assert!(scatter.starts_with("ScatterPlot("), "unexpected: {scatter}");
+    assert!(scatter.contains("[1, 2]"), "unexpected: {scatter}");
+
+    assert_eq!(symbolic("BoxPlot([1, 2, 3, 4, 5])"), "BoxPlot([1, 2, 3, 4, 5])");
+    assert_eq!(symbolic("Mean(DataSeries([1, 2, 3]))"), "2");
+}
+
+#[test]
+fn statistics_regression_and_tests() {
+    assert_eq!(symbolic("LinearFit([1, 2, 3], [3, 5, 7], x)"), "2*x+1");
+    assert_eq!(symbolic("Regression([1, 2, 3], [3, 5, 7], x)"), "2*x+1");
+    assert_eq!(
+        symbolic("LinearFit([1, x], [1, 2, 3], [3, 5, 7], x)"),
+        "2*x+1"
+    );
+    assert_eq!(symbolic("LinearFit([[1, 3], [2, 5], [3, 7]], x)"), "2*x+1");
+    assert_eq!(symbolic("Regression([1, 2, 3], [3, 5, 7])"), "[1, 2]");
+
+    let one = symbolic("OneTTest([1, 2, 3, 4, 5], 3)");
+    assert!(one.starts_with("record("), "unexpected: {one}");
+    assert!(one.contains("statistic=0"), "unexpected: {one}");
+    assert!(one.contains("pvalue=1"), "unexpected: {one}");
+
+    let two = symbolic("TwoTTest([1, 2, 3], [4, 5, 6])");
+    assert!(two.starts_with("record("), "unexpected: {two}");
+    assert!(two.contains("pvalue"), "unexpected: {two}");
+
+    let chi = symbolic("OneSampleChiSquareTest([1, 2, 3, 4, 5], 1)");
+    assert!(chi.contains("statistic=10"), "unexpected: {chi}");
+    assert!(chi.contains("pvalue"), "unexpected: {chi}");
+
+    let anova = symbolic("OneWayANOVA([[1, 2, 3], [4, 5, 6]])");
+    assert!(anova.starts_with("record("), "unexpected: {anova}");
+    assert!(anova.contains("F="), "unexpected: {anova}");
+    assert!(anova.contains("pvalue"), "unexpected: {anova}");
+}
