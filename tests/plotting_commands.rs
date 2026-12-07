@@ -39,3 +39,9 @@ fn animate_command() {
     let out = symbolic("animate(sin(k*x), k=0..1)");
     assert!(out.starts_with("PLOT("), "unexpected: {out}");
 }
+
+#[test]
+fn pointplot_command() {
+    let out = symbolic("pointplot([[1,2],[3,4]])");
+    assert!(out.starts_with("PLOT("), "unexpected: {out}");
+}

@@ -23,6 +23,13 @@ fn plot3d(name: &str, children: &[Term]) -> Term {
     )
 }
 
+fn list_items(term: &Term) -> Option<&[Term]> {
+    match term {
+        Term::Call(name, args) if name == "list" || name == "set" => Some(args),
+        _ => None,
+    }
+}
+
 fn contains_3d_plot(term: &Term) -> bool {
     match term {
         Term::Call(name, _) if name == "PLOT3D" => true,
@@ -38,6 +45,7 @@ pub fn command(name: &str, children: &[Term]) -> Option<Term> {
         "plot3d" => cmd_plot3d(children),
         "display" => cmd_display(children),
         "animate" => cmd_animate(children),
+        "pointplot" => cmd_pointplot(children),
         _ => None,
     }
 }
@@ -72,4 +80,10 @@ fn cmd_animate(children: &[Term]) -> Option<Term> {
         return None;
     }
     Some(plot2d("animate", children))
+}
+
+fn cmd_pointplot(children: &[Term]) -> Option<Term> {
+    let [points, ..] = children else { return None; };
+    list_items(points)?;
+    Some(plot2d("pointplot", children))
 }

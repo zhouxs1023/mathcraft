@@ -160,6 +160,7 @@ const PLOTS_COMMANDS: &[&str] = &[
     "plot3d",
     "display",
     "animate",
+    "pointplot",
 ];
 
 /// The commands exported by the `plottools` package.
