@@ -23,11 +23,20 @@ fn plot3d(name: &str, children: &[Term]) -> Term {
     )
 }
 
+fn contains_3d_plot(term: &Term) -> bool {
+    match term {
+        Term::Call(name, _) if name == "PLOT3D" => true,
+        Term::Call(_, args) | Term::Op(_, args) => args.iter().any(contains_3d_plot),
+        _ => false,
+    }
+}
+
 /// Dispatches top-level / `plots` / `plottools` plotting commands.
 pub fn command(name: &str, children: &[Term]) -> Option<Term> {
     match name {
         "plot" => cmd_plot(children),
         "plot3d" => cmd_plot3d(children),
+        "display" => cmd_display(children),
         _ => None,
     }
 }
@@ -44,4 +53,15 @@ fn cmd_plot3d(children: &[Term]) -> Option<Term> {
         return None;
     }
     Some(plot3d("plot3d", children))
+}
+
+fn cmd_display(children: &[Term]) -> Option<Term> {
+    if children.is_empty() {
+        return None;
+    }
+    if children.iter().any(contains_3d_plot) {
+        Some(plot3d("display", children))
+    } else {
+        Some(plot2d("display", children))
+    }
 }

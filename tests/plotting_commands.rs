@@ -27,3 +27,9 @@ fn plot3d_command() {
     let out = symbolic("plot3d(x*y, x=0..1, y=0..1)");
     assert!(out.starts_with("PLOT3D("), "unexpected: {out}");
 }
+
+#[test]
+fn display_command() {
+    let out = symbolic("display(plot(sin(x), x=0..1))");
+    assert!(out.starts_with("PLOT("), "unexpected: {out}");
+}
