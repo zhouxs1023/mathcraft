@@ -37,6 +37,13 @@ fn has_range_arg(children: &[Term]) -> bool {
         .any(|child| equation_has_range(child) || is_range(child))
 }
 
+fn range_count(children: &[Term]) -> usize {
+    children
+        .iter()
+        .filter(|child| equation_has_range(child) || is_range(child))
+        .count()
+}
+
 fn list_items(term: &Term) -> Option<&[Term]> {
     match term {
         Term::Call(name, args) if name == "list" || name == "set" => Some(args),
@@ -64,6 +71,7 @@ pub fn command(name: &str, children: &[Term]) -> Option<Term> {
         "polarplot" => cmd_polarplot(children),
         "contourplot" => cmd_contourplot(children),
         "contourplot3d" => cmd_contourplot3d(children),
+        "implicitplot" => cmd_implicitplot(children),
         _ => None,
     }
 }
@@ -131,4 +139,11 @@ fn cmd_contourplot3d(children: &[Term]) -> Option<Term> {
         return None;
     }
     Some(plot3d("contourplot3d", children))
+}
+
+fn cmd_implicitplot(children: &[Term]) -> Option<Term> {
+    if children.is_empty() || range_count(children) < 2 {
+        return None;
+    }
+    Some(plot2d("implicitplot", children))
 }

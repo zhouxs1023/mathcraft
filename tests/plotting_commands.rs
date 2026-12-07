@@ -69,3 +69,9 @@ fn contourplot3d_command() {
     let out = symbolic("contourplot3d(x*y*z, x=0..1, y=0..1, z=0..1)");
     assert!(out.starts_with("PLOT3D("), "unexpected: {out}");
 }
+
+#[test]
+fn implicitplot_command() {
+    let out = symbolic("implicitplot(x^2+y^2=1, x=0..1, y=0..1)");
+    assert!(out.starts_with("PLOT("), "unexpected: {out}");
+}
