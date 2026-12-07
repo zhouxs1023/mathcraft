@@ -105,6 +105,7 @@ pub fn command(name: &str, children: &[Term]) -> Option<Term> {
         "circle" => cmd_circle(children),
         "rectangle" => cmd_rectangle(children),
         "polygon" => cmd_polygon(children),
+        "sphere" => cmd_sphere(children),
         _ => None,
     }
 }
@@ -365,4 +366,11 @@ fn cmd_polygon(children: &[Term]) -> Option<Term> {
     let [points, ..] = children else { return None; };
     list_items(points)?;
     Some(plot2d("polygon", children))
+}
+
+fn cmd_sphere(children: &[Term]) -> Option<Term> {
+    if children.len() < 2 {
+        return None;
+    }
+    Some(plot3d("sphere", children))
 }
