@@ -195,3 +195,9 @@ fn setoptions_command() {
     let out = symbolic("setoptions(axes=none)");
     assert!(out.starts_with("setoptions"), "unexpected: {out}");
 }
+
+#[test]
+fn setoptions3d_command() {
+    let out = symbolic("setoptions3d(axes=none)");
+    assert!(out.starts_with("setoptions3d"), "unexpected: {out}");
+}

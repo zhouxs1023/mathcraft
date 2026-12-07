@@ -99,6 +99,7 @@ pub fn command(name: &str, children: &[Term]) -> Option<Term> {
         "complexplot" => cmd_complexplot(children),
         "dualaxisplot" => cmd_dualaxisplot(children),
         "setoptions" => cmd_setoptions(children),
+        "setoptions3d" => cmd_setoptions3d(children),
         _ => None,
     }
 }
@@ -318,4 +319,11 @@ fn cmd_setoptions(children: &[Term]) -> Option<Term> {
         return None;
     }
     Some(Term::Call("setoptions".to_owned(), children.to_vec()))
+}
+
+fn cmd_setoptions3d(children: &[Term]) -> Option<Term> {
+    if children.is_empty() {
+        return None;
+    }
+    Some(Term::Call("setoptions3d".to_owned(), children.to_vec()))
 }

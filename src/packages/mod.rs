@@ -186,6 +186,7 @@ const PLOTS_COMMANDS: &[&str] = &[
     "complexplot",
     "dualaxisplot",
     "setoptions",
+    "setoptions3d",
 ];
 
 /// The commands exported by the `plottools` package.
