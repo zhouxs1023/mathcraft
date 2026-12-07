@@ -207,3 +207,9 @@ fn line_command() {
     let out = symbolic("line([0,0],[1,1])");
     assert!(out.starts_with("PLOT("), "unexpected: {out}");
 }
+
+#[test]
+fn point_command() {
+    let out = symbolic("point([1,2])");
+    assert!(out.starts_with("PLOT("), "unexpected: {out}");
+}

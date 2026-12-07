@@ -101,6 +101,7 @@ pub fn command(name: &str, children: &[Term]) -> Option<Term> {
         "setoptions" => cmd_setoptions(children),
         "setoptions3d" => cmd_setoptions3d(children),
         "line" => cmd_line(children),
+        "point" => cmd_point(children),
         _ => None,
     }
 }
@@ -334,4 +335,11 @@ fn cmd_line(children: &[Term]) -> Option<Term> {
         return None;
     }
     Some(plot2d("line", children))
+}
+
+fn cmd_point(children: &[Term]) -> Option<Term> {
+    if children.is_empty() {
+        return None;
+    }
+    Some(plot2d("point", children))
 }
