@@ -154,6 +154,15 @@ const STATISTICS_COMMANDS: &[&str] = &[
     "DataSeries",
 ];
 
+/// The commands exported by the `plots` package.
+const PLOTS_COMMANDS: &[&str] = &[
+    "plot",
+];
+
+/// The commands exported by the `plottools` package.
+const PLOTTOOLS_COMMANDS: &[&str] = &[
+];
+
 /// All registered packages.
 pub(crate) const PACKAGES: &[Package] = &[
     Package {
@@ -316,6 +325,16 @@ pub(crate) const PACKAGES: &[Package] = &[
         name: "Statistics",
         commands: STATISTICS_COMMANDS,
         eval: crate::symbolic::statistics::command,
+    },
+    Package {
+        name: "plots",
+        commands: PLOTS_COMMANDS,
+        eval: crate::symbolic::plotcmd::command,
+    },
+    Package {
+        name: "plottools",
+        commands: PLOTTOOLS_COMMANDS,
+        eval: crate::symbolic::plotcmd::command,
     },
 ];
 

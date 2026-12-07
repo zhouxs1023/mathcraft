@@ -92,6 +92,7 @@ pub use statistics::{
 };
 pub mod control_flow;
 pub mod plot;
+pub mod plotcmd;
 pub mod sequence;
 pub use control_flow::{
     Break, ForLoop, IfBranch, Next, Procedure, Return, WhileLoop, error_raise, eval_expr,
