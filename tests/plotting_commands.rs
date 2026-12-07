@@ -93,3 +93,9 @@ fn fieldplot3d_command() {
     let out = symbolic("fieldplot3d([y,z,x], x=0..1, y=0..1, z=0..1)");
     assert!(out.starts_with("PLOT3D("), "unexpected: {out}");
 }
+
+#[test]
+fn gradplot_command() {
+    let out = symbolic("gradplot(x^2+y^2, x=0..1, y=0..1)");
+    assert!(out.starts_with("PLOT("), "unexpected: {out}");
+}
