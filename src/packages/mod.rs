@@ -191,6 +191,7 @@ const PLOTS_COMMANDS: &[&str] = &[
 
 /// The commands exported by the `plottools` package.
 const PLOTTOOLS_COMMANDS: &[&str] = &[
+    "line",
 ];
 
 /// All registered packages.

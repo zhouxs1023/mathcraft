@@ -100,6 +100,7 @@ pub fn command(name: &str, children: &[Term]) -> Option<Term> {
         "dualaxisplot" => cmd_dualaxisplot(children),
         "setoptions" => cmd_setoptions(children),
         "setoptions3d" => cmd_setoptions3d(children),
+        "line" => cmd_line(children),
         _ => None,
     }
 }
@@ -326,4 +327,11 @@ fn cmd_setoptions3d(children: &[Term]) -> Option<Term> {
         return None;
     }
     Some(Term::Call("setoptions3d".to_owned(), children.to_vec()))
+}
+
+fn cmd_line(children: &[Term]) -> Option<Term> {
+    if children.len() < 2 {
+        return None;
+    }
+    Some(plot2d("line", children))
 }

@@ -201,3 +201,9 @@ fn setoptions3d_command() {
     let out = symbolic("setoptions3d(axes=none)");
     assert!(out.starts_with("setoptions3d"), "unexpected: {out}");
 }
+
+#[test]
+fn line_command() {
+    let out = symbolic("line([0,0],[1,1])");
+    assert!(out.starts_with("PLOT("), "unexpected: {out}");
+}
