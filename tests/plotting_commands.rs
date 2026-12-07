@@ -189,3 +189,9 @@ fn dualaxisplot_command() {
     let out = symbolic("dualaxisplot(sin(x), cos(x))");
     assert!(out.starts_with("PLOT("), "unexpected: {out}");
 }
+
+#[test]
+fn setoptions_command() {
+    let out = symbolic("setoptions(axes=none)");
+    assert!(out.starts_with("setoptions"), "unexpected: {out}");
+}

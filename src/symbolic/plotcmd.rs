@@ -98,6 +98,7 @@ pub fn command(name: &str, children: &[Term]) -> Option<Term> {
         "odeplot" => cmd_odeplot(children),
         "complexplot" => cmd_complexplot(children),
         "dualaxisplot" => cmd_dualaxisplot(children),
+        "setoptions" => cmd_setoptions(children),
         _ => None,
     }
 }
@@ -310,4 +311,11 @@ fn cmd_dualaxisplot(children: &[Term]) -> Option<Term> {
         return None;
     }
     Some(plot2d("dualaxisplot", children))
+}
+
+fn cmd_setoptions(children: &[Term]) -> Option<Term> {
+    if children.is_empty() {
+        return None;
+    }
+    Some(Term::Call("setoptions".to_owned(), children.to_vec()))
 }
