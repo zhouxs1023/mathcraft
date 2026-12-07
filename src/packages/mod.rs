@@ -199,6 +199,7 @@ const PLOTTOOLS_COMMANDS: &[&str] = &[
     "sphere",
     "cylinder",
     "cone",
+    "cube",
 ];
 
 /// All registered packages.

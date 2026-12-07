@@ -249,3 +249,9 @@ fn cone_command() {
     let out = symbolic("cone([0,0,0],1)");
     assert!(out.starts_with("PLOT3D("), "unexpected: {out}");
 }
+
+#[test]
+fn cube_command() {
+    let out = symbolic("cube([0,0,0])");
+    assert!(out.starts_with("PLOT3D("), "unexpected: {out}");
+}

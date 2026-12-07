@@ -108,6 +108,7 @@ pub fn command(name: &str, children: &[Term]) -> Option<Term> {
         "sphere" => cmd_sphere(children),
         "cylinder" => cmd_cylinder(children),
         "cone" => cmd_cone(children),
+        "cube" => cmd_cube(children),
         _ => None,
     }
 }
@@ -389,4 +390,11 @@ fn cmd_cone(children: &[Term]) -> Option<Term> {
         return None;
     }
     Some(plot3d("cone", children))
+}
+
+fn cmd_cube(children: &[Term]) -> Option<Term> {
+    if children.is_empty() {
+        return None;
+    }
+    Some(plot3d("cube", children))
 }
