@@ -74,6 +74,7 @@ pub fn command(name: &str, children: &[Term]) -> Option<Term> {
         "implicitplot" => cmd_implicitplot(children),
         "implicitplot3d" => cmd_implicitplot3d(children),
         "fieldplot" => cmd_fieldplot(children),
+        "fieldplot3d" => cmd_fieldplot3d(children),
         _ => None,
     }
 }
@@ -162,4 +163,11 @@ fn cmd_fieldplot(children: &[Term]) -> Option<Term> {
         return None;
     }
     Some(plot2d("fieldplot", children))
+}
+
+fn cmd_fieldplot3d(children: &[Term]) -> Option<Term> {
+    if children.is_empty() || range_count(children) < 3 {
+        return None;
+    }
+    Some(plot3d("fieldplot3d", children))
 }

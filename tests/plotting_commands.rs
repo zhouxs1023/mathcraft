@@ -87,3 +87,9 @@ fn fieldplot_command() {
     let out = symbolic("fieldplot([y,-x], x=0..1, y=0..1)");
     assert!(out.starts_with("PLOT("), "unexpected: {out}");
 }
+
+#[test]
+fn fieldplot3d_command() {
+    let out = symbolic("fieldplot3d([y,z,x], x=0..1, y=0..1, z=0..1)");
+    assert!(out.starts_with("PLOT3D("), "unexpected: {out}");
+}
