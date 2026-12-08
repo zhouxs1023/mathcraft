@@ -32,3 +32,11 @@ fn maximize_unconstrained_quadratic() {
     assert!((value - 5.0).abs() < 1e-3, "unexpected: {out}");
     assert!(out.contains("x=1") || out.contains("x = 1") || out.contains("0.999") || out.contains("1.000"), "unexpected: {out}");
 }
+
+#[test]
+fn lpsolve_linear_program() {
+    let out = symbolic("LPSolve(-x-y, {x>=0, y>=0, x+y<=1})");
+    let value = first_number(&out);
+    assert!((value + 1.0).abs() < 1e-2, "unexpected: {out}");
+    assert!(out.contains("x=") && out.contains("y="), "unexpected: {out}");
+}

@@ -471,11 +471,36 @@ fn minimize_command(children: &[Term], minimize: bool) -> Option<Term> {
     Some(solve_result(actual, &vars, &point))
 }
 
+fn option_bool(children: &[Term], key: &str) -> Option<bool> {
+    for child in children {
+        if let Term::Call(name, args) = child {
+            if name == "eq" && args.len() == 2 {
+                if matches!(&args[0], Term::Var(n) if n == key) {
+                    return match &args[1] {
+                        Term::Var(v) if v == "true" => Some(true),
+                        Term::Var(v) if v == "false" => Some(false),
+                        _ => None,
+                    };
+                }
+            }
+        }
+    }
+    None
+}
+
+fn lpsolve_command(children: &[Term]) -> Option<Term> {
+    // Numeric fallback for small linear programs. Options like assume are ignored
+    // by parse_problem; only maximize is interpreted here.
+    let minimize = !matches!(option_bool(children, "maximize"), Some(true));
+    minimize_command(children, minimize)
+}
+
 /// Dispatch Optimization package commands.
 pub fn command(name: &str, children: &[Term]) -> Option<Term> {
     match name {
         "Minimize" => minimize_command(children, true),
         "Maximize" => minimize_command(children, false),
+        "LPSolve" => lpsolve_command(children),
         _ => None,
     }
 }
