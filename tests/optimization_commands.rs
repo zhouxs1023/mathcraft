@@ -48,3 +48,10 @@ fn lssolve_linear_residuals() {
     assert!((value - 2.0).abs() < 1e-2, "unexpected: {out}");
     assert!(out.contains("x=2") || out.contains("x = 2") || out.contains("1.999") || out.contains("2.000"), "unexpected: {out}");
 }
+
+#[test]
+fn nlpsolve_quadratic_constraint() {
+    let out = symbolic("NLPSolve((x-1)^2 + (y-2)^2, {x+y=1})");
+    let value = first_number(&out);
+    assert!((value - 2.0).abs() < 5e-2, "unexpected: {out}");
+}

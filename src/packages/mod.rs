@@ -203,7 +203,7 @@ const PLOTTOOLS_COMMANDS: &[&str] = &[
 ];
 
 /// The commands exported by the `Optimization` package.
-const OPTIMIZATION_COMMANDS: &[&str] = &["Minimize", "Maximize", "LPSolve", "LSSolve"];
+const OPTIMIZATION_COMMANDS: &[&str] = &["Minimize", "Maximize", "LPSolve", "LSSolve", "NLPSolve"];
 
 /// All registered packages.
 pub(crate) const PACKAGES: &[Package] = &[

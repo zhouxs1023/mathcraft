@@ -539,6 +539,11 @@ fn lssolve_command(children: &[Term]) -> Option<Term> {
     minimize_command(&problem, true)
 }
 
+fn nlpsolve_command(children: &[Term]) -> Option<Term> {
+    let minimize = !matches!(option_bool(children, "maximize"), Some(true));
+    minimize_command(children, minimize)
+}
+
 /// Dispatch Optimization package commands.
 pub fn command(name: &str, children: &[Term]) -> Option<Term> {
     match name {
@@ -546,6 +551,7 @@ pub fn command(name: &str, children: &[Term]) -> Option<Term> {
         "Maximize" => minimize_command(children, false),
         "LPSolve" => lpsolve_command(children),
         "LSSolve" => lssolve_command(children),
+        "NLPSolve" => nlpsolve_command(children),
         _ => None,
     }
 }
