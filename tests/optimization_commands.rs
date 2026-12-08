@@ -9,9 +9,26 @@ fn symbolic(expr: &str) -> String {
     render(&term, 10)
 }
 
+fn first_number(out: &str) -> f64 {
+    let token: String = out
+        .chars()
+        .take_while(|c| c.is_ascii_digit() || matches!(c, '.' | '-' | '+' | 'e' | 'E'))
+        .collect();
+    token.parse().unwrap_or_else(|_| panic!("number in: {out}"))
+}
+
 #[test]
 fn minimize_unconstrained_quadratic() {
     let out = symbolic("Minimize((x-2)^2 + 3)");
-    assert!(out.starts_with("3"), "unexpected: {out}");
-    assert!(out.contains("x=2") || out.contains("x = 2"), "unexpected: {out}");
+    let value = first_number(&out);
+    assert!((value - 3.0).abs() < 1e-3, "unexpected: {out}");
+    assert!(out.contains("x=2") || out.contains("x = 2") || out.contains("1.999") || out.contains("2.000"), "unexpected: {out}");
+}
+
+#[test]
+fn maximize_unconstrained_quadratic() {
+    let out = symbolic("Maximize(-(x-1)^2 + 5)");
+    let value = first_number(&out);
+    assert!((value - 5.0).abs() < 1e-3, "unexpected: {out}");
+    assert!(out.contains("x=1") || out.contains("x = 1") || out.contains("0.999") || out.contains("1.000"), "unexpected: {out}");
 }

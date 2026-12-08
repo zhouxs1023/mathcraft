@@ -188,7 +188,11 @@ fn penalty(objective: &Term, vars: &[String], point: &[f64], constraints: &[Term
         pen += violation * violation;
     }
     let big = 1e6;
-    Some(if minimize { base + big * pen } else { base - big * pen })
+    Some(if minimize {
+        base + big * pen
+    } else {
+        -base + big * pen
+    })
 }
 
 fn nelder_mead(objective: &Term, vars: &[String], constraints: &[Term], minimize: bool) -> Option<(f64, Vec<f64>)> {
@@ -471,6 +475,7 @@ fn minimize_command(children: &[Term], minimize: bool) -> Option<Term> {
 pub fn command(name: &str, children: &[Term]) -> Option<Term> {
     match name {
         "Minimize" => minimize_command(children, true),
+        "Maximize" => minimize_command(children, false),
         _ => None,
     }
 }
