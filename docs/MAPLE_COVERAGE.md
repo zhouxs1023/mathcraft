@@ -701,6 +701,14 @@ Choose the track(s) to work on next.
 - [ ] Plot rendering.
 - [ ] Help text generated from the actual dispatch tables so it cannot drift.
 
+### Special-function / mathematics list audit (2026)
+
+- Audited the user-provided Maple mathematics function list (elementary/trig/hyperbolic/complex/rounding/combinatorial/Gamma/Bessel/orthogonal/elliptic/Airy-Cylinder/Mathieu/Heun/hypergeometric/integrals-error/Zeta-polylog/distribution/calculus/solve/simplification sections).
+- Wired missing names into numeric dispatch (`src/symbolic/builtins.rs`) where feasible: `erfi`, `lnGAMMA`, `pochhammer`, `FresnelC/S/g/f`, `LambertW`, `Dirac`, `Heaviside`, `EllipticK/E/F/Pi`, `JacobiAM/SN/CN/DN/Theta1-4`, `ChebyshevT/U`, `HermiteH`, `LaguerreL` (numeric), `GegenbauerC`, `JacobiP` (numeric), `Psi/digamma`, `Ei/Li/Si/Ci/Shi/Chi/Ssi`, `dawson`, `Wrightomega` (real), `SphericalY` (real simplified), `AiryAi/Bi`, `StruveH/L`, `AngerJ/WeberE`, `polylog/Zeta/harmonic/LerchPhi` (basic real cases), Kelvin `Ber/Bei/Her/Hei` (series, partial), `Stirling1/2/BellB` (integer-arg numeric).
+- Added calculus handlers for `mtaylor`, `hypergeom` (numeric real series via `special_fn::hypergeom`), and a `FunctionAdvisor` stub (`src/symbolic/calculus.rs`).
+- Names without full numeric coverage are recognized to avoid unknown-function numeric errors and may return `NaN`/error for unsupported numeric domains; symbolic calls remain unevaluated where the pipeline keeps them.
+- Focused regression: `tests/special_functions_batch.rs`.
+
 ---
 
 ## 7. Suggested next step

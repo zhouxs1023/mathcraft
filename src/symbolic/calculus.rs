@@ -180,6 +180,11 @@ pub fn command(name: &str, children: &[Term]) -> Option<Term> {
         "taylor" => taylor_command(children)
             .map(|t| identity::simplify(&t))
             .map(keep),
+        "mtaylor" => mtaylor_command(children)
+            .map(|t| identity::simplify(&t))
+            .map(keep),
+        "FunctionAdvisor" => function_advisor_command(children),
+        "hypergeom" => hypergeom_command(children),
         "sum" => sum_command(children)
             .map(|t| identity::simplify(&t))
             .map(keep),
@@ -4313,6 +4318,116 @@ fn parse_series_args(children: &[Term]) -> Option<(&Term, &str, &Term, usize)> {
         return None;
     }
     Some((f, var, point, n.num as usize))
+}
+
+/// `mtaylor(f, [x=a, y=b, ...], n)` — multivariate Taylor expansion (basic).
+///
+/// Expands sequentially in the listed variables up to total/order bound `n-1`.
+fn mtaylor_command(children: &[Term]) -> Option<Term> {
+    if children.len() != 3 {
+        return None;
+    }
+    let mut expr = children[0].clone();
+    let vars = match &children[1] {
+        Term::Call(name, items) if name == "list" => items.as_slice(),
+        _ => return None,
+    };
+    let Term::Num(Value::Exact(n)) = &children[2] else {
+        return None;
+    };
+    if n.den != 1 || n.num < 1 {
+        return None;
+    }
+    let order = n.num as usize;
+    for item in vars {
+        let (var, point) = match item {
+            Term::Call(name, args) if name == "eq" && args.len() == 2 => {
+                let Term::Var(v) = &args[0] else { return None; };
+                (v.as_str(), &args[1])
+            }
+            Term::Var(v) => (v.as_str(), &Term::Num(Value::from_int(0))),
+            _ => return None,
+        };
+        expr = series_expand_one(&expr, var, point, order)?;
+        expr = identity::simplify(&expr);
+    }
+    Some(expr)
+}
+
+fn series_expand_one(f: &Term, var: &str, point: &Term, order: usize) -> Option<Term> {
+    let mut sum = Term::Num(Value::from_int(0));
+    let mut current = f.clone();
+    let mut factorial_i128: i128 = 1;
+    let mut power = Term::Num(Value::from_int(1));
+    let var_term = Term::Var(var.to_owned());
+    let point_is_zero = matches!(point, Term::Num(Value::Exact(n)) if n.num == 0)
+        || matches!(point, Term::Num(Value::Float(v)) if *v == 0.0);
+    let delta = if point_is_zero {
+        var_term.clone()
+    } else {
+        Term::Op(OpKind::Sub, vec![var_term.clone(), point.clone()])
+    };
+    for k in 0..order {
+        if k > 0 {
+            current = diff::derivative(&current, var)?;
+            factorial_i128 *= k as i128;
+            power = Term::Op(OpKind::Mul, vec![power, delta.clone()]);
+        }
+        let f_at_a = identity::simplify(&substitute(&current, var, point));
+        let coeff = if factorial_i128 == 1 {
+            f_at_a
+        } else {
+            match collapse(&f_at_a) {
+                Ok(Some(Value::Exact(r))) => match r.div(Rat::from_int(factorial_i128)) {
+                    Some(c) => Term::Num(Value::Exact(c)),
+                    None => Term::Op(OpKind::Div, vec![Term::Num(Value::Exact(r)), Term::Num(Value::from_int(factorial_i128))]),
+                },
+                _ => Term::Op(OpKind::Div, vec![f_at_a, Term::Num(Value::from_int(factorial_i128))]),
+            }
+        };
+        let term = if k == 0 { coeff } else { Term::Op(OpKind::Mul, vec![coeff, power.clone()]) };
+        sum = Term::Op(OpKind::Add, vec![sum, term]);
+    }
+    Some(sum)
+}
+
+/// `FunctionAdvisor(...)` — basic inert/helpful stub.
+fn function_advisor_command(children: &[Term]) -> Option<Term> {
+    if children.is_empty() {
+        return Some(Term::Var("FunctionAdvisor: use FunctionAdvisor(topic, name) (partial stub)".to_owned()));
+    }
+    // Return unevaluated-like descriptive term.
+    Some(Term::Call("FunctionAdvisor".to_owned(), children.to_vec()))
+}
+
+/// `hypergeom([a...],[b...],z)` numeric evaluation (real, series) when possible.
+fn hypergeom_command(children: &[Term]) -> Option<Term> {
+    if children.len() != 3 {
+        return None;
+    }
+    let a = list_of_f64(&children[0])?;
+    let b = list_of_f64(&children[1])?;
+    let z = eval_to_f64(&children[2])?;
+    Some(Term::Num(Value::from_f64(crate::symbolic::special_fn::hypergeom(&a, &b, z))))
+}
+
+fn list_of_f64(term: &Term) -> Option<Vec<f64>> {
+    let Term::Call(name, items) = term else { return None; };
+    if name != "list" {
+        return None;
+    }
+    let mut out = Vec::with_capacity(items.len());
+    for it in items {
+        out.push(eval_to_f64(it)?);
+    }
+    Some(out)
+}
+
+fn eval_to_f64(term: &Term) -> Option<f64> {
+    match collapse(term).ok()? {
+        Some(v) => Some(v.to_f64()),
+        None => None,
+    }
 }
 
 // ---------------------------------------------------------------------------
