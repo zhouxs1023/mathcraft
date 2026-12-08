@@ -210,6 +210,7 @@ const OPTIMIZATION_COMMANDS: &[&str] = &[
     "LSSolve",
     "NLPSolve",
     "QPSolve",
+    "Interactive",
 ];
 
 /// All registered packages.

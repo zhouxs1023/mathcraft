@@ -551,6 +551,12 @@ fn qpsolve_command(children: &[Term]) -> Option<Term> {
     minimize_command(children, minimize)
 }
 
+fn interactive_command(_children: &[Term]) -> Option<Term> {
+    // No GUI in this text calculator. Keep the call unevaluated-like as an
+    // explicit inert descriptor rather than guessing.
+    Some(Term::Call("Interactive".to_owned(), vec![]))
+}
+
 /// Dispatch Optimization package commands.
 pub fn command(name: &str, children: &[Term]) -> Option<Term> {
     match name {
@@ -560,6 +566,7 @@ pub fn command(name: &str, children: &[Term]) -> Option<Term> {
         "LSSolve" => lssolve_command(children),
         "NLPSolve" => nlpsolve_command(children),
         "QPSolve" => qpsolve_command(children),
+        "Interactive" => interactive_command(children),
         _ => None,
     }
 }

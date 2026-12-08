@@ -63,3 +63,9 @@ fn qpsolve_quadratic_program() {
     assert!((value - 2.0).abs() < 5e-2, "unexpected: {out}");
     assert!(out.contains("x=") && out.contains("y="), "unexpected: {out}");
 }
+
+#[test]
+fn interactive_returns_inert_descriptor() {
+    let out = symbolic("Optimization[Interactive]((x-1)^2)");
+    assert_eq!(out, "Interactive()");
+}
