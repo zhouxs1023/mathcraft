@@ -56,6 +56,7 @@ pub mod normal;
 pub mod numapprox;
 pub mod numerical;
 pub mod odetools;
+pub mod optimization;
 pub mod pipeline;
 pub mod poly;
 pub mod random;

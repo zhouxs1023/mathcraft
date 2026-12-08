@@ -202,6 +202,9 @@ const PLOTTOOLS_COMMANDS: &[&str] = &[
     "cube",
 ];
 
+/// The commands exported by the `Optimization` package.
+const OPTIMIZATION_COMMANDS: &[&str] = &["Minimize"];
+
 /// All registered packages.
 pub(crate) const PACKAGES: &[Package] = &[
     Package {
@@ -374,6 +377,11 @@ pub(crate) const PACKAGES: &[Package] = &[
         name: "plottools",
         commands: PLOTTOOLS_COMMANDS,
         eval: crate::symbolic::plotcmd::command,
+    },
+    Package {
+        name: "Optimization",
+        commands: OPTIMIZATION_COMMANDS,
+        eval: crate::symbolic::optimization::command,
     },
 ];
 
