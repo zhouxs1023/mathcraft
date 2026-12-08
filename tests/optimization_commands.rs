@@ -40,3 +40,11 @@ fn lpsolve_linear_program() {
     assert!((value + 1.0).abs() < 1e-2, "unexpected: {out}");
     assert!(out.contains("x=") && out.contains("y="), "unexpected: {out}");
 }
+
+#[test]
+fn lssolve_linear_residuals() {
+    let out = symbolic("LSSolve([x-1, x-3])");
+    let value = first_number(&out);
+    assert!((value - 2.0).abs() < 1e-2, "unexpected: {out}");
+    assert!(out.contains("x=2") || out.contains("x = 2") || out.contains("1.999") || out.contains("2.000"), "unexpected: {out}");
+}

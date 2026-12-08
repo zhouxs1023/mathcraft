@@ -495,12 +495,57 @@ fn lpsolve_command(children: &[Term]) -> Option<Term> {
     minimize_command(children, minimize)
 }
 
+fn collect_residuals(term: &Term) -> Vec<Term> {
+    match term {
+        Term::Call(name, args) if name == "list" || name == "set" => {
+            let mut out = Vec::new();
+            for arg in args {
+                out.extend(collect_residuals(arg));
+            }
+            out
+        }
+        Term::Call(name, args) if name == "eq" && args.len() == 2 => {
+            vec![Term::Op(
+                crate::dag::symbol::OpKind::Sub,
+                vec![args[0].clone(), args[1].clone()],
+            )]
+        }
+        _ => vec![term.clone()],
+    }
+}
+
+fn lssolve_command(children: &[Term]) -> Option<Term> {
+    if children.is_empty() {
+        return None;
+    }
+    let residuals = collect_residuals(&children[0]);
+    if residuals.is_empty() {
+        return None;
+    }
+    let mut squares: Vec<Term> = Vec::new();
+    for r in &residuals {
+        squares.push(Term::Op(
+            crate::dag::symbol::OpKind::Pow,
+            vec![r.clone(), Term::Num(Value::from_int(2))],
+        ));
+    }
+    let objective = if squares.len() == 1 {
+        squares.pop().unwrap_or_else(|| Term::Num(Value::from_int(0)))
+    } else {
+        Term::Op(crate::dag::symbol::OpKind::Add, squares)
+    };
+    let mut problem = vec![objective];
+    problem.extend(children.iter().skip(1).cloned());
+    minimize_command(&problem, true)
+}
+
 /// Dispatch Optimization package commands.
 pub fn command(name: &str, children: &[Term]) -> Option<Term> {
     match name {
         "Minimize" => minimize_command(children, true),
         "Maximize" => minimize_command(children, false),
         "LPSolve" => lpsolve_command(children),
+        "LSSolve" => lssolve_command(children),
         _ => None,
     }
 }
