@@ -544,6 +544,13 @@ fn nlpsolve_command(children: &[Term]) -> Option<Term> {
     minimize_command(children, minimize)
 }
 
+fn qpsolve_command(children: &[Term]) -> Option<Term> {
+    // Numeric fallback for small quadratic programs. Supports the common
+    // QPSolve(objective, constraints) form; options are best-effort.
+    let minimize = !matches!(option_bool(children, "maximize"), Some(true));
+    minimize_command(children, minimize)
+}
+
 /// Dispatch Optimization package commands.
 pub fn command(name: &str, children: &[Term]) -> Option<Term> {
     match name {
@@ -552,6 +559,7 @@ pub fn command(name: &str, children: &[Term]) -> Option<Term> {
         "LPSolve" => lpsolve_command(children),
         "LSSolve" => lssolve_command(children),
         "NLPSolve" => nlpsolve_command(children),
+        "QPSolve" => qpsolve_command(children),
         _ => None,
     }
 }

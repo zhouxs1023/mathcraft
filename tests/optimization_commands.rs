@@ -55,3 +55,11 @@ fn nlpsolve_quadratic_constraint() {
     let value = first_number(&out);
     assert!((value - 2.0).abs() < 5e-2, "unexpected: {out}");
 }
+
+#[test]
+fn qpsolve_quadratic_program() {
+    let out = symbolic("QPSolve((x-1)^2 + (y-2)^2, {x+y=1, x>=0, y>=0})");
+    let value = first_number(&out);
+    assert!((value - 2.0).abs() < 5e-2, "unexpected: {out}");
+    assert!(out.contains("x=") && out.contains("y="), "unexpected: {out}");
+}
