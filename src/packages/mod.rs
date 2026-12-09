@@ -8,6 +8,7 @@
 pub mod algcurves;
 pub mod detools;
 pub mod integration_tools;
+pub mod linear_algebra;
 pub mod magma;
 pub mod number_theory;
 pub mod pdetools;
@@ -422,6 +423,11 @@ pub(crate) const PACKAGES: &[Package] = &[
         name: "PDEtools",
         commands: pdetools::COMMANDS,
         eval: pdetools::command,
+    },
+    Package {
+        name: "LinearAlgebra",
+        commands: linear_algebra::COMMANDS,
+        eval: linear_algebra::command,
     },
 ];
 

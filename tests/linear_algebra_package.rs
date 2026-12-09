@@ -1,0 +1,98 @@
+use mathcraft::symbolic::pipeline::{evaluate, Term};
+use mathcraft::symbolic::render::render;
+
+fn sym(input: &str) -> String {
+    let resolve = |name: &str| Term::Var(name.to_owned());
+    render(&evaluate(input, resolve).expect("parses"), 10)
+}
+
+#[test]
+fn linearalgebra_package_matrix_and_vector() {
+    let m = sym("LinearAlgebra[Matrix](Vector(1,2),Vector(3,4))");
+    assert!(m.contains("Matrix("), "{m}");
+    let v = sym("LinearAlgebra[Vector](1,2,3)");
+    assert!(v.contains("Vector("), "{v}");
+}
+
+#[test]
+fn linearalgebra_package_determinant() {
+    assert_eq!(
+        sym("LinearAlgebra[Determinant](Matrix(Vector(1,2),Vector(3,4)))"),
+        "-2"
+    );
+}
+
+#[test]
+fn linearalgebra_package_eigenvalues() {
+    let ev = sym("LinearAlgebra[Eigenvalues](Matrix(Vector(2,0),Vector(0,3)))");
+    assert!(ev.contains("2") && ev.contains("3"), "{ev}");
+}
+
+#[test]
+fn linearalgebra_package_eigenvectors() {
+    let ev = sym("LinearAlgebra[Eigenvectors](Matrix(Vector(2,0),Vector(0,3)))");
+    assert!(ev.contains("Vector"), "{ev}");
+}
+
+#[test]
+fn linearalgebra_package_rank() {
+    assert_eq!(
+        sym("LinearAlgebra[Rank](Matrix(Vector(1,2),Vector(2,4)))"),
+        "1"
+    );
+}
+
+#[test]
+fn linearalgebra_package_inverse_alias() {
+    let inv = sym("LinearAlgebra[Inverse](Matrix(Vector(4,7),Vector(2,6)))");
+    assert!(inv.contains("3/5") || inv.contains("-7/10") || inv.contains("0.6"), "{inv}");
+}
+
+#[test]
+fn linearalgebra_package_transpose() {
+    let t = sym("LinearAlgebra[Transpose](Matrix(Vector(1,2),Vector(3,4)))");
+    assert!(t.contains("Matrix("), "{t}");
+}
+
+#[test]
+fn linearalgebra_package_hermitian_transpose() {
+    let t = sym("LinearAlgebra[HermitianTranspose](Matrix(Vector(1,2),Vector(3,4)))");
+    assert!(t.contains("Matrix("), "{t}");
+}
+
+#[test]
+fn linearalgebra_package_norm() {
+    assert_eq!(sym("LinearAlgebra[Norm](Vector(3,4), 2)"), "5");
+}
+
+#[test]
+fn linearalgebra_package_dotproduct() {
+    assert_eq!(
+        sym("LinearAlgebra[DotProduct](Vector(1,2,3), Vector(4,5,6))"),
+        "32"
+    );
+}
+
+#[test]
+fn linearalgebra_package_crossproduct() {
+    let cp = sym("LinearAlgebra[CrossProduct](Vector(1,0,0), Vector(0,1,0))");
+    assert!(cp.contains("Vector(") && cp.contains("1"), "{cp}");
+}
+
+#[test]
+fn linearalgebra_package_lu() {
+    let lu = sym("LinearAlgebra[LUDecomposition](Matrix(Vector(4,3),Vector(6,3)))");
+    assert!(lu.contains("Matrix("), "{lu}");
+}
+
+#[test]
+fn linearalgebra_package_qr() {
+    let qr = sym("LinearAlgebra[QRDecomposition](Matrix(Vector(1,0),Vector(0,1)))");
+    assert!(qr.contains("Matrix("), "{qr}");
+}
+
+#[test]
+fn linearalgebra_package_svd_alias() {
+    let sv = sym("LinearAlgebra[SVD](Matrix(Vector(1,0),Vector(0,2)))");
+    assert!(sv.contains("2") && sv.contains("1"), "{sv}");
+}
