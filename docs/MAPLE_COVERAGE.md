@@ -236,6 +236,20 @@ The implementation lives in `src/packages/algcurves/`: `curves.rs` holds the fou
 | `tpsform` | ⚠️ | `tpsform(p, s)` / `tpsform(p, s, order)` renders the truncated series of `p` in `s` up to `O(s^order)` (default order 6), e.g. `tpsform(powpoly(2*x^5+4*x^4-x+5,x), s, 5) -> 5-s+4*s^4+O(s^5)` and `tpsform(..., s, 4) -> 5-s+O(s^4)` | Truncation and rendering only; no general series arithmetic or `Order` environment |
 | `with` | ⚠️ | `with(powseries)` returns `[powpoly, tpsform]`; `with(powseries, name, ...)` returns the listed exports when they belong to the package. Unqualified `powpoly`/`tpsform` calls are also accepted | Reports available short names; does not alter Maple-style session scoping |
 
+### 1.4e The `IntegrationTools` package
+
+The package manipulates inert `Int(...)` expressions and dispatches as `IntegrationTools[Command](...)`.
+
+| Maple command | Status | What actually works | Main limitation |
+|---|---|---|---|
+| `GetIntegrand`, `GetVariable`/`GetVariables`, `GetRange`/`GetBounds`, `GetOptions`, `StripOptions` | ⚠️ | Extracts integrand/variable/range/options from an inert `Int` call; definite ranges use the `x=a..b` binding form | Only recognizes `Int(...)` expressions in the expected shape |
+| `Flip` | ⚠️ | Reverses a definite `Int` range and negates the integral | Definite `Int` with `x=a..b` binding only |
+| `Expand` | ⚠️ | Splits an additive/subtractive integrand into a sum of `Int` terms with the same binding/options | Structural split only; no algebraic normalization |
+| `Combine` | ⚠️ | Combines a sum of `Int` terms with identical binding/options into one `Int` | Conservative; mismatched bindings/options are left unchanged |
+| `Split` | ⚠️ | Splits a definite `Int(f, x=a..b)` at a supplied point into two integrals | Definite range form only; no validity checks |
+| `Change` | ⚠️ | Direct variable rename (`x = u`) for definite/indefinite `Int` bindings and integrands | Only safe renames; no Jacobian/substitution calculus |
+| `Parts` | ⚠️ | Minimal identity case `Parts(Int(...), 1)` | No general integration-by-parts solver; other cases stay unevaluated |
+
 ### 1.5 Elementary and numeric built-ins
 
 | Family | Status | Wired names | Notes |

@@ -6,6 +6,7 @@
 //! maintaining their own duplicated command-name lists.
 
 pub mod algcurves;
+pub mod integration_tools;
 pub mod magma;
 pub mod number_theory;
 pub mod powseries;
@@ -390,6 +391,25 @@ pub(crate) const PACKAGES: &[Package] = &[
         name: "Optimization",
         commands: OPTIMIZATION_COMMANDS,
         eval: crate::symbolic::optimization::command,
+    },
+    Package {
+        name: "IntegrationTools",
+        commands: &[
+            "GetIntegrand",
+            "GetVariable",
+            "GetVariables",
+            "GetRange",
+            "GetBounds",
+            "GetOptions",
+            "Flip",
+            "Expand",
+            "Combine",
+            "Split",
+            "Parts",
+            "Change",
+            "StripOptions",
+        ],
+        eval: integration_tools::command,
     },
 ];
 
