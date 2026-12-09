@@ -6,9 +6,11 @@
 //! maintaining their own duplicated command-name lists.
 
 pub mod algcurves;
+pub mod detools;
 pub mod integration_tools;
 pub mod magma;
 pub mod number_theory;
+pub mod pdetools;
 pub mod powseries;
 
 use crate::symbolic::pipeline::Term;
@@ -410,6 +412,16 @@ pub(crate) const PACKAGES: &[Package] = &[
             "StripOptions",
         ],
         eval: integration_tools::command,
+    },
+    Package {
+        name: "DEtools",
+        commands: detools::COMMANDS,
+        eval: detools::command,
+    },
+    Package {
+        name: "PDEtools",
+        commands: pdetools::COMMANDS,
+        eval: pdetools::command,
     },
 ];
 

@@ -22,6 +22,7 @@ pub fn command(name: &str, children: &[Term]) -> Option<Term> {
         "pdsolve" => pdsolve(children),
         "initialcondition" => initialcondition(children),
         "pdetest" => pdetest(children),
+        "odetest" => odetest(children),
         "dchange" => dchange(children),
         "separability" => separability(children),
         "odeadvisor" => odeadvisor(children),
@@ -1594,6 +1595,31 @@ fn pdetest(children: &[Term]) -> Option<Term> {
         residuals.into_iter().next()
     } else {
         Some(list(residuals))
+    }
+}
+
+// ---------------------------------------------------------------------------
+// odetest
+// ---------------------------------------------------------------------------
+
+/// `odetest(sol, ODE)` / `odetest(sol, ODE, y(x))` — verify an ODE solution.
+///
+/// This is the ODE analogue of `pdetest`: substitute `sol` into the ODE and
+/// return `0` when the residual simplifies to zero. Extra arguments (such as
+/// the dependent variable) are accepted but not required; unknown forms stay
+/// unevaluated.
+fn odetest(children: &[Term]) -> Option<Term> {
+    let (solution, ode) = match children {
+        [solution, ode] => (solution, ode),
+        [solution, ode, _rest @ ..] => (solution, ode),
+        _ => return None,
+    };
+    // Reuse pdetest logic: it works on ODEs as a special case (1 indep var).
+    let result = pdetest(&[solution.clone(), ode.clone()])?;
+    if is_zero(&result) {
+        Some(int(0))
+    } else {
+        Some(result)
     }
 }
 
