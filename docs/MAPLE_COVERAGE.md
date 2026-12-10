@@ -340,7 +340,7 @@ The package manipulates inert `Int(...)` expressions and dispatches as `Integrat
 | `NullSpace` | ✅ | Exact RREF null-space basis as a list of vectors | Numeric exact matrices; no symbolic entries or options |
 | `GramSchmidt` | ✅ | Exact Gram-Schmidt | Numeric vectors only; no normalization option |
 | `Basis` | ⚠️ | Basis of the span of a list/set of vectors, a matrix's rows, or a single vector | Numeric entries; no row/column-space distinction; no options |
-| `DotProduct` | ✅ | Vector dot product | Vectors only |
+| `DotProduct` | ✅ | Vector dot product; accepts `conjugate=true|false` option for Maple-call compatibility | Numeric real/rational vectors only (no complex conjugation semantics beyond real identity) |
 | `OuterProduct` | ✅ | Matrix `u v^T` | Numeric vectors; no conjugation |
 | `Angle` | ⚠️ | Angle `arccos((u·v)/|u||v|)` | Uses floating point except for parallel/orthogonal; no options |
 | `Distance` | ✅ | Euclidean distance between two vectors | Numeric vectors of equal length |

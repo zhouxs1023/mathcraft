@@ -457,17 +457,53 @@ fn vector_matrix_product(v: &[Value], a: &Matrix) -> Option<Term> {
 }
 
 /// `DotProduct(u, v)` — dot product of two vectors.
+///
+/// Accepts Maple's optional `conjugate=true|false` option (3rd arg).  Current
+/// numeric values are real/rational, so conjugation is an identity; the option
+/// is accepted for Maple-call compatibility.
 fn dot_product_command(children: &[Term]) -> Option<Term> {
-    let u = extract_vector(&children[0])?;
-    let v = extract_vector(&children[1])?;
+    let u = extract_vector(children.first()?)?;
+    let v = extract_vector(children.get(1)?)?;
     if u.len() != v.len() {
         return None;
+    }
+    if let Some(opt) = children.get(2) {
+        // Only accept Maple's conjugate option; unknown options stay unevaluated.
+        let _conjugate = dot_product_conjugate_option(opt)?;
     }
     let mut acc = Value::from_int(0);
     for (a, b) in u.iter().zip(v.iter()) {
         acc = acc.add(a.mul(*b));
     }
     Some(Term::Num(acc))
+}
+
+fn dot_product_conjugate_option(term: &Term) -> Option<bool> {
+    match term {
+        Term::Call(name, args) if name == "eq" && args.len() == 2 => {
+            let key = match &args[0] {
+                Term::Var(s) => s.as_str(),
+                Term::Const(s) => *s,
+                _ => return None,
+            };
+            if key != "conjugate" {
+                return None;
+            }
+            let val = match &args[1] {
+                Term::Var(s) => s.as_str(),
+                Term::Const(s) => *s,
+                _ => return None,
+            };
+            match val {
+                "true" => Some(true),
+                "false" => Some(false),
+                _ => None,
+            }
+        }
+        Term::Var(s) if s == "conjugate" => Some(true),
+        Term::Const(s) if *s == "conjugate" => Some(true),
+        _ => None,
+    }
 }
 
 /// `OuterProduct(u, v)` — the matrix `u v^T` (no conjugation, like `DotProduct`).

@@ -77,6 +77,11 @@ fn linearalgebra_package_dotproduct() {
         sym("LinearAlgebra[DotProduct](Vector(1,2,3), Vector(4,5,6))"),
         "32"
     );
+    // Maple option accepted for compatibility (numeric values are real here).
+    assert_eq!(
+        sym("LinearAlgebra[DotProduct](Vector(1,2,3), Vector(4,5,6), conjugate=false)"),
+        "32"
+    );
 }
 
 #[test]
