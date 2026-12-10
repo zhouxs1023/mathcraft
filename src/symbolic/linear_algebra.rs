@@ -575,17 +575,26 @@ fn distance_command(children: &[Term]) -> Option<Term> {
 
 /// `Norm(v)` / `Norm(A, p)` — vector and matrix norms.
 ///
-/// The one-argument vector form keeps the calculator's historical Euclidean
-/// default.  A matrix defaults to Maple's infinity norm.  Explicit orders `0`,
-/// `1`, `2`, `infinity`, `-infinity`, and `Frobenius` are supported; other
-/// positive orders use floating-point arithmetic.
+/// Maple defaults to the infinity norm for both vectors and matrices.  Explicit
+/// orders `0`, `1`, `2`, `infinity`, `-infinity`, `Euclidean`, and `Frobenius`
+/// are supported; other positive orders use floating-point arithmetic.
+/// `conjugate=true|false` is accepted for Maple-call compatibility (numeric
+/// values are real/rational, so conjugation is an identity).
 fn norm_command(children: &[Term]) -> Option<Term> {
-    let order = match children.get(1) {
-        Some(term) => Some(norm_order(term)?),
-        None => None,
-    };
+    let mut order: Option<NormOrder> = None;
+    for arg in children.iter().skip(1) {
+        if norm_conjugate_option(arg).is_some() {
+            continue;
+        }
+        if order.is_none() {
+            order = Some(norm_order(arg)?);
+        } else {
+            // Unknown extra argument.
+            return None;
+        }
+    }
     if let Some(vector) = extract_vector(children.first()?) {
-        return vector_norm(&vector, order.unwrap_or(NormOrder::Two));
+        return vector_norm(&vector, order.unwrap_or(NormOrder::Infinity));
     }
     if let Some(matrix) = extract_matrix(children.first()?) {
         return matrix_norm(&matrix, order.unwrap_or(NormOrder::Infinity));
@@ -606,6 +615,34 @@ enum NormOrder {
 
 /// Reads the optional norm-order argument.  Returns `None` for an argument the
 /// command does not understand, which leaves the call unevaluated.
+fn norm_conjugate_option(term: &Term) -> Option<bool> {
+    match term {
+        Term::Call(name, args) if name == "eq" && args.len() == 2 => {
+            let key = match &args[0] {
+                Term::Var(s) => s.as_str(),
+                Term::Const(s) => *s,
+                _ => return None,
+            };
+            if key != "conjugate" {
+                return None;
+            }
+            let val = match &args[1] {
+                Term::Var(s) => s.as_str(),
+                Term::Const(s) => *s,
+                _ => return None,
+            };
+            match val {
+                "true" => Some(true),
+                "false" => Some(false),
+                _ => None,
+            }
+        }
+        Term::Var(s) if s == "conjugate" => Some(true),
+        Term::Const(s) if *s == "conjugate" => Some(true),
+        _ => None,
+    }
+}
+
 fn norm_order(term: &Term) -> Option<NormOrder> {
     match term {
         Term::Const("infinity") => Some(NormOrder::Infinity),

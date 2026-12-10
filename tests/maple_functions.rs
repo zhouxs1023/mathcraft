@@ -1542,9 +1542,9 @@ fn matrix_dot_product_norm() {
     let result = symbolic("DotProduct(Vector(1,2,3), Vector(4,5,6))");
     assert_eq!(result, "32", "unexpected dot product: {result}");
 
-    // Norm(Vector(3,4)) = sqrt(9+16) = 5
+    // Maple default vector norm is infinity norm.
     let result = symbolic("Norm(Vector(3,4))");
-    assert_eq!(result, "5", "unexpected norm: {result}");
+    assert_eq!(result, "4", "unexpected norm: {result}");
 }
 
 #[test]

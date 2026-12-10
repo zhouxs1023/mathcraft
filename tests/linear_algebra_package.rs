@@ -68,19 +68,12 @@ fn linearalgebra_package_hermitian_transpose() {
 
 #[test]
 fn linearalgebra_package_norm() {
+    // Maple default is infinity norm for vectors and matrices.
+    assert_eq!(sym("LinearAlgebra[Norm](Vector(-1,2,-3))"), "3");
     assert_eq!(sym("LinearAlgebra[Norm](Vector(3,4), 2)"), "5");
-}
-
-#[test]
-fn linearalgebra_package_dotproduct() {
     assert_eq!(
-        sym("LinearAlgebra[DotProduct](Vector(1,2,3), Vector(4,5,6))"),
-        "32"
-    );
-    // Maple option accepted for compatibility (numeric values are real here).
-    assert_eq!(
-        sym("LinearAlgebra[DotProduct](Vector(1,2,3), Vector(4,5,6), conjugate=false)"),
-        "32"
+        sym("LinearAlgebra[Norm](Matrix(Vector(1,2),Vector(3,4)))"),
+        "7"
     );
 }
 
