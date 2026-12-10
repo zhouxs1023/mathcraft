@@ -332,7 +332,7 @@ The package manipulates inert `Int(...)` expressions and dispatches as `Integrat
 | `Rank` | ✅ | Exact rank via Gaussian elimination | Numeric exact matrices |
 | `CharacteristicPolynomial` | ✅ | Cofactor expansion, including symbolic variable | Small matrices only |
 | `Eigenvalues` | ⚠️ | Exact eigenvalues for 1×1, 2×2, and triangular matrices | Larger non-triangular matrices stay unevaluated rather than returning a polynomial |
-| `Eigenvectors` | ⚠️ | `[eigenvalues, eigenvector matrix]` from exact null spaces | Defined only when a full eigenbasis is found; defective or unsupported matrices stay unevaluated |
+| `Eigenvectors` | ⚠️ | Maple-style default expression sequence `values, vectors` (`Vector` of eigenvalues, `Matrix` of eigenvector columns); accepts explicit `output=values|vectors`/list selection | Exact for 1×1, 2×2, and triangular matrices with a full eigenbasis; generalized problems, `output=list`, and unsupported/defective cases stay unevaluated |
 | `JordanForm` | ⚠️ | `J` by default; `output=Q` gives the transition matrix | Same shapes as `Eigenvalues`; defective only supported for 2×2 |
 | `SchurForm` | ⚠️ | `T` by default; `output=['T','Z']` gives both factors | Diagonal matrices and real-eigenvalue 2×2 matrices only |
 | `LinearSolve` | ✅ | Exact Gaussian elimination | Square numeric systems only |

@@ -31,7 +31,13 @@ fn linearalgebra_package_eigenvalues() {
 #[test]
 fn linearalgebra_package_eigenvectors() {
     let ev = sym("LinearAlgebra[Eigenvectors](Matrix(Vector(2,0),Vector(0,3)))");
-    assert!(ev.contains("Vector"), "{ev}");
+    // Maple default: expression sequence (values, vectors), not a list.
+    assert!(ev.contains("Vector(") && ev.contains("Matrix("), "{ev}");
+    assert!(!ev.starts_with("list("), "{ev}");
+    let vals = sym("LinearAlgebra[Eigenvectors](Matrix(Vector(2,0),Vector(0,3)), output=values)");
+    assert!(vals.starts_with("Vector("), "{vals}");
+    let vecs = sym("LinearAlgebra[Eigenvectors](Matrix(Vector(2,0),Vector(0,3)), output=vectors)");
+    assert!(vecs.starts_with("Matrix("), "{vecs}");
 }
 
 #[test]

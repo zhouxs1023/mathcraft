@@ -1937,14 +1937,15 @@ fn eigenvalues_and_nullspace() {
     assert_eq!(null, "[Vector(-2, 1)]");
 
     let pair = symbolic("Eigenvectors(Matrix(Vector(2,0), Vector(0,3)))");
-    assert!(pair.starts_with('['), "unexpected eigenvectors: {pair}");
+    // Maple returns an expression sequence: values, vectors.
+    assert!(!pair.starts_with('['), "unexpected eigenvectors: {pair}");
+    assert!(
+        pair.contains("Vector(") && pair.contains("Matrix("),
+        "unexpected eigenvectors: {pair}"
+    );
     assert!(
         pair.contains("2") && pair.contains("3"),
         "missing eigenvalues: {pair}"
-    );
-    assert!(
-        pair.contains("Matrix"),
-        "missing eigenvector matrix: {pair}"
     );
 }
 

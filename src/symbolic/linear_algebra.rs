@@ -1339,17 +1339,45 @@ fn eigenvalues_command(children: &[Term]) -> Option<Term> {
     Some(build_vector(&values))
 }
 
-/// `Eigenvectors(A)` — `[eigenvalues, eigenvectors]`, with one eigenvector per
-/// column of the matrix. Exact for the matrices [`eigenvalue_list`] supports.
+/// `Eigenvectors(A)` — eigenvalues and eigenvectors.
+///
+/// Default result is the Maple-style expression sequence `values, vectors`,
+/// where `values` is a column `Vector` and `vectors` is a `Matrix` whose
+/// columns are eigenvectors in the same order.  `output=values` /
+/// `output=vectors` (or a list of those names) is accepted.  Unsupported forms
+/// (generalized problem, `output=list`) stay unevaluated.
 fn eigenvectors_command(children: &[Term]) -> Option<Term> {
     let matrix = extract_matrix(children.first()?)?;
+    // Reject generalized/problem forms we don't support (second arg is a matrix,
+    // not an `output=...` option).
+    if children.len() > 1 && !matches!(&children[1], Term::Call(name, args) if name == "eq" && args.len() == 2) {
+        return None;
+    }
     let values = eigenvalue_list(&matrix)?;
     let columns = eigenvector_columns(&matrix, &values)?;
     let vectors = build_matrix_columns(&columns);
-    Some(Term::Call(
-        "list".to_owned(),
-        vec![build_vector(&values), vectors],
-    ))
+    let outputs = [
+        ("values", build_vector(&values)),
+        ("vectors", vectors),
+    ];
+    let selection = if children.len() == 1 {
+        vec!["values".to_owned(), "vectors".to_owned()]
+    } else {
+        let selected = output_selection(children, "values")?;
+        // Default from output_selection is meaningless here; only accept explicit.
+        if selected.is_empty() {
+            return None;
+        }
+        // Reject unsupported output names like "list".
+        if selected
+            .iter()
+            .any(|name| name != "values" && name != "vectors")
+        {
+            return None;
+        }
+        selected
+    };
+    select_outputs(&outputs, &selection)
 }
 
 /// One eigenvector column per eigenvalue, or `None` when the null spaces do
