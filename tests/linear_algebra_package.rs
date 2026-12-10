@@ -99,4 +99,7 @@ fn linearalgebra_package_qr() {
 fn linearalgebra_package_svd_alias() {
     let sv = sym("LinearAlgebra[SVD](Matrix(Vector(1,0),Vector(0,2)))");
     assert!(sv.contains("2") && sv.contains("1"), "{sv}");
+    // Maple SingularValues includes zero singular values (count = min(m,n)).
+    let sv0 = sym("LinearAlgebra[SingularValues](Matrix(Vector(1,0),Vector(0,0)))");
+    assert!(sv0.contains("1") && sv0.contains("0"), "{sv0}");
 }

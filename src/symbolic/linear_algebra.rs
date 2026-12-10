@@ -800,8 +800,6 @@ fn singular_value_list(matrix: &Matrix) -> Option<Vec<Value>> {
     let mut values = if columns <= 2 {
         let gram = gram_matrix(matrix)?;
         let eigenvalues = eigenvalue_list(&gram)?;
-        // A non-square Gram matrix has the same non-zero eigenvalues as the
-        // other Gram matrix, but it can carry spurious zeros for wide matrices.
         eigenvalues
             .into_iter()
             .map(Value::sqrt)
@@ -818,7 +816,7 @@ fn singular_value_list(matrix: &Matrix) -> Option<Vec<Value>> {
     } else {
         return None;
     };
-    values.retain(|value| !value.is_zero());
+    // Maple returns min(m,n) singular values, including zeros.
     values.sort_by(|a, b| b.to_f64().total_cmp(&a.to_f64()));
     Some(values)
 }
