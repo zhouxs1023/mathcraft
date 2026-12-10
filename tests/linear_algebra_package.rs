@@ -52,6 +52,8 @@ fn linearalgebra_package_rank() {
 fn linearalgebra_package_inverse_alias() {
     let inv = sym("LinearAlgebra[Inverse](Matrix(Vector(4,7),Vector(2,6)))");
     assert!(inv.contains("3/5") || inv.contains("-7/10") || inv.contains("0.6"), "{inv}");
+    let inv2 = sym("LinearAlgebra[MatrixInverse](Matrix(Vector(4,7),Vector(2,6)))");
+    assert!(inv2.contains("3/5") || inv2.contains("-7/10") || inv2.contains("0.6"), "{inv2}");
 }
 
 #[test]
