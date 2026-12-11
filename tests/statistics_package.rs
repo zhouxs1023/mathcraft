@@ -27,3 +27,13 @@ fn statistics_fit_dispatch() {
     assert!(r.contains("x"), "{r}");
     assert!(!r.contains("Fit("), "{r}");
 }
+
+#[test]
+fn statistics_exponential_scale_parameter() {
+    // Maple: Exponential(b) uses scale parameter b (mean = b).
+    assert_eq!(sym("Statistics[Mean](Statistics[Exponential](2))"), "2");
+    assert_eq!(sym("Statistics[Variance](Statistics[Exponential](2))"), "4");
+    let cdf = sym("Statistics[CDF](Statistics[Exponential](2), 2)");
+    let v: f64 = cdf.parse().expect("numeric");
+    assert!((v - (1.0 - (-1.0f64).exp())).abs() < 1e-10, "{cdf}");
+}

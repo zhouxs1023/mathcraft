@@ -654,7 +654,8 @@ enum Dist {
     Uniform { a: f64, b: f64 },
     Binomial { n: f64, p: f64 },
     Poisson { lambda: f64 },
-    Exponential { lambda: f64 },
+    /// Maple `Exponential(b)` uses scale parameter `b` (mean = b).
+    Exponential { b: f64 },
     Beta { a: f64, b: f64 },
     Gamma { shape: f64, scale: f64 },
     ChiSquare { df: f64 },
@@ -692,7 +693,8 @@ impl Dist {
             Self::Uniform { a, b } | Self::DiscreteUniform { a, b } => vec![a, b],
             Self::Binomial { n, p } => vec![n, p],
             Self::Bernoulli { p } => vec![p],
-            Self::Poisson { lambda } | Self::Exponential { lambda } => vec![lambda],
+            Self::Poisson { lambda } => vec![lambda],
+            Self::Exponential { b } => vec![b],
             Self::Beta { a, b } => vec![a, b],
             Self::Gamma { shape, scale } | Self::Weibull { shape, scale } => vec![shape, scale],
             Self::ChiSquare { df } | Self::StudentT { df } => vec![df],
@@ -775,11 +777,11 @@ impl Dist {
                 }
                 (-lambda + k * lambda.ln() - libm::lgamma(k + 1.0)).exp()
             }
-            Self::Exponential { lambda } => {
+            Self::Exponential { b } => {
                 if x < 0.0 {
                     0.0
                 } else {
-                    lambda * (-lambda * x).exp()
+                    (-x / b).exp() / b
                 }
             }
             Self::Beta { a, b } => {
@@ -895,11 +897,11 @@ impl Dist {
                     1.0 - regularized_gamma_p(k + 1.0, lambda)
                 }
             }
-            Self::Exponential { lambda } => {
+            Self::Exponential { b } => {
                 if x < 0.0 {
                     0.0
                 } else {
-                    1.0 - (-lambda * x).exp()
+                    1.0 - (-x / b).exp()
                 }
             }
             Self::Beta { a, b } => regularized_beta(x, a, b),
@@ -969,13 +971,8 @@ impl Dist {
             Self::Normal { mu, .. } => mu,
             Self::Uniform { a, b } => (a + b) / 2.0,
             Self::Binomial { n, p } => n * p,
-            Self::Poisson { lambda } | Self::Exponential { lambda } => {
-                if matches!(self, Self::Exponential { .. }) {
-                    1.0 / lambda
-                } else {
-                    lambda
-                }
-            }
+            Self::Poisson { lambda } => lambda,
+            Self::Exponential { b } => b,
             Self::Beta { a, b } => a / (a + b),
             Self::Gamma { shape, scale } => shape * scale,
             Self::ChiSquare { df } => df,
@@ -999,13 +996,8 @@ impl Dist {
             Self::Normal { sigma, .. } => sigma * sigma,
             Self::Uniform { a, b } => (b - a) * (b - a) / 12.0,
             Self::Binomial { n, p } => n * p * (1.0 - p),
-            Self::Poisson { lambda } | Self::Exponential { lambda } => {
-                if matches!(self, Self::Exponential { .. }) {
-                    1.0 / (lambda * lambda)
-                } else {
-                    lambda
-                }
-            }
+            Self::Poisson { lambda } => lambda,
+            Self::Exponential { b } => b * b,
             Self::Beta { a, b } => {
                 a * b / ((a + b) * (a + b) * (a + b + 1.0))
             }
@@ -1292,7 +1284,7 @@ impl Dist {
                     successes as f64
                 }
                 Self::Poisson { lambda } => sample_poisson(lambda, rng),
-                Self::Exponential { lambda } => -(1.0 - uniform_value(rng)).ln() / lambda,
+                Self::Exponential { b } => -b * (1.0 - uniform_value(rng)).ln(),
                 Self::Beta { a, b } => {
                     let x = sample_gamma(a, 1.0, rng);
                     let y = sample_gamma(b, 1.0, rng);
@@ -1527,7 +1519,8 @@ fn dist_from_name(name: &str, args: &[f64]) -> Option<Dist> {
         }
         "Poisson" if args.len() == 1 && args[0] > 0.0 => Some(Dist::Poisson { lambda: args[0] }),
         "Exponential" if args.len() == 1 && args[0] > 0.0 => {
-            Some(Dist::Exponential { lambda: args[0] })
+            // Maple: Exponential(b) uses scale parameter b.
+            Some(Dist::Exponential { b: args[0] })
         }
         "Beta" if args.len() == 2 && args[0] > 0.0 && args[1] > 0.0 => Some(Dist::Beta {
             a: args[0],
