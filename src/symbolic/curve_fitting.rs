@@ -258,14 +258,22 @@ pub fn least_squares_command(children: &[Term]) -> Option<Term> {
     least_squares_fit(&xs, &ys, &variable_name, &curve)
 }
 
-/// `Fit(curve, xdata, ydata, var)` — fit an explicit curve model.
+/// `Fit(curve, xdata, ydata, var)` or `Fit(curve, xydata, var)` — fit an explicit curve model.
 pub fn fit_command(children: &[Term]) -> Option<Term> {
-    let [curve, xdata, ydata, var_term] = children else {
-        return None;
-    };
-    let variable_name = variable(var_term)?.to_owned();
-    let (xs, ys) = read_points(xdata, Some(ydata))?;
-    least_squares_fit(&xs, &ys, &variable_name, curve)
+    match children {
+        [curve, xy, var_term] => {
+            let variable_name = variable(var_term)?.to_owned();
+            let (xs, ys) = read_points(xy, None)?;
+            least_squares_fit(&xs, &ys, &variable_name, curve)
+        }
+        [curve, xdata, ydata, var_term] => {
+            let variable_name = variable(var_term)?.to_owned();
+            let (xs, ys) = read_points(xdata, Some(ydata))?;
+            least_squares_fit(&xs, &ys, &variable_name, curve)
+        }
+        // Options (output/weights/summarize/initialvalues) are not supported.
+        _ => None,
+    }
 }
 
 /// `Spline(data, x [, degree=3])` — natural cubic spline interpolation.
