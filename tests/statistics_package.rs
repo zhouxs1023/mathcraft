@@ -44,3 +44,12 @@ fn statistics_exponential_scale_parameter() {
     let v: f64 = cdf.parse().expect("numeric");
     assert!((v - (1.0 - (-1.0f64).exp())).abs() < 1e-10, "{cdf}");
 }
+
+#[test]
+fn statistics_sample_matrix_dims() {
+    // Maple: Sample(X, [m,n]) returns an m-by-n Matrix sample.
+    let r = sym("Statistics[Sample](Statistics[Normal](0,1), [2,3], 42)");
+    assert!(r.starts_with("[[") && r.ends_with("]]"), "{r}");
+    assert_eq!(r.matches('[').count(), 3, "{r}");
+    assert!(!r.contains("Sample("), "{r}");
+}

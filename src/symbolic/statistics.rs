@@ -2048,15 +2048,10 @@ pub fn command(name: &str, children: &[Term]) -> Option<Term> {
             Some(record_term(entries))
         }
         "Sample" => {
-            let [distribution, count, rest @ ..] = children else {
+            let [distribution, count_or_dims, rest @ ..] = children else {
                 return None;
             };
             let dist = dist_from_term(distribution)?;
-            let count = number(count)?;
-            if count < 0.0 || (count - count.round()).abs() > 1e-12 {
-                return None;
-            }
-            let count = count.round().max(0.0) as usize;
             let seed = match rest {
                 [] => None,
                 [seed] => Some(number(seed)?.round() as u64),
@@ -2065,6 +2060,40 @@ pub fn command(name: &str, children: &[Term]) -> Option<Term> {
             let mut rng = seed
                 .map(StdRng::seed_from_u64)
                 .unwrap_or_else(StdRng::from_entropy);
+
+            // Maple: Sample(X, [m,n]) returns an m-by-n Matrix sample.
+            if let Some(dims) = as_list(count_or_dims) {
+                if dims.len() != 2 {
+                    return None;
+                }
+                let rows = number(&dims[0])?;
+                let cols = number(&dims[1])?;
+                if rows < 0.0
+                    || cols < 0.0
+                    || (rows - rows.round()).abs() > 1e-12
+                    || (cols - cols.round()).abs() > 1e-12
+                {
+                    return None;
+                }
+                let rows = rows.round() as usize;
+                let cols = cols.round() as usize;
+                let mut matrix_rows = Vec::with_capacity(rows);
+                for _ in 0..rows {
+                    let row = dist
+                        .sample(cols, &mut rng)
+                        .into_iter()
+                        .map(float_term)
+                        .collect();
+                    matrix_rows.push(list_term(row));
+                }
+                return Some(list_term(matrix_rows));
+            }
+
+            let count = number(count_or_dims)?;
+            if count < 0.0 || (count - count.round()).abs() > 1e-12 {
+                return None;
+            }
+            let count = count.round().max(0.0) as usize;
             let samples = dist.sample(count, &mut rng);
             Some(list_term(samples.into_iter().map(float_term).collect()))
         }
