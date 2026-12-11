@@ -1827,11 +1827,14 @@ pub fn command(name: &str, children: &[Term]) -> Option<Term> {
             Some(float_term(dist.cdf(number(point)?)))
         }
         "Quantile" => {
-            let [distribution, probability] = children else {
+            let [argument, probability] = children else {
                 return None;
             };
-            let dist = dist_from_term(distribution)?;
-            Some(float_term(dist.quantile(number(probability)?)?))
+            let q = number(probability)?;
+            if let Some(dist) = dist_from_term(argument) {
+                return Some(float_term(dist.quantile(q)?));
+            }
+            quantile_values(&sorted_values(argument)?, q).map(float_term)
         }
         "Probability" => match children {
             [distribution, point] if dist_from_term(distribution).is_some() => {

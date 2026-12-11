@@ -1,0 +1,21 @@
+use mathcraft::symbolic::pipeline::{evaluate, Term};
+use mathcraft::symbolic::render::render;
+
+fn sym(input: &str) -> String {
+    let resolve = |name: &str| Term::Var(name.to_owned());
+    render(&evaluate(input, resolve).expect("parses"), 10)
+}
+
+#[test]
+fn statistics_quantile_distribution() {
+    let q = sym("Statistics[Quantile](Statistics[Normal](0,1), 0.5)");
+    let v: f64 = q.parse().expect("numeric");
+    assert!((v - 0.0).abs() < 1e-10, "{q}");
+}
+
+#[test]
+fn statistics_quantile_data() {
+    // Maple: Quantile([1,2,3,4,5], 0.25) uses default sample quantile method.
+    assert_eq!(sym("Statistics[Quantile]([1,2,3,4,5], 0.25)"), "2");
+    assert_eq!(sym("Quantile([1,2,3,4,5], 0.5)"), "3");
+}
