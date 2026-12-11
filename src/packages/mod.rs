@@ -146,6 +146,7 @@ const STATISTICS_COMMANDS: &[&str] = &[
     "Sample",
     "Regression",
     "LinearFit",
+    "Fit",
     "OneTTest",
     "OneSampleTTest",
     "TwoTTest",

@@ -522,6 +522,7 @@ The numeric library functions (`mean`, `median`, `standard_deviation`, `variance
 | `Sample` | ⚠️ | `Sample(dist, n)` returns a list; an optional third argument seeds the generator | Non-Maple seed argument; large binomial/Poisson/Student-T samples use normal approximations, so the stream is not Maple's |
 | `Regression` | ⚠️ | `Regression(X, Y, v)` returns the least-squares line; `Regression(X, Y)` returns `[intercept, slope]` | Linear only; no options or output modules |
 | `LinearFit` | ⚠️ | Simple linear form plus Maple's list-of-basis form (`LinearFit([1, x], X, Y, x)`) and point-list form | Algebraic parameter models, operator form, weights, `output`, and `summarize` are not handled |
+| `Fit` | ⚠️ | Least-squares fit for an explicit model `Fit(f, X, Y, v)` (delegates to CurveFitting fit) | No `output`/`weights`/`summarize`/`initialvalues` options; unsupported forms stay unevaluated |
 | `OneTTest` / `OneSampleTTest` | ⚠️ | Two-sided one-sample t-test returning `record(statistic=..., pvalue=..., degreesoffreedom=...)` | No options/alternatives/confidence intervals |
 | `TwoTTest` / `TwoSampleTTest` | ⚠️ | Welch's two-sample t-test record | No pooled-variance option, paired form, or alternatives |
 | `OneSampleChiSquareTest` | ⚠️ | Two-sided chi-square test for a variance against `sigma0^2` | No options or one-sided alternatives |

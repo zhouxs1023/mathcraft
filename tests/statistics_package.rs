@@ -19,3 +19,11 @@ fn statistics_quantile_data() {
     assert_eq!(sym("Statistics[Quantile]([1,2,3,4,5], 0.25)"), "2");
     assert_eq!(sym("Quantile([1,2,3,4,5], 0.5)"), "3");
 }
+
+#[test]
+fn statistics_fit_dispatch() {
+    // Maple Statistics[Fit] fits a model to data; this aligns with CurveFitting Fit form.
+    let r = sym("Statistics[Fit](a*x+b, [1,2,3], [1,2,3], x)");
+    assert!(r.contains("x"), "{r}");
+    assert!(!r.contains("Fit("), "{r}");
+}

@@ -2077,6 +2077,7 @@ pub fn command(name: &str, children: &[Term]) -> Option<Term> {
         }
         "Regression" => regression_command(children),
         "LinearFit" => linear_fit_command(children),
+        "Fit" => crate::symbolic::curve_fitting::command("Fit", children),
         "OneTTest" | "OneSampleTTest" => one_t_test(children),
         "TwoTTest" | "TwoSampleTTest" => two_t_test(children),
         "OneSampleChiSquareTest" => one_sample_chi_square_test(children),
