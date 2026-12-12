@@ -1951,6 +1951,25 @@ pub fn command(name: &str, children: &[Term]) -> Option<Term> {
             if let Some(dist) = dist_from_term(argument) {
                 return dist.variance().map(float_term);
             }
+            if let Some(cols) = matrix_columns(argument) {
+                let mut variances = Vec::with_capacity(cols.len());
+                for col in cols {
+                    let count = col.len();
+                    if count < 2 {
+                        return None;
+                    }
+                    let mean = col.iter().sum::<f64>() / count as f64;
+                    let sum_squares = col
+                        .iter()
+                        .map(|value| {
+                            let delta = value - mean;
+                            delta * delta
+                        })
+                        .sum::<f64>();
+                    variances.push(float_term(sum_squares / (count - 1) as f64));
+                }
+                return Some(Term::Call("Vector".to_owned(), variances));
+            }
             let (count, _, sum_squares) = sample_moments(argument)?;
             if count < 2 {
                 return None;

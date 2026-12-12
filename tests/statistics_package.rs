@@ -76,3 +76,11 @@ fn statistics_median_matrix_columns() {
     assert!(r.contains('3') && r.contains("995") && r.contains("114694"), "{r}");
     assert!(!r.contains("Median("), "{r}");
 }
+
+#[test]
+fn statistics_variance_matrix_columns() {
+    // Maple: Variance(Matrix) computes sample variance (n-1) of each column.
+    let r = sym("Statistics[Variance](Matrix(Vector(3,1130,114694),Vector(4,1527,127368),Vector(3,907,88464),Vector(2,878,96484),Vector(4,995,128007)))");
+    assert!(r.contains("0.7") && r.contains("69998.3") && r.contains("322345150.8"), "{r}");
+    assert!(!r.contains("Variance("), "{r}");
+}
