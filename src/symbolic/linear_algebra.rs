@@ -129,10 +129,52 @@ pub fn linear_algebra_command(name: &str, children: &[Term]) -> Option<Term> {
 // Constructors
 // ============================================================================
 
+fn as_list(term: &Term) -> Option<&[Term]> {
+    match term {
+        Term::Call(name, args) if name == "list" || name == "set" || name == "exprseq" => Some(args),
+        _ => None,
+    }
+}
+
+fn matrix_from_list_of_lists(term: &Term) -> Option<Matrix> {
+    let rows_terms = as_list(term)?;
+    if rows_terms.is_empty() {
+        return Some(Vec::new());
+    }
+    // Only accept explicit list-of-lists (conservative; avoids ambiguous 1D list cases).
+    if !rows_terms.iter().all(|row| as_list(row).is_some()) {
+        return None;
+    }
+    let mut rows: Matrix = Vec::with_capacity(rows_terms.len());
+    let mut expected_cols: Option<usize> = None;
+    for row_term in rows_terms {
+        let elems = as_list(row_term)?;
+        if let Some(cols) = expected_cols {
+            if elems.len() != cols {
+                return None;
+            }
+        } else {
+            expected_cols = Some(elems.len());
+        }
+        let mut row = Vec::with_capacity(elems.len());
+        for elem in elems {
+            row.push(collapse(elem).ok()??);
+        }
+        rows.push(row);
+    }
+    Some(rows)
+}
+
 /// `Matrix([row1], [row2], ...)` — build a matrix from row vectors.
 fn matrix_command(children: &[Term]) -> Option<Term> {
     if children.is_empty() {
         return None;
+    }
+    // Matrix([[...], ...]) list-of-lists form.
+    if children.len() == 1 {
+        if let Some(rows) = matrix_from_list_of_lists(&children[0]) {
+            return Some(build_matrix(&rows));
+        }
     }
     let mut rows: Matrix = Vec::with_capacity(children.len());
     for child in children {

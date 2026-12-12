@@ -15,6 +15,13 @@ fn linearalgebra_package_matrix_and_vector() {
 }
 
 #[test]
+fn linearalgebra_matrix_list_of_lists() {
+    // Maple: Matrix([[1,2,3],[4,5,6]]) constructs from list-of-lists.
+    let m = sym("LinearAlgebra[Matrix]([[1,2,3],[4,5,6]])");
+    assert_eq!(m, "Matrix(Vector(1, 2, 3), Vector(4, 5, 6))");
+}
+
+#[test]
 fn linearalgebra_package_determinant() {
     assert_eq!(
         sym("LinearAlgebra[Determinant](Matrix(Vector(1,2),Vector(3,4)))"),
