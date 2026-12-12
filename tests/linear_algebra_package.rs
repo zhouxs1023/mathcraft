@@ -22,6 +22,13 @@ fn linearalgebra_matrix_list_of_lists() {
 }
 
 #[test]
+fn linearalgebra_matrix_dims_fill() {
+    // Maple: Matrix(r,c) fills with 0; Matrix(r,c,fill) fills with scalar.
+    assert_eq!(sym("LinearAlgebra[Matrix](2,3)"), "Matrix(Vector(0, 0, 0), Vector(0, 0, 0))");
+    assert_eq!(sym("LinearAlgebra[Matrix](2,2,5)"), "Matrix(Vector(5, 5), Vector(5, 5))");
+}
+
+#[test]
 fn linearalgebra_package_determinant() {
     assert_eq!(
         sym("LinearAlgebra[Determinant](Matrix(Vector(1,2),Vector(3,4)))"),

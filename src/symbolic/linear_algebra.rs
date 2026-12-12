@@ -136,6 +136,13 @@ fn as_list(term: &Term) -> Option<&[Term]> {
     }
 }
 
+fn as_nonneg_int(term: &Term) -> Option<usize> {
+    match collapse(term).ok()?? {
+        Value::Exact(r) if r.den == 1 && r.num >= 0 => usize::try_from(r.num).ok(),
+        _ => None,
+    }
+}
+
 fn matrix_from_list_of_lists(term: &Term) -> Option<Matrix> {
     let rows_terms = as_list(term)?;
     if rows_terms.is_empty() {
@@ -174,6 +181,28 @@ fn matrix_command(children: &[Term]) -> Option<Term> {
     if children.len() == 1 {
         if let Some(rows) = matrix_from_list_of_lists(&children[0]) {
             return Some(build_matrix(&rows));
+        }
+    }
+    // Matrix(r,c) / Matrix(r,c,fill) explicit numeric constructors.
+    if children.len() == 2 || children.len() == 3 {
+        if let (Some(r), Some(c)) = (as_nonneg_int(&children[0]), as_nonneg_int(&children[1])) {
+            let fill = if children.len() == 2 {
+                Some(Value::from_int(0))
+            } else {
+                let third = &children[2];
+                // Leave flat-list/data forms to later conservative handlers.
+                if as_list(third).is_some()
+                    || matches!(third, Term::Call(name, _) if name == "Vector" || name == "Matrix")
+                {
+                    None
+                } else {
+                    collapse(third).ok()?
+                }
+            };
+            if let Some(fill) = fill {
+                let rows = vec![vec![fill; c]; r];
+                return Some(build_matrix(&rows));
+            }
         }
     }
     let mut rows: Matrix = Vec::with_capacity(children.len());
