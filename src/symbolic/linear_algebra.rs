@@ -183,25 +183,51 @@ fn matrix_command(children: &[Term]) -> Option<Term> {
             return Some(build_matrix(&rows));
         }
     }
-    // Matrix(r,c) / Matrix(r,c,fill) explicit numeric constructors.
+    // Matrix(r,c) / Matrix(r,c,fill) / Matrix(r,c,flat_list) explicit numeric constructors.
     if children.len() == 2 || children.len() == 3 {
         if let (Some(r), Some(c)) = (as_nonneg_int(&children[0]), as_nonneg_int(&children[1])) {
-            let fill = if children.len() == 2 {
-                Some(Value::from_int(0))
-            } else {
-                let third = &children[2];
-                // Leave flat-list/data forms to later conservative handlers.
-                if as_list(third).is_some()
-                    || matches!(third, Term::Call(name, _) if name == "Vector" || name == "Matrix")
-                {
-                    None
-                } else {
-                    collapse(third).ok()?
-                }
-            };
-            if let Some(fill) = fill {
-                let rows = vec![vec![fill; c]; r];
+            if children.len() == 2 {
+                let rows = vec![vec![Value::from_int(0); c]; r];
                 return Some(build_matrix(&rows));
+            }
+            let third = &children[2];
+            if let Some(items) = as_list(third) {
+                // Conservative subset: flat scalar list only (no nested lists/vectors/matrices),
+                // row-major fill, pad missing entries with 0. Extra entries are rejected.
+                if items.iter().any(|item| as_list(item).is_some() || matches!(item, Term::Call(name, _) if name == "Vector" || name == "Matrix")) {
+                    // leave unsupported forms unevaluated
+                } else if items.len() <= r.saturating_mul(c) {
+                    let mut values = Vec::with_capacity(items.len());
+                    let mut ok = true;
+                    for item in items {
+                        match collapse(item).ok().flatten() {
+                            Some(value) => values.push(value),
+                            None => {
+                                ok = false;
+                                break;
+                            }
+                        }
+                    }
+                    if ok {
+                        let mut rows: Matrix = Vec::with_capacity(r);
+                        let mut index = 0usize;
+                        for _ in 0..r {
+                            let mut row = Vec::with_capacity(c);
+                            for _ in 0..c {
+                                let value = values.get(index).copied().unwrap_or_else(|| Value::from_int(0));
+                                row.push(value);
+                                index += 1;
+                            }
+                            rows.push(row);
+                        }
+                        return Some(build_matrix(&rows));
+                    }
+                }
+            } else if !matches!(third, Term::Call(name, _) if name == "Vector" || name == "Matrix") {
+                if let Some(fill) = collapse(third).ok()? {
+                    let rows = vec![vec![fill; c]; r];
+                    return Some(build_matrix(&rows));
+                }
             }
         }
     }

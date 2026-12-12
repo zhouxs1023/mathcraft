@@ -310,7 +310,7 @@ The package manipulates inert `Int(...)` expressions and dispatches as `Integrat
 
 | Maple/calculator command | Status | What actually works | Main limitation |
 |---|---|---|---|
-| `Matrix` | ✅ | Matrix from `Vector(...)` rows, `list` of row-lists (`[[...], ...]`), or explicit `Matrix(r,c)` / `Matrix(r,c,fill)` | Numeric/exact explicit entries only; no symbolic entries, no flat-list/scan/shape/storage/order/datatype/readonly/attributes options, no Maple `<...>` syntax |
+| `Matrix` | ✅ | Matrix from `Vector(...)` rows, `list` of row-lists (`[[...], ...]`), explicit `Matrix(r,c)` / `Matrix(r,c,fill)`, or `Matrix(r,c,flat_list)` (row-major, pad with 0) | Numeric/exact explicit entries only; no symbolic entries, no scan/shape/storage/order/datatype/readonly/attributes options, no Maple `<...>` syntax |
 | `Vector` | ✅ | Column vector | Numeric exact entries only |
 | `IdentityMatrix` | ✅ | `n x n` identity | Integer size only |
 | `ZeroMatrix` | ✅ | `m x n` zero matrix | Integer sizes only |

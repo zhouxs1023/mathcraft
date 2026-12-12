@@ -29,6 +29,12 @@ fn linearalgebra_matrix_dims_fill() {
 }
 
 #[test]
+fn linearalgebra_matrix_dims_flat_list() {
+    // Maple: Matrix(r,c,list) fills row-major and pads missing entries with 0.
+    assert_eq!(sym("LinearAlgebra[Matrix](3,2,[1,2,3,4,5])"), "Matrix(Vector(1, 2), Vector(3, 4), Vector(5, 0))");
+}
+
+#[test]
 fn linearalgebra_package_determinant() {
     assert_eq!(
         sym("LinearAlgebra[Determinant](Matrix(Vector(1,2),Vector(3,4)))"),
