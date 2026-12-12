@@ -60,3 +60,11 @@ fn statistics_sample_default_method_option() {
     assert!(r.starts_with('[') && r.ends_with(']'), "{r}");
     assert!(!r.contains("Sample("), "{r}");
 }
+
+#[test]
+fn statistics_mean_matrix_columns() {
+    // Maple: Mean(Matrix) computes mean of each column.
+    let r = sym("Statistics[Mean](Matrix(Vector(3,1130,114694),Vector(4,1527,127368),Vector(3,907,88464),Vector(2,878,96484),Vector(4,995,128007)))");
+    assert!(r.contains("3.2") && r.contains("1087.4") && r.contains("111003.4"), "{r}");
+    assert!(!r.contains("Mean("), "{r}");
+}

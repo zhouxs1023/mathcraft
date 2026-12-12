@@ -1597,6 +1597,36 @@ fn data_values(term: &Term) -> Option<Vec<f64>> {
     }
 }
 
+fn matrix_columns(term: &Term) -> Option<Vec<Vec<f64>>> {
+    let Term::Call(name, rows) = term else {
+        return None;
+    };
+    if name != "Matrix" || rows.is_empty() {
+        return None;
+    }
+    let mut matrix: Vec<Vec<f64>> = Vec::with_capacity(rows.len());
+    for row in rows {
+        let Term::Call(row_name, elems) = row else {
+            return None;
+        };
+        if row_name != "Vector" {
+            return None;
+        }
+        matrix.push(elems.iter().map(number).collect::<Option<_>>()?);
+    }
+    let cols = matrix[0].len();
+    if cols == 0 || matrix.iter().any(|row| row.len() != cols) {
+        return None;
+    }
+    let mut out = vec![Vec::with_capacity(matrix.len()); cols];
+    for row in &matrix {
+        for (index, value) in row.iter().copied().enumerate() {
+            out[index].push(value);
+        }
+    }
+    Some(out)
+}
+
 fn sorted_values(term: &Term) -> Option<Vec<f64>> {
     let mut values = data_values(term)?;
     if values.is_empty() {
@@ -1849,6 +1879,16 @@ pub fn command(name: &str, children: &[Term]) -> Option<Term> {
             };
             if let Some(dist) = dist_from_term(argument) {
                 return dist.mean().map(float_term);
+            }
+            if let Some(cols) = matrix_columns(argument) {
+                let mut means = Vec::with_capacity(cols.len());
+                for col in cols {
+                    if col.is_empty() {
+                        return None;
+                    }
+                    means.push(float_term(col.iter().sum::<f64>() / col.len() as f64));
+                }
+                return Some(Term::Call("Vector".to_owned(), means));
             }
             let (_, mean, _) = sample_moments(argument)?;
             Some(float_term(mean))
