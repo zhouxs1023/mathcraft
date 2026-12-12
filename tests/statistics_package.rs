@@ -15,9 +15,17 @@ fn statistics_quantile_distribution() {
 
 #[test]
 fn statistics_quantile_data() {
-    // Maple: Quantile([1,2,3,4,5], 0.25) uses default sample quantile method.
-    assert_eq!(sym("Statistics[Quantile]([1,2,3,4,5], 0.25)"), "2");
+    // Maple default method 7: q = 1/3 + (n + 1/3)*p
+    assert_eq!(sym("Statistics[Quantile]([1,2,3,4,5], 0.25)"), "1.666666667");
     assert_eq!(sym("Quantile([1,2,3,4,5], 0.5)"), "3");
+}
+
+#[test]
+fn statistics_quantile_matrix_columns() {
+    // Maple: Quantile(Matrix, p) computes quantile of each column (default method 7).
+    let r = sym("Statistics[Quantile](Matrix(Vector(3,1130,114694),Vector(4,1527,127368),Vector(3,907,88464),Vector(2,878,96484),Vector(4,995,128007)), 3/7)");
+    assert!(r.contains('3') && r.contains("961.4761905") && r.contains("107756.8571"), "{r}");
+    assert!(!r.contains("Quantile("), "{r}");
 }
 
 #[test]

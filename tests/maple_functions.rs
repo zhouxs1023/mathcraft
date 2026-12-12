@@ -2129,7 +2129,11 @@ fn statistics_sampling_and_visualisation() {
     assert!(scatter.starts_with("ScatterPlot("), "unexpected: {scatter}");
     assert!(scatter.contains("[1, 2]"), "unexpected: {scatter}");
 
-    assert_eq!(symbolic("BoxPlot([1, 2, 3, 4, 5])"), "BoxPlot([1, 2, 3, 4, 5])");
+    // BoxPlot quartiles follow Maple default Quantile method 7.
+    assert_eq!(
+        symbolic("BoxPlot([1, 2, 3, 4, 5])"),
+        "BoxPlot([1, 1.666666667, 3, 4.333333333, 5])"
+    );
     assert_eq!(symbolic("Mean(DataSeries([1, 2, 3]))"), "2");
 }
 

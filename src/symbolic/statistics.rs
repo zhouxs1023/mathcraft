@@ -1648,23 +1648,30 @@ fn median_values(values: &[f64]) -> Option<f64> {
     }
 }
 
-fn quantile_values(values: &[f64], q: f64) -> Option<f64> {
-    if values.is_empty() || !(0.0..=1.0).contains(&q) {
+fn quantile_values(values: &[f64], p: f64) -> Option<f64> {
+    if values.is_empty() || !(0.0..=1.0).contains(&p) {
         return None;
     }
-    if values.len() == 1 {
-        return Some(values[0]);
+    let mut sorted = values.to_vec();
+    sorted.sort_by(|left, right| left.total_cmp(right));
+    if sorted.len() == 1 {
+        return Some(sorted[0]);
     }
-    let index = q * (values.len() - 1) as f64;
-    let lower = index.floor();
-    let fraction = index - lower;
-    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
-    let lower_index = lower as usize;
-    if lower_index + 1 >= values.len() {
-        Some(values[values.len() - 1])
-    } else {
-        Some(values[lower_index] + fraction * (values[lower_index + 1] - values[lower_index]))
-    }
+    // Maple default method 7: q = 1/3 + (n + 1/3) * p (linear interpolation).
+    let n = sorted.len() as f64;
+    let q = 1.0 / 3.0 + (n + 1.0 / 3.0) * p;
+    let j = q.floor() as isize;
+    let r = q - q.floor();
+    let at = |index: isize| -> f64 {
+        if index <= 1 {
+            sorted[0]
+        } else if index as usize >= sorted.len() {
+            *sorted.last().expect("non-empty")
+        } else {
+            sorted[(index as usize) - 1]
+        }
+    };
+    Some(at(j) + (at(j + 1) - at(j)) * r)
 }
 
 fn sample_moments(term: &Term) -> Option<(usize, f64, f64)> {
@@ -1857,7 +1864,14 @@ pub fn command(name: &str, children: &[Term]) -> Option<Term> {
             if let Some(dist) = dist_from_term(argument) {
                 return Some(float_term(dist.quantile(q)?));
             }
-            quantile_values(&sorted_values(argument)?, q).map(float_term)
+            if let Some(cols) = matrix_columns(argument) {
+                let mut quantiles = Vec::with_capacity(cols.len());
+                for col in cols {
+                    quantiles.push(float_term(quantile_values(&col, q)?));
+                }
+                return Some(Term::Call("Vector".to_owned(), quantiles));
+            }
+            quantile_values(&data_values(argument)?, q).map(float_term)
         }
         "Probability" => match children {
             [distribution, point] if dist_from_term(distribution).is_some() => {
