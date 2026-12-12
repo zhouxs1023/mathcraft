@@ -84,3 +84,11 @@ fn statistics_variance_matrix_columns() {
     assert!(r.contains("0.7") && r.contains("69998.3") && r.contains("322345150.8"), "{r}");
     assert!(!r.contains("Variance("), "{r}");
 }
+
+#[test]
+fn statistics_standarddeviation_matrix_columns() {
+    // Maple: StandardDeviation(Matrix) computes sample stddev (n-1) of each column.
+    let r = sym("Statistics[StandardDeviation](Matrix(Vector(3,1130,114694),Vector(4,1527,127368),Vector(3,907,88464),Vector(2,878,96484),Vector(4,995,128007)))");
+    assert!(r.contains("0.8366600265") && r.contains("264.57191") && r.contains("17953.9731"), "{r}");
+    assert!(!r.contains("StandardDeviation("), "{r}");
+}
