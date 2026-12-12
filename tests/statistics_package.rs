@@ -68,3 +68,11 @@ fn statistics_mean_matrix_columns() {
     assert!(r.contains("3.2") && r.contains("1087.4") && r.contains("111003.4"), "{r}");
     assert!(!r.contains("Mean("), "{r}");
 }
+
+#[test]
+fn statistics_median_matrix_columns() {
+    // Maple: Median(Matrix) computes median of each column.
+    let r = sym("Statistics[Median](Matrix(Vector(3,1130,114694),Vector(4,1527,127368),Vector(3,907,88464),Vector(2,878,96484),Vector(4,995,128007)))");
+    assert!(r.contains('3') && r.contains("995") && r.contains("114694"), "{r}");
+    assert!(!r.contains("Median("), "{r}");
+}

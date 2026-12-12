@@ -1900,6 +1900,17 @@ pub fn command(name: &str, children: &[Term]) -> Option<Term> {
             if let Some(dist) = dist_from_term(argument) {
                 return dist.quantile(0.5).map(float_term);
             }
+            if let Some(cols) = matrix_columns(argument) {
+                let mut medians = Vec::with_capacity(cols.len());
+                for mut col in cols {
+                    if col.is_empty() {
+                        return None;
+                    }
+                    col.sort_by(|left, right| left.total_cmp(right));
+                    medians.push(float_term(median_values(&col)?));
+                }
+                return Some(Term::Call("Vector".to_owned(), medians));
+            }
             median_values(&sorted_values(argument)?).map(float_term)
         }
         "Mode" => {
