@@ -2052,11 +2052,39 @@ pub fn command(name: &str, children: &[Term]) -> Option<Term> {
                 return None;
             };
             let dist = dist_from_term(distribution)?;
-            let seed = match rest {
-                [] => None,
-                [seed] => Some(number(seed)?.round() as u64),
-                _ => return None,
-            };
+            let mut seed = None;
+            for arg in rest {
+                if let Some(value) = number(arg) {
+                    if seed.is_some() {
+                        return None;
+                    }
+                    seed = Some(value.round() as u64);
+                    continue;
+                }
+                // Maple accepts method options; only the default path is supported.
+                let Term::Call(name, pair) = arg else {
+                    return None;
+                };
+                if name != "eq" || pair.len() != 2 {
+                    return None;
+                }
+                let Term::Var(key) = &pair[0] else {
+                    return None;
+                };
+                if key != "method" {
+                    return None;
+                }
+                let is_default = match &pair[1] {
+                    Term::Var(v) => v == "default",
+                    Term::Call(kind, args) if kind == "list" && args.len() == 1 => {
+                        matches!(&args[0], Term::Var(v) if v == "default")
+                    }
+                    _ => false,
+                };
+                if !is_default {
+                    return None;
+                }
+            }
             let mut rng = seed
                 .map(StdRng::seed_from_u64)
                 .unwrap_or_else(StdRng::from_entropy);

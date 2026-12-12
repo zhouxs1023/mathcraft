@@ -53,3 +53,10 @@ fn statistics_sample_matrix_dims() {
     assert_eq!(r.matches('[').count(), 3, "{r}");
     assert!(!r.contains("Sample("), "{r}");
 }
+
+#[test]
+fn statistics_sample_default_method_option() {
+    let r = sym("Statistics[Sample](Statistics[Normal](0,1), 3, method=default, 42)");
+    assert!(r.starts_with('[') && r.ends_with(']'), "{r}");
+    assert!(!r.contains("Sample("), "{r}");
+}
