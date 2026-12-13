@@ -18,6 +18,19 @@ fn number_theory_nextprime() {
 }
 
 #[test]
+fn number_theory_prevprime() {
+    // Maple: prevprime(n) is the largest prime strictly smaller than n.
+    assert_eq!(sym("prevprime(3)"), "2");
+    assert_eq!(sym("prevprime(25)"), "23");
+    assert_eq!(sym("prevprime(2338714)"), "2338703");
+    assert_eq!(sym("NumberTheory[prevprime](25)"), "23");
+    // No prime is smaller than 2, so Maple raises an error; stay unevaluated.
+    assert_eq!(sym("prevprime(2)"), "prevprime(2)");
+    assert_eq!(sym("prevprime(-5)"), "prevprime(-5)");
+    assert_eq!(sym("prevprime(n)"), "prevprime(n)");
+}
+
+#[test]
 fn number_theory_isprime() {
     // Maple: isprime(n) is a primality test over integers.
     assert_eq!(sym("isprime(1)"), "false");

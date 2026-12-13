@@ -498,7 +498,9 @@ fn number_theory_command(name: &str, children: &[Term]) -> Option<Term> {
             let [Value::Exact(r)] = args.as_slice() else {
                 return None;
             };
-            if r.den == 1 {
+            // Maple raises an error when there is no smaller prime; keep the
+            // call unevaluated rather than inventing a value.
+            if r.den == 1 && r.num >= 3 {
                 Some(Term::Num(Value::from_int(prev_prime(r.num) as i128)))
             } else {
                 None

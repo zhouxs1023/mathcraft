@@ -152,7 +152,7 @@ Anything exported only from `src/symbolic/mod.rs` and not referenced by those di
 | `isqrfree` | ✅ | Square-free integer decomposition `[u, [[f1, e1], ...]]`; equal exponents are grouped, so `isqrfree(180)` returns `[1, [[5, 1], [6, 2]]]` | Integer arguments within the deterministic factorization range |
 | `ithprime` | ✅ | nth prime | Limited by search cost |
 | `nextprime` | ✅ | Next prime | Limited by search cost |
-| `prevprime` | ✅ | Previous prime | Limited by search cost |
+| `prevprime` | ✅ | Previous prime; `prevprime(n)` for `n >= 3` | Limited by search cost; `n < 3` stays unevaluated because no smaller prime exists |
 | `isqrt` | ✅ | Square root rounded to the nearest integer (`isqrt(8) -> 3`); negative inputs return `0` | Exact integer arguments |
 | `issqr` | ✅ | `true`/`false` perfect-square test for integers (`issqr(9) -> true`, `issqr(10) -> false`) | Exact integer arguments |
 | `iroot` | ✅ | Nearest integer root, exact when possible, with optional `'exact'` assignment | Negative even roots return `0`; odd roots keep the sign |
