@@ -1,8 +1,19 @@
+use mathcraft::symbolic::builtins::constant_name;
 use mathcraft::symbolic::pipeline::{evaluate, Term};
 use mathcraft::symbolic::render::render;
 
 fn sym(input: &str) -> String {
     let resolve = |name: &str| Term::Var(name.to_owned());
+    render(&evaluate(input, resolve).expect("parses"), 10)
+}
+
+/// Like [`sym`], but resolves named constants the way the CLI does. This is
+/// what makes `NumberTheory[phi]` arrive with `phi` as a constant.
+fn sym_maple(input: &str) -> String {
+    let resolve = |name: &str| match constant_name(name) {
+        Some(canonical) => Term::Const(canonical),
+        None => Term::Var(name.to_owned()),
+    };
     render(&evaluate(input, resolve).expect("parses"), 10)
 }
 
@@ -53,6 +64,23 @@ fn number_theory_lcm() {
     assert_eq!(sym("lcm(6, -8, 3, 4, 12)"), "24");
     assert_eq!(sym("lcm(a, b)"), "a*b");
     assert_eq!(sym("lcm(a, a*b)"), "a*b");
+}
+
+#[test]
+fn number_theory_phi() {
+    // Maple: phi(n) / Totient(n) is Euler's totient function.
+    assert_eq!(sym("phi(12)"), "4");
+    assert_eq!(sym("phi(36)"), "12");
+    assert_eq!(sym("Totient(36)"), "12");
+    assert_eq!(sym("NumberTheory[Totient](36)"), "12");
+    // `phi` is also the golden-ratio constant, so the qualified name must
+    // still dispatch as a command.
+    assert_eq!(sym_maple("phi(12)"), "4");
+    assert_eq!(sym_maple("NumberTheory[phi](12)"), "4");
+    // No definition for non-positive or symbolic arguments in Maple.
+    assert_eq!(sym("phi(0)"), "phi(0)");
+    assert_eq!(sym("phi(-7)"), "phi(-7)");
+    assert_eq!(sym("phi(n)"), "phi(n)");
 }
 
 #[test]

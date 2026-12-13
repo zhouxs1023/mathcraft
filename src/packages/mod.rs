@@ -453,8 +453,13 @@ pub fn command(name: &str, children: &[Term]) -> Option<Term> {
     // Package-qualified form: `Package[Command](args)` →
     //   Call("Package", [Var(Command), args...])
     if let Some(pkg) = PACKAGES.iter().find(|p| p.name == name) {
-        let [Term::Var(cmd), args @ ..] = children else {
-            return None;
+        // A command name that is also a named constant (for example
+        // `NumberTheory[phi]`) arrives as `Const` after symbol resolution, so
+        // both `Var` and `Const` can occupy the command position.
+        let (cmd, args): (&str, &[Term]) = match children.split_first() {
+            Some((Term::Var(cmd), args)) => (cmd.as_str(), args),
+            Some((Term::Const(cmd), args)) => (*cmd, args),
+            _ => return None,
         };
         return (pkg.eval)(cmd, args);
     }
