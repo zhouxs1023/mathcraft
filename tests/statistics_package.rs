@@ -44,6 +44,29 @@ fn statistics_fit_xy_form() {
 }
 
 #[test]
+fn statistics_random_variable_wraps_distribution() {
+    // Maple: RandomVariable(T) wraps a distribution and is accepted by distribution queries.
+    assert_eq!(
+        sym("Statistics[RandomVariable](Statistics[Normal](2,3))"),
+        "Normal(2, 3)"
+    );
+    assert_eq!(
+        sym("Statistics[Mean](Statistics[RandomVariable](Statistics[Normal](2,3)))"),
+        "2"
+    );
+    let pdf = sym("Statistics[PDF](Statistics[RandomVariable](Statistics[Normal](0,1)), 0)");
+    let v: f64 = pdf.parse().expect("numeric");
+    assert!((v - 0.3989422804).abs() < 1e-9, "{pdf}");
+}
+
+#[test]
+fn statistics_random_variable_rejects_extra_options() {
+    // Maple has no extra RandomVariable options; unknown forms stay unevaluated.
+    let r = sym("Statistics[RandomVariable](Statistics[Normal](0,1), numeric=true)");
+    assert!(r.contains("RandomVariable") && r.contains("numeric"), "{r}");
+}
+
+#[test]
 fn statistics_exponential_scale_parameter() {
     // Maple: Exponential(b) uses scale parameter b (mean = b).
     assert_eq!(sym("Statistics[Mean](Statistics[Exponential](2))"), "2");
