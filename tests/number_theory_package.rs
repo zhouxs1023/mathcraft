@@ -84,6 +84,17 @@ fn number_theory_phi() {
 }
 
 #[test]
+fn number_theory_mod() {
+    // Maple's `mod` is the floored remainder and also reduces polynomial
+    // coefficients.
+    assert_eq!(sym("mod(7, 3)"), "1");
+    assert_eq!(sym("mod(-7, 3)"), "2");
+    assert_eq!(sym("-7 mod 3"), "2");
+    assert_eq!(sym("mod(3*x^2+2*x+1, 2)"), "x^2+1");
+    assert_eq!(sym("mod(a, b)"), "a mod b");
+}
+
+#[test]
 fn number_theory_isprime() {
     // Maple: isprime(n) is a primality test over integers.
     assert_eq!(sym("isprime(1)"), "false");
