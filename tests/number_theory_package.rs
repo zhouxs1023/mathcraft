@@ -44,6 +44,18 @@ fn number_theory_gcd() {
 }
 
 #[test]
+fn number_theory_lcm() {
+    // Maple: lcm accepts any number of polynomials.
+    assert_eq!(sym("lcm(48, 18)"), "144");
+    assert_eq!(sym("lcm(-4, 6)"), "12");
+    assert_eq!(sym("lcm(0, 12)"), "0");
+    assert_eq!(sym("lcm(1/2, 1/3)"), "1");
+    assert_eq!(sym("lcm(6, -8, 3, 4, 12)"), "24");
+    assert_eq!(sym("lcm(a, b)"), "a*b");
+    assert_eq!(sym("lcm(a, a*b)"), "a*b");
+}
+
+#[test]
 fn number_theory_isprime() {
     // Maple: isprime(n) is a primality test over integers.
     assert_eq!(sym("isprime(1)"), "false");
