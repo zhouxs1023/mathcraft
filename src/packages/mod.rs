@@ -39,6 +39,7 @@ pub struct Package {
 const NUMBER_THEORY_COMMANDS: &[&str] = &[
     "bigomega",
     "cfracpol",
+    "ChineseRemainder",
     "cyclotomic",
     "factorset",
     "factorEQ",

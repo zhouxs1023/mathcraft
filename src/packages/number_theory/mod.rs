@@ -41,6 +41,7 @@ pub fn command(name: &str, children: &[Term]) -> Option<Term> {
         | "Divisors" | "ifactors" => divisors::command(name, children),
         "ifactor" | "isprime" | "issqr" | "ithprime" | "isqrt" | "iroot" | "nextprime"
         | "prevprime" | "igcd" | "ilcm" => primes::command(name, children),
+        "ChineseRemainder" => crate::symbolic::chrem::chinese_remainder_command(children),
         "legendre" | "jacobi" | "order" | "primroot" | "lambda" | "msqrt" | "mroot" => {
             residues::command(name, children)
         }

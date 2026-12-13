@@ -95,6 +95,29 @@ fn number_theory_mod() {
 }
 
 #[test]
+fn number_theory_chinese_remainder() {
+    // Maple: NumberTheory[ChineseRemainder](r, m) solves the generalized
+    // system, so the moduli need not be pairwise coprime.
+    assert_eq!(sym("ChineseRemainder([11, 5], [31, 17])"), "73");
+    assert_eq!(sym("NumberTheory[ChineseRemainder]([11, 5], [31, 17])"), "73");
+    assert_eq!(sym("ChineseRemainder([3, 7], [4, 6])"), "7");
+    assert_eq!(sym("ChineseRemainder([1, 2, 5, 5], [2, 3, 6, 12])"), "5");
+    assert_eq!(sym("ChineseRemainder([3, 7, 6, 1], [4, 12, 11, 6])"), "127");
+    // An inconsistent system answers FAIL.
+    assert_eq!(sym("ChineseRemainder([2, 7], [4, 6])"), "FAIL");
+    assert_eq!(sym("ChineseRemainder([1, 3], [5, 5])"), "FAIL");
+    // Unsupported argument shapes stay unevaluated.
+    assert_eq!(
+        sym("ChineseRemainder([a], [5])"),
+        "ChineseRemainder([a], [5])"
+    );
+    assert_eq!(
+        sym("ChineseRemainder([1, 2], [5])"),
+        "ChineseRemainder([1, 2], [5])"
+    );
+}
+
+#[test]
 fn number_theory_isprime() {
     // Maple: isprime(n) is a primality test over integers.
     assert_eq!(sym("isprime(1)"), "false");
