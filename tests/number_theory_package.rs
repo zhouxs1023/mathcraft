@@ -31,6 +31,19 @@ fn number_theory_prevprime() {
 }
 
 #[test]
+fn number_theory_gcd() {
+    // Maple: gcd(a, b) is the greatest common divisor of two polynomials.
+    assert_eq!(sym("gcd(48, 18)"), "6");
+    assert_eq!(sym("gcd(-12, 18)"), "6");
+    assert_eq!(sym("gcd(0, 12)"), "12");
+    assert_eq!(sym("gcd(0, 0)"), "0");
+    assert_eq!(sym("gcd(1/2, 1/3)"), "1/6");
+    // Distinct names are coprime polynomials.
+    assert_eq!(sym("gcd(a, b)"), "1");
+    assert_eq!(sym("gcd(a, a*b)"), "a");
+}
+
+#[test]
 fn number_theory_isprime() {
     // Maple: isprime(n) is a primality test over integers.
     assert_eq!(sym("isprime(1)"), "false");
