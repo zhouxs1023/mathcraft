@@ -7,6 +7,17 @@ fn sym(input: &str) -> String {
 }
 
 #[test]
+fn number_theory_nextprime() {
+    // Maple: nextprime(n) is the smallest prime strictly larger than n.
+    assert_eq!(sym("nextprime(1)"), "2");
+    assert_eq!(sym("nextprime(0)"), "2");
+    assert_eq!(sym("nextprime(25)"), "29");
+    assert_eq!(sym("nextprime(29)"), "31");
+    assert_eq!(sym("NumberTheory[nextprime](25)"), "29");
+    assert_eq!(sym("nextprime(n)"), "nextprime(n)");
+}
+
+#[test]
 fn number_theory_isprime() {
     // Maple: isprime(n) is a primality test over integers.
     assert_eq!(sym("isprime(1)"), "false");
