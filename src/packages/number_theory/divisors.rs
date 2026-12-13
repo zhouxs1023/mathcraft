@@ -21,6 +21,7 @@ pub(super) fn command(name: &str, children: &[Term]) -> Option<Term> {
         "mobius" => mobius_command(children),
         "divisors" | "Divisors" => divisors_command(children),
         "ifactors" => ifactors_command(children),
+        "FactorInteger" => factor_integer_command(children),
         _ => None,
     }
 }
@@ -222,6 +223,34 @@ fn ifactors_command(children: &[Term]) -> Option<Term> {
             Term::Call("list".to_owned(), factor_terms),
         ],
     ))
+}
+
+/// `FactorInteger(n)` — a conservative list-of-pairs factorization.
+///
+/// Maple has no top-level `FactorInteger`; its `MmaTranslator[Mma]` version
+/// prints a flat `p, e` sequence. This command instead returns the nested list
+/// `[[p, e], ...]` and is documented as a non-Maple spelling. Positive
+/// integers only; zero, negatives, symbols, and out-of-range values stay
+/// unevaluated.
+fn factor_integer_command(children: &[Term]) -> Option<Term> {
+    let [n] = children else {
+        return None;
+    };
+    let n = positive_integer(n)?;
+    let factors = factorize(n)?;
+    let terms: Option<Vec<Term>> = factors
+        .into_iter()
+        .map(|(prime, exponent)| {
+            Some(Term::Call(
+                "list".to_owned(),
+                vec![
+                    integer_term(prime)?,
+                    integer_term_unchecked(i128::from(exponent)),
+                ],
+            ))
+        })
+        .collect();
+    Some(Term::Call("list".to_owned(), terms?))
 }
 
 fn rational_argument(term: &Term) -> Option<super::Rat> {

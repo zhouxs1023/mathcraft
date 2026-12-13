@@ -38,7 +38,7 @@ use crate::symbolic::value::{Rat, Value};
 pub fn command(name: &str, children: &[Term]) -> Option<Term> {
     match name {
         "phi" | "Totient" | "tau" | "sigma" | "SumOfDivisors" | "mobius" | "divisors"
-        | "Divisors" | "ifactors" => divisors::command(name, children),
+        | "Divisors" | "ifactors" | "FactorInteger" => divisors::command(name, children),
         "ifactor" | "isprime" | "issqr" | "ithprime" | "isqrt" | "iroot" | "nextprime"
         | "prevprime" | "igcd" | "ilcm" => primes::command(name, children),
         "ChineseRemainder" => crate::symbolic::chrem::chinese_remainder_command(children),

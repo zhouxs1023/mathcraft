@@ -118,6 +118,21 @@ fn number_theory_chinese_remainder() {
 }
 
 #[test]
+fn number_theory_factor_integer() {
+    // Non-Maple spelling: a nested list of [prime, exponent] pairs.
+    assert_eq!(sym("FactorInteger(12)"), "[[2, 2], [3, 1]]");
+    assert_eq!(sym("FactorInteger(248951)"), "[[103, 1], [2417, 1]]");
+    assert_eq!(sym("FactorInteger(2^10)"), "[[2, 10]]");
+    assert_eq!(sym("FactorInteger(97)"), "[[97, 1]]");
+    assert_eq!(sym("FactorInteger(1)"), "[]");
+    assert_eq!(sym("NumberTheory[FactorInteger](12)"), "[[2, 2], [3, 1]]");
+    // Unsupported inputs stay unevaluated.
+    assert_eq!(sym("FactorInteger(0)"), "FactorInteger(0)");
+    assert_eq!(sym("FactorInteger(-12)"), "FactorInteger(-12)");
+    assert_eq!(sym("FactorInteger(n)"), "FactorInteger(n)");
+}
+
+#[test]
 fn number_theory_isprime() {
     // Maple: isprime(n) is a primality test over integers.
     assert_eq!(sym("isprime(1)"), "false");

@@ -43,6 +43,7 @@ const NUMBER_THEORY_COMMANDS: &[&str] = &[
     "cyclotomic",
     "factorset",
     "factorEQ",
+    "FactorInteger",
     "fermat",
     "GIgcd",
     "igcdex",
