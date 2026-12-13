@@ -8,11 +8,49 @@ use crate::symbolic::numerical::{
 use crate::symbolic::pipeline::Term;
 use crate::symbolic::value::Value;
 
+/// Elements of a list-like term (`list`, `set`, `exprseq`, or `Vector`).
+fn sequence(term: &Term) -> Option<&[Term]> {
+    match term {
+        Term::Call(name, elems)
+            if name == "list" || name == "set" || name == "exprseq" || name == "Vector" =>
+        {
+            Some(elems)
+        }
+        _ => None,
+    }
+}
+
+/// Rows of tabular data: a list of rows or a `Matrix` of row `Vector`s.
+fn data_rows(term: &Term) -> Option<&[Term]> {
+    match term {
+        Term::Call(name, rows) if name == "Matrix" => Some(rows),
+        _ => as_list(term),
+    }
+}
+
+/// A one-dimensional column of numbers: a list/`Vector`, or a single-column `Matrix`.
+fn number_column(term: &Term) -> Option<Vec<f64>> {
+    if let Some(items) = sequence(term) {
+        return items.iter().map(number).collect();
+    }
+    let mut values = Vec::new();
+    for row in data_rows(term)? {
+        let [item] = sequence(row)? else {
+            return None;
+        };
+        values.push(number(item)?);
+    }
+    if values.is_empty() {
+        return None;
+    }
+    Some(values)
+}
+
 fn paired_points(data: &Term) -> Option<(Vec<f64>, Vec<f64>)> {
     let mut xs = Vec::new();
     let mut ys = Vec::new();
-    for row in as_list(data)? {
-        let [x, y] = as_list(row)? else {
+    for row in data_rows(data)? {
+        let [x, y] = sequence(row)? else {
             return None;
         };
         xs.push(number(x)?);
@@ -26,8 +64,8 @@ fn paired_points(data: &Term) -> Option<(Vec<f64>, Vec<f64>)> {
 
 fn read_points(first: &Term, second: Option<&Term>) -> Option<(Vec<f64>, Vec<f64>)> {
     if let Some(second) = second {
-        let xs: Vec<f64> = as_list(first)?.iter().map(number).collect::<Option<_>>()?;
-        let ys: Vec<f64> = as_list(second)?.iter().map(number).collect::<Option<_>>()?;
+        let xs = number_column(first)?;
+        let ys = number_column(second)?;
         if xs.len() < 2 || xs.len() != ys.len() {
             return None;
         }

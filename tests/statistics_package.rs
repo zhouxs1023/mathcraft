@@ -44,6 +44,22 @@ fn statistics_fit_xy_form() {
 }
 
 #[test]
+fn statistics_fit_matrix_xy_form() {
+    // Maple: Fit(f, XY, v) accepts an n-by-2 Matrix of data points.
+    let r = sym("Statistics[Fit](a*x+b, Matrix(Vector(1,2),Vector(2,4),Vector(3,6)), x)");
+    assert!(r.contains("2") && r.contains("x"), "{r}");
+    assert!(!r.contains("Fit("), "{r}");
+}
+
+#[test]
+fn statistics_fit_vector_columns() {
+    // Maple: Fit(f, X, Y, v) accepts X and Y as Vectors or single-column Matrices.
+    let r = sym("Statistics[Fit](a*x+b, Vector(1,2,3), Vector(2,4,6), x)");
+    assert!(r.contains("2") && r.contains("x"), "{r}");
+    assert!(!r.contains("Fit("), "{r}");
+}
+
+#[test]
 fn statistics_random_variable_wraps_distribution() {
     // Maple: RandomVariable(T) wraps a distribution and is accepted by distribution queries.
     assert_eq!(
