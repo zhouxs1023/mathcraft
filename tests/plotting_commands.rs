@@ -59,6 +59,16 @@ fn polarplot_command() {
 }
 
 #[test]
+fn parametricplot_command() {
+    let out = symbolic("parametricplot([cos(t),sin(t),t=0..2*Pi])");
+    assert!(out.starts_with("PLOT("), "unexpected: {out}");
+    let out = symbolic("plots[parametricplot]([t^2,t^3,t=0..1])");
+    assert!(out.starts_with("PLOT("), "unexpected: {out}");
+    let out = symbolic("parametricplot(cos(t), sin(t))");
+    assert!(!out.starts_with("PLOT("), "unexpected: {out}");
+}
+
+#[test]
 fn contourplot_command() {
     let out = symbolic("contourplot(x^2+y^2, x=0..1, y=0..1)");
     assert!(out.starts_with("PLOT("), "unexpected: {out}");

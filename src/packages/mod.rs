@@ -170,6 +170,7 @@ const PLOTS_COMMANDS: &[&str] = &[
     "pointplot",
     "pointplot3d",
     "polarplot",
+    "parametricplot",
     "contourplot",
     "contourplot3d",
     "implicitplot",

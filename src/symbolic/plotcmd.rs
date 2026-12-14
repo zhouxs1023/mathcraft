@@ -76,6 +76,7 @@ pub fn command(name: &str, children: &[Term]) -> Option<Term> {
         "pointplot" => cmd_pointplot(children),
         "pointplot3d" => cmd_pointplot3d(children),
         "polarplot" => cmd_polarplot(children),
+        "parametricplot" => cmd_parametricplot(children),
         "contourplot" => cmd_contourplot(children),
         "contourplot3d" => cmd_contourplot3d(children),
         "implicitplot" => cmd_implicitplot(children),
@@ -162,6 +163,22 @@ fn cmd_polarplot(children: &[Term]) -> Option<Term> {
         return None;
     }
     Some(plot2d("polarplot", children))
+}
+
+fn cmd_parametricplot(children: &[Term]) -> Option<Term> {
+    let has_valid_spec = match children.first() {
+        Some(spec) if list_items(spec).is_some() => list_items(spec)
+            .and_then(|items| items.get(2))
+            .is_some_and(|range| is_range(range) || equation_has_range(range)),
+        Some(_) => children
+            .get(2)
+            .is_some_and(|range| is_range(range) || equation_has_range(range)),
+        None => false,
+    };
+    if !has_valid_spec {
+        return None;
+    }
+    Some(plot2d("parametricplot", children))
 }
 
 fn cmd_contourplot(children: &[Term]) -> Option<Term> {

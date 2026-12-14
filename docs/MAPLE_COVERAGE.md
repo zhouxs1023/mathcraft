@@ -543,6 +543,7 @@ The numeric `plot` library (`Plot2D`/`Plot3D` samplers, `implicitplot`, `listplo
 | `animate` | ⚠️ | Requires an expression and a parameter/range; returns an inert descriptor | No frame generation |
 | `pointplot`, `pointplot3d`, `listplot`, `listplot3d`, `matrixplot`, `textplot` | ⚠️ | Validate list/set data and return the matching descriptor | No rendering; no data validation beyond list shape |
 | `polarplot`, `logplot`, `semilogplot`, `loglogplot`, `complexplot` | ⚠️ | Require at least one argument; return an inert descriptor | No rendering, sampling, or axis transformations |
+| `parametricplot` | ⚠️ | Requires a parametric specification list `[x(t), y(t), t=a..b]` (or three separate arguments ending in a parameter range) and returns an inert descriptor | No sampling or rendering; malformed specifications stay unevaluated |
 | `contourplot`, `contourplot3d`, `densityplot` | ⚠️ | Require at least one range; return an inert descriptor | No contour/density computation |
 | `implicitplot`, `implicitplot3d` | ⚠️ | Require two/three ranges; return an inert descriptor | No curve/surface solving |
 | `fieldplot`, `fieldplot3d`, `gradplot` | ⚠️ | Require two/three ranges; return an inert descriptor | No vector-field evaluation |
