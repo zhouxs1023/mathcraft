@@ -65,6 +65,7 @@ mod poly_root;
 mod realroot;
 mod roots;
 pub mod root_finding;
+pub mod regular_chains;
 pub mod render;
 pub mod simplify;
 pub mod simplify_options;

@@ -294,6 +294,11 @@ The package manipulates inert `Int(...)` expressions and dispatches as `Integrat
 | `Bisection` | ⚠️ | `Bisection(expr, x=a..b)` finds a real root by bisection when the endpoints have opposite sign (equations are treated as `lhs-rhs=0`) | Numeric real root only; no complex roots, no automatic bracketing, and no convergence diagnostics beyond returning the midpoint |
 | `Newton` | ⚠️ | `Newton(expr, x=a)` (or `x=a..b` midpoint start) applies Newton iteration using a symbolic derivative when available | Real numeric root only; fails/stays unevaluated on bad initial points, zero/unstable derivatives, or expressions the differentiator cannot handle |
 | `Secant` | ⚠️ | `Secant(expr, x=a..b)` or `Secant(expr, x=a, x=b)` finds a real root by the secant method (equations treated as `lhs-rhs=0`) | Real numeric root only; requires two starting points, and can fail/diverge on poor brackets or near-zero secant slopes |
+| `RegularChains` | ⚠️ | Package entry point for polynomial rings, triangular-chain descriptors and exact polynomial inspection/reduction | Only systems that are already triangular; no full triangular decomposition, regular-chain arithmetic, real solving, or subpackages |
+| `PolynomialRing` | ⚠️ | `PolynomialRing([x,y,...])` returns an inert ring descriptor that fixes the variable order | No field/parameter options; duplicate or non-variable entries stay unevaluated |
+| `Triangularize`, `Equations`, `Inequations` | ⚠️ | `Triangularize(F, R)` returns one `regular_chain` when `F` has distinct main variables; `Equations`/`Inequations` inspect that descriptor and return equations/nonconstant initials | Duplicate main variables, constants and non-triangular systems stay unevaluated; no splitting into multiple chains |
+| `MainVariable`, `Initial`, `MainDegree`, `Rank`, `Tail`, `Separant` | ⚠️ | Inspect a polynomial against an explicit `PolynomialRing` (or inferred alphabetical order), using exact rational arithmetic | Equations are accepted as `lhs-rhs`; algebraic-number coefficients, nonconstant initials outside the ring and malformed arguments stay unevaluated |
+| `NormalForm`, `SparsePseudoRemainder` | ⚠️ | Exact repeated division by chain equations, or a single exact polynomial remainder, returned as a simplified polynomial | Rational-field division is used instead of true pseudo-division; reduction is capped and unsupported shapes stay unevaluated |
 | `Optimization` | ⚠️ | Package entry point for numeric optimization commands (`Minimize`, `Maximize`, `LPSolve`, `LSSolve`, `NLPSolve`, `QPSolve`, `Interactive`) | Small numeric problems only; no symbolic/convex certificates, no matrix/solver backends, and unsupported forms stay unevaluated |
 | `Minimize` | ⚠️ | `Minimize(expr, constraints, vars/ranges)` finds a numeric local minimum via Nelder-Mead with a quadratic penalty for constraints | Numeric objective/constraints only; best-effort local result, no global optimality proof, and non-numeric/unsupported problems stay unevaluated |
 | `Maximize` | ⚠️ | `Maximize(expr, constraints, vars/ranges)` finds a numeric local maximum (minimizes negated objective) | Same numeric/local limitations as `Minimize` |
@@ -716,6 +721,7 @@ Choose the track(s) to work on next.
 
 ### Track D — Package breadth and UX
 - [ ] `LinearAlgebra`, `Statistics`, `plots`, `numtheory`, `combinat`, `ListTools`, `StringTools`, `Units`, `Physics`.
+- [ ] `RegularChains`: ring/triangular-chain descriptors and exact inspection are wired; full triangular decomposition, regular-chain arithmetic, real solving and subpackages remain.
 - [ ] Real control-flow parsing/evaluation.
 - [ ] Plot rendering.
 - [ ] Help text generated from the actual dispatch tables so it cannot drift.
