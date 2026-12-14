@@ -4314,6 +4314,23 @@ fn number_theory_bernoulli_fibonacci_partitions() {
     assert_eq!(eval("permute([a,a,b],2)"), "[[a, a], [a, b], [b, a]]");
     assert_eq!(eval("permute({a,b})"), "[[a, b], [b, a]]");
 
+    // combinat[choose]: the full power set when no size is given, and the
+    // requested size otherwise. Set input answers with a set of sets.
+    assert_eq!(
+        eval("choose(3,2)"),
+        "[[1, 2], [1, 3], [2, 3]]"
+    );
+    assert_eq!(
+        eval("combinat[choose]([a,b,b,c],2)"),
+        "[[a, b], [a, c], [b, b], [b, c]]"
+    );
+    assert_eq!(eval("choose(2)"), "[[], [1], [2], [1, 2]]");
+    assert_eq!(
+        eval("choose({a,b,c})"),
+        "{{}, {a}, {b}, {c}, {a, b}, {a, c}, {b, c}, {a, b, c}}"
+    );
+    // Out-of-range and unsupported sizes stay unevaluated or answer empty.
+    assert_eq!(eval("choose(3,4)"), "[]");
     assert_eq!(eval("permute(-1)"), "permute(-1)");
 }
 

@@ -1,5 +1,5 @@
 //! Combinatorial and special-number commands: `bernoulli`, `euler`,
-//! `fibonacci`, `numbpart`, `mipolys` and `permute`.
+//! `fibonacci`, `numbpart`, `mipolys`, `choose` and `permute`.
 //!
 //! `bernoulli`, `euler` and `fibonacci` answer Maple's number and polynomial
 //! forms.
@@ -41,6 +41,7 @@ pub(super) fn command(name: &str, children: &[Term]) -> Option<Term> {
         "fibonacci" => fibonacci_command(children),
         "numbpart" => numbpart_command(children),
         "mipolys" => mipolys_command(children),
+        "choose" => choose_command(children),
         "permute" => permute_command(children),
         _ => None,
     }
@@ -423,9 +424,37 @@ fn div_by_int(term: Term, divisor: i128) -> Option<Term> {
 // Combinations and permutations
 // ---------------------------------------------------------------------------
 
-/// The sequence `permute` operates on.
+/// The sequence `choose` and `permute` operate on.
 struct SequenceInput {
     items: Vec<Term>,
+    /// True when the user passed a set, so `choose` answers with sets.
+    is_set: bool,
+}
+
+/// `choose(n[, m])` and `permute(n[, r])`.
+fn choose_command(children: &[Term]) -> Option<Term> {
+    let (input, size) = match children {
+        [n] => (sequence_input(n)?, None),
+        [n, m] => (sequence_input(n)?, Some(count_argument(m)?)),
+        _ => return None,
+    };
+    let count = input.items.len();
+    let (sizes, expected) = match size {
+        Some(size) => (vec![size], combination_count(count, size)?),
+        None => (
+            (0..=count).collect(),
+            powerset_count(count)?,
+        ),
+    };
+    if expected > MAX_COMBINATORIAL_RESULTS {
+        return None;
+    }
+    let mut result = Vec::new();
+    for size in sizes {
+        result.extend(combination_values(&input.items, size));
+    }
+    let wrap = if input.is_set { set_term } else { list_term };
+    Some(wrap(result.into_iter().map(wrap).collect()))
 }
 
 /// `permute(n[, r])`.
@@ -452,8 +481,13 @@ fn permute_command(children: &[Term]) -> Option<Term> {
 /// Reads a list, set, or non-negative integer sequence.
 fn sequence_input(term: &Term) -> Option<SequenceInput> {
     match term {
-        Term::Call(name, items) if name == "list" || name == "set" => Some(SequenceInput {
+        Term::Call(name, items) if name == "list" => Some(SequenceInput {
             items: items.clone(),
+            is_set: false,
+        }),
+        Term::Call(name, items) if name == "set" => Some(SequenceInput {
+            items: items.clone(),
+            is_set: true,
         }),
         _ => {
             let count = count_argument(term)?;
@@ -463,7 +497,10 @@ fn sequence_input(term: &Term) -> Option<SequenceInput> {
             let items = (1..=count)
                 .map(|index| Term::Num(Value::from_int(index as i128)))
                 .collect();
-            Some(SequenceInput { items })
+            Some(SequenceInput {
+                items,
+                is_set: false,
+            })
         }
     }
 }
@@ -484,6 +521,25 @@ fn permutation_count(n: usize, r: usize) -> Option<u128> {
         count = count.checked_mul((n - index) as u128)?;
     }
     Some(count)
+}
+
+/// `n choose m`, or `None` when the count overflows.
+fn combination_count(n: usize, m: usize) -> Option<u128> {
+    if m > n {
+        return Some(0);
+    }
+    let m = m.min(n - m);
+    let mut count = 1_u128;
+    for index in 0..m {
+        count = count.checked_mul((n - index) as u128)?;
+        count /= (index + 1) as u128;
+    }
+    Some(count)
+}
+
+/// `2^n`, or `None` when the count overflows.
+fn powerset_count(n: usize) -> Option<u128> {
+    1_u128.checked_shl(u32::try_from(n).ok()?)
 }
 
 /// All `r`-permutations in lexicographic index order, de-duplicated by value.
@@ -523,10 +579,44 @@ fn permutation_values(items: &[Term], size: usize) -> Vec<Vec<Term>> {
     result
 }
 
+/// All `m`-combinations in lexicographic index order, de-duplicated by value.
+fn combination_values(items: &[Term], size: usize) -> Vec<Vec<Term>> {
+    fn walk(
+        items: &[Term],
+        remaining: usize,
+        start: usize,
+        current: &mut Vec<Term>,
+        result: &mut Vec<Vec<Term>>,
+    ) {
+        if remaining == 0 {
+            if !result.contains(current) {
+                result.push(current.clone());
+            }
+            return;
+        }
+        for index in start..=items.len() - remaining {
+            current.push(items[index].clone());
+            walk(items, remaining - 1, index + 1, current, result);
+            current.pop();
+        }
+    }
+
+    if size > items.len() {
+        return Vec::new();
+    }
+    let mut result = Vec::new();
+    let mut current = Vec::with_capacity(size);
+    walk(items, size, 0, &mut current, &mut result);
+    result
+}
+
 fn list_term(items: Vec<Term>) -> Term {
     Term::Call("list".to_owned(), items)
 }
 
+fn set_term(items: Vec<Term>) -> Term {
+    Term::Call("set".to_owned(), items)
+}
 
 // ---------------------------------------------------------------------------
 // Shared polynomial helpers
@@ -787,6 +877,35 @@ mod tests {
         assert_eq!(text(&permute_command(&[int(3), int(0)]).unwrap()), "[[]]");
         assert_eq!(text(&permute_command(&[int(3), int(4)]).unwrap()), "[]");
         assert_eq!(permute_command(&[int(-1)]), None);
+    }
+
+    #[test]
+    fn choose_generates_maple_order_and_keeps_duplicates() {
+        assert_eq!(
+            text(&choose_command(&[int(3), int(2)]).unwrap()),
+            "[[1, 2], [1, 3], [2, 3]]"
+        );
+        assert_eq!(
+            text(
+                &choose_command(&[
+                    list(vec![var("a"), var("b"), var("b"), var("c")]),
+                    int(2)
+                ])
+                .unwrap()
+            ),
+            "[[a, b], [a, c], [b, b], [b, c]]"
+        );
+        assert_eq!(
+            text(&choose_command(&[int(2)]).unwrap()),
+            "[[], [1], [2], [1, 2]]"
+        );
+        assert_eq!(
+            text(&choose_command(&[set(vec![var("a"), var("b"), var("c")])]).unwrap()),
+            "{{}, {a}, {b}, {c}, {a, b}, {a, c}, {b, c}, {a, b, c}}"
+        );
+        assert_eq!(text(&choose_command(&[int(3), int(0)]).unwrap()), "[[]]");
+        assert_eq!(text(&choose_command(&[int(3), int(4)]).unwrap()), "[]");
+        assert_eq!(choose_command(&[int(-1)]), None);
     }
 
     #[test]

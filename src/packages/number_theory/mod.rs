@@ -45,9 +45,8 @@ pub fn command(name: &str, children: &[Term]) -> Option<Term> {
         "legendre" | "jacobi" | "order" | "primroot" | "lambda" | "msqrt" | "mroot" => {
             residues::command(name, children)
         }
-        "bernoulli" | "euler" | "fibonacci" | "numbpart" | "mipolys" | "permute" => {
-            combinatorics::command(name, children)
-        }
+        "bernoulli" | "euler" | "fibonacci" | "numbpart" | "mipolys" | "choose"
+        | "permute" => combinatorics::command(name, children),
         _ => extended::command(name, children),
     }
 }

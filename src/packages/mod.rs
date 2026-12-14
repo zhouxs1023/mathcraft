@@ -323,7 +323,15 @@ pub(crate) const PACKAGES: &[Package] = &[
     },
     Package {
         name: "combinat",
-        commands: &["fibonacci", "numbpart", "bernoulli", "euler", "mipolys", "permute"],
+        commands: &[
+            "fibonacci",
+            "numbpart",
+            "bernoulli",
+            "euler",
+            "mipolys",
+            "choose",
+            "permute",
+        ],
         eval: number_theory::command,
     },
     Package {
