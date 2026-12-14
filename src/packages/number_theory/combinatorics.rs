@@ -1,5 +1,5 @@
 //! Combinatorial and special-number commands: `bernoulli`, `euler`,
-//! `fibonacci`, `numbpart`, and `mipolys`.
+//! `fibonacci`, `numbpart`, `mipolys` and `permute`.
 //!
 //! `bernoulli`, `euler` and `fibonacci` answer Maple's number and polynomial
 //! forms.
@@ -26,6 +26,13 @@ const MAX_INDEX: u32 = 512;
 /// Largest integer whose partition count is attempted.
 const MAX_PARTITION: u32 = 4096;
 
+/// Largest number of lists returned by `choose` or `permute`.
+///
+/// Maple materializes the whole answer; the calculator keeps a bounded one so
+/// a short input such as `permute(20)` cannot exhaust memory. Calls whose
+/// answer would be larger stay unevaluated.
+const MAX_COMBINATORIAL_RESULTS: u128 = 200_000;
+
 /// Routes the combinatorial names accepted by this module.
 pub(super) fn command(name: &str, children: &[Term]) -> Option<Term> {
     match name {
@@ -34,6 +41,7 @@ pub(super) fn command(name: &str, children: &[Term]) -> Option<Term> {
         "fibonacci" => fibonacci_command(children),
         "numbpart" => numbpart_command(children),
         "mipolys" => mipolys_command(children),
+        "permute" => permute_command(children),
         _ => None,
     }
 }
@@ -412,6 +420,115 @@ fn div_by_int(term: Term, divisor: i128) -> Option<Term> {
 }
 
 // ---------------------------------------------------------------------------
+// Combinations and permutations
+// ---------------------------------------------------------------------------
+
+/// The sequence `permute` operates on.
+struct SequenceInput {
+    items: Vec<Term>,
+}
+
+/// `permute(n[, r])`.
+fn permute_command(children: &[Term]) -> Option<Term> {
+    let (input, size) = match children {
+        [n] => (sequence_input(n)?, None),
+        [n, r] => (sequence_input(n)?, Some(count_argument(r)?)),
+        _ => return None,
+    };
+    let count = input.items.len();
+    let size = size.unwrap_or(count);
+    if permutation_count(count, size)? > MAX_COMBINATORIAL_RESULTS {
+        return None;
+    }
+    let result = permutation_values(&input.items, size);
+    Some(list_term(
+        result
+            .into_iter()
+            .map(|permutation| list_term(permutation))
+            .collect(),
+    ))
+}
+
+/// Reads a list, set, or non-negative integer sequence.
+fn sequence_input(term: &Term) -> Option<SequenceInput> {
+    match term {
+        Term::Call(name, items) if name == "list" || name == "set" => Some(SequenceInput {
+            items: items.clone(),
+        }),
+        _ => {
+            let count = count_argument(term)?;
+            if count > 100_000 {
+                return None;
+            }
+            let items = (1..=count)
+                .map(|index| Term::Num(Value::from_int(index as i128)))
+                .collect();
+            Some(SequenceInput { items })
+        }
+    }
+}
+
+/// Reads a non-negative integer count such as `r` or `m`.
+fn count_argument(term: &Term) -> Option<usize> {
+    let value = integer_argument(term)?;
+    usize::try_from(value).ok()
+}
+
+/// `n(n-1)…(n-r+1)`, or `None` when the count overflows.
+fn permutation_count(n: usize, r: usize) -> Option<u128> {
+    if r > n {
+        return Some(0);
+    }
+    let mut count = 1_u128;
+    for index in 0..r {
+        count = count.checked_mul((n - index) as u128)?;
+    }
+    Some(count)
+}
+
+/// All `r`-permutations in lexicographic index order, de-duplicated by value.
+fn permutation_values(items: &[Term], size: usize) -> Vec<Vec<Term>> {
+    fn walk(
+        items: &[Term],
+        size: usize,
+        used: &mut [bool],
+        current: &mut Vec<Term>,
+        result: &mut Vec<Vec<Term>>,
+    ) {
+        if current.len() == size {
+            if !result.contains(current) {
+                result.push(current.clone());
+            }
+            return;
+        }
+        for (index, item) in items.iter().enumerate() {
+            if used[index] {
+                continue;
+            }
+            used[index] = true;
+            current.push(item.clone());
+            walk(items, size, used, current, result);
+            current.pop();
+            used[index] = false;
+        }
+    }
+
+    if size > items.len() {
+        return Vec::new();
+    }
+    let mut result = Vec::new();
+    let mut used = vec![false; items.len()];
+    let mut current = Vec::with_capacity(size);
+    walk(items, size, &mut used, &mut current, &mut result);
+    result
+}
+
+fn list_term(items: Vec<Term>) -> Term {
+    Term::Call("list".to_owned(), items)
+}
+
+
+// ---------------------------------------------------------------------------
 // Shared polynomial helpers
 // ---------------------------------------------------------------------------
 
@@ -628,6 +745,48 @@ mod tests {
             "x^2+1"
         );
         assert_eq!(text(&fibonacci_command(&[int(-4), x]).unwrap()), "-x^3-2*x");
+    }
+
+    fn var(name: &str) -> Term {
+        Term::Var(name.to_owned())
+    }
+
+    fn list(items: Vec<Term>) -> Term {
+        Term::Call("list".to_owned(), items)
+    }
+
+    fn set(items: Vec<Term>) -> Term {
+        Term::Call("set".to_owned(), items)
+    }
+
+    #[test]
+    fn permute_generates_maple_order() {
+        assert_eq!(
+            text(&permute_command(&[int(3)]).unwrap()),
+            "[[1, 2, 3], [1, 3, 2], [2, 1, 3], [2, 3, 1], [3, 1, 2], [3, 2, 1]]"
+        );
+        assert_eq!(
+            text(&permute_command(&[int(3), int(2)]).unwrap()),
+            "[[1, 2], [1, 3], [2, 1], [2, 3], [3, 1], [3, 2]]"
+        );
+        assert_eq!(
+            text(&permute_command(&[list(vec![var("a"), var("b")])]).unwrap()),
+            "[[a, b], [b, a]]"
+        );
+        assert_eq!(
+            text(
+                &permute_command(&[list(vec![var("a"), var("a"), var("b")]), int(2)]).unwrap()
+            ),
+            "[[a, a], [a, b], [b, a]]"
+        );
+        // Sets answer with a list of lists, like Maple.
+        assert_eq!(
+            text(&permute_command(&[set(vec![var("a"), var("b")])]).unwrap()),
+            "[[a, b], [b, a]]"
+        );
+        assert_eq!(text(&permute_command(&[int(3), int(0)]).unwrap()), "[[]]");
+        assert_eq!(text(&permute_command(&[int(3), int(4)]).unwrap()), "[]");
+        assert_eq!(permute_command(&[int(-1)]), None);
     }
 
     #[test]

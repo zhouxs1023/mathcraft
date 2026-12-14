@@ -4298,6 +4298,23 @@ fn number_theory_bernoulli_fibonacci_partitions() {
     assert_eq!(eval("numbpart(5,3)"), "5");
     assert_eq!(eval("numbpart(4,1)"), "1");
     assert_eq!(eval("numbpart(0,0)"), "1");
+
+    // combinat[permute]: integer, list and set inputs, with and without a
+    // requested length. Duplicate list elements are kept but identical
+    // permutations are reported once.
+    assert_eq!(
+        eval("permute(3)"),
+        "[[1, 2, 3], [1, 3, 2], [2, 1, 3], [2, 3, 1], [3, 1, 2], [3, 2, 1]]"
+    );
+    assert_eq!(
+        eval("combinat[permute](3,2)"),
+        "[[1, 2], [1, 3], [2, 1], [2, 3], [3, 1], [3, 2]]"
+    );
+    assert_eq!(eval("permute([a,b])"), "[[a, b], [b, a]]");
+    assert_eq!(eval("permute([a,a,b],2)"), "[[a, a], [a, b], [b, a]]");
+    assert_eq!(eval("permute({a,b})"), "[[a, b], [b, a]]");
+
+    assert_eq!(eval("permute(-1)"), "permute(-1)");
 }
 
 #[test]
