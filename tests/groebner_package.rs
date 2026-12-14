@@ -1,0 +1,49 @@
+//! Verifies the conservative `Groebner` package surface.
+
+use mathcraft::symbolic::builtins::constant_name;
+use mathcraft::symbolic::pipeline::{Term, evaluate};
+use mathcraft::symbolic::render::render;
+
+fn symbolic(expr: &str) -> String {
+    let resolve = |name: &str| {
+        constant_name(name)
+            .map(Term::Const)
+            .unwrap_or_else(|| Term::Var(name.to_owned()))
+    };
+    let term = evaluate(expr, resolve).expect("parses: {expr}");
+    render(&term, 10)
+}
+
+#[test]
+fn groebner_univariate_basis() {
+    let out = symbolic("Groebner[Basis]([x^2-1, x^3-1], plex(x))");
+    assert_eq!(out, "[x-1]", "unexpected: {out}");
+
+    let out = symbolic("Groebner[Basis]([x^2+1], plex(x))");
+    assert_eq!(out, "[x^2+1]", "unexpected: {out}");
+}
+
+#[test]
+fn groebner_univariate_normal_form() {
+    let out = symbolic("Groebner[NormalForm](x^3, [x^2-1], plex(x))");
+    assert_eq!(out, "x", "unexpected: {out}");
+
+    let out = symbolic("Groebner[Reduce](x^2, [x-1], plex(x))");
+    assert_eq!(out, "1", "unexpected: {out}");
+}
+
+#[test]
+fn groebner_trivial_cases() {
+    let out = symbolic("Groebner[Basis]([], plex(x))");
+    assert_eq!(out, "[]", "unexpected: {out}");
+
+    let out = symbolic("Groebner[Basis]([x*y-1], tdeg(x,y))");
+    assert_eq!(out, "[x*y-1]", "unexpected: {out}");
+}
+
+#[test]
+fn groebner_multivariate_nontrivial_stays_unevaluated() {
+    let out = symbolic("Groebner[Basis]([x+y, x-y], tdeg(x,y))");
+    assert!(out.contains("Basis"), "unexpected: {out}");
+    assert!(out.contains("x + y") || out.contains("x+y"), "unexpected: {out}");
+}

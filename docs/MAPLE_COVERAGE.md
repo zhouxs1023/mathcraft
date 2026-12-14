@@ -299,6 +299,7 @@ The package manipulates inert `Int(...)` expressions and dispatches as `Integrat
 | `Triangularize`, `Equations`, `Inequations` | ⚠️ | `Triangularize(F, R)` returns one `regular_chain` when `F` has distinct main variables; `Equations`/`Inequations` inspect that descriptor and return equations/nonconstant initials | Duplicate main variables, constants and non-triangular systems stay unevaluated; no splitting into multiple chains |
 | `MainVariable`, `Initial`, `MainDegree`, `Rank`, `Tail`, `Separant` | ⚠️ | Inspect a polynomial against an explicit `PolynomialRing` (or inferred alphabetical order), using exact rational arithmetic | Equations are accepted as `lhs-rhs`; algebraic-number coefficients, nonconstant initials outside the ring and malformed arguments stay unevaluated |
 | `NormalForm`, `SparsePseudoRemainder` | ⚠️ | Exact repeated division by chain equations, or a single exact polynomial remainder, returned as a simplified polynomial | Rational-field division is used instead of true pseudo-division; reduction is capped and unsupported shapes stay unevaluated |
+| `Groebner` | ⚠️ | Qualified package entry point for `Basis` and `NormalForm`/`Reduce` on exact rational polynomials | Conservative partial implementation: univariate systems are reduced by polynomial GCD; multivariate cases are accepted only for empty/zero systems or a single polynomial (or trivial compatible cases). General multivariate Buchberger bases, non-`tdeg`/`grlex` multivariate orders, and unsupported inputs stay unevaluated |
 | `Optimization` | ⚠️ | Package entry point for numeric optimization commands (`Minimize`, `Maximize`, `LPSolve`, `LSSolve`, `NLPSolve`, `QPSolve`, `Interactive`) | Small numeric problems only; no symbolic/convex certificates, no matrix/solver backends, and unsupported forms stay unevaluated |
 | `Minimize` | ⚠️ | `Minimize(expr, constraints, vars/ranges)` finds a numeric local minimum via Nelder-Mead with a quadratic penalty for constraints | Numeric objective/constraints only; best-effort local result, no global optimality proof, and non-numeric/unsupported problems stay unevaluated |
 | `Maximize` | ⚠️ | `Maximize(expr, constraints, vars/ranges)` finds a numeric local maximum (minimizes negated objective) | Same numeric/local limitations as `Minimize` |
@@ -722,7 +723,7 @@ Choose the track(s) to work on next.
 ### Track D — Package breadth and UX
 - [ ] `LinearAlgebra`, `Statistics`, `plots`, `numtheory`, `combinat`, `ListTools`, `StringTools`, `Units`, `Physics`.
 - [ ] `RegularChains`: ring/triangular-chain descriptors and exact inspection are wired; full triangular decomposition, regular-chain arithmetic, real solving and subpackages remain.
-- [ ] Real control-flow parsing/evaluation.
+- [ ] `Groebner`: qualified `Basis`/`NormalForm`/`Reduce` are wired conservatively (exact univariate GCD basis and reduction; trivial multivariate cases only); full Buchberger/F4-style multivariate solving remains.- [ ] Real control-flow parsing/evaluation.
 - [ ] Plot rendering.
 - [ ] Help text generated from the actual dispatch tables so it cannot drift.
 

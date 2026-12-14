@@ -406,6 +406,11 @@ pub(crate) const PACKAGES: &[Package] = &[
         eval: crate::symbolic::regular_chains::command,
     },
     Package {
+        name: "Groebner",
+        commands: &[],
+        eval: crate::symbolic::groebner::command,
+    },
+    Package {
         name: "Statistics",
         commands: STATISTICS_COMMANDS,
         eval: crate::symbolic::statistics::command,

@@ -59,6 +59,7 @@ pub mod odetools;
 pub mod optimization;
 pub mod pipeline;
 pub mod poly;
+pub mod groebner;
 pub mod random;
 mod poly_gcd;
 mod poly_root;
