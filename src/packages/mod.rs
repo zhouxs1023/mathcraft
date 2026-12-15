@@ -8,6 +8,7 @@
 pub mod algcurves;
 pub mod detools;
 pub mod integration_tools;
+pub mod inttrans;
 pub mod linear_algebra;
 pub mod magma;
 pub mod number_theory;
@@ -463,6 +464,11 @@ pub(crate) const PACKAGES: &[Package] = &[
         name: "LinearAlgebra",
         commands: linear_algebra::COMMANDS,
         eval: linear_algebra::command,
+    },
+    Package {
+        name: "inttrans",
+        commands: inttrans::COMMANDS,
+        eval: inttrans::command,
     },
 ];
 

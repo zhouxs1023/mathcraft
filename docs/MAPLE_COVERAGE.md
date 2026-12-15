@@ -628,7 +628,7 @@ These are the most important compatibility issues to fix or document.
 - [ ] **`int`**: integration by parts, substitution, trig integrals, general partial fractions, symbolic definite bounds, special-function integrals.
 - [ ] **`dsolve`**: numeric solving, higher-order ODEs, ODE systems, `pdsolve`.
 - [ ] **`series`/`asympt`**: order-carrying series, Laurent/Puiseux series, asymptotic expansions.
-- [ ] **Transforms**: `laplace`, `invlaplace`, `fourier`, `invfourier`, `ztrans`, `invztrans`, `mellin`.
+- [ ] **Transforms**: the `inttrans` package is registered with `laplace`, `invlaplace`, `fourier`, `invfourier`, `ztrans`, and `invztrans`; all six calls currently stay unevaluated. `mellin` is not wired.
 - [ ] **General `sum`/`product`**: geometric and symbolic sums, other infinite series, and inert `Product`; numeric finite/`1/x^p`/`RootOf` sums now work under `evalf`.
 - [ ] **`evalf`**: arbitrary precision through the normal path, custom `evalf/*` hooks, and `evalc`; the dedicated high-precision complex path already covers documented cases.
 - [ ] **Wire special functions**: the `special_fn` formulas are corrected, but the module still needs calculator dispatch; `Dirac` also remains distribution-unsupported.

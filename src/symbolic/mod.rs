@@ -47,6 +47,7 @@ pub mod help;
 pub mod identity;
 pub mod int;
 pub mod interface;
+pub mod inttrans;
 pub mod legendre;
 pub mod linear_algebra;
 pub mod modp1;
