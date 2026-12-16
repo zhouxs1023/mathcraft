@@ -7,6 +7,7 @@
 
 pub mod algcurves;
 pub mod detools;
+pub mod differential_geometry;
 pub mod integration_tools;
 pub mod inttrans;
 pub mod linear_algebra;
@@ -475,6 +476,11 @@ pub(crate) const PACKAGES: &[Package] = &[
         name: "VectorCalculus",
         commands: vector_calculus::COMMANDS,
         eval: vector_calculus::command,
+    },
+    Package {
+        name: "DifferentialGeometry",
+        commands: differential_geometry::COMMANDS,
+        eval: differential_geometry::command,
     },
 ];
 
