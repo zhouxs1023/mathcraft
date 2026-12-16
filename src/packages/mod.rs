@@ -14,6 +14,7 @@ pub mod magma;
 pub mod number_theory;
 pub mod pdetools;
 pub mod powseries;
+pub mod vector_calculus;
 
 use crate::symbolic::pipeline::Term;
 
@@ -469,6 +470,11 @@ pub(crate) const PACKAGES: &[Package] = &[
         name: "inttrans",
         commands: inttrans::COMMANDS,
         eval: inttrans::command,
+    },
+    Package {
+        name: "VectorCalculus",
+        commands: vector_calculus::COMMANDS,
+        eval: vector_calculus::command,
     },
 ];
 
