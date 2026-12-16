@@ -30,6 +30,7 @@ pub fn command(name: &str, children: &[Term]) -> Option<Term> {
     match name {
         "laplace" => laplace(children),
         "invlaplace" => invlaplace(children),
+        "fourier" => fourier(children),
         _ => None,
     }
 }
@@ -349,6 +350,67 @@ fn sin_term(arg: Term) -> Term { Term::Call("sin".to_owned(), vec![arg]) }
 fn cos_term(arg: Term) -> Term { Term::Call("cos".to_owned(), vec![arg]) }
 fn sinh_term(arg: Term) -> Term { Term::Call("sinh".to_owned(), vec![arg]) }
 fn cosh_term(arg: Term) -> Term { Term::Call("cosh".to_owned(), vec![arg]) }
+
+fn fourier(children: &[Term]) -> Option<Term> {
+    let [expr, from, to] = children else {
+        return None;
+    };
+    let from_name = var_name(from)?;
+    let to_name = var_name(to)?;
+    if from_name == to_name {
+        return None;
+    }
+    let out = transform_linear("fourier", expr, from_name, to);
+    if same_term(&out, &Term::Call("fourier".to_owned(), children.to_vec())) {
+        return None;
+    }
+    Some(fold(out))
+}
+
+fn transform_linear(kind: &str, expr: &Term, from: &str, to: &Term) -> Term {
+    let unchanged = || Term::Call(kind.to_owned(), vec![expr.clone(), Term::Var(from.to_owned()), to.clone()]);
+    match expr {
+        Term::Op(OpKind::Add, args) => {
+            let mut changed = false;
+            let mut out = Vec::with_capacity(args.len());
+            for arg in args {
+                let t = transform_linear(kind, arg, from, to);
+                changed |= !same_term(&t, &Term::Call(kind.to_owned(), vec![arg.clone(), Term::Var(from.to_owned()), to.clone()]));
+                out.push(t);
+            }
+            if changed { add(out) } else { unchanged() }
+        }
+        Term::Op(OpKind::Sub, args) if args.len() == 2 => {
+            let a = transform_linear(kind, &args[0], from, to);
+            let b = transform_linear(kind, &args[1], from, to);
+            let a0 = Term::Call(kind.to_owned(), vec![args[0].clone(), Term::Var(from.to_owned()), to.clone()]);
+            let b0 = Term::Call(kind.to_owned(), vec![args[1].clone(), Term::Var(from.to_owned()), to.clone()]);
+            if same_term(&a, &a0) && same_term(&b, &b0) { unchanged() } else { sub(a, b) }
+        }
+        Term::Op(OpKind::Neg, args) if args.len() == 1 => {
+            let a = transform_linear(kind, &args[0], from, to);
+            let a0 = Term::Call(kind.to_owned(), vec![args[0].clone(), Term::Var(from.to_owned()), to.clone()]);
+            if same_term(&a, &a0) { unchanged() } else { neg(a) }
+        }
+        Term::Op(OpKind::Mul, args) => {
+            let (coeff, rest) = split_independent_factor(args, from);
+            if is_one_term(&coeff) || !mentions(expr, from) {
+                unchanged()
+            } else {
+                mul(coeff, transform_linear(kind, &rest, from, to))
+            }
+        }
+        Term::Op(OpKind::Div, args) if args.len() == 2 && !mentions(&args[1], from) && mentions(&args[0], from) => {
+            let inner = transform_linear(kind, &args[0], from, to);
+            div(inner, args[1].clone())
+        }
+        _ => unchanged(),
+    }
+}
+
+fn same_term(a: &Term, b: &Term) -> bool {
+    a == b
+}
 
 
 fn split_independent_factor(args: &[Term], t: &str) -> (Term, Term) {

@@ -63,7 +63,15 @@ fn invlaplace_basic_table() {
 }
 
 #[test]
+fn fourier_linearity() {
+    // Conservative: no closed-form table yet, but independent factors can be pulled out.
+    assert_eq!(symbolic("fourier(a*f(t), t, w)"), "a*fourier(f(t), t, w)");
+    assert_eq!(symbolic("inttrans[fourier](f(t), t, w)"), "inttrans(fourier, f(t), t, w)");
+}
+
+#[test]
 fn unimplemented_transforms_stay_unevaluated() {
     assert_eq!(symbolic("fourier(f(t), t, w)"), "fourier(f(t), t, w)");
+    assert_eq!(symbolic("invfourier(F(w), w, t)"), "invfourier(F(w), w, t)");
     assert_eq!(symbolic("ztrans(f(n), n, z)"), "ztrans(f(n), n, z)");
 }
