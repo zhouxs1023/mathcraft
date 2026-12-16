@@ -36,11 +36,24 @@ fn inttrans_package_exports_transform_names() {
 }
 
 #[test]
-fn registered_transforms_stay_unevaluated_until_implemented() {
-    assert_eq!(symbolic("laplace(t, t, s)"), "laplace(t, t, s)");
+fn laplace_basic_table() {
+    assert_eq!(symbolic("laplace(1, t, s)"), "1/s");
+    assert_eq!(symbolic("laplace(t, t, s)"), "1/s^2");
+    assert_eq!(symbolic("laplace(t^2, t, s)"), "2/s^3");
+    assert_eq!(symbolic("laplace(exp(a*t), t, s)"), "1/(-a+s)");
     assert_eq!(
-        symbolic("inttrans[laplace](t, t, s)"),
-        "inttrans(laplace, t, t, s)"
+        symbolic("laplace(sin(a*t), t, s)"),
+        "a/(a^2+s^2)"
     );
+    assert_eq!(
+        symbolic("laplace(cos(a*t), t, s)"),
+        "s/(a^2+s^2)"
+    );
+    assert_eq!(symbolic("inttrans[laplace](t, t, s)"), "1/s^2");
+}
+
+#[test]
+fn unimplemented_transforms_stay_unevaluated() {
     assert_eq!(symbolic("invlaplace(1/s, s, t)"), "invlaplace(1/s, s, t)");
+    assert_eq!(symbolic("fourier(f(t), t, w)"), "fourier(f(t), t, w)");
 }
