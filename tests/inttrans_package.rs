@@ -53,7 +53,17 @@ fn laplace_basic_table() {
 }
 
 #[test]
+fn invlaplace_basic_table() {
+    assert_eq!(symbolic("invlaplace(1/s, s, t)"), "1");
+    assert_eq!(symbolic("invlaplace(1/s^2, s, t)"), "t");
+    assert_eq!(symbolic("invlaplace(1/(s-a), s, t)"), "exp(a*t)");
+    assert_eq!(symbolic("invlaplace(a/(s^2+a^2), s, t)"), "sin(a*t)");
+    assert_eq!(symbolic("invlaplace(s/(s^2+a^2), s, t)"), "cos(a*t)");
+    assert_eq!(symbolic("inttrans[invlaplace](1/s, s, t)"), "1");
+}
+
+#[test]
 fn unimplemented_transforms_stay_unevaluated() {
-    assert_eq!(symbolic("invlaplace(1/s, s, t)"), "invlaplace(1/s, s, t)");
     assert_eq!(symbolic("fourier(f(t), t, w)"), "fourier(f(t), t, w)");
+    assert_eq!(symbolic("ztrans(f(n), n, z)"), "ztrans(f(n), n, z)");
 }
