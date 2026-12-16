@@ -82,6 +82,12 @@ fn ztrans_linearity() {
 }
 
 #[test]
+fn invztrans_linearity() {
+    assert_eq!(symbolic("invztrans(a*F(z), z, n)"), "a*invztrans(F(z), z, n)");
+    assert_eq!(symbolic("inttrans[invztrans](F(z), z, n)"), "inttrans(invztrans, F(z), z, n)");
+}
+
+#[test]
 fn unimplemented_transforms_stay_unevaluated() {
     assert_eq!(symbolic("fourier(f(t), t, w)"), "fourier(f(t), t, w)");
     assert_eq!(symbolic("invfourier(F(w), w, t)"), "invfourier(F(w), w, t)");

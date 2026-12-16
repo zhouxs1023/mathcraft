@@ -33,6 +33,7 @@ pub fn command(name: &str, children: &[Term]) -> Option<Term> {
         "fourier" => fourier(children),
         "invfourier" => invfourier(children),
         "ztrans" => ztrans(children),
+        "invztrans" => invztrans(children),
         _ => None,
     }
 }
@@ -401,7 +402,21 @@ fn ztrans(children: &[Term]) -> Option<Term> {
     Some(fold(out))
 }
 
-
+fn invztrans(children: &[Term]) -> Option<Term> {
+    let [expr, from, to] = children else {
+        return None;
+    };
+    let from_name = var_name(from)?;
+    let to_name = var_name(to)?;
+    if from_name == to_name {
+        return None;
+    }
+    let out = transform_linear("invztrans", expr, from_name, to);
+    if same_term(&out, &Term::Call("invztrans".to_owned(), children.to_vec())) {
+        return None;
+    }
+    Some(fold(out))
+}
 
 fn transform_linear(kind: &str, expr: &Term, from: &str, to: &Term) -> Term {
     let unchanged = || Term::Call(kind.to_owned(), vec![expr.clone(), Term::Var(from.to_owned()), to.clone()]);
