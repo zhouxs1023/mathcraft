@@ -31,6 +31,7 @@ pub fn command(name: &str, children: &[Term]) -> Option<Term> {
         "laplace" => laplace(children),
         "invlaplace" => invlaplace(children),
         "fourier" => fourier(children),
+        "invfourier" => invfourier(children),
         _ => None,
     }
 }
@@ -362,6 +363,22 @@ fn fourier(children: &[Term]) -> Option<Term> {
     }
     let out = transform_linear("fourier", expr, from_name, to);
     if same_term(&out, &Term::Call("fourier".to_owned(), children.to_vec())) {
+        return None;
+    }
+    Some(fold(out))
+}
+
+fn invfourier(children: &[Term]) -> Option<Term> {
+    let [expr, from, to] = children else {
+        return None;
+    };
+    let from_name = var_name(from)?;
+    let to_name = var_name(to)?;
+    if from_name == to_name {
+        return None;
+    }
+    let out = transform_linear("invfourier", expr, from_name, to);
+    if same_term(&out, &Term::Call("invfourier".to_owned(), children.to_vec())) {
         return None;
     }
     Some(fold(out))
