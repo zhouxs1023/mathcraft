@@ -167,3 +167,26 @@ fn graph_chromatic_number() {
     assert!(symbolic("ChromaticNumber(Digraph([a, b], [[a, b]]))").starts_with("ChromaticNumber("));
     assert!(symbolic("ChromaticNumber(Graph([a, b]), col)").starts_with("ChromaticNumber("));
 }
+
+#[test]
+fn graph_max_matching() {
+    assert_eq!(
+        symbolic("MaxMatching(Graph([a, b, c, d], [[a, b], [b, c], [c, d]]))"),
+        "{[a, b], [c, d]}"
+    );
+    let triangle = symbolic("MaximumMatching(Graph([a, b, c], [[a, b], [b, c], [a, c]]))");
+    assert!(
+        ["{[a, b]}", "{[b, c]}", "{[a, c]}"].contains(&triangle.as_str()),
+        "{triangle}"
+    );
+    let digraph = symbolic("GraphTheory[MaxMatching](Digraph([a, b, c], [[a, b], [b, c]]))");
+    assert!(
+        ["{[a, b]}", "{[b, c]}"].contains(&digraph.as_str()),
+        "{digraph}"
+    );
+    assert_eq!(symbolic("MaxMatching(Graph([a, b], []))"), "{}");
+    assert!(symbolic("MaxMatching(Graph([a, b]), a)").starts_with("MaxMatching("));
+    let exports = symbolic("with(GraphTheory)");
+    assert!(exports.contains("MaxMatching"), "{exports}");
+    assert!(exports.contains("MaximumMatching"), "{exports}");
+}

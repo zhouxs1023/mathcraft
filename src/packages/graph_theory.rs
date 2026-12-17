@@ -23,6 +23,8 @@ pub const COMMANDS: &[&str] = &[
     "ConnectedComponents",
     "CliqueNumber",
     "ChromaticNumber",
+    "MaxMatching",
+    "MaximumMatching",
 ];
 
 /// An unweighted graph with indexed vertices and edge pairs.
@@ -47,6 +49,7 @@ pub fn command(name: &str, children: &[Term]) -> Option<Term> {
         "ConnectedComponents" => connected_components(children),
         "CliqueNumber" => clique_number(children),
         "ChromaticNumber" => chromatic_number(children),
+        "MaxMatching" | "MaximumMatching" => max_matching(children),
         _ => None,
     }
 }
@@ -145,6 +148,10 @@ fn list_term(items: Vec<Term>) -> Term {
     Term::Call("list".to_owned(), items)
 }
 
+fn set_term(items: Vec<Term>) -> Term {
+    Term::Call("set".to_owned(), items)
+}
+
 fn vertex_index_existing(vertices: &[Term], vertex: &Term) -> Option<usize> {
     vertices.iter().position(|v| v == vertex)
 }
@@ -217,6 +224,9 @@ fn connected_components_indices(graph: &GraphData) -> Vec<Vec<usize>> {
 /// Maximum vertex count for the exhaustive clique search. Larger graphs stay
 /// unevaluated instead of attempting an exponential enumeration.
 const MAX_CLIQUE_VERTICES: usize = 18;
+
+/// Maximum vertex count for the exhaustive matching dynamic program.
+const MAX_MATCHING_VERTICES: usize = 20;
 
 fn underlying_adjacency_masks(graph: &GraphData) -> Vec<u64> {
     let mut masks = vec![0_u64; graph.vertices.len()];
@@ -461,4 +471,66 @@ fn chromatic_number(children: &[Term]) -> Option<Term> {
         }
     }
     None
+}
+
+fn max_matching(children: &[Term]) -> Option<Term> {
+    let [graph_term] = children else { return None };
+    let graph = parse_graph(graph_term)?;
+    let n = graph.vertices.len();
+    if n > MAX_MATCHING_VERTICES {
+        return None;
+    }
+    let adjacency = underlying_adjacency_masks(&graph)
+        .into_iter()
+        .map(|mask| mask as usize)
+        .collect::<Vec<usize>>();
+    let count = 1_usize << n;
+    let mut best = vec![0_usize; count];
+    for mask in 1..count {
+        let bit = mask & mask.wrapping_neg();
+        let vertex = bit.trailing_zeros() as usize;
+        let without = mask ^ bit;
+        let mut value = best[without];
+        let mut neighbors = adjacency[vertex] & without;
+        while neighbors != 0 {
+            let other_bit = neighbors & neighbors.wrapping_neg();
+            value = value.max(1 + best[without ^ other_bit]);
+            neighbors ^= other_bit;
+        }
+        best[mask] = value;
+    }
+
+    let mut remaining = count - 1;
+    let mut matched = Vec::new();
+    while remaining != 0 {
+        let bit = remaining & remaining.wrapping_neg();
+        let vertex = bit.trailing_zeros() as usize;
+        let without = remaining ^ bit;
+        if best[remaining] == best[without] {
+            remaining = without;
+            continue;
+        }
+        let mut neighbors = adjacency[vertex] & without;
+        let mut chosen = None;
+        while neighbors != 0 {
+            let other_bit = neighbors & neighbors.wrapping_neg();
+            if 1 + best[without ^ other_bit] == best[remaining] {
+                chosen = Some(other_bit);
+                break;
+            }
+            neighbors ^= other_bit;
+        }
+        let other_bit = chosen?;
+        let other = other_bit.trailing_zeros() as usize;
+        matched.push((vertex.min(other), vertex.max(other)));
+        remaining = without ^ other_bit;
+    }
+
+    let edges = matched
+        .into_iter()
+        .map(|(u, v)| {
+            list_term(vec![graph.vertices[u].clone(), graph.vertices[v].clone()])
+        })
+        .collect();
+    Some(set_term(edges))
 }
