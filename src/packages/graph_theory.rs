@@ -18,6 +18,7 @@ pub const COMMANDS: &[&str] = &[
     "AdjacencyMatrix",
     "IncidenceMatrix",
     "ShortestPath",
+    "AllPairsShortestPath",
 ];
 
 /// An unweighted graph with indexed vertices and edge pairs.
@@ -37,6 +38,7 @@ pub fn command(name: &str, children: &[Term]) -> Option<Term> {
         "AdjacencyMatrix" => adjacency_matrix(children),
         "IncidenceMatrix" => incidence_matrix(children),
         "ShortestPath" => shortest_path(children),
+        "AllPairsShortestPath" => all_pairs_shortest_path(children),
         _ => None,
     }
 }
@@ -152,6 +154,21 @@ fn neighbors(graph: &GraphData, vertex: usize) -> Vec<usize> {
     result
 }
 
+fn bfs_distances(graph: &GraphData, start: usize) -> Vec<Option<usize>> {
+    let mut distances = vec![None; graph.vertices.len()];
+    distances[start] = Some(0);
+    let mut queue = VecDeque::from([start]);
+    while let Some(vertex) = queue.pop_front() {
+        for next in neighbors(graph, vertex) {
+            if distances[next].is_none() {
+                distances[next] = Some(distances[vertex].unwrap_or(0) + 1);
+                queue.push_back(next);
+            }
+        }
+    }
+    distances
+}
+
 #[allow(dead_code)]
 fn bool_term(value: bool) -> Term {
     Term::Var(if value { "true" } else { "false" }.to_owned())
@@ -161,17 +178,20 @@ fn int_term(value: i128) -> Term {
     Term::Num(Value::Exact(Rat::from_int(value)))
 }
 
+fn matrix_term_terms(rows: &[Vec<Term>]) -> Term {
+    let rows = rows
+        .iter()
+        .map(|row| Term::Call("Vector".to_owned(), row.clone()))
+        .collect();
+    Term::Call("Matrix".to_owned(), rows)
+}
+
 fn matrix_term(rows: &[Vec<i128>]) -> Term {
     let rows = rows
         .iter()
-        .map(|row| {
-            Term::Call(
-                "Vector".to_owned(),
-                row.iter().map(|&v| int_term(v)).collect(),
-            )
-        })
-        .collect();
-    Term::Call("Matrix".to_owned(), rows)
+        .map(|row| row.iter().map(|&v| int_term(v)).collect())
+        .collect::<Vec<Vec<Term>>>();
+    matrix_term_terms(&rows)
 }
 
 fn adjacency_matrix(children: &[Term]) -> Option<Term> {
@@ -236,4 +256,23 @@ fn shortest_path(children: &[Term]) -> Option<Term> {
     }
     path.reverse();
     Some(list_term(path))
+}
+
+fn all_pairs_shortest_path(children: &[Term]) -> Option<Term> {
+    let [graph_term] = children else { return None };
+    let graph = parse_graph(graph_term)?;
+    let rows = (0..graph.vertices.len())
+        .map(|source| {
+            bfs_distances(&graph, source)
+                .into_iter()
+                .map(|distance| {
+                    distance.map_or_else(
+                        || Term::Const("infinity"),
+                        |value| int_term(value as i128),
+                    )
+                })
+                .collect()
+        })
+        .collect::<Vec<Vec<Term>>>();
+    Some(matrix_term_terms(&rows))
 }

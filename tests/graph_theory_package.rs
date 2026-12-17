@@ -85,3 +85,19 @@ fn graph_shortest_paths() {
     assert!(symbolic("ShortestPath(Graph([a, b], [[a, b]]), a)").starts_with("ShortestPath("));
     assert!(symbolic("ShortestPath(Graph([a, b], [[a, b]]), a, missing)").starts_with("ShortestPath("));
 }
+
+#[test]
+fn graph_all_pairs_shortest_paths() {
+    assert_eq!(
+        symbolic("AllPairsShortestPath(Graph([a, b, c], [[a, b], [b, c]]))"),
+        "Matrix(Vector(0, 1, 2), Vector(1, 0, 1), Vector(2, 1, 0))"
+    );
+    let cycle = symbolic(
+        "GraphTheory[AllPairsShortestPath](Digraph([a, b, c, d], [[a, b], [b, c], [c, a]]))",
+    );
+    assert_eq!(
+        cycle,
+        "Matrix(Vector(0, 1, 2, infinity), Vector(2, 0, 1, infinity), Vector(1, 2, 0, infinity), Vector(infinity, infinity, infinity, 0))"
+    );
+    assert!(symbolic("AllPairsShortestPath(Graph([a, b]), a)").starts_with("AllPairsShortestPath("));
+}
