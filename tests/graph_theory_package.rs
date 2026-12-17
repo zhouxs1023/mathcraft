@@ -101,3 +101,20 @@ fn graph_all_pairs_shortest_paths() {
     );
     assert!(symbolic("AllPairsShortestPath(Graph([a, b]), a)").starts_with("AllPairsShortestPath("));
 }
+
+#[test]
+fn graph_connectivity_predicate() {
+    assert_eq!(
+        symbolic("IsConnected(Graph([a, b, c], [[a, b], [b, c]]))"),
+        "true"
+    );
+    assert_eq!(
+        symbolic("IsConnected(Graph([a, b, c], [[a, b]]))"),
+        "false"
+    );
+    assert_eq!(
+        symbolic("GraphTheory[IsConnected](Digraph([a, b], [[a, b]]))"),
+        "true"
+    );
+    assert!(symbolic("IsConnected(Graph([a, b]), a)").starts_with("IsConnected("));
+}

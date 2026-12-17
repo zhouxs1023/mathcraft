@@ -19,6 +19,7 @@ pub const COMMANDS: &[&str] = &[
     "IncidenceMatrix",
     "ShortestPath",
     "AllPairsShortestPath",
+    "IsConnected",
 ];
 
 /// An unweighted graph with indexed vertices and edge pairs.
@@ -39,6 +40,7 @@ pub fn command(name: &str, children: &[Term]) -> Option<Term> {
         "IncidenceMatrix" => incidence_matrix(children),
         "ShortestPath" => shortest_path(children),
         "AllPairsShortestPath" => all_pairs_shortest_path(children),
+        "IsConnected" => is_connected(children),
         _ => None,
     }
 }
@@ -169,7 +171,43 @@ fn bfs_distances(graph: &GraphData, start: usize) -> Vec<Option<usize>> {
     distances
 }
 
-#[allow(dead_code)]
+fn underlying_neighbors(graph: &GraphData, vertex: usize) -> Vec<usize> {
+    let mut result = Vec::new();
+    for &(u, v) in &graph.edges {
+        if u == vertex && !result.contains(&v) {
+            result.push(v);
+        }
+        if v == vertex && !result.contains(&u) {
+            result.push(u);
+        }
+    }
+    result
+}
+
+fn connected_components_indices(graph: &GraphData) -> Vec<Vec<usize>> {
+    let mut seen = vec![false; graph.vertices.len()];
+    let mut components = Vec::new();
+    for start in 0..graph.vertices.len() {
+        if seen[start] {
+            continue;
+        }
+        let mut component = Vec::new();
+        let mut queue = VecDeque::from([start]);
+        seen[start] = true;
+        while let Some(vertex) = queue.pop_front() {
+            component.push(vertex);
+            for next in underlying_neighbors(graph, vertex) {
+                if !seen[next] {
+                    seen[next] = true;
+                    queue.push_back(next);
+                }
+            }
+        }
+        components.push(component);
+    }
+    components
+}
+
 fn bool_term(value: bool) -> Term {
     Term::Var(if value { "true" } else { "false" }.to_owned())
 }
@@ -275,4 +313,10 @@ fn all_pairs_shortest_path(children: &[Term]) -> Option<Term> {
         })
         .collect::<Vec<Vec<Term>>>();
     Some(matrix_term_terms(&rows))
+}
+
+fn is_connected(children: &[Term]) -> Option<Term> {
+    let [graph_term] = children else { return None };
+    let graph = parse_graph(graph_term)?;
+    Some(bool_term(connected_components_indices(&graph).len() == 1))
 }
