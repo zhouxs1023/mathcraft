@@ -20,6 +20,7 @@ pub const COMMANDS: &[&str] = &[
     "ShortestPath",
     "AllPairsShortestPath",
     "IsConnected",
+    "ConnectedComponents",
 ];
 
 /// An unweighted graph with indexed vertices and edge pairs.
@@ -41,6 +42,7 @@ pub fn command(name: &str, children: &[Term]) -> Option<Term> {
         "ShortestPath" => shortest_path(children),
         "AllPairsShortestPath" => all_pairs_shortest_path(children),
         "IsConnected" => is_connected(children),
+        "ConnectedComponents" => connected_components(children),
         _ => None,
     }
 }
@@ -319,4 +321,21 @@ fn is_connected(children: &[Term]) -> Option<Term> {
     let [graph_term] = children else { return None };
     let graph = parse_graph(graph_term)?;
     Some(bool_term(connected_components_indices(&graph).len() == 1))
+}
+
+fn connected_components(children: &[Term]) -> Option<Term> {
+    let [graph_term] = children else { return None };
+    let graph = parse_graph(graph_term)?;
+    let components = connected_components_indices(&graph)
+        .into_iter()
+        .map(|component| {
+            list_term(
+                component
+                    .into_iter()
+                    .map(|index| graph.vertices[index].clone())
+                    .collect(),
+            )
+        })
+        .collect();
+    Some(list_term(components))
 }

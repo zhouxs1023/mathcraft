@@ -118,3 +118,16 @@ fn graph_connectivity_predicate() {
     );
     assert!(symbolic("IsConnected(Graph([a, b]), a)").starts_with("IsConnected("));
 }
+
+#[test]
+fn graph_connected_components() {
+    assert_eq!(
+        symbolic("ConnectedComponents(Graph([a, b, c, d], [[a, b], [c, d]]))"),
+        "[[a, b], [c, d]]"
+    );
+    assert_eq!(
+        symbolic("GraphTheory[ConnectedComponents](Digraph([a, b, c], [[a, b]]))"),
+        "[[a, b], [c]]"
+    );
+    assert!(symbolic("ConnectedComponents(Graph([a, b]), a)").starts_with("ConnectedComponents("));
+}
