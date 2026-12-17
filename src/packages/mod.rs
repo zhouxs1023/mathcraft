@@ -13,6 +13,7 @@ pub mod inttrans;
 pub mod linear_algebra;
 pub mod magma;
 pub mod number_theory;
+pub mod orthopoly;
 pub mod pdetools;
 pub mod powseries;
 pub mod vector_calculus;
@@ -481,6 +482,11 @@ pub(crate) const PACKAGES: &[Package] = &[
         name: "DifferentialGeometry",
         commands: differential_geometry::COMMANDS,
         eval: differential_geometry::command,
+    },
+    Package {
+        name: "orthopoly",
+        commands: orthopoly::COMMANDS,
+        eval: orthopoly::command,
     },
 ];
 
