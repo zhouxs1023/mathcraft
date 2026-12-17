@@ -16,6 +16,7 @@ pub fn command(name: &str, children: &[Term]) -> Option<Term> {
     match name {
         "ChebyshevT" => chebyshev_t(children),
         "ChebyshevU" => chebyshev_u(children),
+        "HermiteH" => hermite_h(children),
         _ => None,
     }
 }
@@ -80,6 +81,38 @@ fn chebyshev_u_coeffs(degree: u32) -> Option<Vec<Rat>> {
         u1 = next;
     }
     Some(u1)
+}
+
+fn hermite_h(children: &[Term]) -> Option<Term> {
+    let [n, arg] = children else { return None };
+    let degree = nonnegative_integer(n)?;
+    let var = arg_var(arg);
+    let x = Term::Var(var.clone());
+    let poly = poly_term(&hermite_h_coeffs(degree)?, &x);
+    Some(finish(poly, arg, &var))
+}
+
+fn hermite_h_coeffs(degree: u32) -> Option<Vec<Rat>> {
+    if degree == 0 {
+        return Some(vec![Rat::from_int(1)]);
+    }
+    if degree == 1 {
+        return Some(vec![Rat::from_int(0), Rat::from_int(2)]);
+    }
+    let mut h0 = vec![Rat::from_int(1)];
+    let mut h1 = vec![Rat::from_int(0), Rat::from_int(2)];
+    for n in 2..=degree {
+        // H_n = 2*x*H_{n-1} - 2*(n-1)*H_{n-2}
+        let mut next = vec![Rat::from_int(0); h1.len() + 1];
+        for (p, c) in h1.iter().enumerate() {
+            next[p + 1] = next[p + 1].add(c.mul(Rat::from_int(2))?)?;
+        }
+        let scale = Rat::from_int(2 * i128::from(n - 1));
+        sub_scaled_in_place(&mut next, &h0, scale)?;
+        h0 = h1;
+        h1 = next;
+    }
+    Some(h1)
 }
 
 fn nonnegative_integer(term: &Term) -> Option<u32> {
@@ -147,6 +180,16 @@ fn sub_in_place(target: &mut Vec<Rat>, sub: &[Rat]) -> Option<()> {
     }
     for (t, s) in target.iter_mut().zip(sub.iter()) {
         *t = t.sub(*s)?;
+    }
+    Some(())
+}
+
+fn sub_scaled_in_place(target: &mut Vec<Rat>, sub: &[Rat], scale: Rat) -> Option<()> {
+    if target.len() < sub.len() {
+        target.resize(sub.len(), Rat::from_int(0));
+    }
+    for (t, s) in target.iter_mut().zip(sub.iter()) {
+        *t = t.sub(s.mul(scale)?)?;
     }
     Some(())
 }

@@ -29,3 +29,11 @@ fn chebyshev_u_symbolic() {
     assert_eq!(symbolic("ChebyshevU(2, x)"), "4*x^2-1");
     assert_eq!(symbolic("ChebyshevU(3, x)"), "8*x^3-4*x");
 }
+
+#[test]
+fn hermite_h_symbolic() {
+    assert_eq!(symbolic("HermiteH(0, x)"), "1");
+    assert_eq!(symbolic("HermiteH(1, x)"), "2*x");
+    assert_eq!(symbolic("HermiteH(2, x)"), "4*x^2-2");
+    assert_eq!(symbolic("HermiteH(3, x)"), "8*x^3-12*x");
+}
