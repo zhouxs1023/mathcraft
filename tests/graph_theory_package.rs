@@ -190,3 +190,29 @@ fn graph_max_matching() {
     assert!(exports.contains("MaxMatching"), "{exports}");
     assert!(exports.contains("MaximumMatching"), "{exports}");
 }
+
+#[test]
+fn graph_eulerian_cycle() {
+    assert_eq!(
+        symbolic("EulerianCycle(Graph([a, b, c], [[a, b], [b, c], [a, c]]))"),
+        "[a, c, b, a]"
+    );
+    assert_eq!(
+        symbolic("EulerianCycle(Graph([a, b, c, d], [[a, b], [b, c], [c, d], [d, a]]))"),
+        "[a, d, c, b, a]"
+    );
+    assert_eq!(
+        symbolic("GraphTheory[FindEulerianCycle](Digraph([a, b, c], [[a, b], [b, c], [c, a]]))"),
+        "[a, b, c, a]"
+    );
+    assert_eq!(symbolic("EulerianCycle(Graph([a, b], []))"), "[]");
+    assert!(symbolic("EulerianCycle(Graph([a, b, c], [[a, b], [b, c]]))").starts_with("EulerianCycle("));
+    assert!(symbolic("EulerianCycle(Digraph([a, b], [[a, b]]))").starts_with("EulerianCycle("));
+    assert!(symbolic(
+        "EulerianCycle(Graph([a, b, c, d, e, f], [[a, b], [b, c], [a, c], [d, e], [e, f], [d, f]]))"
+    )
+    .starts_with("EulerianCycle("));
+    let exports = symbolic("with(GraphTheory)");
+    assert!(exports.contains("EulerianCycle"), "{exports}");
+    assert!(exports.contains("FindEulerianCycle"), "{exports}");
+}

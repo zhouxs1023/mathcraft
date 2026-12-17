@@ -25,6 +25,8 @@ pub const COMMANDS: &[&str] = &[
     "ChromaticNumber",
     "MaxMatching",
     "MaximumMatching",
+    "EulerianCycle",
+    "FindEulerianCycle",
 ];
 
 /// An unweighted graph with indexed vertices and edge pairs.
@@ -50,6 +52,7 @@ pub fn command(name: &str, children: &[Term]) -> Option<Term> {
         "CliqueNumber" => clique_number(children),
         "ChromaticNumber" => chromatic_number(children),
         "MaxMatching" | "MaximumMatching" => max_matching(children),
+        "EulerianCycle" | "FindEulerianCycle" => eulerian_cycle(children),
         _ => None,
     }
 }
@@ -533,4 +536,88 @@ fn max_matching(children: &[Term]) -> Option<Term> {
         })
         .collect();
     Some(set_term(edges))
+}
+
+fn eulerian_cycle(children: &[Term]) -> Option<Term> {
+    let [graph_term] = children else { return None };
+    let graph = parse_graph(graph_term)?;
+    if graph.edges.is_empty() {
+        return Some(list_term(Vec::new()));
+    }
+
+    let n = graph.vertices.len();
+    let mut out_degree = vec![0_usize; n];
+    let mut in_degree = vec![0_usize; n];
+    for &(u, v) in &graph.edges {
+        out_degree[u] += 1;
+        in_degree[v] += 1;
+        if !graph.directed {
+            out_degree[v] += 1;
+            in_degree[u] += 1;
+        }
+    }
+    for vertex in 0..n {
+        if graph.directed {
+            if out_degree[vertex] != in_degree[vertex] {
+                return None;
+            }
+        } else if out_degree[vertex] % 2 != 0 {
+            return None;
+        }
+    }
+
+    let start = out_degree.iter().position(|&degree| degree != 0)?;
+    let mut seen = vec![false; n];
+    let mut queue = VecDeque::from([start]);
+    seen[start] = true;
+    while let Some(vertex) = queue.pop_front() {
+        for next in underlying_neighbors(&graph, vertex) {
+            if !seen[next] {
+                seen[next] = true;
+                queue.push_back(next);
+            }
+        }
+    }
+    for vertex in 0..n {
+        if (out_degree[vertex] != 0 || in_degree[vertex] != 0) && !seen[vertex] {
+            return None;
+        }
+    }
+
+    let mut adjacency = vec![Vec::new(); n];
+    for (id, &(u, v)) in graph.edges.iter().enumerate() {
+        adjacency[u].push((v, id));
+        if !graph.directed {
+            adjacency[v].push((u, id));
+        }
+    }
+    let mut used = vec![false; graph.edges.len()];
+    let mut stack = vec![start];
+    let mut circuit = Vec::new();
+    while let Some(vertex) = stack.pop() {
+        let unused = loop {
+            match adjacency[vertex].pop() {
+                Some((next, id)) if !used[id] => break Some((next, id)),
+                Some(_) => continue,
+                None => break None,
+            }
+        };
+        if let Some((next, id)) = unused {
+            used[id] = true;
+            stack.push(vertex);
+            stack.push(next);
+        } else {
+            circuit.push(vertex);
+        }
+    }
+    if circuit.len() != graph.edges.len() + 1 || used.iter().any(|&flag| !flag) {
+        return None;
+    }
+    circuit.reverse();
+    Some(list_term(
+        circuit
+            .into_iter()
+            .map(|index| graph.vertices[index].clone())
+            .collect(),
+    ))
 }
