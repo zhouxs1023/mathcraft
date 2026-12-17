@@ -21,6 +21,7 @@ pub const COMMANDS: &[&str] = &[
     "AllPairsShortestPath",
     "IsConnected",
     "ConnectedComponents",
+    "CliqueNumber",
 ];
 
 /// An unweighted graph with indexed vertices and edge pairs.
@@ -43,6 +44,7 @@ pub fn command(name: &str, children: &[Term]) -> Option<Term> {
         "AllPairsShortestPath" => all_pairs_shortest_path(children),
         "IsConnected" => is_connected(children),
         "ConnectedComponents" => connected_components(children),
+        "CliqueNumber" => clique_number(children),
         _ => None,
     }
 }
@@ -210,6 +212,32 @@ fn connected_components_indices(graph: &GraphData) -> Vec<Vec<usize>> {
     components
 }
 
+/// Maximum vertex count for the exhaustive clique search. Larger graphs stay
+/// unevaluated instead of attempting an exponential enumeration.
+const MAX_CLIQUE_VERTICES: usize = 18;
+
+fn underlying_adjacency_masks(graph: &GraphData) -> Vec<u64> {
+    let mut masks = vec![0_u64; graph.vertices.len()];
+    for &(u, v) in &graph.edges {
+        masks[u] |= 1_u64 << v;
+        masks[v] |= 1_u64 << u;
+    }
+    masks
+}
+
+fn is_clique(mask: u64, adjacency: &[u64]) -> bool {
+    let mut remaining = mask;
+    while remaining != 0 {
+        let bit = remaining & remaining.wrapping_neg();
+        let vertex = bit.trailing_zeros() as usize;
+        if adjacency[vertex] & (mask ^ bit) != (mask ^ bit) {
+            return false;
+        }
+        remaining ^= bit;
+    }
+    true
+}
+
 fn bool_term(value: bool) -> Term {
     Term::Var(if value { "true" } else { "false" }.to_owned())
 }
@@ -338,4 +366,21 @@ fn connected_components(children: &[Term]) -> Option<Term> {
         })
         .collect();
     Some(list_term(components))
+}
+
+fn clique_number(children: &[Term]) -> Option<Term> {
+    let [graph_term] = children else { return None };
+    let graph = parse_graph(graph_term)?;
+    let n = graph.vertices.len();
+    if n > MAX_CLIQUE_VERTICES {
+        return None;
+    }
+    let adjacency = underlying_adjacency_masks(&graph);
+    let mut best = 0;
+    for mask in 1_u64..(1_u64 << n) {
+        if mask.count_ones() as usize > best && is_clique(mask, &adjacency) {
+            best = mask.count_ones() as usize;
+        }
+    }
+    Some(int_term(best as i128))
 }

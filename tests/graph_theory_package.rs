@@ -131,3 +131,20 @@ fn graph_connected_components() {
     );
     assert!(symbolic("ConnectedComponents(Graph([a, b]), a)").starts_with("ConnectedComponents("));
 }
+
+#[test]
+fn graph_clique_number() {
+    assert_eq!(
+        symbolic("CliqueNumber(Graph([a, b, c], [[a, b], [b, c], [a, c]]))"),
+        "3"
+    );
+    assert_eq!(
+        symbolic("CliqueNumber(Graph([a, b, c], [[a, b], [b, c]]))"),
+        "2"
+    );
+    assert_eq!(
+        symbolic("GraphTheory[CliqueNumber](Digraph([a, b, c], [[a, b], [b, a], [b, c]]))"),
+        "2"
+    );
+    assert!(symbolic("CliqueNumber(Graph([a, b]), a)").starts_with("CliqueNumber("));
+}
