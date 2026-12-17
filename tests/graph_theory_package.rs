@@ -67,3 +67,21 @@ fn graph_matrices() {
     );
     assert!(symbolic("AdjacencyMatrix(a)").starts_with("AdjacencyMatrix("));
 }
+
+#[test]
+fn graph_shortest_paths() {
+    assert_eq!(
+        symbolic("ShortestPath(Graph([a, b, c, d], [[a, b], [b, c], [c, d], [a, d]]), a, c)"),
+        "[a, b, c]"
+    );
+    assert_eq!(
+        symbolic("GraphTheory[ShortestPath](Digraph([a, b, c], [[a, b], [b, c], [c, a]]), c, b)"),
+        "[c, a, b]"
+    );
+    assert_eq!(
+        symbolic("ShortestPath(Graph([a, b, c], [[a, b]]), a, c)"),
+        "[]"
+    );
+    assert!(symbolic("ShortestPath(Graph([a, b], [[a, b]]), a)").starts_with("ShortestPath("));
+    assert!(symbolic("ShortestPath(Graph([a, b], [[a, b]]), a, missing)").starts_with("ShortestPath("));
+}

@@ -6,11 +6,19 @@
 //! also accepted and expands to the integer vertices `1..n`. Algorithms in
 //! this module work on unweighted graphs; unsupported forms stay unevaluated.
 
+use std::collections::VecDeque;
+
 use crate::symbolic::pipeline::Term;
 use crate::symbolic::value::{Rat, Value};
 
 /// Commands owned by this package.
-pub const COMMANDS: &[&str] = &["Graph", "Digraph", "AdjacencyMatrix", "IncidenceMatrix"];
+pub const COMMANDS: &[&str] = &[
+    "Graph",
+    "Digraph",
+    "AdjacencyMatrix",
+    "IncidenceMatrix",
+    "ShortestPath",
+];
 
 /// An unweighted graph with indexed vertices and edge pairs.
 #[derive(Clone, Debug)]
@@ -28,6 +36,7 @@ pub fn command(name: &str, children: &[Term]) -> Option<Term> {
         "Digraph" => Some(graph_term(&parse_graph_args(children, true)?)),
         "AdjacencyMatrix" => adjacency_matrix(children),
         "IncidenceMatrix" => incidence_matrix(children),
+        "ShortestPath" => shortest_path(children),
         _ => None,
     }
 }
@@ -122,6 +131,27 @@ fn list_items(term: &Term) -> Option<&[Term]> {
     }
 }
 
+fn list_term(items: Vec<Term>) -> Term {
+    Term::Call("list".to_owned(), items)
+}
+
+fn vertex_index_existing(vertices: &[Term], vertex: &Term) -> Option<usize> {
+    vertices.iter().position(|v| v == vertex)
+}
+
+fn neighbors(graph: &GraphData, vertex: usize) -> Vec<usize> {
+    let mut result = Vec::new();
+    for &(u, v) in &graph.edges {
+        if u == vertex && !result.contains(&v) {
+            result.push(v);
+        }
+        if !graph.directed && v == vertex && !result.contains(&u) {
+            result.push(u);
+        }
+    }
+    result
+}
+
 #[allow(dead_code)]
 fn bool_term(value: bool) -> Term {
     Term::Var(if value { "true" } else { "false" }.to_owned())
@@ -172,4 +202,38 @@ fn incidence_matrix(children: &[Term]) -> Option<Term> {
         }
     }
     Some(matrix_term(&entries))
+}
+
+fn shortest_path(children: &[Term]) -> Option<Term> {
+    let [graph_term, from, to] = children else { return None };
+    let graph = parse_graph(graph_term)?;
+    let start = vertex_index_existing(&graph.vertices, from)?;
+    let goal = vertex_index_existing(&graph.vertices, to)?;
+    let mut previous = vec![None; graph.vertices.len()];
+    let mut seen = vec![false; graph.vertices.len()];
+    seen[start] = true;
+    let mut queue = VecDeque::from([start]);
+    while let Some(vertex) = queue.pop_front() {
+        if vertex == goal {
+            break;
+        }
+        for next in neighbors(&graph, vertex) {
+            if !seen[next] {
+                seen[next] = true;
+                previous[next] = Some(vertex);
+                queue.push_back(next);
+            }
+        }
+    }
+    if !seen[goal] {
+        return Some(list_term(Vec::new()));
+    }
+    let mut path = Vec::new();
+    let mut current = Some(goal);
+    while let Some(vertex) = current {
+        path.push(graph.vertices[vertex].clone());
+        current = previous[vertex];
+    }
+    path.reverse();
+    Some(list_term(path))
 }
