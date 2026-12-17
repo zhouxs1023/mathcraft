@@ -45,3 +45,13 @@ fn laguerre_l_symbolic() {
     assert_eq!(symbolic("LaguerreL(2, x)"), "x^2/2-2*x+1");
     assert_eq!(symbolic("LaguerreL(3, x)"), "-x^3/6+3/2*x^2-3*x+1");
 }
+
+#[test]
+fn jacobi_p_symbolic() {
+    assert_eq!(symbolic("JacobiP(0, a, b, x)"), "1");
+    assert_eq!(symbolic("JacobiP(1, 0, 0, x)"), "x");
+    assert_eq!(symbolic("JacobiP(2, 0, 0, x)"), "3/2*x^2-1/2");
+    assert_eq!(symbolic("JacobiP(1, 1, 0, x)"), "3/2*x+1/2");
+    assert!(symbolic("JacobiP(1/2, 0, 0, x)").starts_with("JacobiP("));
+    assert!(symbolic("JacobiP(2, a, 0, x)").starts_with("JacobiP("));
+}

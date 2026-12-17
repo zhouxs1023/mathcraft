@@ -18,6 +18,7 @@ pub fn command(name: &str, children: &[Term]) -> Option<Term> {
         "ChebyshevU" => chebyshev_u(children),
         "HermiteH" => hermite_h(children),
         "LaguerreL" => laguerre_l(children),
+        "JacobiP" => jacobi_p(children),
         _ => None,
     }
 }
@@ -158,6 +159,80 @@ fn laguerre_l_coeffs(degree: u32) -> Option<Vec<Rat>> {
     Some(l1)
 }
 
+fn jacobi_p(children: &[Term]) -> Option<Term> {
+    let [n, a, b, arg] = children else { return None };
+    let degree = nonnegative_integer(n)?;
+    let var = arg_var(arg);
+    let x = Term::Var(var.clone());
+    let coeffs = jacobi_p_coeffs(degree, a, b)?;
+    let poly = poly_term(&coeffs, &x);
+    Some(finish(poly, arg, &var))
+}
+
+fn jacobi_p_coeffs(degree: u32, a: &Term, b: &Term) -> Option<Vec<Rat>> {
+    if degree == 0 {
+        return Some(vec![Rat::from_int(1)]);
+    }
+    let a = rational_param(a)?;
+    let b = rational_param(b)?;
+    let one = Rat::from_int(1);
+    let two = Rat::from_int(2);
+    if degree == 1 {
+        return Some(vec![
+            a.sub(b)?.div(two)?,
+            a.add(b)?.add(two)?.div(two)?,
+        ]);
+    }
+    let mut p0 = vec![Rat::from_int(1)];
+    let mut p1 = vec![
+        a.sub(b)?.div(two)?,
+        a.add(b)?.add(two)?.div(two)?,
+    ];
+    for k in 2..=degree {
+        // DLMF 18.9.5:
+        // 2k(k+a+b)(2k+a+b-2) P_k =
+        //   (2k+a+b-1)[(2k+a+b)(2k+a+b-2)x + a^2-b^2] P_{k-1}
+        //   - 2(k+a-1)(k+b-1)(2k+a+b) P_{k-2}
+        let k = Rat::from_int(i128::from(k));
+        let two_k_ab = k.mul(two)?.add(a)?.add(b)?;
+        let two_k_ab_minus_1 = two_k_ab.sub(one)?;
+        let two_k_ab_minus_2 = two_k_ab.sub(two)?;
+        let x_scale = two_k_ab_minus_1
+            .mul(two_k_ab)?
+            .mul(two_k_ab_minus_2)?;
+        let const_scale = a.mul(a)?.sub(b.mul(b)?)?.mul(two_k_ab_minus_1)?;
+        let prev_scale = two
+            .mul(k.add(a)?.sub(one)?)?
+            .mul(k.add(b)?.sub(one)?)?
+            .mul(two_k_ab)?;
+        let denom = two
+            .mul(k)?
+            .mul(k.add(a)?.add(b)?)?
+            .mul(two_k_ab_minus_2)?;
+
+        let mut next = vec![Rat::from_int(0); p1.len() + 1];
+        for (p, c) in p1.iter().enumerate() {
+            next[p + 1] = next[p + 1].add(c.mul(x_scale)?)?;
+        }
+        add_scaled_in_place(&mut next, &p1, const_scale)?;
+        sub_scaled_in_place(&mut next, &p0, prev_scale)?;
+        next = next
+            .into_iter()
+            .map(|c| c.div(denom))
+            .collect::<Option<Vec<_>>>()?;
+        p0 = p1;
+        p1 = next;
+    }
+    Some(p1)
+}
+
+fn rational_param(term: &Term) -> Option<Rat> {
+    match collapse(term).ok().flatten()? {
+        Value::Exact(v) => Some(v),
+        _ => None,
+    }
+}
+
 fn nonnegative_integer(term: &Term) -> Option<u32> {
     match collapse(term).ok().flatten()? {
         Value::Exact(v) if v.den == 1 && v.num >= 0 => {
@@ -223,6 +298,16 @@ fn sub_in_place(target: &mut Vec<Rat>, sub: &[Rat]) -> Option<()> {
     }
     for (t, s) in target.iter_mut().zip(sub.iter()) {
         *t = t.sub(*s)?;
+    }
+    Some(())
+}
+
+fn add_scaled_in_place(target: &mut Vec<Rat>, src: &[Rat], scale: Rat) -> Option<()> {
+    if target.len() < src.len() {
+        target.resize(src.len(), Rat::from_int(0));
+    }
+    for (t, s) in target.iter_mut().zip(src.iter()) {
+        *t = t.add(s.mul(scale)?)?;
     }
     Some(())
 }
