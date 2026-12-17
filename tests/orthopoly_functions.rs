@@ -37,3 +37,11 @@ fn hermite_h_symbolic() {
     assert_eq!(symbolic("HermiteH(2, x)"), "4*x^2-2");
     assert_eq!(symbolic("HermiteH(3, x)"), "8*x^3-12*x");
 }
+
+#[test]
+fn laguerre_l_symbolic() {
+    assert_eq!(symbolic("LaguerreL(0, x)"), "1");
+    assert_eq!(symbolic("LaguerreL(1, x)"), "-x+1");
+    assert_eq!(symbolic("LaguerreL(2, x)"), "x^2/2-2*x+1");
+    assert_eq!(symbolic("LaguerreL(3, x)"), "-x^3/6+3/2*x^2-3*x+1");
+}

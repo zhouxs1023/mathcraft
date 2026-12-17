@@ -17,6 +17,7 @@ pub fn command(name: &str, children: &[Term]) -> Option<Term> {
         "ChebyshevT" => chebyshev_t(children),
         "ChebyshevU" => chebyshev_u(children),
         "HermiteH" => hermite_h(children),
+        "LaguerreL" => laguerre_l(children),
         _ => None,
     }
 }
@@ -113,6 +114,48 @@ fn hermite_h_coeffs(degree: u32) -> Option<Vec<Rat>> {
         h1 = next;
     }
     Some(h1)
+}
+
+fn laguerre_l(children: &[Term]) -> Option<Term> {
+    let [n, arg] = children else { return None };
+    let degree = nonnegative_integer(n)?;
+    let var = arg_var(arg);
+    let x = Term::Var(var.clone());
+    let poly = poly_term(&laguerre_l_coeffs(degree)?, &x);
+    Some(finish(poly, arg, &var))
+}
+
+fn laguerre_l_coeffs(degree: u32) -> Option<Vec<Rat>> {
+    if degree == 0 {
+        return Some(vec![Rat::from_int(1)]);
+    }
+    if degree == 1 {
+        // 1 - x
+        return Some(vec![Rat::from_int(1), Rat::from_int(-1)]);
+    }
+    let mut l0 = vec![Rat::from_int(1)];
+    let mut l1 = vec![Rat::from_int(1), Rat::from_int(-1)];
+    for k in 2..=degree {
+        // L_k = ((2k-1-x)*L_{k-1} - (k-1)*L_{k-2}) / k
+        let mut next = vec![Rat::from_int(0); l1.len() + 1];
+        let a = Rat::from_int(2 * i128::from(k) - 1);
+        // (2k-1) * L_{k-1}
+        for (p, c) in l1.iter().enumerate() {
+            next[p] = next[p].add(c.mul(a)?)?;
+        }
+        // -x * L_{k-1}
+        for (p, c) in l1.iter().enumerate() {
+            next[p + 1] = next[p + 1].sub(*c)?;
+        }
+        // - (k-1) * L_{k-2}
+        let scale = Rat::from_int(i128::from(k - 1));
+        sub_scaled_in_place(&mut next, &l0, scale)?;
+        let inv_k = Rat::new(1, i128::from(k))?;
+        next = next.into_iter().map(|c| c.mul(inv_k)).collect::<Option<Vec<_>>>()?;
+        l0 = l1;
+        l1 = next;
+    }
+    Some(l1)
 }
 
 fn nonnegative_integer(term: &Term) -> Option<u32> {
