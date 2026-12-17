@@ -10,7 +10,7 @@ use crate::symbolic::pipeline::Term;
 use crate::symbolic::value::{Rat, Value};
 
 /// Commands owned by this package.
-pub const COMMANDS: &[&str] = &["Graph", "Digraph"];
+pub const COMMANDS: &[&str] = &["Graph", "Digraph", "AdjacencyMatrix", "IncidenceMatrix"];
 
 /// An unweighted graph with indexed vertices and edge pairs.
 #[derive(Clone, Debug)]
@@ -26,6 +26,8 @@ pub fn command(name: &str, children: &[Term]) -> Option<Term> {
     match name {
         "Graph" => Some(graph_term(&parse_graph_args(children, false)?)),
         "Digraph" => Some(graph_term(&parse_graph_args(children, true)?)),
+        "AdjacencyMatrix" => adjacency_matrix(children),
+        "IncidenceMatrix" => incidence_matrix(children),
         _ => None,
     }
 }
@@ -47,7 +49,6 @@ fn graph_term(graph: &GraphData) -> Term {
 }
 
 /// Read the graph object from a command argument.
-#[allow(dead_code)]
 fn parse_graph(term: &Term) -> Option<GraphData> {
     match term {
         Term::Call(name, args) if name == "Graph" => parse_graph_args(args, false),
@@ -126,7 +127,49 @@ fn bool_term(value: bool) -> Term {
     Term::Var(if value { "true" } else { "false" }.to_owned())
 }
 
-#[allow(dead_code)]
-fn int_term(value: usize) -> Term {
-    Term::Num(Value::Exact(Rat::from_int(value as i128)))
+fn int_term(value: i128) -> Term {
+    Term::Num(Value::Exact(Rat::from_int(value)))
+}
+
+fn matrix_term(rows: &[Vec<i128>]) -> Term {
+    let rows = rows
+        .iter()
+        .map(|row| {
+            Term::Call(
+                "Vector".to_owned(),
+                row.iter().map(|&v| int_term(v)).collect(),
+            )
+        })
+        .collect();
+    Term::Call("Matrix".to_owned(), rows)
+}
+
+fn adjacency_matrix(children: &[Term]) -> Option<Term> {
+    let [graph] = children else { return None };
+    let graph = parse_graph(graph)?;
+    let n = graph.vertices.len();
+    let mut entries = vec![vec![0_i128; n]; n];
+    for &(u, v) in &graph.edges {
+        entries[u][v] += 1;
+        if !graph.directed && u != v {
+            entries[v][u] += 1;
+        }
+    }
+    Some(matrix_term(&entries))
+}
+
+fn incidence_matrix(children: &[Term]) -> Option<Term> {
+    let [graph] = children else { return None };
+    let graph = parse_graph(graph)?;
+    let mut entries = vec![vec![0_i128; graph.edges.len()]; graph.vertices.len()];
+    for (column, &(u, v)) in graph.edges.iter().enumerate() {
+        if graph.directed {
+            entries[u][column] = -1;
+            entries[v][column] = 1;
+        } else {
+            entries[u][column] = 1;
+            entries[v][column] = 1;
+        }
+    }
+    Some(matrix_term(&entries))
 }

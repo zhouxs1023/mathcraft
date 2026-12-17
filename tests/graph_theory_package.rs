@@ -50,3 +50,20 @@ fn graph_package_dispatch_and_unsupported_forms() {
     assert!(symbolic("Graph([a, b], [[a, b, c]])").starts_with("Graph("));
     assert!(symbolic("Graph(unknown)").starts_with("Graph("));
 }
+
+#[test]
+fn graph_matrices() {
+    assert_eq!(
+        symbolic("AdjacencyMatrix(Graph([a, b, c], [[a, b], [b, c]]))"),
+        "Matrix(Vector(0, 1, 0), Vector(1, 0, 1), Vector(0, 1, 0))"
+    );
+    assert_eq!(
+        symbolic("IncidenceMatrix(Graph([a, b, c], [[a, b], [b, c]]))"),
+        "Matrix(Vector(1, 0), Vector(1, 1), Vector(0, 1))"
+    );
+    assert_eq!(
+        symbolic("IncidenceMatrix(Digraph([a, b], [[a, b]]))"),
+        "Matrix(Vector(-1), Vector(1))"
+    );
+    assert!(symbolic("AdjacencyMatrix(a)").starts_with("AdjacencyMatrix("));
+}
