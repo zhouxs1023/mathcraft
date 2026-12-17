@@ -22,6 +22,7 @@ pub const COMMANDS: &[&str] = &[
     "IsConnected",
     "ConnectedComponents",
     "CliqueNumber",
+    "ChromaticNumber",
 ];
 
 /// An unweighted graph with indexed vertices and edge pairs.
@@ -45,6 +46,7 @@ pub fn command(name: &str, children: &[Term]) -> Option<Term> {
         "IsConnected" => is_connected(children),
         "ConnectedComponents" => connected_components(children),
         "CliqueNumber" => clique_number(children),
+        "ChromaticNumber" => chromatic_number(children),
         _ => None,
     }
 }
@@ -238,6 +240,71 @@ fn is_clique(mask: u64, adjacency: &[u64]) -> bool {
     true
 }
 
+fn max_clique_size(adjacency: &[u64]) -> usize {
+    let n = adjacency.len();
+    let mut best = 0;
+    for mask in 1_u64..(1_u64 << n) {
+        if mask.count_ones() as usize > best && is_clique(mask, adjacency) {
+            best = mask.count_ones() as usize;
+        }
+    }
+    best
+}
+
+fn colored_neighbor_mask(vertex: usize, adjacency: &[u64], colors: &[usize]) -> u32 {
+    let mut mask = 0_u32;
+    let mut neighbors = adjacency[vertex];
+    while neighbors != 0 {
+        let bit = neighbors & neighbors.wrapping_neg();
+        let neighbor = bit.trailing_zeros() as usize;
+        let color = colors[neighbor];
+        if color != usize::MAX {
+            mask |= 1_u32 << color;
+        }
+        neighbors ^= bit;
+    }
+    mask
+}
+
+fn colorable(adjacency: &[u64], color_count: usize) -> bool {
+    fn search(adjacency: &[u64], color_count: usize, colors: &mut [usize], colored: usize) -> bool {
+        if colored == colors.len() {
+            return true;
+        }
+        let mut best_vertex = usize::MAX;
+        let mut best_score = (0_usize, 0_usize);
+        for (vertex, &color) in colors.iter().enumerate() {
+            if color != usize::MAX {
+                continue;
+            }
+            let score = (
+                colored_neighbor_mask(vertex, adjacency, colors).count_ones() as usize,
+                adjacency[vertex].count_ones() as usize,
+            );
+            if best_vertex == usize::MAX || score > best_score {
+                best_vertex = vertex;
+                best_score = score;
+            }
+        }
+        let used = colored_neighbor_mask(best_vertex, adjacency, colors);
+        // Color permutations are equivalent, so only introduce the next new color.
+        let limit = color_count.min(used.count_ones() as usize + 1);
+        for color in 0..limit {
+            if used & (1_u32 << color) == 0 {
+                colors[best_vertex] = color;
+                if search(adjacency, color_count, colors, colored + 1) {
+                    return true;
+                }
+                colors[best_vertex] = usize::MAX;
+            }
+        }
+        false
+    }
+
+    let mut colors = vec![usize::MAX; adjacency.len()];
+    search(adjacency, color_count, &mut colors, 0)
+}
+
 fn bool_term(value: bool) -> Term {
     Term::Var(if value { "true" } else { "false" }.to_owned())
 }
@@ -376,11 +443,22 @@ fn clique_number(children: &[Term]) -> Option<Term> {
         return None;
     }
     let adjacency = underlying_adjacency_masks(&graph);
-    let mut best = 0;
-    for mask in 1_u64..(1_u64 << n) {
-        if mask.count_ones() as usize > best && is_clique(mask, &adjacency) {
-            best = mask.count_ones() as usize;
+    Some(int_term(max_clique_size(&adjacency) as i128))
+}
+
+fn chromatic_number(children: &[Term]) -> Option<Term> {
+    let [graph_term] = children else { return None };
+    let graph = parse_graph(graph_term)?;
+    // Maple's ChromaticNumber is defined for undirected unweighted graphs.
+    if graph.directed || graph.vertices.len() > MAX_CLIQUE_VERTICES {
+        return None;
+    }
+    let adjacency = underlying_adjacency_masks(&graph);
+    let lower_bound = max_clique_size(&adjacency);
+    for color_count in lower_bound..=graph.vertices.len() {
+        if colorable(&adjacency, color_count) {
+            return Some(int_term(color_count as i128));
         }
     }
-    Some(int_term(best as i128))
+    None
 }

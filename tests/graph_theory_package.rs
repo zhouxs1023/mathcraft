@@ -148,3 +148,22 @@ fn graph_clique_number() {
     );
     assert!(symbolic("CliqueNumber(Graph([a, b]), a)").starts_with("CliqueNumber("));
 }
+
+#[test]
+fn graph_chromatic_number() {
+    assert_eq!(
+        symbolic("ChromaticNumber(Graph([a, b, c], [[a, b], [b, c], [a, c]]))"),
+        "3"
+    );
+    assert_eq!(
+        symbolic("ChromaticNumber(Graph([a, b, c], [[a, b], [b, c]]))"),
+        "2"
+    );
+    assert_eq!(symbolic("ChromaticNumber(Graph([a, b], []))"), "1");
+    assert_eq!(
+        symbolic("GraphTheory[ChromaticNumber](Graph([a, b, c, d], [[a, b], [c, d]]))"),
+        "2"
+    );
+    assert!(symbolic("ChromaticNumber(Digraph([a, b], [[a, b]]))").starts_with("ChromaticNumber("));
+    assert!(symbolic("ChromaticNumber(Graph([a, b]), col)").starts_with("ChromaticNumber("));
+}
