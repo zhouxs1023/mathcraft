@@ -21,3 +21,11 @@ fn chebyshev_t_symbolic() {
     assert_eq!(symbolic("ChebyshevT(2, x)"), "2*x^2-1");
     assert_eq!(symbolic("ChebyshevT(3, x)"), "4*x^3-3*x");
 }
+
+#[test]
+fn chebyshev_u_symbolic() {
+    assert_eq!(symbolic("ChebyshevU(0, x)"), "1");
+    assert_eq!(symbolic("ChebyshevU(1, x)"), "2*x");
+    assert_eq!(symbolic("ChebyshevU(2, x)"), "4*x^2-1");
+    assert_eq!(symbolic("ChebyshevU(3, x)"), "8*x^3-4*x");
+}

@@ -15,6 +15,7 @@ const MAX_DEGREE: u32 = 512;
 pub fn command(name: &str, children: &[Term]) -> Option<Term> {
     match name {
         "ChebyshevT" => chebyshev_t(children),
+        "ChebyshevU" => chebyshev_u(children),
         _ => None,
     }
 }
@@ -48,6 +49,37 @@ fn chebyshev_t_coeffs(degree: u32) -> Option<Vec<Rat>> {
         t1 = next;
     }
     Some(t1)
+}
+
+fn chebyshev_u(children: &[Term]) -> Option<Term> {
+    let [n, arg] = children else { return None };
+    let degree = nonnegative_integer(n)?;
+    let var = arg_var(arg);
+    let x = Term::Var(var.clone());
+    let poly = poly_term(&chebyshev_u_coeffs(degree)?, &x);
+    Some(finish(poly, arg, &var))
+}
+
+fn chebyshev_u_coeffs(degree: u32) -> Option<Vec<Rat>> {
+    if degree == 0 {
+        return Some(vec![Rat::from_int(1)]);
+    }
+    if degree == 1 {
+        return Some(vec![Rat::from_int(0), Rat::from_int(2)]);
+    }
+    let mut u0 = vec![Rat::from_int(1)];
+    let mut u1 = vec![Rat::from_int(0), Rat::from_int(2)];
+    for _ in 2..=degree {
+        // U_n = 2*x*U_{n-1} - U_{n-2}
+        let mut next = vec![Rat::from_int(0); u1.len() + 1];
+        for (p, c) in u1.iter().enumerate() {
+            next[p + 1] = next[p + 1].add(c.mul(Rat::from_int(2))?)?;
+        }
+        sub_in_place(&mut next, &u0)?;
+        u0 = u1;
+        u1 = next;
+    }
+    Some(u1)
 }
 
 fn nonnegative_integer(term: &Term) -> Option<u32> {
