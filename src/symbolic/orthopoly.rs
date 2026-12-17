@@ -19,6 +19,7 @@ pub fn command(name: &str, children: &[Term]) -> Option<Term> {
         "HermiteH" => hermite_h(children),
         "LaguerreL" => laguerre_l(children),
         "JacobiP" => jacobi_p(children),
+        "GegenbauerC" => gegenbauer_c(children),
         _ => None,
     }
 }
@@ -224,6 +225,49 @@ fn jacobi_p_coeffs(degree: u32, a: &Term, b: &Term) -> Option<Vec<Rat>> {
         p1 = next;
     }
     Some(p1)
+}
+
+fn gegenbauer_c(children: &[Term]) -> Option<Term> {
+    let [n, lambda, arg] = children else { return None };
+    let degree = nonnegative_integer(n)?;
+    let var = arg_var(arg);
+    let x = Term::Var(var.clone());
+    let coeffs = gegenbauer_c_coeffs(degree, lambda)?;
+    let poly = poly_term(&coeffs, &x);
+    Some(finish(poly, arg, &var))
+}
+
+fn gegenbauer_c_coeffs(degree: u32, lambda: &Term) -> Option<Vec<Rat>> {
+    if degree == 0 {
+        return Some(vec![Rat::from_int(1)]);
+    }
+    let lambda = rational_param(lambda)?;
+    if degree == 1 {
+        return Some(vec![Rat::from_int(0), Rat::from_int(2).mul(lambda)?]);
+    }
+    let mut c0 = vec![Rat::from_int(1)];
+    let mut c1 = vec![Rat::from_int(0), Rat::from_int(2).mul(lambda)?];
+    for k in 2..=degree {
+        // n C_n = 2(n+lambda-1) x C_{n-1} - (n+2lambda-2) C_{n-2}
+        let k_rat = Rat::from_int(i128::from(k));
+        let x_scale = Rat::from_int(2).mul(k_rat.add(lambda)?.sub(Rat::from_int(1))?)?;
+        let prev_scale = k_rat
+            .add(Rat::from_int(2).mul(lambda)?)?
+            .sub(Rat::from_int(2))?;
+        let inv_k = Rat::new(1, i128::from(k))?;
+        let mut next = vec![Rat::from_int(0); c1.len() + 1];
+        for (p, c) in c1.iter().enumerate() {
+            next[p + 1] = next[p + 1].add(c.mul(x_scale)?)?;
+        }
+        sub_scaled_in_place(&mut next, &c0, prev_scale)?;
+        next = next
+            .into_iter()
+            .map(|c| c.mul(inv_k))
+            .collect::<Option<Vec<_>>>()?;
+        c0 = c1;
+        c1 = next;
+    }
+    Some(c1)
 }
 
 fn rational_param(term: &Term) -> Option<Rat> {

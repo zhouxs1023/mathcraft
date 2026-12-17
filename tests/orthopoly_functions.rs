@@ -55,3 +55,13 @@ fn jacobi_p_symbolic() {
     assert!(symbolic("JacobiP(1/2, 0, 0, x)").starts_with("JacobiP("));
     assert!(symbolic("JacobiP(2, a, 0, x)").starts_with("JacobiP("));
 }
+
+#[test]
+fn gegenbauer_c_symbolic() {
+    assert_eq!(symbolic("GegenbauerC(0, lambda, x)"), "1");
+    assert_eq!(symbolic("GegenbauerC(1, 1, x)"), "2*x");
+    assert_eq!(symbolic("GegenbauerC(2, 1, x)"), "4*x^2-1");
+    assert_eq!(symbolic("GegenbauerC(2, 1/2, x)"), "3/2*x^2-1/2");
+    assert!(symbolic("GegenbauerC(1/2, 1, x)").starts_with("GegenbauerC("));
+    assert!(symbolic("GegenbauerC(2, lambda, x)").starts_with("GegenbauerC("));
+}
