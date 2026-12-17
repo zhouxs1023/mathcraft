@@ -8,6 +8,7 @@
 pub mod algcurves;
 pub mod detools;
 pub mod differential_geometry;
+pub mod graph_theory;
 pub mod integration_tools;
 pub mod inttrans;
 pub mod linear_algebra;
@@ -487,6 +488,11 @@ pub(crate) const PACKAGES: &[Package] = &[
         name: "orthopoly",
         commands: orthopoly::COMMANDS,
         eval: orthopoly::command,
+    },
+    Package {
+        name: "GraphTheory",
+        commands: graph_theory::COMMANDS,
+        eval: graph_theory::command,
     },
 ];
 

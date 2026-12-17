@@ -1,0 +1,52 @@
+//! Verifies the conservative `GraphTheory` package surface.
+
+use mathcraft::symbolic::builtins::constant_name;
+use mathcraft::symbolic::pipeline::{Term, evaluate};
+use mathcraft::symbolic::render::render;
+
+fn symbolic(expr: &str) -> String {
+    let resolve = |name: &str| {
+        constant_name(name)
+            .map(Term::Const)
+            .unwrap_or_else(|| Term::Var(name.to_owned()))
+    };
+    let term = evaluate(expr, resolve).expect("parses: {expr}");
+    render(&term, 10)
+}
+
+#[test]
+fn graph_constructors_build_graph_objects() {
+    assert_eq!(
+        symbolic("Graph([a, b, c], [[a, b], [b, c]])"),
+        "Graph([a, b, c], [[a, b], [b, c]])"
+    );
+    assert_eq!(
+        symbolic("Digraph([a, b], [[a, b]])"),
+        "Digraph([a, b], [[a, b]])"
+    );
+    assert_eq!(
+        symbolic("Graph(3, [[1, 2]])"),
+        "Graph([1, 2, 3], [[1, 2]])"
+    );
+}
+
+#[test]
+fn graph_constructors_infer_vertices_and_normalize_edges() {
+    assert_eq!(
+        symbolic("Graph([[b, a], [c, b]])"),
+        "Graph([b, a, c], [[b, a], [b, c]])"
+    );
+}
+
+#[test]
+fn graph_package_dispatch_and_unsupported_forms() {
+    assert_eq!(
+        symbolic("GraphTheory[Graph]([a, b], [[a, b]])"),
+        "Graph([a, b], [[a, b]])"
+    );
+    let exports = symbolic("with(GraphTheory)");
+    assert!(exports.contains("Graph"), "{exports}");
+    assert!(exports.contains("Digraph"), "{exports}");
+    assert!(symbolic("Graph([a, b], [[a, b, c]])").starts_with("Graph("));
+    assert!(symbolic("Graph(unknown)").starts_with("Graph("));
+}
