@@ -161,6 +161,9 @@ pub fn command(name: &str, children: &[Term]) -> Option<Term> {
             .map(|t| crate::symbolic::identity::simplify(&t))
             .map(keep),
         "LegendreP" | "LegendreQ" => crate::symbolic::legendre::command(name, children),
+        "ChebyshevT" | "ChebyshevU" | "HermiteH" | "LaguerreL" | "JacobiP" | "GegenbauerC" => {
+            crate::symbolic::orthopoly::command(name, children)
+        }
         "with" => with_command(children),
         "irem" => integer_division_command("irem", children),
         "iquo" => integer_division_command("iquo", children),

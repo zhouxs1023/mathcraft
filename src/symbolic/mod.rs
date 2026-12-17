@@ -58,6 +58,7 @@ pub mod numapprox;
 pub mod numerical;
 pub mod odetools;
 pub mod optimization;
+pub mod orthopoly;
 pub mod pipeline;
 pub mod poly;
 pub mod groebner;
