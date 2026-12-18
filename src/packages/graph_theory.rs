@@ -32,6 +32,8 @@ pub const COMMANDS: &[&str] = &[
     "DrawGraph",
     "IsTree",
     "DegreeSequence",
+    "VertexNeighbors",
+    "Neighbors",
 ];
 
 /// An unweighted graph with indexed vertices and edge pairs.
@@ -62,6 +64,7 @@ pub fn command(name: &str, children: &[Term]) -> Option<Term> {
         "DrawGraph" => draw_graph(children),
         "IsTree" => is_tree(children),
         "DegreeSequence" => degree_sequence(children),
+        "VertexNeighbors" | "Neighbors" => vertex_neighbors(children),
         _ => None,
     }
 }
@@ -681,6 +684,37 @@ fn hamiltonian_path(children: &[Term]) -> Option<Term> {
         }
     }
     None
+}
+
+fn vertex_neighbors(children: &[Term]) -> Option<Term> {
+    match children {
+        [graph_term] => {
+            let graph = parse_graph(graph_term)?;
+            let neighbors = graph
+                .vertices
+                .iter()
+                .enumerate()
+                .map(|(index, _)| {
+                    let items = underlying_neighbors(&graph, index)
+                        .into_iter()
+                        .map(|neighbor| graph.vertices[neighbor].clone())
+                        .collect();
+                    list_term(items)
+                })
+                .collect();
+            Some(list_term(neighbors))
+        }
+        [graph_term, vertex] => {
+            let graph = parse_graph(graph_term)?;
+            let index = vertex_index_existing(&graph.vertices, vertex)?;
+            let items = underlying_neighbors(&graph, index)
+                .into_iter()
+                .map(|neighbor| graph.vertices[neighbor].clone())
+                .collect();
+            Some(list_term(items))
+        }
+        _ => None,
+    }
 }
 
 fn degree_sequence(children: &[Term]) -> Option<Term> {

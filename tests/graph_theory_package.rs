@@ -261,6 +261,18 @@ fn graph_degree_sequence() {
 }
 
 #[test]
+fn graph_vertex_neighbors() {
+    assert_eq!(symbolic("VertexNeighbors(Graph([a, b, c], [[a, b], [b, c]]), b)"), "[a, c]");
+    assert_eq!(symbolic("Neighbors(Graph([a, b, c], [[a, b], [b, c]]))"), "[[b], [a, c], [b]]");
+    assert_eq!(symbolic("VertexNeighbors(Digraph([a, b, c], [[a, b], [b, c]]), b)"), "[a, c]");
+    assert!(symbolic("VertexNeighbors(Graph([a, b], [[a, b]]), missing)").starts_with("VertexNeighbors("));
+    assert!(symbolic("VertexNeighbors(Graph([a, b], [[a, b]]), a, b)").starts_with("VertexNeighbors("));
+    let exports = symbolic("with(GraphTheory)");
+    assert!(exports.contains("VertexNeighbors"), "{exports}");
+    assert!(exports.contains("Neighbors"), "{exports}");
+}
+
+#[test]
 fn graph_draw_graph() {
     assert_eq!(
         symbolic("DrawGraph(Graph([a, b], [[a, b]]))"),
