@@ -29,6 +29,7 @@ pub const COMMANDS: &[&str] = &[
     "FindEulerianCycle",
     "HamiltonianPath",
     "FindHamiltonianPath",
+    "DrawGraph",
 ];
 
 /// An unweighted graph with indexed vertices and edge pairs.
@@ -56,6 +57,7 @@ pub fn command(name: &str, children: &[Term]) -> Option<Term> {
         "MaxMatching" | "MaximumMatching" => max_matching(children),
         "EulerianCycle" | "FindEulerianCycle" => eulerian_cycle(children),
         "HamiltonianPath" | "FindHamiltonianPath" => hamiltonian_path(children),
+        "DrawGraph" => draw_graph(children),
         _ => None,
     }
 }
@@ -664,11 +666,9 @@ fn hamiltonian_path(children: &[Term]) -> Option<Term> {
         false
     }
 
-    let all = (1_u64 << n) - 1;
     for start in 0..n {
         let mut path = vec![start];
         if search(&adjacency, 1_u64 << start, start, &mut path) && path.len() == n {
-            let _ = all;
             return Some(list_term(
                 path.into_iter()
                     .map(|index| graph.vertices[index].clone())
@@ -677,4 +677,13 @@ fn hamiltonian_path(children: &[Term]) -> Option<Term> {
         }
     }
     None
+}
+
+fn draw_graph(children: &[Term]) -> Option<Term> {
+    let [graph_term] = children else { return None };
+    let _graph = parse_graph(graph_term)?;
+    Some(Term::Call(
+        "PLOT".to_owned(),
+        vec![Term::Call("DrawGraph".to_owned(), vec![graph_term.clone()])],
+    ))
 }

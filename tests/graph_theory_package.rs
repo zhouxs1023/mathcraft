@@ -237,3 +237,19 @@ fn graph_hamiltonian_path() {
     assert!(exports.contains("HamiltonianPath"), "{exports}");
     assert!(exports.contains("FindHamiltonianPath"), "{exports}");
 }
+
+#[test]
+fn graph_draw_graph() {
+    assert_eq!(
+        symbolic("DrawGraph(Graph([a, b], [[a, b]]))"),
+        "PLOT(DrawGraph(Graph([a, b], [[a, b]])))"
+    );
+    assert_eq!(
+        symbolic("GraphTheory[DrawGraph](Digraph([a, b], [[a, b]]))"),
+        "PLOT(DrawGraph(Digraph([a, b], [[a, b]])))"
+    );
+    assert!(symbolic("DrawGraph(Graph([a, b], [[a, b]]), style=spring)").starts_with("DrawGraph("));
+    assert!(symbolic("DrawGraph([Graph([a], [])])").starts_with("DrawGraph("));
+    let exports = symbolic("with(GraphTheory)");
+    assert!(exports.contains("DrawGraph"), "{exports}");
+}
