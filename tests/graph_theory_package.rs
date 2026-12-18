@@ -251,6 +251,16 @@ fn graph_is_tree() {
 }
 
 #[test]
+fn graph_degree_sequence() {
+    assert_eq!(symbolic("DegreeSequence(Graph([a, b, c], [[a, b], [b, c]]))"), "[1, 2, 1]");
+    assert_eq!(symbolic("GraphTheory[DegreeSequence](Digraph([a, b, c], [[a, b], [b, c], [c, a]]))"), "[2, 2, 2]");
+    assert_eq!(symbolic("DegreeSequence(Graph([a, b], [[a, a]]))"), "[2, 0]");
+    assert!(symbolic("DegreeSequence(Graph([a, b]), a)").starts_with("DegreeSequence("));
+    let exports = symbolic("with(GraphTheory)");
+    assert!(exports.contains("DegreeSequence"), "{exports}");
+}
+
+#[test]
 fn graph_draw_graph() {
     assert_eq!(
         symbolic("DrawGraph(Graph([a, b], [[a, b]]))"),

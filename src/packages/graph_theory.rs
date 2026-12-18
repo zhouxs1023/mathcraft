@@ -31,6 +31,7 @@ pub const COMMANDS: &[&str] = &[
     "FindHamiltonianPath",
     "DrawGraph",
     "IsTree",
+    "DegreeSequence",
 ];
 
 /// An unweighted graph with indexed vertices and edge pairs.
@@ -60,6 +61,7 @@ pub fn command(name: &str, children: &[Term]) -> Option<Term> {
         "HamiltonianPath" | "FindHamiltonianPath" => hamiltonian_path(children),
         "DrawGraph" => draw_graph(children),
         "IsTree" => is_tree(children),
+        "DegreeSequence" => degree_sequence(children),
         _ => None,
     }
 }
@@ -679,6 +681,21 @@ fn hamiltonian_path(children: &[Term]) -> Option<Term> {
         }
     }
     None
+}
+
+fn degree_sequence(children: &[Term]) -> Option<Term> {
+    let [graph_term] = children else { return None };
+    let graph = parse_graph(graph_term)?;
+    let mut degrees = vec![0_i128; graph.vertices.len()];
+    for &(u, v) in &graph.edges {
+        if u == v {
+            degrees[u] += 2;
+        } else {
+            degrees[u] += 1;
+            degrees[v] += 1;
+        }
+    }
+    Some(list_term(degrees.into_iter().map(int_term).collect()))
 }
 
 fn is_tree(children: &[Term]) -> Option<Term> {
