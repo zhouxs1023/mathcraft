@@ -30,6 +30,7 @@ pub const COMMANDS: &[&str] = &[
     "HamiltonianPath",
     "FindHamiltonianPath",
     "DrawGraph",
+    "IsTree",
 ];
 
 /// An unweighted graph with indexed vertices and edge pairs.
@@ -58,6 +59,7 @@ pub fn command(name: &str, children: &[Term]) -> Option<Term> {
         "EulerianCycle" | "FindEulerianCycle" => eulerian_cycle(children),
         "HamiltonianPath" | "FindHamiltonianPath" => hamiltonian_path(children),
         "DrawGraph" => draw_graph(children),
+        "IsTree" => is_tree(children),
         _ => None,
     }
 }
@@ -677,6 +679,20 @@ fn hamiltonian_path(children: &[Term]) -> Option<Term> {
         }
     }
     None
+}
+
+fn is_tree(children: &[Term]) -> Option<Term> {
+    let [graph_term] = children else { return None };
+    let graph = parse_graph(graph_term)?;
+    if graph.directed {
+        return None;
+    }
+    if graph.vertices.is_empty() {
+        return Some(bool_term(false));
+    }
+    let n = graph.vertices.len();
+    let is_connected = connected_components_indices(&graph).len() == 1;
+    Some(bool_term(is_connected && graph.edges.len() == n - 1))
 }
 
 fn draw_graph(children: &[Term]) -> Option<Term> {

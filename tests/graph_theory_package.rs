@@ -239,6 +239,18 @@ fn graph_hamiltonian_path() {
 }
 
 #[test]
+fn graph_is_tree() {
+    assert_eq!(symbolic("IsTree(Graph([a, b, c], [[a, b], [b, c]]))"), "true");
+    assert_eq!(symbolic("IsTree(Graph([a, b, c], [[a, b], [a, c], [b, c]]))"), "false");
+    assert_eq!(symbolic("IsTree(Graph([a, b, c], [[a, b]]))"), "false");
+    assert_eq!(symbolic("GraphTheory[IsTree](Graph([a, b], [[a, b]]))"), "true");
+    assert!(symbolic("IsTree(Digraph([a, b], [[a, b]]))").starts_with("IsTree("));
+    assert!(symbolic("IsTree(Graph([a, b]), a)").starts_with("IsTree("));
+    let exports = symbolic("with(GraphTheory)");
+    assert!(exports.contains("IsTree"), "{exports}");
+}
+
+#[test]
 fn graph_draw_graph() {
     assert_eq!(
         symbolic("DrawGraph(Graph([a, b], [[a, b]]))"),
