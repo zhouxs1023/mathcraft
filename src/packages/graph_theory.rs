@@ -27,6 +27,8 @@ pub const COMMANDS: &[&str] = &[
     "MaximumMatching",
     "EulerianCycle",
     "FindEulerianCycle",
+    "HamiltonianPath",
+    "FindHamiltonianPath",
 ];
 
 /// An unweighted graph with indexed vertices and edge pairs.
@@ -53,6 +55,7 @@ pub fn command(name: &str, children: &[Term]) -> Option<Term> {
         "ChromaticNumber" => chromatic_number(children),
         "MaxMatching" | "MaximumMatching" => max_matching(children),
         "EulerianCycle" | "FindEulerianCycle" => eulerian_cycle(children),
+        "HamiltonianPath" | "FindHamiltonianPath" => hamiltonian_path(children),
         _ => None,
     }
 }
@@ -620,4 +623,58 @@ fn eulerian_cycle(children: &[Term]) -> Option<Term> {
             .map(|index| graph.vertices[index].clone())
             .collect(),
     ))
+}
+
+fn hamiltonian_path(children: &[Term]) -> Option<Term> {
+    let [graph_term] = children else { return None };
+    let graph = parse_graph(graph_term)?;
+    let n = graph.vertices.len();
+    if n > MAX_CLIQUE_VERTICES {
+        return None;
+    }
+    if n == 0 {
+        return Some(list_term(Vec::new()));
+    }
+
+    let adjacency = if graph.directed {
+        let mut masks = vec![0_u64; n];
+        for &(u, v) in &graph.edges {
+            masks[u] |= 1_u64 << v;
+        }
+        masks
+    } else {
+        underlying_adjacency_masks(&graph)
+    };
+
+    fn search(adjacency: &[u64], used: u64, vertex: usize, path: &mut Vec<usize>) -> bool {
+        if path.len() == adjacency.len() {
+            return true;
+        }
+        let mut neighbors = adjacency[vertex] & !used;
+        while neighbors != 0 {
+            let bit = neighbors & neighbors.wrapping_neg();
+            let next = bit.trailing_zeros() as usize;
+            path.push(next);
+            if search(adjacency, used | bit, next, path) {
+                return true;
+            }
+            path.pop();
+            neighbors ^= bit;
+        }
+        false
+    }
+
+    let all = (1_u64 << n) - 1;
+    for start in 0..n {
+        let mut path = vec![start];
+        if search(&adjacency, 1_u64 << start, start, &mut path) && path.len() == n {
+            let _ = all;
+            return Some(list_term(
+                path.into_iter()
+                    .map(|index| graph.vertices[index].clone())
+                    .collect(),
+            ));
+        }
+    }
+    None
 }

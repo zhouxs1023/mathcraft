@@ -216,3 +216,24 @@ fn graph_eulerian_cycle() {
     assert!(exports.contains("EulerianCycle"), "{exports}");
     assert!(exports.contains("FindEulerianCycle"), "{exports}");
 }
+
+#[test]
+fn graph_hamiltonian_path() {
+    assert_eq!(
+        symbolic("HamiltonianPath(Graph([a, b, c], [[a, b], [b, c]]))"),
+        "[a, b, c]"
+    );
+    assert_eq!(
+        symbolic("GraphTheory[FindHamiltonianPath](Digraph([a, b, c], [[a, b], [b, c]]))"),
+        "[a, b, c]"
+    );
+    assert_eq!(
+        symbolic("HamiltonianPath(Graph([a, b, c], [[a, b], [b, c], [a, c]]))"),
+        "[a, b, c]"
+    );
+    assert!(symbolic("HamiltonianPath(Graph([a, b, c], [[a, b]]))").starts_with("HamiltonianPath("));
+    assert!(symbolic("HamiltonianPath(Graph([a, b, c], [[a, b]]), a)").starts_with("HamiltonianPath("));
+    let exports = symbolic("with(GraphTheory)");
+    assert!(exports.contains("HamiltonianPath"), "{exports}");
+    assert!(exports.contains("FindHamiltonianPath"), "{exports}");
+}
