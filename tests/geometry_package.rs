@@ -37,3 +37,11 @@ fn geometry_package_registers_unambiguous_exports() {
     }
     assert!(symbolic("Geometry[Unknown](A)").starts_with("Geometry("));
 }
+
+#[test]
+fn geometry_point_constructor() {
+    assert_eq!(symbolic("Geometry[point](A, [1, 2])"), "point(A, [1, 2])");
+    assert_eq!(symbolic("Geometry[point](B, x, y)"), "point(B, [x, y])");
+    assert!(symbolic("Geometry[point](A, [1, 2, 3])").starts_with("Geometry("));
+    assert!(symbolic("Geometry[point](1, [1, 2])").starts_with("Geometry("));
+}

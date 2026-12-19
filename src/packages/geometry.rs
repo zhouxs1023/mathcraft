@@ -41,10 +41,22 @@ pub const COMMANDS: &[&str] = &[
 /// Dispatch a `Geometry` command.
 #[must_use]
 pub fn command(name: &str, children: &[Term]) -> Option<Term> {
-    let _ = children;
     match name {
+        "point" => point(children),
         _ => None,
     }
+}
+
+fn point(children: &[Term]) -> Option<Term> {
+    let (name, coordinates): (Term, Vec<Term>) = match children {
+        [name, list] => (object_name(name)?, list_items(list)?.to_vec()),
+        [name, x, y] => (object_name(name)?, vec![x.clone(), y.clone()]),
+        _ => return None,
+    };
+    let [x, y] = coordinates.as_slice() else {
+        return None;
+    };
+    Some(point_term(name, x.clone(), y.clone()))
 }
 
 #[derive(Clone, Debug)]
