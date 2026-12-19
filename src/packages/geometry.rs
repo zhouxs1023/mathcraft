@@ -56,6 +56,7 @@ pub fn command(name: &str, children: &[Term]) -> Option<Term> {
         "incircle" => incircle(children),
         "centroid" => centroid(children),
         "orthocenter" => orthocenter(children),
+        "circumcenter" => circumcenter(children),
         _ => None,
     }
 }
@@ -261,6 +262,24 @@ fn squared_distance(a: &PointData, b: &PointData) -> Term {
         square(sub(a.x.clone(), b.x.clone())),
         square(sub(a.y.clone(), b.y.clone())),
     ])
+}
+
+fn circumcenter(children: &[Term]) -> Option<Term> {
+    let [name, object] = children else {
+        return None;
+    };
+    let name = object_name(name)?;
+    let vertices: [PointData; 3] = if let Some(triangle) = parse_triangle(object) {
+        triangle.vertices
+    } else {
+        let items = list_items(object)?;
+        let [a, b, c] = items else {
+            return None;
+        };
+        [parse_point(a)?, parse_point(b)?, parse_point(c)?]
+    };
+    let (x, y) = circumcenter_coordinates(&vertices)?;
+    Some(point_term(name, x, y))
 }
 
 fn orthocenter(children: &[Term]) -> Option<Term> {

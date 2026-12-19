@@ -252,3 +252,20 @@ fn geometry_orthocenter() {
     );
     assert!(symbolic("orthocenter(H, A)").starts_with("orthocenter("));
 }
+
+#[test]
+fn geometry_circumcenter() {
+    let a = "Geometry[point](A, [0, 0])";
+    let b = "Geometry[point](B, [4, 0])";
+    let c = "Geometry[point](C, [0, 3])";
+    let triangle = format!("triangle(T, [{a}, {b}, {c}])");
+    assert_eq!(
+        symbolic(&format!("circumcenter(O, {triangle})")),
+        "point(O, [2, 3/2])"
+    );
+    assert_eq!(
+        symbolic(&format!("circumcenter(P, [{a}, {b}, {c}])")),
+        "point(P, [2, 3/2])"
+    );
+    assert!(symbolic("circumcenter(O, A)").starts_with("circumcenter("));
+}
