@@ -101,3 +101,18 @@ fn geometry_triangle_constructor() {
     assert!(symbolic("triangle(T, [A, B])").starts_with("triangle("));
     assert!(symbolic("triangle(T, [3, 4, 5])").starts_with("triangle("));
 }
+
+#[test]
+fn geometry_segment_constructor() {
+    let a = "Geometry[point](A, [0, 0])";
+    let b = "Geometry[point](B, [3, 4])";
+    assert_eq!(
+        symbolic(&format!("segment(s, [{a}, {b}])")),
+        "segment(s, [point(A, [0, 0]), point(B, [3, 4])])"
+    );
+    assert_eq!(
+        symbolic(&format!("segment(t, {a}, {b})")),
+        "segment(t, [point(A, [0, 0]), point(B, [3, 4])])"
+    );
+    assert!(symbolic("segment(s, [A])").starts_with("segment("));
+}

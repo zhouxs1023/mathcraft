@@ -46,6 +46,7 @@ pub fn command(name: &str, children: &[Term]) -> Option<Term> {
         "line" => line(children),
         "circle" => circle(children),
         "triangle" => triangle(children),
+        "segment" => segment(children),
         _ => None,
     }
 }
@@ -106,6 +107,11 @@ fn triangle(children: &[Term]) -> Option<Term> {
     };
     let vertices = [parse_point(a)?, parse_point(b)?, parse_point(c)?];
     Some(triangle_term(name, &vertices))
+}
+
+fn segment(children: &[Term]) -> Option<Term> {
+    let (name, start, end) = parse_two_points(children)?;
+    Some(segment_term(name, &start, &end))
 }
 
 #[derive(Clone, Debug)]
