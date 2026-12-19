@@ -52,6 +52,7 @@ pub fn command(name: &str, children: &[Term]) -> Option<Term> {
         "ArePerpendicular" => are_perpendicular(children),
         "AreParallel" => are_parallel(children),
         "midpoint" => midpoint(children),
+        "circumcircle" => circumcircle(children),
         _ => None,
     }
 }
@@ -220,6 +221,58 @@ fn midpoint(children: &[Term]) -> Option<Term> {
         div(add_all(vec![start.x, end.x]), number(2)),
         div(add_all(vec![start.y, end.y]), number(2)),
     ))
+}
+
+fn circumcenter_coordinates(vertices: &[PointData; 3]) -> Option<(Term, Term)> {
+    let [a, b, c] = vertices;
+    let determinant = add_all(vec![
+        mul(a.x.clone(), sub(b.y.clone(), c.y.clone())),
+        mul(b.x.clone(), sub(c.y.clone(), a.y.clone())),
+        mul(c.x.clone(), sub(a.y.clone(), b.y.clone())),
+    ]);
+    let denominator = mul(number(2), determinant);
+    if is_zero(&denominator) {
+        return None;
+    }
+    let a_norm = add_all(vec![square(a.x.clone()), square(a.y.clone())]);
+    let b_norm = add_all(vec![square(b.x.clone()), square(b.y.clone())]);
+    let c_norm = add_all(vec![square(c.x.clone()), square(c.y.clone())]);
+    let x_numerator = add_all(vec![
+        mul(a_norm.clone(), sub(b.y.clone(), c.y.clone())),
+        mul(b_norm.clone(), sub(c.y.clone(), a.y.clone())),
+        mul(c_norm.clone(), sub(a.y.clone(), b.y.clone())),
+    ]);
+    let y_numerator = add_all(vec![
+        mul(a_norm, sub(c.x.clone(), b.x.clone())),
+        mul(b_norm, sub(a.x.clone(), c.x.clone())),
+        mul(c_norm, sub(b.x.clone(), a.x.clone())),
+    ]);
+    Some((
+        div(x_numerator, denominator.clone()),
+        div(y_numerator, denominator),
+    ))
+}
+
+fn circumcircle(children: &[Term]) -> Option<Term> {
+    let name = object_name(children.first()?)?;
+    let (triangle_term, center_name) = match &children[1..] {
+        [triangle] => (triangle, generated_name(&name, "center")),
+        [triangle, option] => (triangle, center_name_option(option)?),
+        _ => return None,
+    };
+    let triangle = parse_triangle(triangle_term)?;
+    let (x, y) = circumcenter_coordinates(&triangle.vertices)?;
+    let center = PointData {
+        name: center_name,
+        x: x.clone(),
+        y: y.clone(),
+    };
+    let first = &triangle.vertices[0];
+    let radius = sqrt(add_all(vec![
+        square(sub(x, first.x.clone())),
+        square(sub(y, first.y.clone())),
+    ]));
+    Some(circle_term(&name, &CircleData::CenterRadius(center, radius)))
 }
 
 fn are_parallel(children: &[Term]) -> Option<Term> {

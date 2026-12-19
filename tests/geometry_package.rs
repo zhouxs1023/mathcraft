@@ -186,3 +186,22 @@ fn geometry_midpoint() {
     );
     assert!(symbolic("midpoint(M, A)").starts_with("midpoint("));
 }
+
+#[test]
+fn geometry_circumcircle() {
+    let a = "Geometry[point](A, [0, 0])";
+    let b = "Geometry[point](B, [4, 0])";
+    let c = "Geometry[point](C, [0, 3])";
+    let d = "Geometry[point](D, [8, 0])";
+    let triangle = format!("triangle(T, [{a}, {b}, {c}])");
+    assert_eq!(
+        symbolic(&format!("circumcircle(cc, {triangle})")),
+        "circle(cc, [point(cc_center, [2, 3/2]), 5/2])"
+    );
+    assert_eq!(
+        symbolic(&format!("circumcircle(cd, {triangle}, centername=OO)")),
+        "circle(cd, [point(OO, [2, 3/2]), 5/2])"
+    );
+    let collinear = format!("triangle(U, [{a}, {b}, {d}])");
+    assert!(symbolic(&format!("circumcircle(cc, {collinear})")).starts_with("circumcircle("));
+}
