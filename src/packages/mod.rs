@@ -8,6 +8,7 @@
 pub mod algcurves;
 pub mod detools;
 pub mod differential_geometry;
+pub mod geometry;
 pub mod graph_theory;
 pub mod integration_tools;
 pub mod inttrans;
@@ -493,6 +494,11 @@ pub(crate) const PACKAGES: &[Package] = &[
         name: "GraphTheory",
         commands: graph_theory::COMMANDS,
         eval: graph_theory::command,
+    },
+    Package {
+        name: "Geometry",
+        commands: geometry::COMMANDS,
+        eval: geometry::command,
     },
 ];
 

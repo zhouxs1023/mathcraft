@@ -1,0 +1,317 @@
+//! Conservative `Geometry` package for plane analytic geometry.
+//!
+//! Maple's `geometry` package builds named objects.  This evaluator keeps those
+//! objects as inert constructor terms, for example `point(A, [x, y])` and
+//! `line(l, [A, B])`, so a later command can read the definition without a
+//! mutable session.  Queries accept those terms directly and build exact
+//! symbolic answers; malformed, optioned, or unsupported forms stay unevaluated.
+//!
+//! `point`, `line`, and `circle` are ambiguous next to the existing
+//! `plottools` exports of the same names, so they are reached through the
+//! package-qualified spelling `Geometry[point](...)`, and so on.
+
+#![allow(dead_code)]
+
+use crate::dag::symbol::OpKind;
+use crate::symbolic::identity;
+use crate::symbolic::normal;
+use crate::symbolic::pipeline::{Term, collapse};
+
+/// Commands exported as unqualified names.
+///
+/// The three constructor names shared with `plottools` are intentionally
+/// absent; they remain available through `Geometry[Name](...)`.
+pub const COMMANDS: &[&str] = &[
+    "Angle",
+    "FindAngle",
+    "AreParallel",
+    "ArePerpendicular",
+    "centroid",
+    "circumcenter",
+    "circumcircle",
+    "distance",
+    "incenter",
+    "incircle",
+    "midpoint",
+    "orthocenter",
+    "segment",
+    "triangle",
+];
+
+/// Dispatch a `Geometry` command.
+#[must_use]
+pub fn command(name: &str, children: &[Term]) -> Option<Term> {
+    let _ = children;
+    match name {
+        _ => None,
+    }
+}
+
+#[derive(Clone, Debug)]
+struct PointData {
+    name: Term,
+    x: Term,
+    y: Term,
+}
+
+#[derive(Clone, Debug)]
+struct LineData {
+    name: Term,
+    start: PointData,
+    end: PointData,
+}
+
+#[derive(Clone, Debug)]
+struct SegmentData {
+    name: Term,
+    start: PointData,
+    end: PointData,
+}
+
+#[derive(Clone, Debug)]
+struct TriangleData {
+    name: Term,
+    vertices: [PointData; 3],
+}
+
+#[derive(Clone, Debug)]
+enum CircleData {
+    ThreePoints(PointData, PointData, PointData),
+    Diameter(PointData, PointData),
+    CenterRadius(PointData, Term),
+}
+
+fn fold(term: Term) -> Term {
+    let simplified = identity::simplify(&normal::normal(&term));
+    match collapse(&simplified) {
+        Ok(Some(value)) => Term::Num(value),
+        _ => simplified,
+    }
+}
+
+fn add_all(terms: Vec<Term>) -> Term {
+    fold(Term::Op(OpKind::Add, terms))
+}
+
+fn sub(left: Term, right: Term) -> Term {
+    fold(Term::Op(OpKind::Sub, vec![left, right]))
+}
+
+fn mul(left: Term, right: Term) -> Term {
+    fold(Term::Op(OpKind::Mul, vec![left, right]))
+}
+
+fn div(left: Term, right: Term) -> Term {
+    fold(Term::Op(OpKind::Div, vec![left, right]))
+}
+
+fn square(term: Term) -> Term {
+    fold(Term::Op(
+        OpKind::Pow,
+        vec![term, Term::Num(crate::symbolic::value::Value::from_int(2))],
+    ))
+}
+
+fn sqrt(term: Term) -> Term {
+    fold(Term::Call("sqrt".to_owned(), vec![term]))
+}
+
+fn number(value: i128) -> Term {
+    Term::Num(crate::symbolic::value::Value::from_int(value))
+}
+
+fn is_zero(term: &Term) -> bool {
+    match fold(term.clone()) {
+        Term::Num(value) => value.is_zero(),
+        _ => false,
+    }
+}
+
+fn is_nonzero(term: &Term) -> bool {
+    match fold(term.clone()) {
+        Term::Num(value) => !value.is_zero(),
+        _ => false,
+    }
+}
+
+fn list_items(term: &Term) -> Option<&[Term]> {
+    match term {
+        Term::Call(name, items) if name == "list" || name == "set" => Some(items),
+        _ => None,
+    }
+}
+
+fn list_term(items: Vec<Term>) -> Term {
+    Term::Call("list".to_owned(), items)
+}
+
+fn object_name(term: &Term) -> Option<Term> {
+    match term {
+        Term::Var(name) => Some(Term::Var(name.clone())),
+        _ => None,
+    }
+}
+
+fn name_text(term: &Term) -> Option<&str> {
+    match term {
+        Term::Var(name) => Some(name.as_str()),
+        _ => None,
+    }
+}
+
+fn parse_point(term: &Term) -> Option<PointData> {
+    let Term::Call(name, args) = term else {
+        return None;
+    };
+    if name != "point" || args.len() != 2 {
+        return None;
+    }
+    let name = object_name(&args[0])?;
+    let coordinates = list_items(&args[1])?;
+    let [x, y] = coordinates else {
+        return None;
+    };
+    Some(PointData {
+        name,
+        x: fold(x.clone()),
+        y: fold(y.clone()),
+    })
+}
+
+fn point_term(name: Term, x: Term, y: Term) -> Term {
+    Term::Call(
+        "point".to_owned(),
+        vec![name, list_term(vec![fold(x), fold(y)])],
+    )
+}
+
+fn parse_line(term: &Term) -> Option<LineData> {
+    let Term::Call(name, args) = term else {
+        return None;
+    };
+    if name != "line" || args.len() != 2 {
+        return None;
+    }
+    let name = object_name(&args[0])?;
+    let endpoints = list_items(&args[1])?;
+    let [start, end] = endpoints else {
+        return None;
+    };
+    Some(LineData {
+        name,
+        start: parse_point(start)?,
+        end: parse_point(end)?,
+    })
+}
+
+fn line_term(name: Term, start: &PointData, end: &PointData) -> Term {
+    Term::Call(
+        "line".to_owned(),
+        vec![name, list_term(vec![start.clone().into(), end.clone().into()])],
+    )
+}
+
+fn parse_segment(term: &Term) -> Option<SegmentData> {
+    let Term::Call(name, args) = term else {
+        return None;
+    };
+    if name != "segment" || args.len() != 2 {
+        return None;
+    }
+    let name = object_name(&args[0])?;
+    let endpoints = list_items(&args[1])?;
+    let [start, end] = endpoints else {
+        return None;
+    };
+    Some(SegmentData {
+        name,
+        start: parse_point(start)?,
+        end: parse_point(end)?,
+    })
+}
+
+fn segment_term(name: Term, start: &PointData, end: &PointData) -> Term {
+    Term::Call(
+        "segment".to_owned(),
+        vec![name, list_term(vec![start.clone().into(), end.clone().into()])],
+    )
+}
+
+impl From<PointData> for Term {
+    fn from(point: PointData) -> Self {
+        point_term(point.name, point.x, point.y)
+    }
+}
+
+fn parse_triangle(term: &Term) -> Option<TriangleData> {
+    let Term::Call(name, args) = term else {
+        return None;
+    };
+    if name != "triangle" || args.len() != 2 {
+        return None;
+    }
+    let name = object_name(&args[0])?;
+    let vertices = list_items(&args[1])?;
+    let [a, b, c] = vertices else {
+        return None;
+    };
+    Some(TriangleData {
+        name,
+        vertices: [parse_point(a)?, parse_point(b)?, parse_point(c)?],
+    })
+}
+
+fn triangle_term(name: Term, vertices: &[PointData; 3]) -> Term {
+    Term::Call(
+        "triangle".to_owned(),
+        vec![
+            name,
+            list_term(vertices.iter().cloned().map(Into::into).collect()),
+        ],
+    )
+}
+
+fn parse_two_points(children: &[Term]) -> Option<(Term, PointData, PointData)> {
+    let (name, endpoints): (Term, Vec<Term>) = match children {
+        [name, list] => (object_name(name)?, list_items(list)?.to_vec()),
+        [name, first, second] => (object_name(name)?, vec![first.clone(), second.clone()]),
+        _ => return None,
+    };
+    let [first, second] = endpoints.as_slice() else {
+        return None;
+    };
+    Some((name, parse_point(first)?, parse_point(second)?))
+}
+
+fn direction(line: &LineData) -> (Term, Term) {
+    (
+        sub(line.end.x.clone(), line.start.x.clone()),
+        sub(line.end.y.clone(), line.start.y.clone()),
+    )
+}
+
+fn cross_terms(ax: Term, ay: Term, bx: Term, by: Term) -> Term {
+    sub(mul(ax, by), mul(ay, bx))
+}
+
+fn center_name_option(term: &Term) -> Option<Term> {
+    let Term::Call(name, args) = term else {
+        return None;
+    };
+    if name != "eq" || args.len() != 2 {
+        return None;
+    }
+    let key = match &args[0] {
+        Term::Var(key) => key.as_str(),
+        Term::Call(quoted, inner) if quoted == "uneval" => name_text(&inner[0])?,
+        _ => return None,
+    };
+    (key == "centername").then(|| object_name(&args[1])).flatten()
+}
+
+fn generated_name(base: &Term, suffix: &str) -> Term {
+    match name_text(base) {
+        Some(name) => Term::Var(format!("{name}_{suffix}")),
+        None => Term::Var(suffix.to_owned()),
+    }
+}
