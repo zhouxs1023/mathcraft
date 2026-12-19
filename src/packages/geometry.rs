@@ -48,6 +48,7 @@ pub fn command(name: &str, children: &[Term]) -> Option<Term> {
         "triangle" => triangle(children),
         "segment" => segment(children),
         "angle" | "Angle" | "FindAngle" => angle(children),
+        "distance" => distance(children),
         _ => None,
     }
 }
@@ -147,6 +148,38 @@ fn angle(children: &[Term]) -> Option<Term> {
         sqrt(mul(first_length_squared, second_length_squared)),
     );
     Some(Term::Call("arccos".to_owned(), vec![cosine]))
+}
+
+fn point_line_distance(point: &PointData, line: &LineData) -> Option<Term> {
+    let (dx, dy) = direction(line);
+    if is_zero(&add_all(vec![square(dx.clone()), square(dy.clone())])) {
+        return None;
+    }
+    let vx = sub(point.x.clone(), line.start.x.clone());
+    let vy = sub(point.y.clone(), line.start.y.clone());
+    let cross = cross_terms(dx.clone(), dy.clone(), vx, vy);
+    let denominator = add_all(vec![square(dx), square(dy)]);
+    Some(sqrt(div(square(cross), denominator)))
+}
+
+fn distance(children: &[Term]) -> Option<Term> {
+    let [first, second] = children else {
+        return None;
+    };
+    if let (Some(a), Some(b)) = (parse_point(first), parse_point(second)) {
+        let squared = add_all(vec![
+            square(sub(a.x, b.x)),
+            square(sub(a.y, b.y)),
+        ]);
+        return Some(sqrt(squared));
+    }
+    if let (Some(point), Some(line)) = (parse_point(first), parse_line(second)) {
+        return point_line_distance(&point, &line);
+    }
+    if let (Some(line), Some(point)) = (parse_line(first), parse_point(second)) {
+        return point_line_distance(&point, &line);
+    }
+    None
 }
 
 #[derive(Clone, Debug)]

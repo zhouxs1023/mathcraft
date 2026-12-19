@@ -132,3 +132,20 @@ fn geometry_angle_between_directions() {
     assert_eq!(symbolic(&format!("FindAngle({horizontal}, {vertical})")), "pi/2");
     assert!(symbolic("angle(A, B)").starts_with("angle("));
 }
+
+#[test]
+fn geometry_distance() {
+    let origin = "Geometry[point](A, [0, 0])";
+    let p = "Geometry[point](B, [3, 4])";
+    let diagonal = "Geometry[point](C, [1, 1])";
+    assert_eq!(symbolic(&format!("distance({origin}, {p})")), "5");
+    assert_eq!(symbolic(&format!("distance({origin}, {diagonal})")), "sqrt(2)");
+    let line = format!(
+        "Geometry[line](l, [Geometry[point](L, [0, 0]), Geometry[point](R, [5, 0])])"
+    );
+    assert_eq!(
+        symbolic(&format!("distance({p}, {line})")),
+        "4"
+    );
+    assert!(symbolic("distance(A, B)").starts_with("distance("));
+}
