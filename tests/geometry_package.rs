@@ -269,3 +269,20 @@ fn geometry_circumcenter() {
     );
     assert!(symbolic("circumcenter(O, A)").starts_with("circumcenter("));
 }
+
+#[test]
+fn geometry_incenter() {
+    let a = "Geometry[point](A, [0, 0])";
+    let b = "Geometry[point](B, [4, 0])";
+    let c = "Geometry[point](C, [0, 3])";
+    let triangle = format!("triangle(T, [{a}, {b}, {c}])");
+    assert_eq!(
+        symbolic(&format!("incenter(I, {triangle})")),
+        "point(I, [1, 1])"
+    );
+    assert_eq!(
+        symbolic(&format!("incenter(J, [{a}, {b}, {c}])")),
+        "point(J, [1, 1])"
+    );
+    assert!(symbolic("incenter(I, A)").starts_with("incenter("));
+}
