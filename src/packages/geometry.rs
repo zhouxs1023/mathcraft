@@ -49,6 +49,7 @@ pub fn command(name: &str, children: &[Term]) -> Option<Term> {
         "segment" => segment(children),
         "angle" | "Angle" | "FindAngle" => angle(children),
         "distance" => distance(children),
+        "ArePerpendicular" => are_perpendicular(children),
         _ => None,
     }
 }
@@ -180,6 +181,26 @@ fn distance(children: &[Term]) -> Option<Term> {
         return point_line_distance(&point, &line);
     }
     None
+}
+
+fn boolean(value: bool) -> Term {
+    Term::Var(if value { "true" } else { "false" }.to_owned())
+}
+
+fn are_perpendicular(children: &[Term]) -> Option<Term> {
+    let [first, second] = children else {
+        return None;
+    };
+    let (ax, ay) = direction_terms(first)?;
+    let (bx, by) = direction_terms(second)?;
+    let dot = add_all(vec![mul(ax, bx), mul(ay, by)]);
+    if is_zero(&dot) {
+        Some(boolean(true))
+    } else if is_nonzero(&dot) {
+        Some(boolean(false))
+    } else {
+        None
+    }
 }
 
 #[derive(Clone, Debug)]

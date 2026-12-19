@@ -149,3 +149,14 @@ fn geometry_distance() {
     );
     assert!(symbolic("distance(A, B)").starts_with("distance("));
 }
+
+#[test]
+fn geometry_are_perpendicular() {
+    let horizontal = "Geometry[line](l, [Geometry[point](A, [0, 0]), Geometry[point](B, [2, 0])])";
+    let vertical = "Geometry[line](m, [Geometry[point](C, [0, 0]), Geometry[point](D, [0, 3])])";
+    let diagonal = "Geometry[line](n, [Geometry[point](E, [0, 0]), Geometry[point](F, [1, 1])])";
+    assert_eq!(symbolic(&format!("ArePerpendicular({horizontal}, {vertical})")), "true");
+    assert_eq!(symbolic(&format!("ArePerpendicular({horizontal}, {diagonal})")), "false");
+    assert!(symbolic("ArePerpendicular(A, B)").starts_with("ArePerpendicular("));
+    assert!(symbolic(&format!("ArePerpendicular({horizontal}, {vertical}, cond)")).starts_with("ArePerpendicular("));
+}
