@@ -44,6 +44,7 @@ pub fn command(name: &str, children: &[Term]) -> Option<Term> {
     match name {
         "point" => point(children),
         "line" => line(children),
+        "circle" => circle(children),
         _ => None,
     }
 }
@@ -63,6 +64,33 @@ fn point(children: &[Term]) -> Option<Term> {
 fn line(children: &[Term]) -> Option<Term> {
     let (name, start, end) = parse_two_points(children)?;
     Some(line_term(name, &start, &end))
+}
+
+fn circle(children: &[Term]) -> Option<Term> {
+    let name = object_name(children.first()?)?;
+    let data = match &children[1..] {
+        [list] => {
+            let items = list_items(list)?;
+            match items {
+                [a, b, c] => CircleData::ThreePoints(
+                    parse_point(a)?,
+                    parse_point(b)?,
+                    parse_point(c)?,
+                ),
+                [a, b] => {
+                    if let (Some(first), Some(second)) = (parse_point(a), parse_point(b)) {
+                        CircleData::Diameter(first, second)
+                    } else {
+                        CircleData::CenterRadius(parse_point(a)?, fold(b.clone()))
+                    }
+                }
+                _ => return None,
+            }
+        }
+        [center, radius] => CircleData::CenterRadius(parse_point(center)?, fold(radius.clone())),
+        _ => return None,
+    };
+    Some(circle_term(name, &data))
 }
 
 #[derive(Clone, Debug)]
@@ -287,6 +315,45 @@ fn triangle_term(name: Term, vertices: &[PointData; 3]) -> Term {
             list_term(vertices.iter().cloned().map(Into::into).collect()),
         ],
     )
+}
+
+fn circle_term(name: Term, data: &CircleData) -> Term {
+    let items = match data {
+        CircleData::ThreePoints(a, b, c) => {
+            vec![a.clone().into(), b.clone().into(), c.clone().into()]
+        }
+        CircleData::Diameter(a, b) => vec![a.clone().into(), b.clone().into()],
+        CircleData::CenterRadius(center, radius) => {
+            vec![center.clone().into(), radius.clone()]
+        }
+    };
+    Term::Call("circle".to_owned(), vec![name, list_term(items)])
+}
+
+fn parse_circle(term: &Term) -> Option<CircleData> {
+    let Term::Call(name, args) = term else {
+        return None;
+    };
+    if name != "circle" || args.len() != 2 {
+        return None;
+    }
+    object_name(&args[0])?;
+    let items = list_items(&args[1])?;
+    match items {
+        [a, b, c] => Some(CircleData::ThreePoints(
+            parse_point(a)?,
+            parse_point(b)?,
+            parse_point(c)?,
+        )),
+        [a, b] => {
+            if let (Some(first), Some(second)) = (parse_point(a), parse_point(b)) {
+                Some(CircleData::Diameter(first, second))
+            } else {
+                Some(CircleData::CenterRadius(parse_point(a)?, fold(b.clone())))
+            }
+        }
+        _ => None,
+    }
 }
 
 fn parse_two_points(children: &[Term]) -> Option<(Term, PointData, PointData)> {
