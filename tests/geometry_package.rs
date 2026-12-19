@@ -160,3 +160,13 @@ fn geometry_are_perpendicular() {
     assert!(symbolic("ArePerpendicular(A, B)").starts_with("ArePerpendicular("));
     assert!(symbolic(&format!("ArePerpendicular({horizontal}, {vertical}, cond)")).starts_with("ArePerpendicular("));
 }
+
+#[test]
+fn geometry_are_parallel() {
+    let horizontal = "Geometry[line](l, [Geometry[point](A, [0, 0]), Geometry[point](B, [2, 0])])";
+    let scaled = "Geometry[line](m, [Geometry[point](C, [1, 5]), Geometry[point](D, [5, 5])])";
+    let vertical = "Geometry[line](n, [Geometry[point](E, [0, 0]), Geometry[point](F, [0, 3])])";
+    assert_eq!(symbolic(&format!("AreParallel({horizontal}, {scaled})")), "true");
+    assert_eq!(symbolic(&format!("AreParallel({horizontal}, {vertical})")), "false");
+    assert!(symbolic("AreParallel(A, B)").starts_with("AreParallel("));
+}

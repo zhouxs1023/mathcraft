@@ -50,6 +50,7 @@ pub fn command(name: &str, children: &[Term]) -> Option<Term> {
         "angle" | "Angle" | "FindAngle" => angle(children),
         "distance" => distance(children),
         "ArePerpendicular" => are_perpendicular(children),
+        "AreParallel" => are_parallel(children),
         _ => None,
     }
 }
@@ -197,6 +198,22 @@ fn are_perpendicular(children: &[Term]) -> Option<Term> {
     if is_zero(&dot) {
         Some(boolean(true))
     } else if is_nonzero(&dot) {
+        Some(boolean(false))
+    } else {
+        None
+    }
+}
+
+fn are_parallel(children: &[Term]) -> Option<Term> {
+    let [first, second] = children else {
+        return None;
+    };
+    let (ax, ay) = direction_terms(first)?;
+    let (bx, by) = direction_terms(second)?;
+    let cross = cross_terms(ax, ay, bx, by);
+    if is_zero(&cross) {
+        Some(boolean(true))
+    } else if is_nonzero(&cross) {
         Some(boolean(false))
     } else {
         None
