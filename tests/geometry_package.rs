@@ -84,3 +84,20 @@ fn geometry_circle_constructor() {
     assert!(symbolic("Geometry[circle](c, [A, B])").starts_with("Geometry("));
     assert!(symbolic("Geometry[circle](c, [A, B, C, D])").starts_with("Geometry("));
 }
+
+#[test]
+fn geometry_triangle_constructor() {
+    let a = "Geometry[point](A, [0, 0])";
+    let b = "Geometry[point](B, [4, 0])";
+    let c = "Geometry[point](C, [0, 3])";
+    assert_eq!(
+        symbolic(&format!("triangle(T, [{a}, {b}, {c}])")),
+        "triangle(T, [point(A, [0, 0]), point(B, [4, 0]), point(C, [0, 3])])"
+    );
+    assert_eq!(
+        symbolic(&format!("triangle(U, {a}, {b}, {c})")),
+        "triangle(U, [point(A, [0, 0]), point(B, [4, 0]), point(C, [0, 3])])"
+    );
+    assert!(symbolic("triangle(T, [A, B])").starts_with("triangle("));
+    assert!(symbolic("triangle(T, [3, 4, 5])").starts_with("triangle("));
+}

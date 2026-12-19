@@ -45,6 +45,7 @@ pub fn command(name: &str, children: &[Term]) -> Option<Term> {
         "point" => point(children),
         "line" => line(children),
         "circle" => circle(children),
+        "triangle" => triangle(children),
         _ => None,
     }
 }
@@ -91,6 +92,20 @@ fn circle(children: &[Term]) -> Option<Term> {
         _ => return None,
     };
     Some(circle_term(name, &data))
+}
+
+fn triangle(children: &[Term]) -> Option<Term> {
+    let name = object_name(children.first()?)?;
+    let vertices: Vec<Term> = match &children[1..] {
+        [list] => list_items(list)?.to_vec(),
+        [a, b, c] => vec![a.clone(), b.clone(), c.clone()],
+        _ => return None,
+    };
+    let [a, b, c] = vertices.as_slice() else {
+        return None;
+    };
+    let vertices = [parse_point(a)?, parse_point(b)?, parse_point(c)?];
+    Some(triangle_term(name, &vertices))
 }
 
 #[derive(Clone, Debug)]
