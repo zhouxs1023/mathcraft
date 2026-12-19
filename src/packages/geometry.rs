@@ -10,8 +10,6 @@
 //! `plottools` exports of the same names, so they are reached through the
 //! package-qualified spelling `Geometry[point](...)`, and so on.
 
-#![allow(dead_code)]
-
 use crate::dag::symbol::OpKind;
 use crate::symbolic::identity;
 use crate::symbolic::normal;
@@ -22,6 +20,7 @@ use crate::symbolic::pipeline::{Term, collapse};
 /// The three constructor names shared with `plottools` are intentionally
 /// absent; they remain available through `Geometry[Name](...)`.
 pub const COMMANDS: &[&str] = &[
+    "angle",
     "Angle",
     "FindAngle",
     "AreParallel",
@@ -395,7 +394,7 @@ fn incircle(children: &[Term]) -> Option<Term> {
         x: x.clone(),
         y: y.clone(),
     };
-    Some(circle_term(&name, &CircleData::CenterRadius(center, radius)))
+    Some(circle_term(name, &CircleData::CenterRadius(center, radius)))
 }
 
 fn circumcircle(children: &[Term]) -> Option<Term> {
@@ -417,7 +416,7 @@ fn circumcircle(children: &[Term]) -> Option<Term> {
         square(sub(x, first.x.clone())),
         square(sub(y, first.y.clone())),
     ]));
-    Some(circle_term(&name, &CircleData::CenterRadius(center, radius)))
+    Some(circle_term(name, &CircleData::CenterRadius(center, radius)))
 }
 
 fn are_parallel(children: &[Term]) -> Option<Term> {
@@ -445,21 +444,18 @@ struct PointData {
 
 #[derive(Clone, Debug)]
 struct LineData {
-    name: Term,
     start: PointData,
     end: PointData,
 }
 
 #[derive(Clone, Debug)]
 struct SegmentData {
-    name: Term,
     start: PointData,
     end: PointData,
 }
 
 #[derive(Clone, Debug)]
 struct TriangleData {
-    name: Term,
     vertices: [PointData; 3],
 }
 
@@ -581,13 +577,12 @@ fn parse_line(term: &Term) -> Option<LineData> {
     if name != "line" || args.len() != 2 {
         return None;
     }
-    let name = object_name(&args[0])?;
+    object_name(&args[0])?;
     let endpoints = list_items(&args[1])?;
     let [start, end] = endpoints else {
         return None;
     };
     Some(LineData {
-        name,
         start: parse_point(start)?,
         end: parse_point(end)?,
     })
@@ -607,13 +602,12 @@ fn parse_segment(term: &Term) -> Option<SegmentData> {
     if name != "segment" || args.len() != 2 {
         return None;
     }
-    let name = object_name(&args[0])?;
+    object_name(&args[0])?;
     let endpoints = list_items(&args[1])?;
     let [start, end] = endpoints else {
         return None;
     };
     Some(SegmentData {
-        name,
         start: parse_point(start)?,
         end: parse_point(end)?,
     })
@@ -639,13 +633,12 @@ fn parse_triangle(term: &Term) -> Option<TriangleData> {
     if name != "triangle" || args.len() != 2 {
         return None;
     }
-    let name = object_name(&args[0])?;
+    object_name(&args[0])?;
     let vertices = list_items(&args[1])?;
     let [a, b, c] = vertices else {
         return None;
     };
     Some(TriangleData {
-        name,
         vertices: [parse_point(a)?, parse_point(b)?, parse_point(c)?],
     })
 }
@@ -671,32 +664,6 @@ fn circle_term(name: Term, data: &CircleData) -> Term {
         }
     };
     Term::Call("circle".to_owned(), vec![name, list_term(items)])
-}
-
-fn parse_circle(term: &Term) -> Option<CircleData> {
-    let Term::Call(name, args) = term else {
-        return None;
-    };
-    if name != "circle" || args.len() != 2 {
-        return None;
-    }
-    object_name(&args[0])?;
-    let items = list_items(&args[1])?;
-    match items {
-        [a, b, c] => Some(CircleData::ThreePoints(
-            parse_point(a)?,
-            parse_point(b)?,
-            parse_point(c)?,
-        )),
-        [a, b] => {
-            if let (Some(first), Some(second)) = (parse_point(a), parse_point(b)) {
-                Some(CircleData::Diameter(first, second))
-            } else {
-                Some(CircleData::CenterRadius(parse_point(a)?, fold(b.clone())))
-            }
-        }
-        _ => None,
-    }
 }
 
 fn parse_two_points(children: &[Term]) -> Option<(Term, PointData, PointData)> {

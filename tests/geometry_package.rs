@@ -18,6 +18,7 @@ fn symbolic(expr: &str) -> String {
 fn geometry_package_registers_unambiguous_exports() {
     let exports = symbolic("with(Geometry)");
     for name in [
+        "angle",
         "Angle",
         "FindAngle",
         "AreParallel",
@@ -78,8 +79,8 @@ fn geometry_circle_constructor() {
         "circle(d, [point(A, [0, 0]), point(B, [2, 0])])"
     );
     assert_eq!(
-        symbolic(&format!("Geometry[circle](e, [{a}, 5])")),
-        "circle(e, [point(A, [0, 0]), 5])"
+        symbolic(&format!("Geometry[circle](q, [{a}, 5])")),
+        "circle(q, [point(A, [0, 0]), 5])"
     );
     assert!(symbolic("Geometry[circle](c, [A, B])").starts_with("Geometry("));
     assert!(symbolic("Geometry[circle](c, [A, B, C, D])").starts_with("Geometry("));
@@ -123,8 +124,8 @@ fn geometry_angle_between_directions() {
     let b = "Geometry[point](B, [2, 0])";
     let c = "Geometry[point](C, [0, 0])";
     let d = "Geometry[point](D, [3, 0])";
-    let e = "Geometry[point](E, [0, 0])";
-    let f = "Geometry[point](F, [0, 4])";
+    let e = "Geometry[point](P, [0, 0])";
+    let f = "Geometry[point](Q, [0, 4])";
     let horizontal = format!("Geometry[line](l, [{a}, {b}])");
     let parallel = format!("Geometry[line](m, [{c}, {d}])");
     let vertical = format!("Geometry[line](n, [{e}, {f}])");
@@ -154,7 +155,7 @@ fn geometry_distance() {
 fn geometry_are_perpendicular() {
     let horizontal = "Geometry[line](l, [Geometry[point](A, [0, 0]), Geometry[point](B, [2, 0])])";
     let vertical = "Geometry[line](m, [Geometry[point](C, [0, 0]), Geometry[point](D, [0, 3])])";
-    let diagonal = "Geometry[line](n, [Geometry[point](E, [0, 0]), Geometry[point](F, [1, 1])])";
+    let diagonal = "Geometry[line](n, [Geometry[point](P, [0, 0]), Geometry[point](Q, [1, 1])])";
     assert_eq!(symbolic(&format!("ArePerpendicular({horizontal}, {vertical})")), "true");
     assert_eq!(symbolic(&format!("ArePerpendicular({horizontal}, {diagonal})")), "false");
     assert!(symbolic("ArePerpendicular(A, B)").starts_with("ArePerpendicular("));
@@ -165,7 +166,7 @@ fn geometry_are_perpendicular() {
 fn geometry_are_parallel() {
     let horizontal = "Geometry[line](l, [Geometry[point](A, [0, 0]), Geometry[point](B, [2, 0])])";
     let scaled = "Geometry[line](m, [Geometry[point](C, [1, 5]), Geometry[point](D, [5, 5])])";
-    let vertical = "Geometry[line](n, [Geometry[point](E, [0, 0]), Geometry[point](F, [0, 3])])";
+    let vertical = "Geometry[line](n, [Geometry[point](P, [0, 0]), Geometry[point](Q, [0, 3])])";
     assert_eq!(symbolic(&format!("AreParallel({horizontal}, {scaled})")), "true");
     assert_eq!(symbolic(&format!("AreParallel({horizontal}, {vertical})")), "false");
     assert!(symbolic("AreParallel(A, B)").starts_with("AreParallel("));
@@ -277,12 +278,12 @@ fn geometry_incenter() {
     let c = "Geometry[point](C, [0, 3])";
     let triangle = format!("triangle(T, [{a}, {b}, {c}])");
     assert_eq!(
-        symbolic(&format!("incenter(I, {triangle})")),
-        "point(I, [1, 1])"
+        symbolic(&format!("incenter(K, {triangle})")),
+        "point(K, [1, 1])"
     );
     assert_eq!(
-        symbolic(&format!("incenter(J, [{a}, {b}, {c}])")),
-        "point(J, [1, 1])"
+        symbolic(&format!("incenter(L, [{a}, {b}, {c}])")),
+        "point(L, [1, 1])"
     );
-    assert!(symbolic("incenter(I, A)").starts_with("incenter("));
+    assert!(symbolic("incenter(K, A)").starts_with("incenter("));
 }
