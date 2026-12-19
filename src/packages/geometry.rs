@@ -53,6 +53,7 @@ pub fn command(name: &str, children: &[Term]) -> Option<Term> {
         "AreParallel" => are_parallel(children),
         "midpoint" => midpoint(children),
         "circumcircle" => circumcircle(children),
+        "incircle" => incircle(children),
         _ => None,
     }
 }
@@ -251,6 +252,64 @@ fn circumcenter_coordinates(vertices: &[PointData; 3]) -> Option<(Term, Term)> {
         div(x_numerator, denominator.clone()),
         div(y_numerator, denominator),
     ))
+}
+
+fn squared_distance(a: &PointData, b: &PointData) -> Term {
+    add_all(vec![
+        square(sub(a.x.clone(), b.x.clone())),
+        square(sub(a.y.clone(), b.y.clone())),
+    ])
+}
+
+fn incenter_data(vertices: &[PointData; 3]) -> Option<(Term, Term, Term)> {
+    let [a, b, c] = vertices;
+    let opposite_a = sqrt(squared_distance(b, c));
+    let opposite_b = sqrt(squared_distance(c, a));
+    let opposite_c = sqrt(squared_distance(a, b));
+    let perimeter = add_all(vec![opposite_a.clone(), opposite_b.clone(), opposite_c.clone()]);
+    if is_zero(&perimeter) {
+        return None;
+    }
+    let x = div(
+        add_all(vec![
+            mul(opposite_a.clone(), a.x.clone()),
+            mul(opposite_b.clone(), b.x.clone()),
+            mul(opposite_c.clone(), c.x.clone()),
+        ]),
+        perimeter.clone(),
+    );
+    let y = div(
+        add_all(vec![
+            mul(opposite_a, a.y.clone()),
+            mul(opposite_b, b.y.clone()),
+            mul(opposite_c, c.y.clone()),
+        ]),
+        perimeter.clone(),
+    );
+    let doubled_area = sqrt(square(cross_terms(
+        sub(b.x.clone(), a.x.clone()),
+        sub(b.y.clone(), a.y.clone()),
+        sub(c.x.clone(), a.x.clone()),
+        sub(c.y.clone(), a.y.clone()),
+    )));
+    Some((x, y, div(doubled_area, perimeter)))
+}
+
+fn incircle(children: &[Term]) -> Option<Term> {
+    let name = object_name(children.first()?)?;
+    let (triangle_term, center_name) = match &children[1..] {
+        [triangle] => (triangle, generated_name(&name, "center")),
+        [triangle, option] => (triangle, center_name_option(option)?),
+        _ => return None,
+    };
+    let triangle = parse_triangle(triangle_term)?;
+    let (x, y, radius) = incenter_data(&triangle.vertices)?;
+    let center = PointData {
+        name: center_name,
+        x: x.clone(),
+        y: y.clone(),
+    };
+    Some(circle_term(&name, &CircleData::CenterRadius(center, radius)))
 }
 
 fn circumcircle(children: &[Term]) -> Option<Term> {

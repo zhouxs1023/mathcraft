@@ -205,3 +205,20 @@ fn geometry_circumcircle() {
     let collinear = format!("triangle(U, [{a}, {b}, {d}])");
     assert!(symbolic(&format!("circumcircle(cc, {collinear})")).starts_with("circumcircle("));
 }
+
+#[test]
+fn geometry_incircle() {
+    let a = "Geometry[point](A, [0, 0])";
+    let b = "Geometry[point](B, [4, 0])";
+    let c = "Geometry[point](C, [0, 3])";
+    let triangle = format!("triangle(T, [{a}, {b}, {c}])");
+    assert_eq!(
+        symbolic(&format!("incircle(ic, {triangle})")),
+        "circle(ic, [point(ic_center, [1, 1]), 1])"
+    );
+    assert_eq!(
+        symbolic(&format!("incircle(ii, {triangle}, centername=II)")),
+        "circle(ii, [point(II, [1, 1]), 1])"
+    );
+    assert!(symbolic("incircle(ic, T)").starts_with("incircle("));
+}
