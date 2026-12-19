@@ -51,6 +51,7 @@ pub fn command(name: &str, children: &[Term]) -> Option<Term> {
         "distance" => distance(children),
         "ArePerpendicular" => are_perpendicular(children),
         "AreParallel" => are_parallel(children),
+        "midpoint" => midpoint(children),
         _ => None,
     }
 }
@@ -202,6 +203,23 @@ fn are_perpendicular(children: &[Term]) -> Option<Term> {
     } else {
         None
     }
+}
+
+fn midpoint(children: &[Term]) -> Option<Term> {
+    let name = object_name(children.first()?)?;
+    let (start, end) = match &children[1..] {
+        [segment] => {
+            let segment = parse_segment(segment)?;
+            (segment.start, segment.end)
+        }
+        [first, second] => (parse_point(first)?, parse_point(second)?),
+        _ => return None,
+    };
+    Some(point_term(
+        name,
+        div(add_all(vec![start.x, end.x]), number(2)),
+        div(add_all(vec![start.y, end.y]), number(2)),
+    ))
 }
 
 fn are_parallel(children: &[Term]) -> Option<Term> {

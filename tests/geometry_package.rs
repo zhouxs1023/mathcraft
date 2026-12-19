@@ -170,3 +170,19 @@ fn geometry_are_parallel() {
     assert_eq!(symbolic(&format!("AreParallel({horizontal}, {vertical})")), "false");
     assert!(symbolic("AreParallel(A, B)").starts_with("AreParallel("));
 }
+
+#[test]
+fn geometry_midpoint() {
+    let a = "Geometry[point](A, [0, 0])";
+    let b = "Geometry[point](B, [4, 2])";
+    assert_eq!(
+        symbolic(&format!("midpoint(M, {a}, {b})")),
+        "point(M, [2, 1])"
+    );
+    let segment = format!("segment(s, [{a}, {b}])");
+    assert_eq!(
+        symbolic(&format!("midpoint(N, {segment})")),
+        "point(N, [2, 1])"
+    );
+    assert!(symbolic("midpoint(M, A)").starts_with("midpoint("));
+}
