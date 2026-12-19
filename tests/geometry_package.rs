@@ -239,3 +239,16 @@ fn geometry_centroid() {
     );
     assert!(symbolic("centroid(G, A)").starts_with("centroid("));
 }
+
+#[test]
+fn geometry_orthocenter() {
+    let a = "Geometry[point](A, [0, 0])";
+    let b = "Geometry[point](B, [4, 0])";
+    let c = "Geometry[point](C, [0, 3])";
+    let triangle = format!("triangle(T, [{a}, {b}, {c}])");
+    assert_eq!(
+        symbolic(&format!("orthocenter(H, {triangle})")),
+        "point(H, [0, 0])"
+    );
+    assert!(symbolic("orthocenter(H, A)").starts_with("orthocenter("));
+}
