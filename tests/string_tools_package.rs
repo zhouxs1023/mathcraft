@@ -22,3 +22,16 @@ fn string_tools_length() {
     assert_eq!(symbolic("Length(x)"), "Length(x)");
     assert_eq!(symbolic("Length(\"a\", \"b\")"), "Length(\"a\", \"b\")");
 }
+
+#[test]
+fn string_tools_substring() {
+    assert_eq!(symbolic("StringTools[SubString](\"abcdef\", 2..4)"), "\"bcd\"");
+    assert_eq!(symbolic("SubString(\"abcdef\", -2..-1)"), "\"ef\"");
+    assert_eq!(symbolic("SubString(\"abcdef\", 3, 3)"), "\"c\"");
+    assert_eq!(symbolic("SubString(\"abcdef\", 4..2)"), "\"\"");
+    assert_eq!(symbolic("SubString(s, 1..2)"), "SubString(s, (1..2))");
+    assert_eq!(
+        symbolic("SubString(\"abcdef\", 0..2)"),
+        "SubString(\"abcdef\", (0..2))"
+    );
+}

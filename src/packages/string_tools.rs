@@ -4,17 +4,18 @@
 //! literal strings are decoded: symbolic or otherwise optioned arguments stay
 //! unevaluated rather than being guessed.
 
-use crate::symbolic::pipeline::Term;
+use crate::symbolic::pipeline::{Term, collapse};
 use crate::symbolic::value::Value;
 
 /// Unqualified exports owned by this package.
-pub const COMMANDS: &[&str] = &["Length"];
+pub const COMMANDS: &[&str] = &["Length", "SubString"];
 
 /// Dispatches a `StringTools` command, returning `None` for unsupported forms.
 #[must_use]
 pub fn command(name: &str, children: &[Term]) -> Option<Term> {
     match name {
         "Length" => length(children),
+        "SubString" => substring(children),
         _ => None,
     }
 }
@@ -32,6 +33,50 @@ fn text(term: &Term) -> Option<&str> {
 
 fn number(value: i64) -> Term {
     Term::Num(Value::from_int(i128::from(value)))
+}
+
+fn integer(term: &Term) -> Option<i64> {
+    match collapse(term).ok().flatten()? {
+        Value::Exact(rat) if rat.den == 1 => i64::try_from(rat.num).ok(),
+        _ => None,
+    }
+}
+
+fn string_term(value: impl Into<String>) -> Term {
+    Term::Call("__string".to_owned(), vec![Term::Var(value.into())])
+}
+
+/// Resolves Maple's one-based range endpoints, including negative positions.
+fn position(index: i64, len: usize) -> Option<usize> {
+    let pos = if index > 0 {
+        index - 1
+    } else if index < 0 {
+        i64::try_from(len).ok()? + index
+    } else {
+        return None;
+    };
+    usize::try_from(pos).ok().filter(|pos| *pos < len)
+}
+
+fn substring(children: &[Term]) -> Option<Term> {
+    let (input, first, last) = match children {
+        [input, Term::Call(name, range)] if name == ".." => match range.as_slice() {
+            [first, last] => (input, first, last),
+            _ => return None,
+        },
+        [input, first, last] => (input, first, last),
+        _ => return None,
+    };
+    let source = text(input)?;
+    let chars = source.chars().collect::<Vec<_>>();
+    let first = position(integer(first)?, chars.len())?;
+    let last = position(integer(last)?, chars.len())?;
+    let value = if first > last {
+        String::new()
+    } else {
+        chars[first..=last].iter().collect()
+    };
+    Some(string_term(value))
 }
 
 fn length(children: &[Term]) -> Option<Term> {
