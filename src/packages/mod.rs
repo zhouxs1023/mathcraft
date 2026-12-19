@@ -18,6 +18,7 @@ pub mod number_theory;
 pub mod orthopoly;
 pub mod pdetools;
 pub mod powseries;
+pub mod string_tools;
 pub mod vector_calculus;
 
 use crate::symbolic::pipeline::Term;
@@ -456,6 +457,11 @@ pub(crate) const PACKAGES: &[Package] = &[
         eval: integration_tools::command,
     },
     Package {
+        name: "StringTools",
+        commands: string_tools::COMMANDS,
+        eval: string_tools::command,
+    },
+    Package {
         name: "DEtools",
         commands: detools::COMMANDS,
         eval: detools::command,
@@ -533,10 +539,14 @@ pub fn command(name: &str, children: &[Term]) -> Option<Term> {
         };
         return (pkg.eval)(cmd, args);
     }
-    // Unqualified form: `Command(args)`
+    // Unqualified form: `Command(args)`.  A name may be owned by more than one
+    // package (for example `Split` exists in both IntegrationTools and
+    // StringTools); try owners in order and accept the first concrete result.
     for pkg in PACKAGES {
         if pkg.commands.contains(&name) {
-            return (pkg.eval)(name, children);
+            if let Some(term) = (pkg.eval)(name, children) {
+                return Some(term);
+            }
         }
     }
     None

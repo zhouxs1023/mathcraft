@@ -1,0 +1,24 @@
+//! Verifies the conservative `StringTools` package surface.
+
+use mathcraft::symbolic::builtins::constant_name;
+use mathcraft::symbolic::pipeline::{Term, evaluate};
+use mathcraft::symbolic::render::render;
+
+fn symbolic(expr: &str) -> String {
+    let resolve = |name: &str| {
+        constant_name(name)
+            .map(Term::Const)
+            .unwrap_or_else(|| Term::Var(name.to_owned()))
+    };
+    let term = evaluate(expr, resolve).expect("parses: {expr}");
+    render(&term, 10)
+}
+
+#[test]
+fn string_tools_length() {
+    assert_eq!(symbolic("StringTools[Length](\"hello\")"), "5");
+    assert_eq!(symbolic("Length(\"a b c\")"), "5");
+    assert_eq!(symbolic("Length(\"\")"), "0");
+    assert_eq!(symbolic("Length(x)"), "Length(x)");
+    assert_eq!(symbolic("Length(\"a\", \"b\")"), "Length(\"a\", \"b\")");
+}
