@@ -47,6 +47,7 @@ pub fn command(name: &str, children: &[Term]) -> Option<Term> {
         "circle" => circle(children),
         "triangle" => triangle(children),
         "segment" => segment(children),
+        "angle" | "Angle" | "FindAngle" => angle(children),
         _ => None,
     }
 }
@@ -112,6 +113,40 @@ fn triangle(children: &[Term]) -> Option<Term> {
 fn segment(children: &[Term]) -> Option<Term> {
     let (name, start, end) = parse_two_points(children)?;
     Some(segment_term(name, &start, &end))
+}
+
+fn direction_terms(term: &Term) -> Option<(Term, Term)> {
+    if let Some(line) = parse_line(term) {
+        return Some(direction(&line));
+    }
+    let segment = parse_segment(term)?;
+    Some((
+        sub(segment.end.x.clone(), segment.start.x.clone()),
+        sub(segment.end.y.clone(), segment.start.y.clone()),
+    ))
+}
+
+fn angle(children: &[Term]) -> Option<Term> {
+    let [first, second] = children else {
+        return None;
+    };
+    let (ax, ay) = direction_terms(first)?;
+    let (bx, by) = direction_terms(second)?;
+    let cross = cross_terms(ax.clone(), ay.clone(), bx.clone(), by.clone());
+    let dot = add_all(vec![mul(ax.clone(), bx.clone()), mul(ay.clone(), by.clone())]);
+    if is_zero(&cross) {
+        return Some(number(0));
+    }
+    if is_zero(&dot) {
+        return Some(Term::Op(OpKind::Div, vec![Term::Const("pi"), number(2)]));
+    }
+    let first_length_squared = add_all(vec![square(ax), square(ay)]);
+    let second_length_squared = add_all(vec![square(bx), square(by)]);
+    let cosine = div(
+        sqrt(square(dot)),
+        sqrt(mul(first_length_squared, second_length_squared)),
+    );
+    Some(Term::Call("arccos".to_owned(), vec![cosine]))
 }
 
 #[derive(Clone, Debug)]

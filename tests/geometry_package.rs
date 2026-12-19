@@ -116,3 +116,19 @@ fn geometry_segment_constructor() {
     );
     assert!(symbolic("segment(s, [A])").starts_with("segment("));
 }
+
+#[test]
+fn geometry_angle_between_directions() {
+    let a = "Geometry[point](A, [0, 0])";
+    let b = "Geometry[point](B, [2, 0])";
+    let c = "Geometry[point](C, [0, 0])";
+    let d = "Geometry[point](D, [3, 0])";
+    let e = "Geometry[point](E, [0, 0])";
+    let f = "Geometry[point](F, [0, 4])";
+    let horizontal = format!("Geometry[line](l, [{a}, {b}])");
+    let parallel = format!("Geometry[line](m, [{c}, {d}])");
+    let vertical = format!("Geometry[line](n, [{e}, {f}])");
+    assert_eq!(symbolic(&format!("angle({horizontal}, {parallel})")), "0");
+    assert_eq!(symbolic(&format!("FindAngle({horizontal}, {vertical})")), "pi/2");
+    assert!(symbolic("angle(A, B)").starts_with("angle("));
+}
