@@ -54,6 +54,7 @@ pub fn command(name: &str, children: &[Term]) -> Option<Term> {
         "midpoint" => midpoint(children),
         "circumcircle" => circumcircle(children),
         "incircle" => incircle(children),
+        "centroid" => centroid(children),
         _ => None,
     }
 }
@@ -259,6 +260,33 @@ fn squared_distance(a: &PointData, b: &PointData) -> Term {
         square(sub(a.x.clone(), b.x.clone())),
         square(sub(a.y.clone(), b.y.clone())),
     ])
+}
+
+fn centroid(children: &[Term]) -> Option<Term> {
+    let [name, objects] = children else {
+        return None;
+    };
+    let name = object_name(name)?;
+    let points: Vec<PointData> = if let Some(triangle) = parse_triangle(objects) {
+        triangle.vertices.to_vec()
+    } else {
+        list_items(objects)?
+            .iter()
+            .map(parse_point)
+            .collect::<Option<Vec<_>>>()?
+    };
+    if points.is_empty() {
+        return None;
+    }
+    let count = number(points.len() as i128);
+    Some(point_term(
+        name,
+        div(
+            add_all(points.iter().map(|p| p.x.clone()).collect()),
+            count.clone(),
+        ),
+        div(add_all(points.iter().map(|p| p.y.clone()).collect()), count),
+    ))
 }
 
 fn incenter_data(vertices: &[PointData; 3]) -> Option<(Term, Term, Term)> {

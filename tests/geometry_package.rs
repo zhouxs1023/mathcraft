@@ -222,3 +222,20 @@ fn geometry_incircle() {
     );
     assert!(symbolic("incircle(ic, T)").starts_with("incircle("));
 }
+
+#[test]
+fn geometry_centroid() {
+    let a = "Geometry[point](A, [0, 0])";
+    let b = "Geometry[point](B, [4, 0])";
+    let c = "Geometry[point](C, [0, 3])";
+    let triangle = format!("triangle(T, [{a}, {b}, {c}])");
+    assert_eq!(
+        symbolic(&format!("centroid(G, {triangle})")),
+        "point(G, [4/3, 1])"
+    );
+    assert_eq!(
+        symbolic(&format!("centroid(H, [{a}, {b}])")),
+        "point(H, [2, 0])"
+    );
+    assert!(symbolic("centroid(G, A)").starts_with("centroid("));
+}
