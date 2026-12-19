@@ -43,6 +43,7 @@ pub const COMMANDS: &[&str] = &[
 pub fn command(name: &str, children: &[Term]) -> Option<Term> {
     match name {
         "point" => point(children),
+        "line" => line(children),
         _ => None,
     }
 }
@@ -57,6 +58,11 @@ fn point(children: &[Term]) -> Option<Term> {
         return None;
     };
     Some(point_term(name, x.clone(), y.clone()))
+}
+
+fn line(children: &[Term]) -> Option<Term> {
+    let (name, start, end) = parse_two_points(children)?;
+    Some(line_term(name, &start, &end))
 }
 
 #[derive(Clone, Debug)]

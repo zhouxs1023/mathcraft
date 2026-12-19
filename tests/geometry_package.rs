@@ -45,3 +45,21 @@ fn geometry_point_constructor() {
     assert!(symbolic("Geometry[point](A, [1, 2, 3])").starts_with("Geometry("));
     assert!(symbolic("Geometry[point](1, [1, 2])").starts_with("Geometry("));
 }
+
+#[test]
+fn geometry_line_constructor() {
+    assert_eq!(
+        symbolic(
+            "Geometry[line](l, [Geometry[point](A, [0, 0]), Geometry[point](B, [1, 1])])"
+        ),
+        "line(l, [point(A, [0, 0]), point(B, [1, 1])])"
+    );
+    assert_eq!(
+        symbolic(
+            "Geometry[line](m, Geometry[point](A, [0, 0]), Geometry[point](B, [2, 0]))"
+        ),
+        "line(m, [point(A, [0, 0]), point(B, [2, 0])])"
+    );
+    assert!(symbolic("Geometry[line](l, [[0, 0], [1, 1]])").starts_with("Geometry("));
+    assert!(symbolic("Geometry[line](l, [A, B, C])").starts_with("Geometry("));
+}
