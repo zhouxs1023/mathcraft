@@ -94,6 +94,19 @@ fn string_tools_find() {
 }
 
 #[test]
+fn string_tools_regexp_match() {
+    assert_eq!(
+        symbolic("StringTools[RegExpMatch](\"abc\", \"a.*\")"),
+        "StringTools(RegExpMatch, \"abc\", \"a.*\")"
+    );
+    assert_eq!(
+        symbolic("RegExpMatch(\"abc\", \"a.*\")"),
+        "RegExpMatch(\"abc\", \"a.*\")"
+    );
+    assert_eq!(symbolic("RegExpMatch(x, \"a\")"), "RegExpMatch(x, \"a\")");
+}
+
+#[test]
 fn string_tools_substring() {
     assert_eq!(symbolic("StringTools[SubString](\"abcdef\", 2..4)"), "\"bcd\"");
     assert_eq!(symbolic("SubString(\"abcdef\", -2..-1)"), "\"ef\"");

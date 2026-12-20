@@ -19,6 +19,7 @@ pub const COMMANDS: &[&str] = &[
     "Replace",
     "Reverse",
     "Find",
+    "RegExpMatch",
 ];
 
 /// Dispatches a `StringTools` command, returning `None` for unsupported forms.
@@ -35,6 +36,7 @@ pub fn command(name: &str, children: &[Term]) -> Option<Term> {
         "Replace" => replace(children),
         "Reverse" => reverse(children),
         "Find" => find(children),
+        "RegExpMatch" => regexp_match(children),
         _ => None,
     }
 }
@@ -208,6 +210,11 @@ fn find(children: &[Term]) -> Option<Term> {
         }
     }
     Some(number(0))
+}
+
+fn regexp_match(_children: &[Term]) -> Option<Term> {
+    // Conservative: no regex engine dependency; avoid guessing match semantics.
+    None
 }
 
 fn length(children: &[Term]) -> Option<Term> {
