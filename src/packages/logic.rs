@@ -30,6 +30,7 @@ pub fn command(name: &str, children: &[Term]) -> Option<Term> {
         "Or" => or_cmd(children),
         "Not" => not_cmd(children),
         "Xor" => xor_cmd(children),
+        "Equivalent" => equivalent_cmd(children),
         _ => None,
     }
 }
@@ -106,6 +107,27 @@ fn xor_cmd(children: &[Term]) -> Option<Term> {
         vals.push(bool_lit(c)?);
     }
     Some(bool_term(vals.into_iter().fold(false, |a, b| a ^ b)))
+}
+
+fn equivalent_cmd(children: &[Term]) -> Option<Term> {
+    let vals = if children.len() == 1 {
+        let vals = bool_list_items(&children[0])?;
+        if vals.len() < 2 {
+            return None;
+        }
+        vals
+    } else {
+        if children.len() < 2 {
+            return None;
+        }
+        let mut vals = Vec::new();
+        for c in children {
+            vals.push(bool_lit(c)?);
+        }
+        vals
+    };
+    let first = vals[0];
+    Some(bool_term(vals.into_iter().all(|v| v == first)))
 }
 
 

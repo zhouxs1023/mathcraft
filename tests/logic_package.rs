@@ -91,3 +91,16 @@ fn logic_xor_literal_forms() {
     assert_eq!(symbolic("Xor()"), "Xor()");
     assert_eq!(symbolic("Xor([])"), "Xor([])");
 }
+
+#[test]
+fn logic_equivalent_literal_forms() {
+    assert_eq!(symbolic("Equivalent(true, true)"), "true");
+    assert_eq!(symbolic("Equivalent(false, false)"), "true");
+    assert_eq!(symbolic("Equivalent(true, false)"), "false");
+    assert_eq!(symbolic("Equivalent(true, true, true)"), "true");
+    assert_eq!(symbolic("Logic[Equivalent]([false, false, true])"), "false");
+    assert_eq!(symbolic("Equivalent({false, false})"), "true");
+    assert_eq!(symbolic("Equivalent(true, x)"), "Equivalent(true, x)");
+    assert_eq!(symbolic("Equivalent()"), "Equivalent()");
+    assert_eq!(symbolic("Equivalent([true])"), "Equivalent([true])");
+}
