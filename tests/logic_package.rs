@@ -46,7 +46,7 @@ fn logic_commands_stay_unevaluated_for_unsupported_forms() {
     assert_eq!(symbolic("And(x, y)"), "And(x, y)");
     assert_eq!(symbolic("Logic[Or](x, y)"), "Logic(Or, x, y)");
     assert_eq!(symbolic("Not(x)"), "Not(x)");
-    assert_eq!(symbolic("TruthTable(And(x,y), [x,y])"), "TruthTable(And(x, y), [x, y])");
+    assert_eq!(symbolic("TruthTable(And(x,y), [x])"), "TruthTable(And(x, y), [x])");
 }
 
 #[test]
@@ -115,4 +115,23 @@ fn logic_implies_literal_forms() {
     assert_eq!(symbolic("Implies(true, x)"), "Implies(true, x)");
     assert_eq!(symbolic("Implies(true)"), "Implies(true)");
     assert_eq!(symbolic("Implies(true, false, true)"), "Implies(true, false, true)");
+}
+
+#[test]
+fn logic_truth_table_supported_forms() {
+    assert_eq!(
+        symbolic("TruthTable(And(x,y), [x,y])"),
+        "Matrix(Vector(x, y, And(x, y)), Vector(false, false, false), Vector(false, true, false), Vector(true, false, false), Vector(true, true, true))"
+    );
+    assert_eq!(
+        symbolic("TruthTable(Not(x))"),
+        "Matrix(Vector(x, Not(x)), Vector(false, true), Vector(true, false))"
+    );
+    assert_eq!(
+        symbolic("TruthTable(Implies(x,y), [x,y])"),
+        "Matrix(Vector(x, y, Implies(x, y)), Vector(false, false, true), Vector(false, true, true), Vector(true, false, false), Vector(true, true, true))"
+    );
+    assert_eq!(symbolic("TruthTable(And(x,y), [x])"), "TruthTable(And(x, y), [x])");
+    assert_eq!(symbolic("TruthTable(And(x,y), x)"), "TruthTable(And(x, y), x)");
+    assert_eq!(symbolic("TruthTable(f(x), [x])"), "TruthTable(f(x), [x])");
 }

@@ -5,6 +5,7 @@
 //! Symbolic, ambiguous, or unsupported optioned forms stay unevaluated.
 
 use crate::symbolic::pipeline::Term;
+use crate::symbolic::render::render;
 
 /// Unqualified exports owned by this package.
 pub const COMMANDS: &[&str] = &[
@@ -32,6 +33,7 @@ pub fn command(name: &str, children: &[Term]) -> Option<Term> {
         "Xor" => xor_cmd(children),
         "Equivalent" => equivalent_cmd(children),
         "Implies" => implies_cmd(children),
+        "TruthTable" => truth_table_cmd(children),
         _ => None,
     }
 }
@@ -136,6 +138,151 @@ fn implies_cmd(children: &[Term]) -> Option<Term> {
     let antecedent = bool_lit(antecedent)?;
     let consequent = bool_lit(consequent)?;
     Some(bool_term(!antecedent || consequent))
+}
+
+fn boolean_call(name: &str) -> bool {
+    matches!(
+        name,
+        "And" | "Or" | "Not" | "Xor" | "Equivalent" | "Implies" | "and" | "or"
+    )
+}
+
+fn free_boolean_vars(term: &Term, vars: &mut Vec<String>) -> Option<()> {
+    match term {
+        Term::Var(name) if name == "true" || name == "false" => Some(()),
+        Term::Var(name) => {
+            if !vars.contains(name) {
+                vars.push(name.clone());
+            }
+            Some(())
+        }
+        Term::Call(name, args) if boolean_call(name) => {
+            for arg in args {
+                free_boolean_vars(arg, vars)?;
+            }
+            Some(())
+        }
+        _ => None,
+    }
+}
+
+fn eval_boolean(term: &Term, vars: &[String], bits: &[bool]) -> Option<bool> {
+    match term {
+        Term::Var(name) if name == "true" => Some(true),
+        Term::Var(name) if name == "false" => Some(false),
+        Term::Var(name) => {
+            let pos = vars.iter().position(|v| v == name)?;
+            bits.get(pos).copied()
+        }
+        Term::Call(name, args) if boolean_call(name) => match name.as_str() {
+            "Not" => {
+                let [arg] = args.as_slice() else { return None; };
+                Some(!eval_boolean(arg, vars, bits)?)
+            }
+            "Implies" => {
+                let [antecedent, consequent] = args.as_slice() else { return None; };
+                let antecedent = eval_boolean(antecedent, vars, bits)?;
+                let consequent = eval_boolean(consequent, vars, bits)?;
+                Some(!antecedent || consequent)
+            }
+            "Equivalent" => {
+                let (first, rest) = args.split_first()?;
+                let first = eval_boolean(first, vars, bits)?;
+                for arg in rest {
+                    if eval_boolean(arg, vars, bits)? != first {
+                        return Some(false);
+                    }
+                }
+                Some(true)
+            }
+            "Xor" => {
+                let mut value = false;
+                for arg in args {
+                    value ^= eval_boolean(arg, vars, bits)?;
+                }
+                (!args.is_empty()).then_some(value)
+            }
+            "And" | "and" => {
+                for arg in args {
+                    if !eval_boolean(arg, vars, bits)? {
+                        return Some(false);
+                    }
+                }
+                (!args.is_empty()).then_some(true)
+            }
+            "Or" | "or" => {
+                for arg in args {
+                    if eval_boolean(arg, vars, bits)? {
+                        return Some(true);
+                    }
+                }
+                (!args.is_empty()).then_some(false)
+            }
+            _ => None,
+        },
+        _ => None,
+    }
+}
+
+fn written_variables(term: &Term) -> Option<Vec<String>> {
+    let Term::Call(name, items) = term else { return None; };
+    if name != "list" && name != "set" || items.is_empty() {
+        return None;
+    }
+    let mut names = Vec::new();
+    for item in items {
+        let Term::Var(name) = item else { return None; };
+        if name == "true" || name == "false" || names.contains(name) {
+            return None;
+        }
+        names.push(name.clone());
+    }
+    Some(names)
+}
+
+fn truth_table_cmd(children: &[Term]) -> Option<Term> {
+    let (expr, vars) = match children {
+        [expr] => {
+            let mut vars = Vec::new();
+            free_boolean_vars(expr, &mut vars)?;
+            (expr, vars)
+        }
+        [expr, written] => {
+            let vars = written_variables(written)?;
+            let mut inferred = Vec::new();
+            free_boolean_vars(expr, &mut inferred)?;
+            let mut supplied = vars.clone();
+            supplied.sort();
+            inferred.sort();
+            if supplied != inferred {
+                return None;
+            }
+            (expr, vars)
+        }
+        _ => return None,
+    };
+    if vars.is_empty() || vars.len() > 8 {
+        return None;
+    }
+
+    let mut header = Vec::with_capacity(vars.len() + 1);
+    for name in &vars {
+        header.push(Term::Var(name.clone()));
+    }
+    header.push(Term::Var(render(expr, 10)));
+
+    let mut rows = vec![Term::Call("Vector".to_owned(), header)];
+    for mask in 0..(1usize << vars.len()) {
+        let bits: Vec<bool> = (0..vars.len())
+            .map(|i| (mask >> (vars.len() - 1 - i)) & 1 == 1)
+            .collect();
+        let value = eval_boolean(expr, &vars, &bits)?;
+        let mut row = Vec::with_capacity(vars.len() + 1);
+        row.extend(bits.into_iter().map(bool_term));
+        row.push(bool_term(value));
+        rows.push(Term::Call("Vector".to_owned(), row));
+    }
+    Some(Term::Call("Matrix".to_owned(), rows))
 }
 
 
