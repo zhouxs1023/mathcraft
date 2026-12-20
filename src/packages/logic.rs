@@ -35,6 +35,7 @@ pub fn command(name: &str, children: &[Term]) -> Option<Term> {
         "Implies" => implies_cmd(children),
         "TruthTable" => truth_table_cmd(children),
         "Satisfy" => satisfy_cmd(children),
+        "Tautology" => tautology_cmd(children),
         _ => None,
     }
 }
@@ -312,6 +313,23 @@ fn satisfy_cmd(children: &[Term]) -> Option<Term> {
         }
     }
     Some(bool_term(false))
+}
+
+fn tautology_cmd(children: &[Term]) -> Option<Term> {
+    let (expr, vars) = boolean_problem(children)?;
+    if vars.len() > 8 {
+        return None;
+    }
+
+    for mask in 0..(1usize << vars.len()) {
+        let bits: Vec<bool> = (0..vars.len())
+            .map(|i| (mask >> (vars.len() - 1 - i)) & 1 == 1)
+            .collect();
+        if !eval_boolean(expr, &vars, &bits)? {
+            return Some(bool_term(false));
+        }
+    }
+    Some(bool_term(true))
 }
 
 

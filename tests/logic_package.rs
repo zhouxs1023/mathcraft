@@ -145,3 +145,14 @@ fn logic_satisfy_supported_forms() {
     assert_eq!(symbolic("Satisfy(f(x))"), "Satisfy(f(x))");
     assert_eq!(symbolic("Satisfy(And(x,y), [x])"), "Satisfy(And(x, y), [x])");
 }
+
+#[test]
+fn logic_tautology_supported_forms() {
+    assert_eq!(symbolic("Tautology(Or(x, Not(x)))"), "true");
+    assert_eq!(symbolic("Tautology(Implies(x, x))"), "true");
+    assert_eq!(symbolic("Tautology(And(x, Not(x)))"), "false");
+    assert_eq!(symbolic("Tautology(true)"), "true");
+    assert_eq!(symbolic("Tautology(false)"), "false");
+    assert_eq!(symbolic("Tautology(f(x))"), "Tautology(f(x))");
+    assert_eq!(symbolic("Tautology(Or(x,y), [x])"), "Tautology(Or(x, y), [x])");
+}
