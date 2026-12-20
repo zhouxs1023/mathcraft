@@ -27,6 +27,7 @@ pub const COMMANDS: &[&str] = &[
 pub fn command(name: &str, children: &[Term]) -> Option<Term> {
     match name {
         "And" => and_cmd(children),
+        "Or" => or_cmd(children),
         _ => None,
     }
 }
@@ -68,6 +69,21 @@ fn and_cmd(children: &[Term]) -> Option<Term> {
         vals.push(bool_lit(c)?);
     }
     Some(bool_term(vals.into_iter().all(|v| v)))
+}
+
+fn or_cmd(children: &[Term]) -> Option<Term> {
+    if children.is_empty() {
+        return None;
+    }
+    if children.len() == 1 {
+        let vals = bool_list_items(&children[0])?;
+        return Some(bool_term(vals.into_iter().any(|v| v)));
+    }
+    let mut vals = Vec::new();
+    for c in children {
+        vals.push(bool_lit(c)?);
+    }
+    Some(bool_term(vals.into_iter().any(|v| v)))
 }
 
 

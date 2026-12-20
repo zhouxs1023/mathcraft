@@ -59,3 +59,14 @@ fn logic_and_literal_forms() {
     assert_eq!(symbolic("And()"), "And()");
     assert_eq!(symbolic("And([])"), "And([])");
 }
+
+#[test]
+fn logic_or_literal_forms() {
+    assert_eq!(symbolic("Or(true, false)"), "true");
+    assert_eq!(symbolic("Or(false, false)"), "false");
+    assert_eq!(symbolic("Logic[Or]([false, false, true])"), "true");
+    assert_eq!(symbolic("Or({false, false})"), "false");
+    assert_eq!(symbolic("Or(false, x)"), "Or(false, x)");
+    assert_eq!(symbolic("Or()"), "Or()");
+    assert_eq!(symbolic("Or([])"), "Or([])");
+}
