@@ -33,6 +33,15 @@ fn string_tools_join() {
 }
 
 #[test]
+fn string_tools_split() {
+    assert_eq!(symbolic("StringTools[Split](\"a b  c\")"), "[\"a\", \"b\", \"\", \"c\"]");
+    assert_eq!(symbolic("Split(\"a,b,c\", \",\")"), "[\"a\", \"b\", \"c\"]");
+    assert_eq!(symbolic("Split(\"a,,b\", \",\")"), "[\"a\", \"\", \"b\"]");
+    assert_eq!(symbolic("Split(\"abc\", \"\")"), "Split(\"abc\", \"\")");
+    assert_eq!(symbolic("Split(x, \",\")"), "Split(x, \",\")");
+}
+
+#[test]
 fn string_tools_substring() {
     assert_eq!(symbolic("StringTools[SubString](\"abcdef\", 2..4)"), "\"bcd\"");
     assert_eq!(symbolic("SubString(\"abcdef\", -2..-1)"), "\"ef\"");

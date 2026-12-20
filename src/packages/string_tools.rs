@@ -8,7 +8,7 @@ use crate::symbolic::pipeline::{Term, collapse};
 use crate::symbolic::value::Value;
 
 /// Unqualified exports owned by this package.
-pub const COMMANDS: &[&str] = &["Length", "SubString", "Join"];
+pub const COMMANDS: &[&str] = &["Length", "SubString", "Join", "Split"];
 
 /// Dispatches a `StringTools` command, returning `None` for unsupported forms.
 #[must_use]
@@ -17,6 +17,7 @@ pub fn command(name: &str, children: &[Term]) -> Option<Term> {
         "Length" => length(children),
         "SubString" => substring(children),
         "Join" => join(children),
+        "Split" => split(children),
         _ => None,
     }
 }
@@ -94,6 +95,30 @@ fn join(children: &[Term]) -> Option<Term> {
     }
     let pieces = items.iter().map(text).collect::<Option<Vec<_>>>()?;
     Some(string_term(pieces.join(separator)))
+}
+
+fn split(children: &[Term]) -> Option<Term> {
+    let (input, separators) = match children {
+        [input] => (input, None),
+        [input, sep] => (input, Some(text(sep)?)),
+        _ => return None,
+    };
+    let source = text(input)?;
+    if let Some(sep) = separators {
+        if sep.is_empty() {
+            return None;
+        }
+        let parts = source
+            .split(|ch| sep.contains(ch))
+            .map(string_term)
+            .collect::<Vec<_>>();
+        return Some(Term::Call("list".to_owned(), parts));
+    }
+    let parts = source
+        .split(|ch: char| ch.is_whitespace())
+        .map(string_term)
+        .collect::<Vec<_>>();
+    Some(Term::Call("list".to_owned(), parts))
 }
 
 fn length(children: &[Term]) -> Option<Term> {
