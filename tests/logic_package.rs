@@ -156,3 +156,18 @@ fn logic_tautology_supported_forms() {
     assert_eq!(symbolic("Tautology(f(x))"), "Tautology(f(x))");
     assert_eq!(symbolic("Tautology(Or(x,y), [x])"), "Tautology(Or(x, y), [x])");
 }
+
+#[test]
+fn logic_simplify_boolean_supported_forms() {
+    assert_eq!(symbolic("SimplifyBoolean(And(x, true))"), "x");
+    assert_eq!(symbolic("SimplifyBoolean(Or(x, false))"), "x");
+    assert_eq!(symbolic("SimplifyBoolean(Not(Not(x)))"), "x");
+    assert_eq!(symbolic("SimplifyBoolean(And(x, x))"), "x");
+    assert_eq!(symbolic("SimplifyBoolean(And(x, Not(x)))"), "false");
+    assert_eq!(symbolic("SimplifyBoolean(Or(x, Not(x)))"), "true");
+    assert_eq!(symbolic("SimplifyBoolean(Xor(x, x))"), "false");
+    assert_eq!(symbolic("SimplifyBoolean(Implies(x, x))"), "true");
+    assert_eq!(symbolic("SimplifyBoolean(Equivalent(true, x))"), "x");
+    assert_eq!(symbolic("SimplifyBoolean(Implies(x, y))"), "Implies(x, y)");
+    assert_eq!(symbolic("SimplifyBoolean(f(x))"), "SimplifyBoolean(f(x))");
+}
