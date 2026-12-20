@@ -20,6 +20,7 @@ pub const COMMANDS: &[&str] = &[
     "Reverse",
     "Find",
     "RegExpMatch",
+    "Encode",
 ];
 
 /// Dispatches a `StringTools` command, returning `None` for unsupported forms.
@@ -37,6 +38,7 @@ pub fn command(name: &str, children: &[Term]) -> Option<Term> {
         "Reverse" => reverse(children),
         "Find" => find(children),
         "RegExpMatch" => regexp_match(children),
+        "Encode" => encode(children),
         _ => None,
     }
 }
@@ -215,6 +217,102 @@ fn find(children: &[Term]) -> Option<Term> {
 fn regexp_match(_children: &[Term]) -> Option<Term> {
     // Conservative: no regex engine dependency; avoid guessing match semantics.
     None
+}
+
+fn named_option<'a>(term: &'a Term, key: &str) -> Option<&'a Term> {
+    match term {
+        Term::Call(name, args) if name == "=" || name == "eq" => match args.as_slice() {
+            [Term::Var(k), value] if k == key => Some(value),
+            _ => None,
+        },
+        _ => None,
+    }
+}
+
+fn encoding_name(term: &Term) -> Option<String> {
+    if let Some(s) = text(term) {
+        return Some(s.to_owned());
+    }
+    match term {
+        Term::Var(name) => Some(name.clone()),
+        _ => None,
+    }
+}
+
+fn encode_base64(bytes: &[u8]) -> String {
+    const ALPH: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut out = String::new();
+    let mut i = 0;
+    while i < bytes.len() {
+        let b0 = bytes[i];
+        let b1 = *bytes.get(i + 1).unwrap_or(&0);
+        let b2 = *bytes.get(i + 2).unwrap_or(&0);
+        let n = (u32::from(b0) << 16) | (u32::from(b1) << 8) | u32::from(b2);
+        out.push(char::from(ALPH[((n >> 18) & 63) as usize]));
+        out.push(char::from(ALPH[((n >> 12) & 63) as usize]));
+        out.push(if i + 1 < bytes.len() {
+            char::from(ALPH[((n >> 6) & 63) as usize])
+        } else {
+            '='
+        });
+        out.push(if i + 2 < bytes.len() {
+            char::from(ALPH[(n & 63) as usize])
+        } else {
+            '='
+        });
+        i += 3;
+    }
+    out
+}
+
+fn percent_encode(bytes: &[u8]) -> String {
+    let mut out = String::new();
+    for &b in bytes {
+        let safe = b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.' | b'~');
+        if safe {
+            out.push(char::from(b));
+        } else {
+            out.push('%');
+            out.push_str(&format!("{b:02X}"));
+        }
+    }
+    out
+}
+
+fn rot13(s: &str) -> String {
+    s.chars()
+        .map(|c| match c {
+            'a'..='z' => char::from((((c as u8 - b'a') + 13) % 26) + b'a'),
+            'A'..='Z' => char::from((((c as u8 - b'A') + 13) % 26) + b'A'),
+            _ => c,
+        })
+        .collect()
+}
+
+fn encode(children: &[Term]) -> Option<Term> {
+    let [input, rest @ ..] = children else {
+        return None;
+    };
+    let source = text(input)?;
+    let enc = match rest {
+        [] => "null".to_owned(),
+        [arg] => {
+            if let Some(v) = named_option(arg, "encoding") {
+                encoding_name(v)?
+            } else {
+                encoding_name(arg)?
+            }
+        }
+        _ => return None,
+    };
+    let out = match enc.as_str() {
+        "null" => source.to_owned(),
+        "base64" => encode_base64(source.as_bytes()),
+        "percent" => percent_encode(source.as_bytes()),
+        "rot13" => rot13(source),
+        _ => return None,
+    };
+    Some(string_term(out))
 }
 
 fn length(children: &[Term]) -> Option<Term> {

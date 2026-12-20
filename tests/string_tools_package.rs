@@ -107,6 +107,23 @@ fn string_tools_regexp_match() {
 }
 
 #[test]
+fn string_tools_encode() {
+    assert_eq!(
+        symbolic("StringTools[Encode](\"a string\", \"base64\")"),
+        "\"YSBzdHJpbmc=\""
+    );
+    assert_eq!(
+        symbolic("Encode(\"a string\", encoding=base64)"),
+        "\"YSBzdHJpbmc=\""
+    );
+    assert_eq!(symbolic("Encode(\"abc\", \"rot13\")"), "\"nop\"");
+    assert_eq!(symbolic("Encode(\"a b\", \"percent\")"), "\"a%20b\"");
+    assert_eq!(symbolic("Encode(\"abc\")"), "\"abc\"");
+    assert_eq!(symbolic("Encode(\"abc\", \"unknown\")"), "Encode(\"abc\", \"unknown\")");
+    assert_eq!(symbolic("Encode(x, \"base64\")"), "Encode(x, \"base64\")");
+}
+
+#[test]
 fn string_tools_substring() {
     assert_eq!(symbolic("StringTools[SubString](\"abcdef\", 2..4)"), "\"bcd\"");
     assert_eq!(symbolic("SubString(\"abcdef\", -2..-1)"), "\"ef\"");
