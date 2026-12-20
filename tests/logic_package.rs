@@ -104,3 +104,15 @@ fn logic_equivalent_literal_forms() {
     assert_eq!(symbolic("Equivalent()"), "Equivalent()");
     assert_eq!(symbolic("Equivalent([true])"), "Equivalent([true])");
 }
+
+#[test]
+fn logic_implies_literal_forms() {
+    assert_eq!(symbolic("Implies(true, true)"), "true");
+    assert_eq!(symbolic("Implies(true, false)"), "false");
+    assert_eq!(symbolic("Implies(false, true)"), "true");
+    assert_eq!(symbolic("Implies(false, false)"), "true");
+    assert_eq!(symbolic("Logic[Implies](true, false)"), "false");
+    assert_eq!(symbolic("Implies(true, x)"), "Implies(true, x)");
+    assert_eq!(symbolic("Implies(true)"), "Implies(true)");
+    assert_eq!(symbolic("Implies(true, false, true)"), "Implies(true, false, true)");
+}

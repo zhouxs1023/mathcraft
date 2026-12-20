@@ -31,6 +31,7 @@ pub fn command(name: &str, children: &[Term]) -> Option<Term> {
         "Not" => not_cmd(children),
         "Xor" => xor_cmd(children),
         "Equivalent" => equivalent_cmd(children),
+        "Implies" => implies_cmd(children),
         _ => None,
     }
 }
@@ -128,6 +129,13 @@ fn equivalent_cmd(children: &[Term]) -> Option<Term> {
     };
     let first = vals[0];
     Some(bool_term(vals.into_iter().all(|v| v == first)))
+}
+
+fn implies_cmd(children: &[Term]) -> Option<Term> {
+    let [antecedent, consequent] = children else { return None; };
+    let antecedent = bool_lit(antecedent)?;
+    let consequent = bool_lit(consequent)?;
+    Some(bool_term(!antecedent || consequent))
 }
 
 
