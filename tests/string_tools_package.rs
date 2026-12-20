@@ -58,6 +58,16 @@ fn string_tools_upper_case() {
 }
 
 #[test]
+fn string_tools_trim() {
+    assert_eq!(symbolic("StringTools[Trim](\"  a b  \")"), "\"a b\"");
+    assert_eq!(symbolic("Trim(\"..ab..\", \".\")"), "\"ab\"");
+    assert_eq!(symbolic("Trim(\"-+ab+-\", \"+-\")"), "\"ab\"");
+    assert_eq!(symbolic("Trim(\"ab\")"), "\"ab\"");
+    assert_eq!(symbolic("Trim(x)"), "Trim(x)");
+    assert_eq!(symbolic("Trim(\"ab\", x)"), "Trim(\"ab\", x)");
+}
+
+#[test]
 fn string_tools_substring() {
     assert_eq!(symbolic("StringTools[SubString](\"abcdef\", 2..4)"), "\"bcd\"");
     assert_eq!(symbolic("SubString(\"abcdef\", -2..-1)"), "\"ef\"");
