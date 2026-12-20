@@ -171,3 +171,17 @@ fn logic_simplify_boolean_supported_forms() {
     assert_eq!(symbolic("SimplifyBoolean(Implies(x, y))"), "Implies(x, y)");
     assert_eq!(symbolic("SimplifyBoolean(f(x))"), "SimplifyBoolean(f(x))");
 }
+
+#[test]
+fn logic_cnf_supported_forms() {
+    assert_eq!(symbolic("CNF(Or(x,y))"), "Or(x, y)");
+    assert_eq!(symbolic("CNF(Implies(x,y))"), "Or(Not(x), y)");
+    assert_eq!(
+        symbolic("CNF(And(x,y))"),
+        "And(Or(x, y), Or(x, Not(y)), Or(Not(x), y))"
+    );
+    assert_eq!(symbolic("CNF(Or(x, Not(x)))"), "true");
+    assert_eq!(symbolic("CNF(And(x, Not(x)))"), "false");
+    assert_eq!(symbolic("CNF(f(x))"), "CNF(f(x))");
+    assert_eq!(symbolic("CNF(Implies(x,y), [x])"), "CNF(Implies(x, y), [x])");
+}

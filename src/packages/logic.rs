@@ -37,6 +37,7 @@ pub fn command(name: &str, children: &[Term]) -> Option<Term> {
         "Satisfy" => satisfy_cmd(children),
         "Tautology" => tautology_cmd(children),
         "SimplifyBoolean" => simplify_boolean_cmd(children),
+        "CNF" => cnf_cmd(children),
         _ => None,
     }
 }
@@ -574,6 +575,49 @@ fn simplify_boolean_cmd(children: &[Term]) -> Option<Term> {
         return Some(bool_term(false));
     }
     simplify_boolean_term(expr)
+}
+
+fn cnf_cmd(children: &[Term]) -> Option<Term> {
+    let (expr, vars) = boolean_problem(children)?;
+    if vars.len() > 8 {
+        return None;
+    }
+    if vars.is_empty() {
+        return Some(bool_term(eval_boolean(expr, &vars, &[])?));
+    }
+
+    let mut clauses = Vec::new();
+    let mut saw_true = false;
+    for mask in 0..(1usize << vars.len()) {
+        let bits: Vec<bool> = (0..vars.len())
+            .map(|i| (mask >> (vars.len() - 1 - i)) & 1 == 1)
+            .collect();
+        let value = eval_boolean(expr, &vars, &bits)?;
+        saw_true |= value;
+        if !value {
+            let literals = vars
+                .iter()
+                .zip(&bits)
+                .map(|(name, value)| {
+                    if *value {
+                        complement(&Term::Var(name.clone()))
+                    } else {
+                        Term::Var(name.clone())
+                    }
+                })
+                .collect();
+            clauses.push(Term::Call("Or".to_owned(), literals));
+        }
+    }
+    if !saw_true {
+        return Some(bool_term(false));
+    }
+
+    match clauses.len() {
+        0 => Some(bool_term(true)),
+        1 => Some(clauses.into_iter().next().expect("one clause")),
+        _ => Some(Term::Call("And".to_owned(), clauses)),
+    }
 }
 
 
