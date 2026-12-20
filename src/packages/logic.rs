@@ -29,6 +29,7 @@ pub fn command(name: &str, children: &[Term]) -> Option<Term> {
         "And" => and_cmd(children),
         "Or" => or_cmd(children),
         "Not" => not_cmd(children),
+        "Xor" => xor_cmd(children),
         _ => None,
     }
 }
@@ -90,6 +91,21 @@ fn or_cmd(children: &[Term]) -> Option<Term> {
 fn not_cmd(children: &[Term]) -> Option<Term> {
     let [arg] = children else { return None; };
     Some(bool_term(!bool_lit(arg)?))
+}
+
+fn xor_cmd(children: &[Term]) -> Option<Term> {
+    if children.is_empty() {
+        return None;
+    }
+    if children.len() == 1 {
+        let vals = bool_list_items(&children[0])?;
+        return Some(bool_term(vals.into_iter().fold(false, |a, b| a ^ b)));
+    }
+    let mut vals = Vec::new();
+    for c in children {
+        vals.push(bool_lit(c)?);
+    }
+    Some(bool_term(vals.into_iter().fold(false, |a, b| a ^ b)))
 }
 
 

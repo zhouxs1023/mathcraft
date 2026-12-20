@@ -79,3 +79,15 @@ fn logic_not_literal_forms() {
     assert_eq!(symbolic("Not(x)"), "Not(x)");
     assert_eq!(symbolic("Not(true, false)"), "Not(true, false)");
 }
+
+#[test]
+fn logic_xor_literal_forms() {
+    assert_eq!(symbolic("Xor(true, false)"), "true");
+    assert_eq!(symbolic("Xor(true, true)"), "false");
+    assert_eq!(symbolic("Xor(true, true, true)"), "true");
+    assert_eq!(symbolic("Logic[Xor]([false, false, true])"), "true");
+    assert_eq!(symbolic("Xor({true, false})"), "true");
+    assert_eq!(symbolic("Xor(true, x)"), "Xor(true, x)");
+    assert_eq!(symbolic("Xor()"), "Xor()");
+    assert_eq!(symbolic("Xor([])"), "Xor([])");
+}
