@@ -84,6 +84,16 @@ fn string_tools_reverse() {
 }
 
 #[test]
+fn string_tools_find() {
+    assert_eq!(symbolic("StringTools[Find](\"hello\", \"ll\")"), "3");
+    assert_eq!(symbolic("Find(\"abc\", \"a\")"), "1");
+    assert_eq!(symbolic("Find(\"abc\", \"d\")"), "0");
+    assert_eq!(symbolic("Find(\"café\", \"é\")"), "4");
+    assert_eq!(symbolic("Find(\"abc\", \"\")"), "Find(\"abc\", \"\")");
+    assert_eq!(symbolic("Find(x, \"a\")"), "Find(x, \"a\")");
+}
+
+#[test]
 fn string_tools_substring() {
     assert_eq!(symbolic("StringTools[SubString](\"abcdef\", 2..4)"), "\"bcd\"");
     assert_eq!(symbolic("SubString(\"abcdef\", -2..-1)"), "\"ef\"");

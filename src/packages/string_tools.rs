@@ -18,6 +18,7 @@ pub const COMMANDS: &[&str] = &[
     "Trim",
     "Replace",
     "Reverse",
+    "Find",
 ];
 
 /// Dispatches a `StringTools` command, returning `None` for unsupported forms.
@@ -33,6 +34,7 @@ pub fn command(name: &str, children: &[Term]) -> Option<Term> {
         "Trim" => trim(children),
         "Replace" => replace(children),
         "Reverse" => reverse(children),
+        "Find" => find(children),
         _ => None,
     }
 }
@@ -183,6 +185,29 @@ fn reverse(children: &[Term]) -> Option<Term> {
     };
     let value = text(input)?.chars().rev().collect::<String>();
     Some(string_term(value))
+}
+
+fn find(children: &[Term]) -> Option<Term> {
+    let [haystack, needle] = children else {
+        return None;
+    };
+    let haystack = text(haystack)?;
+    let needle = text(needle)?;
+    if needle.is_empty() {
+        return None;
+    }
+    let hay: Vec<char> = haystack.chars().collect();
+    let nee: Vec<char> = needle.chars().collect();
+    if nee.len() > hay.len() {
+        return Some(number(0));
+    }
+    for i in 0..=(hay.len() - nee.len()) {
+        if hay[i..i + nee.len()] == nee[..] {
+            let pos = i64::try_from(i + 1).ok()?;
+            return Some(number(pos));
+        }
+    }
+    Some(number(0))
 }
 
 fn length(children: &[Term]) -> Option<Term> {
