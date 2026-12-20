@@ -16,6 +16,7 @@ pub const COMMANDS: &[&str] = &[
     "LowerCase",
     "UpperCase",
     "Trim",
+    "Replace",
 ];
 
 /// Dispatches a `StringTools` command, returning `None` for unsupported forms.
@@ -29,6 +30,7 @@ pub fn command(name: &str, children: &[Term]) -> Option<Term> {
         "LowerCase" => lower_case(children),
         "UpperCase" => upper_case(children),
         "Trim" => trim(children),
+        "Replace" => replace(children),
         _ => None,
     }
 }
@@ -158,6 +160,19 @@ fn trim(children: &[Term]) -> Option<Term> {
         Some(chars) => source.trim_matches(|c| chars.contains(c)).to_owned(),
     };
     Some(string_term(value))
+}
+
+fn replace(children: &[Term]) -> Option<Term> {
+    let [input, search, replacement] = children else {
+        return None;
+    };
+    let source = text(input)?;
+    let search = text(search)?;
+    if search.is_empty() {
+        return None;
+    }
+    let replacement = text(replacement)?;
+    Some(string_term(source.replace(search, replacement)))
 }
 
 fn length(children: &[Term]) -> Option<Term> {

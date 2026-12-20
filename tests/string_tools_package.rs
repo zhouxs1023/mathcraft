@@ -68,6 +68,14 @@ fn string_tools_trim() {
 }
 
 #[test]
+fn string_tools_replace() {
+    assert_eq!(symbolic("StringTools[Replace](\"ababa\", \"ab\", \"x\")"), "\"xxa\"");
+    assert_eq!(symbolic("Replace(\"hello\", \"l\", \"L\")"), "\"heLLo\"");
+    assert_eq!(symbolic("Replace(\"abc\", \"\", \"x\")"), "Replace(\"abc\", \"\", \"x\")");
+    assert_eq!(symbolic("Replace(x, \"a\", \"b\")"), "Replace(x, \"a\", \"b\")");
+}
+
+#[test]
 fn string_tools_substring() {
     assert_eq!(symbolic("StringTools[SubString](\"abcdef\", 2..4)"), "\"bcd\"");
     assert_eq!(symbolic("SubString(\"abcdef\", -2..-1)"), "\"ef\"");
