@@ -1,0 +1,50 @@
+//! Verifies the registered conservative `Logic` package surface.
+
+use mathcraft::packages::handles;
+use mathcraft::symbolic::builtins::constant_name;
+use mathcraft::symbolic::pipeline::{Term, evaluate};
+use mathcraft::symbolic::render::render;
+
+fn symbolic(expr: &str) -> String {
+    let resolve = |name: &str| {
+        constant_name(name)
+            .map(Term::Const)
+            .unwrap_or_else(|| Term::Var(name.to_owned()))
+    };
+    let term = evaluate(expr, resolve).expect("parses: {expr}");
+    render(&term, 10)
+}
+
+#[test]
+fn logic_package_exports_names() {
+    assert!(handles("Logic"));
+    for name in [
+        "And",
+        "Or",
+        "Not",
+        "Xor",
+        "Equivalent",
+        "Implies",
+        "TruthTable",
+        "Satisfy",
+        "Tautology",
+        "SimplifyBoolean",
+        "CNF",
+        "DNF",
+    ] {
+        assert!(handles(name), "{name} should be owned by Logic");
+    }
+
+    let exports = symbolic("with(Logic)");
+    for name in ["And", "Or", "Not", "TruthTable"] {
+        assert!(exports.contains(name), "missing {name} in {exports}");
+    }
+}
+
+#[test]
+fn logic_commands_stay_unevaluated_for_unsupported_forms() {
+    assert_eq!(symbolic("And(x, y)"), "And(x, y)");
+    assert_eq!(symbolic("Logic[Or](x, y)"), "Logic(Or, x, y)");
+    assert_eq!(symbolic("Not(x)"), "Not(x)");
+    assert_eq!(symbolic("TruthTable(And(x,y), [x,y])"), "TruthTable(And(x, y), [x, y])");
+}

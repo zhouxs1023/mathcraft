@@ -13,6 +13,7 @@ pub mod graph_theory;
 pub mod integration_tools;
 pub mod inttrans;
 pub mod linear_algebra;
+pub mod logic;
 pub mod magma;
 pub mod number_theory;
 pub mod orthopoly;
@@ -460,6 +461,11 @@ pub(crate) const PACKAGES: &[Package] = &[
         name: "StringTools",
         commands: string_tools::COMMANDS,
         eval: string_tools::command,
+    },
+    Package {
+        name: "Logic",
+        commands: logic::COMMANDS,
+        eval: logic::command,
     },
     Package {
         name: "DEtools",
