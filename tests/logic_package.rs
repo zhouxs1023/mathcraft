@@ -185,3 +185,20 @@ fn logic_cnf_supported_forms() {
     assert_eq!(symbolic("CNF(f(x))"), "CNF(f(x))");
     assert_eq!(symbolic("CNF(Implies(x,y), [x])"), "CNF(Implies(x, y), [x])");
 }
+
+#[test]
+fn logic_dnf_supported_forms() {
+    assert_eq!(symbolic("DNF(And(x,y))"), "And(x, y)");
+    assert_eq!(
+        symbolic("DNF(Or(x,y))"),
+        "Or(And(Not(x), y), And(x, Not(y)), And(x, y))"
+    );
+    assert_eq!(
+        symbolic("DNF(Implies(x,y))"),
+        "Or(And(Not(x), Not(y)), And(Not(x), y), And(x, y))"
+    );
+    assert_eq!(symbolic("DNF(Or(x, Not(x)))"), "true");
+    assert_eq!(symbolic("DNF(And(x, Not(x)))"), "false");
+    assert_eq!(symbolic("DNF(f(x))"), "DNF(f(x))");
+    assert_eq!(symbolic("DNF(Implies(x,y), [x])"), "DNF(Implies(x, y), [x])");
+}

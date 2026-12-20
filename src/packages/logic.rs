@@ -38,6 +38,7 @@ pub fn command(name: &str, children: &[Term]) -> Option<Term> {
         "Tautology" => tautology_cmd(children),
         "SimplifyBoolean" => simplify_boolean_cmd(children),
         "CNF" => cnf_cmd(children),
+        "DNF" => dnf_cmd(children),
         _ => None,
     }
 }
@@ -617,6 +618,50 @@ fn cnf_cmd(children: &[Term]) -> Option<Term> {
         0 => Some(bool_term(true)),
         1 => Some(clauses.into_iter().next().expect("one clause")),
         _ => Some(Term::Call("And".to_owned(), clauses)),
+    }
+}
+
+fn dnf_cmd(children: &[Term]) -> Option<Term> {
+    let (expr, vars) = boolean_problem(children)?;
+    if vars.len() > 8 {
+        return None;
+    }
+    if vars.is_empty() {
+        return Some(bool_term(eval_boolean(expr, &vars, &[])?));
+    }
+
+    let mut terms = Vec::new();
+    let mut saw_false = false;
+    for mask in 0..(1usize << vars.len()) {
+        let bits: Vec<bool> = (0..vars.len())
+            .map(|i| (mask >> (vars.len() - 1 - i)) & 1 == 1)
+            .collect();
+        let value = eval_boolean(expr, &vars, &bits)?;
+        saw_false |= !value;
+        if value {
+            let literals = vars
+                .iter()
+                .zip(&bits)
+                .map(|(name, value)| {
+                    let literal = Term::Var(name.clone());
+                    if *value {
+                        literal
+                    } else {
+                        complement(&literal)
+                    }
+                })
+                .collect();
+            terms.push(Term::Call("And".to_owned(), literals));
+        }
+    }
+    if !saw_false {
+        return Some(bool_term(true));
+    }
+
+    match terms.len() {
+        0 => Some(bool_term(false)),
+        1 => Some(terms.into_iter().next().expect("one term")),
+        _ => Some(Term::Call("Or".to_owned(), terms)),
     }
 }
 
