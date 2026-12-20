@@ -17,6 +17,7 @@ pub const COMMANDS: &[&str] = &[
     "UpperCase",
     "Trim",
     "Replace",
+    "Reverse",
 ];
 
 /// Dispatches a `StringTools` command, returning `None` for unsupported forms.
@@ -31,6 +32,7 @@ pub fn command(name: &str, children: &[Term]) -> Option<Term> {
         "UpperCase" => upper_case(children),
         "Trim" => trim(children),
         "Replace" => replace(children),
+        "Reverse" => reverse(children),
         _ => None,
     }
 }
@@ -173,6 +175,14 @@ fn replace(children: &[Term]) -> Option<Term> {
     }
     let replacement = text(replacement)?;
     Some(string_term(source.replace(search, replacement)))
+}
+
+fn reverse(children: &[Term]) -> Option<Term> {
+    let [input] = children else {
+        return None;
+    };
+    let value = text(input)?.chars().rev().collect::<String>();
+    Some(string_term(value))
 }
 
 fn length(children: &[Term]) -> Option<Term> {

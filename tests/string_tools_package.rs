@@ -76,6 +76,14 @@ fn string_tools_replace() {
 }
 
 #[test]
+fn string_tools_reverse() {
+    assert_eq!(symbolic("StringTools[Reverse](\"abc\")"), "\"cba\"");
+    assert_eq!(symbolic("Reverse(\"a b\")"), "\"b a\"");
+    assert_eq!(symbolic("Reverse(\"\")"), "\"\"");
+    assert_eq!(symbolic("Reverse(x)"), "Reverse(x)");
+}
+
+#[test]
 fn string_tools_substring() {
     assert_eq!(symbolic("StringTools[SubString](\"abcdef\", 2..4)"), "\"bcd\"");
     assert_eq!(symbolic("SubString(\"abcdef\", -2..-1)"), "\"ef\"");
