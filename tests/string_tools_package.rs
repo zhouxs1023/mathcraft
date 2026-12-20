@@ -124,6 +124,31 @@ fn string_tools_encode() {
 }
 
 #[test]
+fn string_tools_escape() {
+    assert_eq!(
+        symbolic("StringTools[Escape](\"a<b>&\")"),
+        "\"a&lt;b&gt;&amp;\""
+    );
+    assert_eq!(
+        symbolic("Escape(\"it's\", \"xml\")"),
+        "\"it&apos;s\""
+    );
+    assert_eq!(
+        symbolic("Escape(\"a<b>&'\", \"html\")"),
+        "\"a&lt;b&gt;&amp;'\""
+    );
+    assert_eq!(
+        symbolic("Escape(\"a.b+c?\", \"regexp\")"),
+        "\"a\\.b\\+c\\?\""
+    );
+    assert_eq!(symbolic("Escape(x, \"xml\")"), "Escape(x, \"xml\")");
+    assert_eq!(
+        symbolic("Escape(\"abc\", \"unknown\")"),
+        "Escape(\"abc\", \"unknown\")"
+    );
+}
+
+#[test]
 fn string_tools_substring() {
     assert_eq!(symbolic("StringTools[SubString](\"abcdef\", 2..4)"), "\"bcd\"");
     assert_eq!(symbolic("SubString(\"abcdef\", -2..-1)"), "\"ef\"");

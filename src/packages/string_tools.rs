@@ -21,6 +21,7 @@ pub const COMMANDS: &[&str] = &[
     "Find",
     "RegExpMatch",
     "Encode",
+    "Escape",
 ];
 
 /// Dispatches a `StringTools` command, returning `None` for unsupported forms.
@@ -39,6 +40,7 @@ pub fn command(name: &str, children: &[Term]) -> Option<Term> {
         "Find" => find(children),
         "RegExpMatch" => regexp_match(children),
         "Encode" => encode(children),
+        "Escape" => escape_cmd(children),
         _ => None,
     }
 }
@@ -310,6 +312,68 @@ fn encode(children: &[Term]) -> Option<Term> {
         "base64" => encode_base64(source.as_bytes()),
         "percent" => percent_encode(source.as_bytes()),
         "rot13" => rot13(source),
+        _ => return None,
+    };
+    Some(string_term(out))
+}
+
+fn escape_xml(s: &str) -> String {
+    let mut out = String::new();
+    for c in s.chars() {
+        match c {
+            '&' => out.push_str("&amp;"),
+            '<' => out.push_str("&lt;"),
+            '>' => out.push_str("&gt;"),
+            '"' => out.push_str("&quot;"),
+            '\'' => out.push_str("&apos;"),
+            _ => out.push(c),
+        }
+    }
+    out
+}
+
+fn escape_html(s: &str) -> String {
+    let mut out = String::new();
+    for c in s.chars() {
+        match c {
+            '&' => out.push_str("&amp;"),
+            '<' => out.push_str("&lt;"),
+            '>' => out.push_str("&gt;"),
+            '"' => out.push_str("&quot;"),
+            _ => out.push(c),
+        }
+    }
+    out
+}
+
+fn escape_regexp(s: &str) -> String {
+    let mut out = String::new();
+    for c in s.chars() {
+        match c {
+            '\\' | '.' | '^' | '$' | '*' | '+' | '?' | '(' | ')' | '[' | ']' | '{' | '}' | '|' => {
+                out.push('\\');
+                out.push(c);
+            }
+            _ => out.push(c),
+        }
+    }
+    out
+}
+
+fn escape_cmd(children: &[Term]) -> Option<Term> {
+    let [input, rest @ ..] = children else {
+        return None;
+    };
+    let source = text(input)?;
+    let form = match rest {
+        [] => "xml".to_owned(),
+        [arg] => encoding_name(arg)?,
+        _ => return None,
+    };
+    let out = match form.as_str() {
+        "xml" => escape_xml(source),
+        "html" => escape_html(source),
+        "regexp" => escape_regexp(source),
         _ => return None,
     };
     Some(string_term(out))
