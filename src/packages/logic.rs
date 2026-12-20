@@ -34,6 +34,7 @@ pub fn command(name: &str, children: &[Term]) -> Option<Term> {
         "Equivalent" => equivalent_cmd(children),
         "Implies" => implies_cmd(children),
         "TruthTable" => truth_table_cmd(children),
+        "Satisfy" => satisfy_cmd(children),
         _ => None,
     }
 }
@@ -240,12 +241,12 @@ fn written_variables(term: &Term) -> Option<Vec<String>> {
     Some(names)
 }
 
-fn truth_table_cmd(children: &[Term]) -> Option<Term> {
-    let (expr, vars) = match children {
+fn boolean_problem(children: &[Term]) -> Option<(&Term, Vec<String>)> {
+    match children {
         [expr] => {
             let mut vars = Vec::new();
             free_boolean_vars(expr, &mut vars)?;
-            (expr, vars)
+            Some((expr, vars))
         }
         [expr, written] => {
             let vars = written_variables(written)?;
@@ -257,10 +258,14 @@ fn truth_table_cmd(children: &[Term]) -> Option<Term> {
             if supplied != inferred {
                 return None;
             }
-            (expr, vars)
+            Some((expr, vars))
         }
-        _ => return None,
-    };
+        _ => None,
+    }
+}
+
+fn truth_table_cmd(children: &[Term]) -> Option<Term> {
+    let (expr, vars) = boolean_problem(children)?;
     if vars.is_empty() || vars.len() > 8 {
         return None;
     }
@@ -283,6 +288,30 @@ fn truth_table_cmd(children: &[Term]) -> Option<Term> {
         rows.push(Term::Call("Vector".to_owned(), row));
     }
     Some(Term::Call("Matrix".to_owned(), rows))
+}
+
+fn satisfy_cmd(children: &[Term]) -> Option<Term> {
+    let (expr, vars) = boolean_problem(children)?;
+    if vars.is_empty() || vars.len() > 8 {
+        return None;
+    }
+
+    for mask in 0..(1usize << vars.len()) {
+        let bits: Vec<bool> = (0..vars.len())
+            .map(|i| (mask >> (vars.len() - 1 - i)) & 1 == 1)
+            .collect();
+        if eval_boolean(expr, &vars, &bits)? {
+            let bindings = vars
+                .iter()
+                .zip(bits)
+                .map(|(name, value)| {
+                    Term::Var(format!("{name} = {}", if value { "true" } else { "false" }))
+                })
+                .collect();
+            return Some(Term::Call("set".to_owned(), bindings));
+        }
+    }
+    Some(bool_term(false))
 }
 
 

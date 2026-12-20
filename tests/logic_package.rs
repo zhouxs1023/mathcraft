@@ -135,3 +135,13 @@ fn logic_truth_table_supported_forms() {
     assert_eq!(symbolic("TruthTable(And(x,y), x)"), "TruthTable(And(x, y), x)");
     assert_eq!(symbolic("TruthTable(f(x), [x])"), "TruthTable(f(x), [x])");
 }
+
+#[test]
+fn logic_satisfy_supported_forms() {
+    assert_eq!(symbolic("Satisfy(Not(x))"), "{x = false}");
+    assert_eq!(symbolic("Satisfy(And(x, Not(y)))"), "{x = true, y = false}");
+    assert_eq!(symbolic("Satisfy(Or(x,y))"), "{x = false, y = true}");
+    assert_eq!(symbolic("Satisfy(And(x, Not(x)))"), "false");
+    assert_eq!(symbolic("Satisfy(f(x))"), "Satisfy(f(x))");
+    assert_eq!(symbolic("Satisfy(And(x,y), [x])"), "Satisfy(And(x, y), [x])");
+}
