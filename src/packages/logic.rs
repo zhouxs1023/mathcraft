@@ -28,6 +28,7 @@ pub fn command(name: &str, children: &[Term]) -> Option<Term> {
     match name {
         "And" => and_cmd(children),
         "Or" => or_cmd(children),
+        "Not" => not_cmd(children),
         _ => None,
     }
 }
@@ -84,6 +85,11 @@ fn or_cmd(children: &[Term]) -> Option<Term> {
         vals.push(bool_lit(c)?);
     }
     Some(bool_term(vals.into_iter().any(|v| v)))
+}
+
+fn not_cmd(children: &[Term]) -> Option<Term> {
+    let [arg] = children else { return None; };
+    Some(bool_term(!bool_lit(arg)?))
 }
 
 

@@ -70,3 +70,12 @@ fn logic_or_literal_forms() {
     assert_eq!(symbolic("Or()"), "Or()");
     assert_eq!(symbolic("Or([])"), "Or([])");
 }
+
+#[test]
+fn logic_not_literal_forms() {
+    assert_eq!(symbolic("Not(true)"), "false");
+    assert_eq!(symbolic("Not(false)"), "true");
+    assert_eq!(symbolic("Logic[Not](true)"), "false");
+    assert_eq!(symbolic("Not(x)"), "Not(x)");
+    assert_eq!(symbolic("Not(true, false)"), "Not(true, false)");
+}
