@@ -8,7 +8,14 @@ use crate::symbolic::pipeline::{Term, collapse};
 use crate::symbolic::value::Value;
 
 /// Unqualified exports owned by this package.
-pub const COMMANDS: &[&str] = &["Length", "SubString", "Join", "Split", "LowerCase"];
+pub const COMMANDS: &[&str] = &[
+    "Length",
+    "SubString",
+    "Join",
+    "Split",
+    "LowerCase",
+    "UpperCase",
+];
 
 /// Dispatches a `StringTools` command, returning `None` for unsupported forms.
 #[must_use]
@@ -19,6 +26,7 @@ pub fn command(name: &str, children: &[Term]) -> Option<Term> {
         "Join" => join(children),
         "Split" => split(children),
         "LowerCase" => lower_case(children),
+        "UpperCase" => upper_case(children),
         _ => None,
     }
 }
@@ -127,6 +135,13 @@ fn lower_case(children: &[Term]) -> Option<Term> {
         return None;
     };
     Some(string_term(text(input)?.to_lowercase()))
+}
+
+fn upper_case(children: &[Term]) -> Option<Term> {
+    let [input] = children else {
+        return None;
+    };
+    Some(string_term(text(input)?.to_uppercase()))
 }
 
 fn length(children: &[Term]) -> Option<Term> {

@@ -50,6 +50,14 @@ fn string_tools_lower_case() {
 }
 
 #[test]
+fn string_tools_upper_case() {
+    assert_eq!(symbolic("StringTools[UpperCase](\"AbC\")"), "\"ABC\"");
+    assert_eq!(symbolic("UpperCase(\"already\")"), "\"ALREADY\"");
+    assert_eq!(symbolic("UpperCase(x)"), "UpperCase(x)");
+    assert_eq!(symbolic("UpperCase(\"AbC\", 2..3)"), "UpperCase(\"AbC\", (2..3))");
+}
+
+#[test]
 fn string_tools_substring() {
     assert_eq!(symbolic("StringTools[SubString](\"abcdef\", 2..4)"), "\"bcd\"");
     assert_eq!(symbolic("SubString(\"abcdef\", -2..-1)"), "\"ef\"");
