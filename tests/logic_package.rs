@@ -48,3 +48,14 @@ fn logic_commands_stay_unevaluated_for_unsupported_forms() {
     assert_eq!(symbolic("Not(x)"), "Not(x)");
     assert_eq!(symbolic("TruthTable(And(x,y), [x,y])"), "TruthTable(And(x, y), [x, y])");
 }
+
+#[test]
+fn logic_and_literal_forms() {
+    assert_eq!(symbolic("And(true, true)"), "true");
+    assert_eq!(symbolic("And(true, false)"), "false");
+    assert_eq!(symbolic("Logic[And]([true, true, true])"), "true");
+    assert_eq!(symbolic("And({true, false})"), "false");
+    assert_eq!(symbolic("And(true, x)"), "And(true, x)");
+    assert_eq!(symbolic("And()"), "And()");
+    assert_eq!(symbolic("And([])"), "And([])");
+}

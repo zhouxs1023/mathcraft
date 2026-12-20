@@ -1,7 +1,8 @@
 //! Conservative `Logic` package.
 //!
-//! Registered so package-qualified and unqualified calls resolve. Commands
-//! currently stay unevaluated unless a conservative evaluator is added.
+//! Boolean operators are evaluated only for explicit boolean literals
+//! (`true`/`false`) and simple list/set forms where Maple's meaning is clear.
+//! Symbolic, ambiguous, or unsupported optioned forms stay unevaluated.
 
 use crate::symbolic::pipeline::Term;
 
@@ -23,8 +24,50 @@ pub const COMMANDS: &[&str] = &[
 
 /// Dispatches a `Logic` command, returning `None` for unsupported forms.
 #[must_use]
-pub fn command(_name: &str, _children: &[Term]) -> Option<Term> {
-    None
+pub fn command(name: &str, children: &[Term]) -> Option<Term> {
+    match name {
+        "And" => and_cmd(children),
+        _ => None,
+    }
+}
+
+fn bool_lit(term: &Term) -> Option<bool> {
+    match term {
+        Term::Var(name) if name == "true" => Some(true),
+        Term::Var(name) if name == "false" => Some(false),
+        _ => None,
+    }
+}
+
+fn bool_term(value: bool) -> Term {
+    Term::Var(if value { "true" } else { "false" }.to_owned())
+}
+
+fn bool_list_items(term: &Term) -> Option<Vec<bool>> {
+    match term {
+        Term::Call(name, items) if name == "list" || name == "set" => {
+            if items.is_empty() {
+                return None;
+            }
+            items.iter().map(bool_lit).collect()
+        }
+        _ => None,
+    }
+}
+
+fn and_cmd(children: &[Term]) -> Option<Term> {
+    if children.is_empty() {
+        return None;
+    }
+    if children.len() == 1 {
+        let vals = bool_list_items(&children[0])?;
+        return Some(bool_term(vals.into_iter().all(|v| v)));
+    }
+    let mut vals = Vec::new();
+    for c in children {
+        vals.push(bool_lit(c)?);
+    }
+    Some(bool_term(vals.into_iter().all(|v| v)))
 }
 
 
