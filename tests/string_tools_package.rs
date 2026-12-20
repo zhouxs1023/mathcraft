@@ -42,6 +42,14 @@ fn string_tools_split() {
 }
 
 #[test]
+fn string_tools_lower_case() {
+    assert_eq!(symbolic("StringTools[LowerCase](\"AbC\")"), "\"abc\"");
+    assert_eq!(symbolic("LowerCase(\"ALREADY\")"), "\"already\"");
+    assert_eq!(symbolic("LowerCase(x)"), "LowerCase(x)");
+    assert_eq!(symbolic("LowerCase(\"AbC\", 2..3)"), "LowerCase(\"AbC\", (2..3))");
+}
+
+#[test]
 fn string_tools_substring() {
     assert_eq!(symbolic("StringTools[SubString](\"abcdef\", 2..4)"), "\"bcd\"");
     assert_eq!(symbolic("SubString(\"abcdef\", -2..-1)"), "\"ef\"");
