@@ -8,7 +8,7 @@ use crate::symbolic::pipeline::{Term, collapse};
 use crate::symbolic::value::Value;
 
 /// Unqualified exports owned by this package.
-pub const COMMANDS: &[&str] = &["Length", "SubString"];
+pub const COMMANDS: &[&str] = &["Length", "SubString", "Join"];
 
 /// Dispatches a `StringTools` command, returning `None` for unsupported forms.
 #[must_use]
@@ -16,6 +16,7 @@ pub fn command(name: &str, children: &[Term]) -> Option<Term> {
     match name {
         "Length" => length(children),
         "SubString" => substring(children),
+        "Join" => join(children),
         _ => None,
     }
 }
@@ -77,6 +78,22 @@ fn substring(children: &[Term]) -> Option<Term> {
         chars[first..=last].iter().collect()
     };
     Some(string_term(value))
+}
+
+fn join(children: &[Term]) -> Option<Term> {
+    let (list, separator) = match children {
+        [list] => (list, ""),
+        [list, separator] => (list, text(separator)?),
+        _ => return None,
+    };
+    let Term::Call(name, items) = list else {
+        return None;
+    };
+    if name != "list" {
+        return None;
+    }
+    let pieces = items.iter().map(text).collect::<Option<Vec<_>>>()?;
+    Some(string_term(pieces.join(separator)))
 }
 
 fn length(children: &[Term]) -> Option<Term> {

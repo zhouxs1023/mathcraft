@@ -24,6 +24,15 @@ fn string_tools_length() {
 }
 
 #[test]
+fn string_tools_join() {
+    assert_eq!(symbolic("StringTools[Join]([\"a\", \"b\", \"c\"])"), "\"abc\"");
+    assert_eq!(symbolic("Join([\"a\", \"b\", \"c\"], \",\")"), "\"a,b,c\"");
+    assert_eq!(symbolic("Join([], \"-\")"), "\"\"");
+    assert_eq!(symbolic("Join([x, \"b\"])"), "Join([x, \"b\"])");
+    assert_eq!(symbolic("Join([\"a\"], x)"), "Join([\"a\"], x)");
+}
+
+#[test]
 fn string_tools_substring() {
     assert_eq!(symbolic("StringTools[SubString](\"abcdef\", 2..4)"), "\"bcd\"");
     assert_eq!(symbolic("SubString(\"abcdef\", -2..-1)"), "\"ef\"");
