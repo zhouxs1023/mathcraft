@@ -325,6 +325,7 @@ pub fn command(name: &str, children: &[Term]) -> Option<Term> {
         "LeadingTerm" => leading_term_command(children),
         "LeadingCoefficient" => leading_coefficient_command(children),
         "LeadingMonomial" => leading_monomial_command(children),
+        "HilbertDimension" => inert_command("HilbertDimension", children),
         _ => None,
     }
 }

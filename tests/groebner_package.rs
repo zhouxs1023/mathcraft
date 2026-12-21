@@ -93,6 +93,13 @@ fn groebner_leading_term() {
 }
 
 #[test]
+fn groebner_hilbert_dimension_stays_unevaluated() {
+    assert!(handles("HilbertDimension"));
+    let out = symbolic("Groebner[HilbertDimension]([x^2-1, x^3-1], plex(x))");
+    assert!(out.starts_with("HilbertDimension("), "unexpected: {out}");
+}
+
+#[test]
 fn groebner_inter_reduce_stays_unevaluated() {
     assert!(handles("InterReduce"));
     let out = symbolic("Groebner[InterReduce]([x^2-1, x^3-1], plex(x))");
