@@ -93,6 +93,38 @@ fn groebner_leading_term() {
 }
 
 #[test]
+fn groebner_monomial_order_stays_unevaluated() {
+    assert!(handles("MonomialOrder"));
+    let out = symbolic("Groebner[MonomialOrder](plex(x,y))");
+    assert!(out.starts_with("MonomialOrder("), "unexpected: {out}");
+}
+
+#[test]
+fn groebner_package_exports_all_commands() {
+    let exports = symbolic("with(Groebner)");
+    for name in [
+        "Basis",
+        "NormalForm",
+        "Reduce",
+        "InterReduce",
+        "LeadingTerm",
+        "LeadingCoefficient",
+        "LeadingMonomial",
+        "HilbertDimension",
+        "HilbertPolynomial",
+        "IsZeroDimensional",
+        "IsRadical",
+        "Radical",
+        "EliminationIdeal",
+        "TestOrder",
+        "MonomialOrder",
+    ] {
+        assert!(handles(name), "{name} should be owned by Groebner");
+        assert!(exports.contains(name), "{name} missing from {exports}");
+    }
+}
+
+#[test]
 fn groebner_test_order_stays_unevaluated() {
     assert!(handles("TestOrder"));
     let out = symbolic("Groebner[TestOrder](x, y, plex(x,y))");

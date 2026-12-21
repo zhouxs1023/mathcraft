@@ -439,6 +439,7 @@ pub(crate) const PACKAGES: &[Package] = &[
             "Radical",
             "EliminationIdeal",
             "TestOrder",
+            "MonomialOrder",
         ],
         eval: crate::symbolic::groebner::command,
     },
