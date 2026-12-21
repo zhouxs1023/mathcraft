@@ -23,6 +23,7 @@ fn differential_geometry_package_exports_names() {
         "DGinfo",
         "Tensor",
         "CovariantDerivative",
+        "Christoffel",
         "ExteriorDerivative",
         "LieDerivative",
         "Hook",
@@ -64,5 +65,13 @@ fn differential_geometry_covariant_derivative_stays_unevaluated() {
     assert_eq!(
         symbolic("CovariantDerivative(T, X)"),
         "CovariantDerivative(T, X)"
+    );
+}
+
+#[test]
+fn differential_geometry_christoffel_stays_unevaluated() {
+    assert_eq!(
+        symbolic("Christoffel(g, [i, j, k])"),
+        "Christoffel(g, [i, j, k])"
     );
 }

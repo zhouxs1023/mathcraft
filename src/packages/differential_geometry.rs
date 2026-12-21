@@ -11,6 +11,7 @@ pub const COMMANDS: &[&str] = &[
     "DGinfo",
     "Tensor",
     "CovariantDerivative",
+    "Christoffel",
     "ExteriorDerivative",
     "LieDerivative",
     "Hook",
