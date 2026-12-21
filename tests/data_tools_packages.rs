@@ -31,3 +31,13 @@ fn import_package_is_registered() {
         "Import(\"data.csv\")"
     );
 }
+
+#[test]
+fn export_package_is_registered() {
+    assert!(handles("Export"));
+    assert!(symbolic("with(Export)").contains("Export"));
+    assert_eq!(
+        symbolic("Export([1,2,3], \"data.txt\")"),
+        "Export([1, 2, 3], \"data.txt\")"
+    );
+}
