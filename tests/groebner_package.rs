@@ -31,6 +31,12 @@ fn groebner_univariate_basis() {
 }
 
 #[test]
+fn groebner_package_exports_normal_form() {
+    assert!(handles("NormalForm"));
+    assert!(symbolic("with(Groebner)").contains("NormalForm"));
+}
+
+#[test]
 fn groebner_univariate_normal_form() {
     let out = symbolic("Groebner[NormalForm](x^3, [x^2-1], plex(x))");
     assert_eq!(out, "x", "unexpected: {out}");
