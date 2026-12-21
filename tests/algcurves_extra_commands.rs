@@ -16,6 +16,17 @@ fn symbolic(expr: &str) -> String {
 }
 
 #[test]
+fn algcurves_divisor_stays_unevaluated() {
+    assert!(handles("divisor"));
+    assert!(symbolic("with(algcurves)").contains("divisor"));
+    assert_eq!(symbolic("divisor(f, x, y)"), "divisor(f, x, y)");
+    assert_eq!(
+        symbolic("algcurves[divisor](f, x, y)"),
+        "algcurves(divisor, f, x, y)"
+    );
+}
+
+#[test]
 fn algcurves_place_stays_unevaluated() {
     assert!(handles("algcurves"));
     assert!(handles("place"));

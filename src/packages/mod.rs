@@ -369,6 +369,7 @@ pub(crate) const PACKAGES: &[Package] = &[
             "monodromy",
             "parametrization",
             "place",
+            "divisor",
             "periodmatrix",
             "plot_knot",
             "plot_real_curve",
