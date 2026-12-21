@@ -22,6 +22,7 @@ fn differential_geometry_package_exports_names() {
         "DGsetup",
         "DGinfo",
         "Tensor",
+        "CovariantDerivative",
         "ExteriorDerivative",
         "LieDerivative",
         "Hook",
@@ -55,5 +56,13 @@ fn differential_geometry_tensor_stays_unevaluated() {
     assert_eq!(
         symbolic("Tensor(g, [i, j])"),
         "Tensor(g, [i, j])"
+    );
+}
+
+#[test]
+fn differential_geometry_covariant_derivative_stays_unevaluated() {
+    assert_eq!(
+        symbolic("CovariantDerivative(T, X)"),
+        "CovariantDerivative(T, X)"
     );
 }
