@@ -21,6 +21,37 @@ fn lie_algebras_package_is_registered() {
 }
 
 #[test]
+fn lie_algebras_root_system_stays_unevaluated() {
+    assert!(handles("RootSystem"));
+    assert!(symbolic("with(LieAlgebras)").contains("RootSystem"));
+    let out = symbolic("LieAlgebras[RootSystem](L)");
+    assert!(out.starts_with("RootSystem("), "unexpected: {out}");
+}
+
+#[test]
+fn lie_algebras_package_exports_all_commands() {
+    let exports = symbolic("with(LieAlgebras)");
+    for name in [
+        "LieAlgebra",
+        "StructureConstants",
+        "KillingForm",
+        "AdjointRepresentation",
+        "Derivation",
+        "Centre",
+        "Radical",
+        "SolvableRadical",
+        "Nilradical",
+        "IsSimple",
+        "IsSemisimple",
+        "CartanSubalgebra",
+        "RootSystem",
+    ] {
+        assert!(handles(name), "{name} should be owned by LieAlgebras");
+        assert!(exports.contains(name), "{name} missing from {exports}");
+    }
+}
+
+#[test]
 fn lie_algebras_cartan_subalgebra_stays_unevaluated() {
     assert!(handles("CartanSubalgebra"));
     assert!(symbolic("with(LieAlgebras)").contains("CartanSubalgebra"));

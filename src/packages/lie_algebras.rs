@@ -20,6 +20,7 @@ pub const COMMANDS: &[&str] = &[
     "IsSimple",
     "IsSemisimple",
     "CartanSubalgebra",
+    "RootSystem",
 ];
 
 /// Dispatches a `LieAlgebras` command, returning `None` for unsupported forms.
@@ -38,6 +39,7 @@ pub fn command(name: &str, children: &[Term]) -> Option<Term> {
         "IsSimple" => inert_command("IsSimple", children),
         "IsSemisimple" => inert_command("IsSemisimple", children),
         "CartanSubalgebra" => inert_command("CartanSubalgebra", children),
+        "RootSystem" => inert_command("RootSystem", children),
         _ => None,
     }
 }
