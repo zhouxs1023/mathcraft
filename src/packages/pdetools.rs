@@ -10,6 +10,7 @@ pub const COMMANDS: &[&str] = &[
     "pdsolve",
     "pdetest",
     "separability",
+    "SeparationVariables",
     "ConservedCurrents",
     "ConservedCurrentTest",
     "PDEplot",
