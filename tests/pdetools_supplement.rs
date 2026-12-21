@@ -11,6 +11,14 @@ fn symbolic(expr: &str) -> String {
 }
 
 #[test]
+fn pdetools_reduced_pde_stays_unevaluated() {
+    assert!(handles("ReducedPDE"));
+    assert!(symbolic("with(PDEtools)").contains("ReducedPDE"));
+    let out = symbolic("PDEtools[ReducedPDE](PDE, S)");
+    assert!(out.starts_with("PDEtools(ReducedPDE"), "unexpected: {out}");
+}
+
+#[test]
 fn pdetools_infinitesimals_stays_unevaluated() {
     assert!(handles("Infinitesimals"));
     assert!(symbolic("with(PDEtools)").contains("Infinitesimals"));

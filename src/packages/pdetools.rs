@@ -14,6 +14,7 @@ pub const COMMANDS: &[&str] = &[
     "InvariantSolutions",
     "Symmetry",
     "Infinitesimals",
+    "ReducedPDE",
     "ConservedCurrents",
     "ConservedCurrentTest",
     "PDEplot",
