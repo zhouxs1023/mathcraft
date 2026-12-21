@@ -6,6 +6,7 @@
 //! maintaining their own duplicated command-name lists.
 
 pub mod algcurves;
+pub mod conformal;
 pub mod data_export;
 pub mod data_import;
 pub mod json_tools;
@@ -571,6 +572,11 @@ pub(crate) const PACKAGES: &[Package] = &[
         name: "LieAlgebras",
         commands: lie_algebras::COMMANDS,
         eval: lie_algebras::command,
+    },
+    Package {
+        name: "conformal",
+        commands: conformal::COMMANDS,
+        eval: conformal::command,
     },
 ];
 
