@@ -11,6 +11,14 @@ fn symbolic(expr: &str) -> String {
 }
 
 #[test]
+fn pdetools_consistency_test_stays_unevaluated() {
+    assert!(handles("ConsistencyTest"));
+    assert!(symbolic("with(PDEtools)").contains("ConsistencyTest"));
+    let out = symbolic("PDEtools[ConsistencyTest](PDE, f(x,y))");
+    assert!(out.starts_with("PDEtools(ConsistencyTest"), "unexpected: {out}");
+}
+
+#[test]
 fn pdetools_reduced_pde_stays_unevaluated() {
     assert!(handles("ReducedPDE"));
     assert!(symbolic("with(PDEtools)").contains("ReducedPDE"));
