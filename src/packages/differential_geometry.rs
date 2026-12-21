@@ -9,6 +9,7 @@ use crate::symbolic::pipeline::Term;
 pub const COMMANDS: &[&str] = &[
     "DGsetup",
     "DGinfo",
+    "Tensor",
     "ExteriorDerivative",
     "LieDerivative",
     "Hook",

@@ -21,6 +21,7 @@ fn differential_geometry_package_exports_names() {
     for name in [
         "DGsetup",
         "DGinfo",
+        "Tensor",
         "ExteriorDerivative",
         "LieDerivative",
         "Hook",
@@ -46,5 +47,13 @@ fn differential_geometry_commands_stay_unevaluated() {
     assert_eq!(
         symbolic("DifferentialGeometry[ExteriorDerivative](f)"),
         "DifferentialGeometry(ExteriorDerivative, f)"
+    );
+}
+
+#[test]
+fn differential_geometry_tensor_stays_unevaluated() {
+    assert_eq!(
+        symbolic("Tensor(g, [i, j])"),
+        "Tensor(g, [i, j])"
     );
 }
