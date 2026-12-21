@@ -8,6 +8,7 @@ use crate::symbolic::pipeline::Term;
 pub const COMMANDS: &[&str] = &[
     "dchange",
     "pdsolve",
+    "pdetest",
     "separability",
     "ConservedCurrents",
     "ConservedCurrentTest",

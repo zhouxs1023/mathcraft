@@ -11,6 +11,16 @@ fn symbolic(expr: &str) -> String {
 }
 
 #[test]
+fn pdetools_pdetest_is_exported_and_works() {
+    assert!(handles("pdetest"));
+    assert!(symbolic("with(PDEtools)").contains("pdetest"));
+    let check = symbolic(
+        "PDEtools[pdetest](f(x,y)=x^2*y/2+_F1(y), diff(f(x,y),x)=x*y)",
+    );
+    assert_eq!(check, "0");
+}
+
+#[test]
 fn pdetools_pdsolve_is_exported_and_works() {
     assert!(handles("PDEtools"));
     assert!(handles("pdsolve"));
