@@ -18,6 +18,7 @@ pub const COMMANDS: &[&str] = &[
     "SolvableRadical",
     "Nilradical",
     "IsSimple",
+    "IsSemisimple",
 ];
 
 /// Dispatches a `LieAlgebras` command, returning `None` for unsupported forms.
@@ -34,6 +35,7 @@ pub fn command(name: &str, children: &[Term]) -> Option<Term> {
         "SolvableRadical" => inert_command("SolvableRadical", children),
         "Nilradical" => inert_command("Nilradical", children),
         "IsSimple" => inert_command("IsSimple", children),
+        "IsSemisimple" => inert_command("IsSemisimple", children),
         _ => None,
     }
 }
