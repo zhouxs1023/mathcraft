@@ -16,6 +16,7 @@ pub mod geometry;
 pub mod graph_theory;
 pub mod integration_tools;
 pub mod inttrans;
+pub mod lie_algebras;
 pub mod linear_algebra;
 pub mod logic;
 pub mod magma;
@@ -565,6 +566,11 @@ pub(crate) const PACKAGES: &[Package] = &[
         name: "Geometry",
         commands: geometry::COMMANDS,
         eval: geometry::command,
+    },
+    Package {
+        name: "LieAlgebras",
+        commands: lie_algebras::COMMANDS,
+        eval: lie_algebras::command,
     },
 ];
 
