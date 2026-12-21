@@ -21,6 +21,14 @@ fn lie_algebras_package_is_registered() {
 }
 
 #[test]
+fn lie_algebras_derivation_stays_unevaluated() {
+    assert!(handles("Derivation"));
+    assert!(symbolic("with(LieAlgebras)").contains("Derivation"));
+    let out = symbolic("LieAlgebras[Derivation](L)");
+    assert!(out.starts_with("Derivation("), "unexpected: {out}");
+}
+
+#[test]
 fn lie_algebras_adjoint_representation_stays_unevaluated() {
     assert!(handles("AdjointRepresentation"));
     assert!(symbolic("with(LieAlgebras)").contains("AdjointRepresentation"));
