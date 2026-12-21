@@ -41,6 +41,14 @@ fn animate_command() {
 }
 
 #[test]
+fn animate3d_command() {
+    let out = symbolic("animate3d(sin(k*x*y), x=0..1, y=0..1, k=0..1)");
+    assert!(out.starts_with("PLOT3D("), "unexpected: {out}");
+    let out = symbolic("plots[animate3d](x^2+y^2+k, x=0..1, y=0..1, k=0..2)");
+    assert!(out.starts_with("PLOT3D("), "unexpected: {out}");
+}
+
+#[test]
 fn pointplot_command() {
     let out = symbolic("pointplot([[1,2],[3,4]])");
     assert!(out.starts_with("PLOT("), "unexpected: {out}");

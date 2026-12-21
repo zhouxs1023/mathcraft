@@ -73,6 +73,7 @@ pub fn command(name: &str, children: &[Term]) -> Option<Term> {
         "plot3d" => cmd_plot3d(children),
         "display" => cmd_display(children),
         "animate" => cmd_animate(children),
+        "animate3d" => cmd_animate3d(children),
         "pointplot" => cmd_pointplot(children),
         "pointplot3d" => cmd_pointplot3d(children),
         "polarplot" => cmd_polarplot(children),
@@ -144,6 +145,13 @@ fn cmd_animate(children: &[Term]) -> Option<Term> {
         return None;
     }
     Some(plot2d("animate", children))
+}
+
+fn cmd_animate3d(children: &[Term]) -> Option<Term> {
+    if children.len() < 2 {
+        return None;
+    }
+    Some(plot3d("animate3d", children))
 }
 
 fn cmd_pointplot(children: &[Term]) -> Option<Term> {

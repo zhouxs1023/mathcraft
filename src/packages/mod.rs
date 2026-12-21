@@ -175,6 +175,7 @@ const PLOTS_COMMANDS: &[&str] = &[
     "plot3d",
     "display",
     "animate",
+    "animate3d",
     "pointplot",
     "pointplot3d",
     "polarplot",
