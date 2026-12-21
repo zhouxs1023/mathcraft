@@ -21,6 +21,14 @@ fn lie_algebras_package_is_registered() {
 }
 
 #[test]
+fn lie_algebras_nilradical_stays_unevaluated() {
+    assert!(handles("Nilradical"));
+    assert!(symbolic("with(LieAlgebras)").contains("Nilradical"));
+    let out = symbolic("LieAlgebras[Nilradical](L)");
+    assert!(out.starts_with("Nilradical("), "unexpected: {out}");
+}
+
+#[test]
 fn lie_algebras_solvable_radical_stays_unevaluated() {
     assert!(handles("SolvableRadical"));
     assert!(symbolic("with(LieAlgebras)").contains("SolvableRadical"));
