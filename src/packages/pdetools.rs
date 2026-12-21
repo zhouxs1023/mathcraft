@@ -11,6 +11,7 @@ pub const COMMANDS: &[&str] = &[
     "pdetest",
     "separability",
     "SeparationVariables",
+    "InvariantSolutions",
     "ConservedCurrents",
     "ConservedCurrentTest",
     "PDEplot",

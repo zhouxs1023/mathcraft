@@ -11,6 +11,14 @@ fn symbolic(expr: &str) -> String {
 }
 
 #[test]
+fn pdetools_invariant_solutions_stays_unevaluated() {
+    assert!(handles("InvariantSolutions"));
+    assert!(symbolic("with(PDEtools)").contains("InvariantSolutions"));
+    let out = symbolic("PDEtools[InvariantSolutions](PDE, f(x,y))");
+    assert!(out.starts_with("PDEtools(InvariantSolutions"), "unexpected: {out}");
+}
+
+#[test]
 fn pdetools_separation_variables_stays_unevaluated() {
     assert!(handles("SeparationVariables"));
     assert!(symbolic("with(PDEtools)").contains("SeparationVariables"));
