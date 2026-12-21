@@ -8,6 +8,7 @@
 
 use std::collections::BTreeSet;
 
+use crate::dag::symbol::OpKind;
 use crate::symbolic::pipeline::Term;
 use crate::symbolic::poly::SparsePoly;
 use crate::symbolic::value::{Rat, Value};
@@ -248,12 +249,62 @@ fn normal_form_command(children: &[Term]) -> Option<Term> {
     Some(reduced.to_term())
 }
 
+/// Leading `(variable, degree, coefficient)` of a univariate polynomial.
+fn univariate_leading(poly: &SparsePoly, order: Option<&Term>) -> Option<(String, u32, Rat)> {
+    let vars = infer_variables(std::slice::from_ref(poly), order)?;
+    if vars.len() != 1 {
+        return None;
+    }
+    let variable = vars.into_iter().next()?;
+    let coefficients = poly.univariate_coefficients(&variable)?;
+    let degree = u32::try_from(coefficients.len().checked_sub(1)?).ok()?;
+    let coefficient = *coefficients.last()?;
+    Some((variable, degree, coefficient))
+}
+
+/// The monomial part of a leading term, without its coefficient.
+fn monomial_term(variable: &str, degree: u32) -> Term {
+    let base = Term::Var(variable.to_owned());
+    match degree {
+        0 => Term::Num(Value::from_int(1)),
+        1 => base,
+        _ => Term::Op(
+            OpKind::Pow,
+            vec![base, Term::Num(Value::from_int(i128::from(degree)))],
+        ),
+    }
+}
+
+/// Attaches an exact rational coefficient to a monomial term.
+fn scaled_term(coefficient: Rat, monomial: Term) -> Term {
+    if coefficient == Rat::from_int(1) {
+        monomial
+    } else if coefficient == Rat::from_int(-1) {
+        Term::Op(OpKind::Neg, vec![monomial])
+    } else {
+        Term::Op(
+            OpKind::Mul,
+            vec![Term::Num(Value::Exact(coefficient)), monomial],
+        )
+    }
+}
+
+fn leading_term_command(children: &[Term]) -> Option<Term> {
+    let [poly_term, rest @ ..] = children else {
+        return None;
+    };
+    let poly = polynomial(poly_term)?;
+    let (variable, degree, coefficient) = univariate_leading(&poly, rest.first())?;
+    Some(scaled_term(coefficient, monomial_term(&variable, degree)))
+}
+
 /// Dispatcher for the `Groebner` package.
 pub fn command(name: &str, children: &[Term]) -> Option<Term> {
     match name {
         "Basis" => basis_command(children),
         "NormalForm" | "Reduce" => normal_form_command(children),
         "InterReduce" => inert_command("InterReduce", children),
+        "LeadingTerm" => leading_term_command(children),
         _ => None,
     }
 }

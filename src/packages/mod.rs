@@ -424,7 +424,13 @@ pub(crate) const PACKAGES: &[Package] = &[
     },
     Package {
         name: "Groebner",
-        commands: &["Basis", "NormalForm", "Reduce", "InterReduce"],
+        commands: &[
+            "Basis",
+            "NormalForm",
+            "Reduce",
+            "InterReduce",
+            "LeadingTerm",
+        ],
         eval: crate::symbolic::groebner::command,
     },
     Package {

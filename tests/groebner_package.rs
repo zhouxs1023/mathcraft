@@ -61,6 +61,15 @@ fn groebner_trivial_cases() {
 }
 
 #[test]
+fn groebner_leading_term() {
+    assert!(handles("LeadingTerm"));
+    assert_eq!(
+        symbolic("Groebner[LeadingTerm](3*x^2 + x + 1, plex(x))"),
+        "3*x^2"
+    );
+}
+
+#[test]
 fn groebner_inter_reduce_stays_unevaluated() {
     assert!(handles("InterReduce"));
     let out = symbolic("Groebner[InterReduce]([x^2-1, x^3-1], plex(x))");
