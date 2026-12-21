@@ -6,13 +6,14 @@
 use crate::symbolic::pipeline::Term;
 
 /// Commands exposed by the `JSONTools` package.
-pub const COMMANDS: &[&str] = &["ParseJSON"];
+pub const COMMANDS: &[&str] = &["ParseJSON", "EncodeJSON"];
 
 /// Dispatches a `JSONTools` command, returning `None` for unsupported forms.
 #[must_use]
 pub fn command(name: &str, children: &[Term]) -> Option<Term> {
     match name {
         "ParseJSON" => inert("ParseJSON", children),
+        "EncodeJSON" => inert("EncodeJSON", children),
         _ => None,
     }
 }

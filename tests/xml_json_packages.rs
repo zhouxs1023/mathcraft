@@ -45,3 +45,10 @@ fn json_tools_parse_json() {
     let parsed = symbolic("JSONTools[ParseJSON](\"{}\")");
     assert!(parsed.starts_with("ParseJSON("), "{parsed}");
 }
+
+#[test]
+fn json_tools_encode_json() {
+    assert!(handles("EncodeJSON"));
+    let encoded = symbolic("JSONTools[EncodeJSON]([1,2,3])");
+    assert!(encoded.starts_with("EncodeJSON("), "{encoded}");
+}
