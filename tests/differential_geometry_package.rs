@@ -26,6 +26,7 @@ fn differential_geometry_package_exports_names() {
         "Christoffel",
         "RicciTensor",
         "RiemannTensor",
+        "Metric",
         "ExteriorDerivative",
         "LieDerivative",
         "Hook",
@@ -86,4 +87,12 @@ fn differential_geometry_ricci_tensor_stays_unevaluated() {
 #[test]
 fn differential_geometry_riemann_tensor_stays_unevaluated() {
     assert_eq!(symbolic("RiemannTensor(g)"), "RiemannTensor(g)");
+}
+
+#[test]
+fn differential_geometry_metric_stays_unevaluated() {
+    assert_eq!(
+        symbolic("Metric([dx,dy], [[1,0],[0,1]])"),
+        "Metric([dx, dy], [[1, 0], [0, 1]])"
+    );
 }
