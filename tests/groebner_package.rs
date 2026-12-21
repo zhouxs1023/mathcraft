@@ -61,6 +61,19 @@ fn groebner_trivial_cases() {
 }
 
 #[test]
+fn groebner_leading_coefficient() {
+    assert!(handles("LeadingCoefficient"));
+    assert_eq!(
+        symbolic("Groebner[LeadingCoefficient](3*x^2 + x + 1, plex(x))"),
+        "3"
+    );
+    assert_eq!(
+        symbolic("Groebner[LeadingCoefficient](x^2/2 + 1, plex(x))"),
+        "1/2"
+    );
+}
+
+#[test]
 fn groebner_leading_term() {
     assert!(handles("LeadingTerm"));
     assert_eq!(
