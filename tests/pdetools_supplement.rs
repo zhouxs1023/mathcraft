@@ -11,6 +11,14 @@ fn symbolic(expr: &str) -> String {
 }
 
 #[test]
+fn pdetools_wave_pde_stays_unevaluated() {
+    assert!(handles("WavePDE"));
+    assert!(symbolic("with(PDEtools)").contains("WavePDE"));
+    let out = symbolic("PDEtools[WavePDE](f(x,t), c)");
+    assert!(out.starts_with("PDEtools(WavePDE"), "unexpected: {out}");
+}
+
+#[test]
 fn pdetools_laplace_pde_stays_unevaluated() {
     assert!(handles("LaplacePDE"));
     assert!(symbolic("with(PDEtools)").contains("LaplacePDE"));
