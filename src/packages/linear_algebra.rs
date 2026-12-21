@@ -50,6 +50,7 @@ pub const COMMANDS: &[&str] = &[
     "JordanForm",
     "SchurForm",
     "MatrixExponential",
+    "MatrixFunction",
 ];
 
 /// Routes `LinearAlgebra` package commands.

@@ -133,3 +133,11 @@ fn linearalgebra_package_matrix_exponential() {
     let exp_top = sym("MatrixExponential(Matrix(Vector(1,0),Vector(0,2)))");
     assert!(exp_top.starts_with("MatrixExponential("), "{exp_top}");
 }
+
+#[test]
+fn linearalgebra_package_matrix_function() {
+    let mf = sym("LinearAlgebra[MatrixFunction](exp, Matrix(Vector(1,0),Vector(0,2)))");
+    assert!(mf.starts_with("MatrixFunction("), "{mf}");
+    let mf_top = sym("MatrixFunction(exp, Matrix(Vector(1,0),Vector(0,2)))");
+    assert!(mf_top.starts_with("MatrixFunction("), "{mf_top}");
+}

@@ -242,6 +242,7 @@ pub fn command(name: &str, children: &[Term]) -> Option<Term> {
         "MatrixExponential" => {
             linear_algebra::linear_algebra_command("MatrixExponential", children)
         }
+        "MatrixFunction" => linear_algebra::linear_algebra_command("MatrixFunction", children),
         "LinearSolve" => linear_algebra::linear_algebra_command("LinearSolve", children),
         "LeastSquares" => linear_algebra::linear_algebra_command("LeastSquares", children)
             .or_else(|| crate::symbolic::curve_fitting::least_squares_command(children)),

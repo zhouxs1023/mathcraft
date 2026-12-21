@@ -109,6 +109,7 @@ pub fn linear_algebra_command(name: &str, children: &[Term]) -> Option<Term> {
         "JordanForm" => jordan_form_command(children),
         "SchurForm" => schur_form_command(children),
         "MatrixExponential" => inert_matrix_command("MatrixExponential", children),
+        "MatrixFunction" => inert_matrix_command("MatrixFunction", children),
         "LinearSolve" => linear_solve_command(children),
         "LeastSquares" => least_squares_command(children),
         "NullSpace" => nullspace_command(children),
