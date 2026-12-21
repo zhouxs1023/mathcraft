@@ -9,6 +9,7 @@ use crate::symbolic::pipeline::Term;
 pub const COMMANDS: &[&str] = &[
     "ConformalMap",
     "SchwarzChristoffel",
+    "DiskMap",
 ];
 
 /// Conservative dispatcher: returns `None` so calls remain unevaluated.
