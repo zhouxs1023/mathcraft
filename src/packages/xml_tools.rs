@@ -6,10 +6,20 @@
 use crate::symbolic::pipeline::Term;
 
 /// Commands exposed by the `XMLTools` package.
-pub const COMMANDS: &[&str] = &[];
+pub const COMMANDS: &[&str] = &["ParseXML"];
 
-/// Conservative dispatcher: returns `None` so calls remain unevaluated.
+/// Dispatches an `XMLTools` command, returning `None` for unsupported forms.
 #[must_use]
-pub fn command(_name: &str, _children: &[Term]) -> Option<Term> {
-    None
+pub fn command(name: &str, children: &[Term]) -> Option<Term> {
+    match name {
+        "ParseXML" => inert("ParseXML", children),
+        _ => None,
+    }
+}
+
+fn inert(name: &str, children: &[Term]) -> Option<Term> {
+    if children.is_empty() {
+        return None;
+    }
+    Some(Term::Call(name.to_owned(), children.to_vec()))
 }

@@ -19,3 +19,10 @@ fn symbolic(expr: &str) -> String {
 fn xml_tools_package_is_registered() {
     assert!(handles("XMLTools"));
 }
+
+#[test]
+fn xml_tools_parse_xml() {
+    assert!(handles("ParseXML"));
+    let parsed = symbolic("XMLTools[ParseXML](\"<a/>\")");
+    assert!(parsed.starts_with("ParseXML("), "{parsed}");
+}
