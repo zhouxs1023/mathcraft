@@ -13,6 +13,7 @@ pub const COMMANDS: &[&str] = &[
     "SeparationVariables",
     "InvariantSolutions",
     "Symmetry",
+    "Infinitesimals",
     "ConservedCurrents",
     "ConservedCurrentTest",
     "PDEplot",

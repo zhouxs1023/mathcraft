@@ -11,6 +11,14 @@ fn symbolic(expr: &str) -> String {
 }
 
 #[test]
+fn pdetools_infinitesimals_stays_unevaluated() {
+    assert!(handles("Infinitesimals"));
+    assert!(symbolic("with(PDEtools)").contains("Infinitesimals"));
+    let out = symbolic("PDEtools[Infinitesimals](PDE, f(x,y))");
+    assert!(out.starts_with("PDEtools(Infinitesimals"), "unexpected: {out}");
+}
+
+#[test]
 fn pdetools_symmetry_stays_unevaluated() {
     assert!(handles("Symmetry"));
     assert!(symbolic("with(PDEtools)").contains("Symmetry"));
