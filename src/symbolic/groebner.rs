@@ -328,6 +328,7 @@ pub fn command(name: &str, children: &[Term]) -> Option<Term> {
         "HilbertDimension" => inert_command("HilbertDimension", children),
         "HilbertPolynomial" => inert_command("HilbertPolynomial", children),
         "IsZeroDimensional" => inert_command("IsZeroDimensional", children),
+        "IsRadical" => inert_command("IsRadical", children),
         _ => None,
     }
 }

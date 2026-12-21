@@ -93,6 +93,13 @@ fn groebner_leading_term() {
 }
 
 #[test]
+fn groebner_is_radical_stays_unevaluated() {
+    assert!(handles("IsRadical"));
+    let out = symbolic("Groebner[IsRadical]([x^2-1], plex(x))");
+    assert!(out.starts_with("IsRadical("), "unexpected: {out}");
+}
+
+#[test]
 fn groebner_is_zero_dimensional_stays_unevaluated() {
     assert!(handles("IsZeroDimensional"));
     let out = symbolic("Groebner[IsZeroDimensional]([x^2-1], plex(x))");
