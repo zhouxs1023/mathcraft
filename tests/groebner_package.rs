@@ -1,5 +1,6 @@
 //! Verifies the conservative `Groebner` package surface.
 
+use mathcraft::packages::handles;
 use mathcraft::symbolic::builtins::constant_name;
 use mathcraft::symbolic::pipeline::{Term, evaluate};
 use mathcraft::symbolic::render::render;
@@ -12,6 +13,12 @@ fn symbolic(expr: &str) -> String {
     };
     let term = evaluate(expr, resolve).expect("parses: {expr}");
     render(&term, 10)
+}
+
+#[test]
+fn groebner_package_exports_basis() {
+    assert!(handles("Groebner"));
+    assert!(symbolic("with(Groebner)").contains("Basis"));
 }
 
 #[test]

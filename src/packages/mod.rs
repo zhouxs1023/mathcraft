@@ -424,7 +424,7 @@ pub(crate) const PACKAGES: &[Package] = &[
     },
     Package {
         name: "Groebner",
-        commands: &[],
+        commands: &["Basis"],
         eval: crate::symbolic::groebner::command,
     },
     Package {
