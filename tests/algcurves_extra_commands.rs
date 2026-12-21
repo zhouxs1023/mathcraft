@@ -1,0 +1,31 @@
+//! Verifies the additional conservative `algcurves` command surface.
+
+use mathcraft::packages::handles;
+use mathcraft::symbolic::builtins::constant_name;
+use mathcraft::symbolic::pipeline::{Term, evaluate};
+use mathcraft::symbolic::render::render;
+
+fn symbolic(expr: &str) -> String {
+    let resolve = |name: &str| {
+        constant_name(name)
+            .map(Term::Const)
+            .unwrap_or_else(|| Term::Var(name.to_owned()))
+    };
+    let term = evaluate(expr, resolve).expect("parses: {expr}");
+    render(&term, 10)
+}
+
+#[test]
+fn algcurves_place_stays_unevaluated() {
+    assert!(handles("algcurves"));
+    assert!(handles("place"));
+    assert!(symbolic("with(algcurves)").contains("place"));
+    assert_eq!(
+        symbolic("place(y^2-x^3, x, y)"),
+        "place(y^2-x^3, x, y)"
+    );
+    assert_eq!(
+        symbolic("algcurves[place](y^2-x^3, x, y)"),
+        "algcurves(place, y^2-x^3, x, y)"
+    );
+}

@@ -368,6 +368,7 @@ pub(crate) const PACKAGES: &[Package] = &[
             "j_invariant",
             "monodromy",
             "parametrization",
+            "place",
             "periodmatrix",
             "plot_knot",
             "plot_real_curve",
