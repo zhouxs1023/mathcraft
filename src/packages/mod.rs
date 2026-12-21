@@ -436,6 +436,7 @@ pub(crate) const PACKAGES: &[Package] = &[
             "HilbertPolynomial",
             "IsZeroDimensional",
             "IsRadical",
+            "Radical",
         ],
         eval: crate::symbolic::groebner::command,
     },
