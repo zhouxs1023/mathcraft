@@ -18,5 +18,12 @@ fn symbolic(expr: &str) -> String {
 #[test]
 fn lie_algebras_package_is_registered() {
     assert!(handles("LieAlgebras"));
-    assert_eq!(symbolic("with(LieAlgebras)"), "[]");
+}
+
+#[test]
+fn lie_algebras_lie_algebra_stays_unevaluated() {
+    assert!(handles("LieAlgebra"));
+    assert!(symbolic("with(LieAlgebras)").contains("LieAlgebra"));
+    let out = symbolic("LieAlgebras[LieAlgebra]([[0,1],[0,0]])");
+    assert!(out.starts_with("LieAlgebra("), "unexpected: {out}");
 }
