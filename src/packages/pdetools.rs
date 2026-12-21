@@ -21,6 +21,7 @@ pub const COMMANDS: &[&str] = &[
     "LaplacePDE",
     "WavePDE",
     "HeatPDE",
+    "PolynomialSolutions",
     "ConservedCurrents",
     "ConservedCurrentTest",
     "PDEplot",

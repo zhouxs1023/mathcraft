@@ -11,6 +11,39 @@ fn symbolic(expr: &str) -> String {
 }
 
 #[test]
+fn pdetools_polynomial_solutions_stays_unevaluated() {
+    assert!(handles("PolynomialSolutions"));
+    assert!(symbolic("with(PDEtools)").contains("PolynomialSolutions"));
+    let out = symbolic("PDEtools[PolynomialSolutions](PDE, f(x,y))");
+    assert!(out.starts_with("PDEtools(PolynomialSolutions"), "unexpected: {out}");
+}
+
+#[test]
+fn pdetools_package_exports_all_requested_commands() {
+    let exports = symbolic("with(PDEtools)");
+    for name in [
+        "pdsolve",
+        "pdetest",
+        "separability",
+        "SeparationVariables",
+        "InvariantSolutions",
+        "Symmetry",
+        "Infinitesimals",
+        "ReducedPDE",
+        "ConsistencyTest",
+        "EulerLagrange",
+        "DivergenceLagrange",
+        "LaplacePDE",
+        "WavePDE",
+        "HeatPDE",
+        "PolynomialSolutions",
+    ] {
+        assert!(handles(name), "{name} should be owned by PDEtools");
+        assert!(exports.contains(name), "{name} missing from {exports}");
+    }
+}
+
+#[test]
 fn pdetools_heat_pde_stays_unevaluated() {
     assert!(handles("HeatPDE"));
     assert!(symbolic("with(PDEtools)").contains("HeatPDE"));
