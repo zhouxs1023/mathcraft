@@ -21,6 +21,14 @@ fn lie_algebras_package_is_registered() {
 }
 
 #[test]
+fn lie_algebras_is_simple_stays_unevaluated() {
+    assert!(handles("IsSimple"));
+    assert!(symbolic("with(LieAlgebras)").contains("IsSimple"));
+    let out = symbolic("LieAlgebras[IsSimple](L)");
+    assert!(out.starts_with("IsSimple("), "unexpected: {out}");
+}
+
+#[test]
 fn lie_algebras_nilradical_stays_unevaluated() {
     assert!(handles("Nilradical"));
     assert!(symbolic("with(LieAlgebras)").contains("Nilradical"));
