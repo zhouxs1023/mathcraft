@@ -21,6 +21,14 @@ fn lie_algebras_package_is_registered() {
 }
 
 #[test]
+fn lie_algebras_cartan_subalgebra_stays_unevaluated() {
+    assert!(handles("CartanSubalgebra"));
+    assert!(symbolic("with(LieAlgebras)").contains("CartanSubalgebra"));
+    let out = symbolic("LieAlgebras[CartanSubalgebra](L)");
+    assert!(out.starts_with("CartanSubalgebra("), "unexpected: {out}");
+}
+
+#[test]
 fn lie_algebras_is_semisimple_stays_unevaluated() {
     assert!(handles("IsSemisimple"));
     assert!(symbolic("with(LieAlgebras)").contains("IsSemisimple"));
