@@ -11,6 +11,14 @@ fn symbolic(expr: &str) -> String {
 }
 
 #[test]
+fn pdetools_euler_lagrange_stays_unevaluated() {
+    assert!(handles("EulerLagrange"));
+    assert!(symbolic("with(PDEtools)").contains("EulerLagrange"));
+    let out = symbolic("PDEtools[EulerLagrange](L, u(x,t))");
+    assert!(out.starts_with("PDEtools(EulerLagrange"), "unexpected: {out}");
+}
+
+#[test]
 fn pdetools_consistency_test_stays_unevaluated() {
     assert!(handles("ConsistencyTest"));
     assert!(symbolic("with(PDEtools)").contains("ConsistencyTest"));
