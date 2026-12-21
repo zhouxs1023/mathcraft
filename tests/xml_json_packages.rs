@@ -38,3 +38,10 @@ fn xml_tools_build_xml() {
 fn json_tools_package_is_registered() {
     assert!(handles("JSONTools"));
 }
+
+#[test]
+fn json_tools_parse_json() {
+    assert!(handles("ParseJSON"));
+    let parsed = symbolic("JSONTools[ParseJSON](\"{}\")");
+    assert!(parsed.starts_with("ParseJSON("), "{parsed}");
+}
