@@ -330,6 +330,7 @@ pub fn command(name: &str, children: &[Term]) -> Option<Term> {
         "IsZeroDimensional" => inert_command("IsZeroDimensional", children),
         "IsRadical" => inert_command("IsRadical", children),
         "Radical" => inert_command("Radical", children),
+        "EliminationIdeal" => inert_command("EliminationIdeal", children),
         _ => None,
     }
 }

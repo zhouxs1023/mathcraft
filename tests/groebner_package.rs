@@ -93,6 +93,13 @@ fn groebner_leading_term() {
 }
 
 #[test]
+fn groebner_elimination_ideal_stays_unevaluated() {
+    assert!(handles("EliminationIdeal"));
+    let out = symbolic("Groebner[EliminationIdeal]([x^2-y, y-1], [y])");
+    assert!(out.starts_with("EliminationIdeal("), "unexpected: {out}");
+}
+
+#[test]
 fn groebner_radical_stays_unevaluated() {
     assert!(handles("Radical"));
     let out = symbolic("Groebner[Radical]([x^2-1], plex(x))");
