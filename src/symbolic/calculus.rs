@@ -279,6 +279,7 @@ pub fn command(name: &str, children: &[Term]) -> Option<Term> {
         "Limit" => lazy_command("Limit", children),
         "Diff" => lazy_command("Diff", children),
         "Table" => crate::symbolic::data_structures::command("Table", children),
+        "Array" => crate::symbolic::data_structures::command("Array", children),
         "Int" => lazy_command("Int", children),
         "Eval" => eval_placeholder(children),
         "AFactor" => afactor_command(children),

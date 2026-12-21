@@ -21,3 +21,11 @@ fn table_command() {
         "Table([1, 2, 3])"
     );
 }
+
+#[test]
+fn array_command() {
+    assert_eq!(
+        symbolic("Array([1,2,3])"),
+        "Array([1, 2, 3])"
+    );
+}
