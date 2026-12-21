@@ -46,6 +46,12 @@ fn groebner_univariate_normal_form() {
 }
 
 #[test]
+fn groebner_package_exports_reduce() {
+    assert!(handles("Reduce"));
+    assert!(symbolic("with(Groebner)").contains("Reduce"));
+}
+
+#[test]
 fn groebner_trivial_cases() {
     let out = symbolic("Groebner[Basis]([], plex(x))");
     assert_eq!(out, "[]", "unexpected: {out}");
