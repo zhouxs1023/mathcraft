@@ -7,13 +7,14 @@
 use crate::symbolic::pipeline::Term;
 
 /// Commands exposed by the `LieAlgebras` package.
-pub const COMMANDS: &[&str] = &["LieAlgebra"];
+pub const COMMANDS: &[&str] = &["LieAlgebra", "StructureConstants"];
 
 /// Dispatches a `LieAlgebras` command, returning `None` for unsupported forms.
 #[must_use]
 pub fn command(name: &str, children: &[Term]) -> Option<Term> {
     match name {
         "LieAlgebra" => inert_command("LieAlgebra", children),
+        "StructureConstants" => inert_command("StructureConstants", children),
         _ => None,
     }
 }

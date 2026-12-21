@@ -21,6 +21,14 @@ fn lie_algebras_package_is_registered() {
 }
 
 #[test]
+fn lie_algebras_structure_constants_stay_unevaluated() {
+    assert!(handles("StructureConstants"));
+    assert!(symbolic("with(LieAlgebras)").contains("StructureConstants"));
+    let out = symbolic("LieAlgebras[StructureConstants](L)");
+    assert!(out.starts_with("StructureConstants("), "unexpected: {out}");
+}
+
+#[test]
 fn lie_algebras_lie_algebra_stays_unevaluated() {
     assert!(handles("LieAlgebra"));
     assert!(symbolic("with(LieAlgebras)").contains("LieAlgebra"));
