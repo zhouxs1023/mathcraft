@@ -199,6 +199,7 @@ const PLOTS_COMMANDS: &[&str] = &[
     "semilogplot",
     "loglogplot",
     "textplot",
+    "textplot3d",
     "arrow",
     "inequal",
     "odeplot",

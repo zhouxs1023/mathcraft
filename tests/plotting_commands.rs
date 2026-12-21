@@ -179,6 +179,14 @@ fn textplot_command() {
 }
 
 #[test]
+fn textplot3d_command() {
+    let out = symbolic("textplot3d([[1,2,3],[4,5,6]])");
+    assert!(out.starts_with("PLOT3D("), "unexpected: {out}");
+    let out = symbolic("plots[textplot3d]([[0,0,0,\"o\"]])");
+    assert!(out.starts_with("PLOT3D("), "unexpected: {out}");
+}
+
+#[test]
 fn arrow_command() {
     let out = symbolic("arrow([0,0],[1,1])");
     assert!(out.starts_with("PLOT("), "unexpected: {out}");

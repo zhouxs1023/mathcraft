@@ -95,6 +95,7 @@ pub fn command(name: &str, children: &[Term]) -> Option<Term> {
         "semilogplot" => cmd_semilogplot(children),
         "loglogplot" => cmd_loglogplot(children),
         "textplot" => cmd_textplot(children),
+        "textplot3d" => cmd_textplot3d(children),
         "arrow" => cmd_arrow(children),
         "inequal" => cmd_inequal(children),
         "odeplot" => cmd_odeplot(children),
@@ -306,6 +307,12 @@ fn cmd_textplot(children: &[Term]) -> Option<Term> {
     let [data, ..] = children else { return None; };
     list_items(data)?;
     Some(plot2d("textplot", children))
+}
+
+fn cmd_textplot3d(children: &[Term]) -> Option<Term> {
+    let [data, ..] = children else { return None; };
+    list_items(data)?;
+    Some(plot3d("textplot3d", children))
 }
 
 fn cmd_arrow(children: &[Term]) -> Option<Term> {
