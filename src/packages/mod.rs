@@ -190,6 +190,7 @@ const PLOTS_COMMANDS: &[&str] = &[
     "spacecurve",
     "tubeplot",
     "polygonplot",
+    "polygonplot3d",
     "listplot",
     "listplot3d",
     "matrixplot",

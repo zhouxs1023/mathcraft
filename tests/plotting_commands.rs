@@ -259,6 +259,14 @@ fn polygonplot_command() {
 }
 
 #[test]
+fn polygonplot3d_command() {
+    let out = symbolic("polygonplot3d([[0,0,0],[1,0,0],[0,1,0]])");
+    assert!(out.starts_with("PLOT3D("), "unexpected: {out}");
+    let out = symbolic("plots[polygonplot3d]([[0,0,0],[1,0,0],[0,1,1]])");
+    assert!(out.starts_with("PLOT3D("), "unexpected: {out}");
+}
+
+#[test]
 fn sphere_command() {
     let out = symbolic("sphere([0,0,0],1)");
     assert!(out.starts_with("PLOT3D("), "unexpected: {out}");
