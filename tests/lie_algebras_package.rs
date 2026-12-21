@@ -21,6 +21,14 @@ fn lie_algebras_package_is_registered() {
 }
 
 #[test]
+fn lie_algebras_radical_stays_unevaluated() {
+    assert!(handles("Radical"));
+    assert!(symbolic("with(LieAlgebras)").contains("Radical"));
+    let out = symbolic("LieAlgebras[Radical](L)");
+    assert!(out.starts_with("Radical("), "unexpected: {out}");
+}
+
+#[test]
 fn lie_algebras_centre_stays_unevaluated() {
     assert!(handles("Centre"));
     assert!(symbolic("with(LieAlgebras)").contains("Centre"));

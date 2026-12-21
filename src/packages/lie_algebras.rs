@@ -14,6 +14,7 @@ pub const COMMANDS: &[&str] = &[
     "AdjointRepresentation",
     "Derivation",
     "Centre",
+    "Radical",
 ];
 
 /// Dispatches a `LieAlgebras` command, returning `None` for unsupported forms.
@@ -26,6 +27,7 @@ pub fn command(name: &str, children: &[Term]) -> Option<Term> {
         "AdjointRepresentation" => inert_command("AdjointRepresentation", children),
         "Derivation" => inert_command("Derivation", children),
         "Centre" => inert_command("Centre", children),
+        "Radical" => inert_command("Radical", children),
         _ => None,
     }
 }
