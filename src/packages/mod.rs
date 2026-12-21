@@ -358,6 +358,7 @@ pub(crate) const PACKAGES: &[Package] = &[
             "AbelMap",
             "algfun_series_sol",
             "differentials",
+            "differential",
             "genus",
             "homogeneous",
             "homology",

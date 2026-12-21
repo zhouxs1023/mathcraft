@@ -16,6 +16,17 @@ fn symbolic(expr: &str) -> String {
 }
 
 #[test]
+fn algcurves_differential_stays_unevaluated() {
+    assert!(handles("differential"));
+    assert!(symbolic("with(algcurves)").contains("differential"));
+    assert_eq!(symbolic("differential(f, x, y)"), "differential(f, x, y)");
+    assert_eq!(
+        symbolic("algcurves[differential](f, x, y)"),
+        "algcurves(differential, f, x, y)"
+    );
+}
+
+#[test]
 fn algcurves_riemann_roch_stays_unevaluated() {
     assert!(handles("RiemannRoch"));
     assert!(symbolic("with(algcurves)").contains("RiemannRoch"));
