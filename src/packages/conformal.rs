@@ -10,6 +10,7 @@ pub const COMMANDS: &[&str] = &[
     "ConformalMap",
     "SchwarzChristoffel",
     "DiskMap",
+    "HalfPlaneMap",
 ];
 
 /// Conservative dispatcher: returns `None` so calls remain unevaluated.
