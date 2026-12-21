@@ -7,6 +7,7 @@ use crate::symbolic::pipeline::Term;
 /// Commands exposed by the `PDEtools` package.
 pub const COMMANDS: &[&str] = &[
     "dchange",
+    "pdsolve",
     "separability",
     "ConservedCurrents",
     "ConservedCurrentTest",
