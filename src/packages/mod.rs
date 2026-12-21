@@ -24,6 +24,7 @@ pub mod pdetools;
 pub mod powseries;
 pub mod string_tools;
 pub mod vector_calculus;
+pub mod xml_tools;
 
 use crate::symbolic::pipeline::Term;
 
@@ -454,6 +455,11 @@ pub(crate) const PACKAGES: &[Package] = &[
         name: "plottools",
         commands: PLOTTOOLS_COMMANDS,
         eval: crate::symbolic::plotcmd::command,
+    },
+    Package {
+        name: "XMLTools",
+        commands: xml_tools::COMMANDS,
+        eval: xml_tools::command,
     },
     Package {
         name: "Optimization",
