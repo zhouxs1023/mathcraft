@@ -433,6 +433,7 @@ pub(crate) const PACKAGES: &[Package] = &[
             "LeadingCoefficient",
             "LeadingMonomial",
             "HilbertDimension",
+            "HilbertPolynomial",
         ],
         eval: crate::symbolic::groebner::command,
     },
