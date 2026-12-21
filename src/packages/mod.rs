@@ -6,6 +6,7 @@
 //! maintaining their own duplicated command-name lists.
 
 pub mod algcurves;
+pub mod data_sets;
 pub mod detools;
 pub mod differential_geometry;
 pub mod geometry;
@@ -426,6 +427,11 @@ pub(crate) const PACKAGES: &[Package] = &[
         name: "Statistics",
         commands: STATISTICS_COMMANDS,
         eval: crate::symbolic::statistics::command,
+    },
+    Package {
+        name: "DataSets",
+        commands: data_sets::COMMANDS,
+        eval: data_sets::command,
     },
     Package {
         name: "plots",
