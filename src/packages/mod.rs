@@ -8,6 +8,7 @@
 pub mod algcurves;
 pub mod data_export;
 pub mod data_import;
+pub mod json_tools;
 pub mod data_sets;
 pub mod detools;
 pub mod differential_geometry;
@@ -460,6 +461,11 @@ pub(crate) const PACKAGES: &[Package] = &[
         name: "XMLTools",
         commands: xml_tools::COMMANDS,
         eval: xml_tools::command,
+    },
+    Package {
+        name: "JSONTools",
+        commands: json_tools::COMMANDS,
+        eval: json_tools::command,
     },
     Package {
         name: "Optimization",

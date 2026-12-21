@@ -33,3 +33,8 @@ fn xml_tools_build_xml() {
     let built = symbolic("XMLTools[BuildXML](\"a\", \"text\")");
     assert!(built.starts_with("BuildXML("), "{built}");
 }
+
+#[test]
+fn json_tools_package_is_registered() {
+    assert!(handles("JSONTools"));
+}
