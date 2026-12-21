@@ -307,6 +307,15 @@ fn leading_coefficient_command(children: &[Term]) -> Option<Term> {
     Some(Term::Num(Value::Exact(coefficient)))
 }
 
+fn leading_monomial_command(children: &[Term]) -> Option<Term> {
+    let [poly_term, rest @ ..] = children else {
+        return None;
+    };
+    let poly = polynomial(poly_term)?;
+    let (variable, degree, _) = univariate_leading(&poly, rest.first())?;
+    Some(monomial_term(&variable, degree))
+}
+
 /// Dispatcher for the `Groebner` package.
 pub fn command(name: &str, children: &[Term]) -> Option<Term> {
     match name {
@@ -315,6 +324,7 @@ pub fn command(name: &str, children: &[Term]) -> Option<Term> {
         "InterReduce" => inert_command("InterReduce", children),
         "LeadingTerm" => leading_term_command(children),
         "LeadingCoefficient" => leading_coefficient_command(children),
+        "LeadingMonomial" => leading_monomial_command(children),
         _ => None,
     }
 }

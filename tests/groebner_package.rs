@@ -61,6 +61,16 @@ fn groebner_trivial_cases() {
 }
 
 #[test]
+fn groebner_leading_monomial() {
+    assert!(handles("LeadingMonomial"));
+    assert_eq!(
+        symbolic("Groebner[LeadingMonomial](3*x^2 + x + 1, plex(x))"),
+        "x^2"
+    );
+    assert_eq!(symbolic("Groebner[LeadingMonomial](7, plex(x))"), "1");
+}
+
+#[test]
 fn groebner_leading_coefficient() {
     assert!(handles("LeadingCoefficient"));
     assert_eq!(

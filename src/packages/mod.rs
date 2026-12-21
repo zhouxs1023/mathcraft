@@ -431,6 +431,7 @@ pub(crate) const PACKAGES: &[Package] = &[
             "InterReduce",
             "LeadingTerm",
             "LeadingCoefficient",
+            "LeadingMonomial",
         ],
         eval: crate::symbolic::groebner::command,
     },
