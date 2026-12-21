@@ -12,6 +12,7 @@ pub const COMMANDS: &[&str] = &[
     "Tensor",
     "CovariantDerivative",
     "Christoffel",
+    "RicciTensor",
     "ExteriorDerivative",
     "LieDerivative",
     "Hook",
