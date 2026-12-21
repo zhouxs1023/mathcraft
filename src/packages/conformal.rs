@@ -13,6 +13,7 @@ pub const COMMANDS: &[&str] = &[
     "HalfPlaneMap",
     "PolygonMap",
     "MapEvaluation",
+    "DerivativeMap",
 ];
 
 /// Conservative dispatcher: returns `None` so calls remain unevaluated.

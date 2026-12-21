@@ -11,6 +11,14 @@ fn symbolic(expr: &str) -> String {
 }
 
 #[test]
+fn conformal_derivative_map_stays_unevaluated() {
+    assert!(handles("DerivativeMap"));
+    assert!(symbolic("with(conformal)").contains("DerivativeMap"));
+    let out = symbolic("conformal[DerivativeMap](f(z), z)");
+    assert!(out.starts_with("conformal(DerivativeMap"), "unexpected: {out}");
+}
+
+#[test]
 fn conformal_map_evaluation_stays_unevaluated() {
     assert!(handles("MapEvaluation"));
     assert!(symbolic("with(conformal)").contains("MapEvaluation"));
