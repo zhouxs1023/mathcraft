@@ -8,6 +8,7 @@ use crate::symbolic::pipeline::Term;
 /// Commands exposed by the `conformal` package.
 pub const COMMANDS: &[&str] = &[
     "ConformalMap",
+    "SchwarzChristoffel",
 ];
 
 /// Conservative dispatcher: returns `None` so calls remain unevaluated.

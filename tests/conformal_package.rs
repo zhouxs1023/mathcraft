@@ -11,6 +11,14 @@ fn symbolic(expr: &str) -> String {
 }
 
 #[test]
+fn conformal_schwarz_christoffel_stays_unevaluated() {
+    assert!(handles("SchwarzChristoffel"));
+    assert!(symbolic("with(conformal)").contains("SchwarzChristoffel"));
+    let out = symbolic("conformal[SchwarzChristoffel](z, a, b)");
+    assert!(out.starts_with("conformal(SchwarzChristoffel"), "unexpected: {out}");
+}
+
+#[test]
 fn conformal_conformal_map_stays_unevaluated() {
     assert!(handles("ConformalMap"));
     assert!(symbolic("with(conformal)").contains("ConformalMap"));
