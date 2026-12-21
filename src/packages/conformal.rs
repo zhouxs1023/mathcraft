@@ -12,6 +12,7 @@ pub const COMMANDS: &[&str] = &[
     "DiskMap",
     "HalfPlaneMap",
     "PolygonMap",
+    "MapEvaluation",
 ];
 
 /// Conservative dispatcher: returns `None` so calls remain unevaluated.
