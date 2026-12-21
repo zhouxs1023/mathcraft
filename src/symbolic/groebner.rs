@@ -253,6 +253,15 @@ pub fn command(name: &str, children: &[Term]) -> Option<Term> {
     match name {
         "Basis" => basis_command(children),
         "NormalForm" | "Reduce" => normal_form_command(children),
+        "InterReduce" => inert_command("InterReduce", children),
         _ => None,
     }
+}
+
+/// Keeps an unsupported Groebner call inert, preserving its arguments.
+fn inert_command(name: &str, children: &[Term]) -> Option<Term> {
+    if children.is_empty() {
+        return None;
+    }
+    Some(Term::Call(name.to_owned(), children.to_vec()))
 }

@@ -61,6 +61,13 @@ fn groebner_trivial_cases() {
 }
 
 #[test]
+fn groebner_inter_reduce_stays_unevaluated() {
+    assert!(handles("InterReduce"));
+    let out = symbolic("Groebner[InterReduce]([x^2-1, x^3-1], plex(x))");
+    assert!(out.starts_with("InterReduce("), "unexpected: {out}");
+}
+
+#[test]
 fn groebner_multivariate_nontrivial_stays_unevaluated() {
     let out = symbolic("Groebner[Basis]([x+y, x-y], tdeg(x,y))");
     assert!(out.contains("Basis"), "unexpected: {out}");
