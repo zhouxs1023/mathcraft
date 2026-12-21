@@ -21,6 +21,14 @@ fn lie_algebras_package_is_registered() {
 }
 
 #[test]
+fn lie_algebras_killing_form_stays_unevaluated() {
+    assert!(handles("KillingForm"));
+    assert!(symbolic("with(LieAlgebras)").contains("KillingForm"));
+    let out = symbolic("LieAlgebras[KillingForm](L)");
+    assert!(out.starts_with("KillingForm("), "unexpected: {out}");
+}
+
+#[test]
 fn lie_algebras_structure_constants_stay_unevaluated() {
     assert!(handles("StructureConstants"));
     assert!(symbolic("with(LieAlgebras)").contains("StructureConstants"));
