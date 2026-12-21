@@ -17,6 +17,7 @@ pub const COMMANDS: &[&str] = &[
     "ReducedPDE",
     "ConsistencyTest",
     "EulerLagrange",
+    "DivergenceLagrange",
     "ConservedCurrents",
     "ConservedCurrentTest",
     "PDEplot",
