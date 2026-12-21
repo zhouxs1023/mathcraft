@@ -21,6 +21,14 @@ fn lie_algebras_package_is_registered() {
 }
 
 #[test]
+fn lie_algebras_centre_stays_unevaluated() {
+    assert!(handles("Centre"));
+    assert!(symbolic("with(LieAlgebras)").contains("Centre"));
+    let out = symbolic("LieAlgebras[Centre](L)");
+    assert!(out.starts_with("Centre("), "unexpected: {out}");
+}
+
+#[test]
 fn lie_algebras_derivation_stays_unevaluated() {
     assert!(handles("Derivation"));
     assert!(symbolic("with(LieAlgebras)").contains("Derivation"));
