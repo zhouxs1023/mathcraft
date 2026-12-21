@@ -21,6 +21,14 @@ fn lie_algebras_package_is_registered() {
 }
 
 #[test]
+fn lie_algebras_adjoint_representation_stays_unevaluated() {
+    assert!(handles("AdjointRepresentation"));
+    assert!(symbolic("with(LieAlgebras)").contains("AdjointRepresentation"));
+    let out = symbolic("LieAlgebras[AdjointRepresentation](L)");
+    assert!(out.starts_with("AdjointRepresentation("), "unexpected: {out}");
+}
+
+#[test]
 fn lie_algebras_killing_form_stays_unevaluated() {
     assert!(handles("KillingForm"));
     assert!(symbolic("with(LieAlgebras)").contains("KillingForm"));
