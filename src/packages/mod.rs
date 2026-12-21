@@ -370,6 +370,7 @@ pub(crate) const PACKAGES: &[Package] = &[
             "parametrization",
             "place",
             "divisor",
+            "RiemannRoch",
             "periodmatrix",
             "plot_knot",
             "plot_real_curve",
