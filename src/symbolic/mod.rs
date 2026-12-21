@@ -96,6 +96,7 @@ pub use statistics::{
     median, mode, pdf, quantile, random_variable, sample, standard_deviation, variance,
 };
 pub mod control_flow;
+pub mod data_structures;
 pub mod plot;
 pub mod plotcmd;
 pub mod sequence;
