@@ -26,3 +26,10 @@ fn xml_tools_parse_xml() {
     let parsed = symbolic("XMLTools[ParseXML](\"<a/>\")");
     assert!(parsed.starts_with("ParseXML("), "{parsed}");
 }
+
+#[test]
+fn xml_tools_build_xml() {
+    assert!(handles("BuildXML"));
+    let built = symbolic("XMLTools[BuildXML](\"a\", \"text\")");
+    assert!(built.starts_with("BuildXML("), "{built}");
+}

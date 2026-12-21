@@ -6,13 +6,14 @@
 use crate::symbolic::pipeline::Term;
 
 /// Commands exposed by the `XMLTools` package.
-pub const COMMANDS: &[&str] = &["ParseXML"];
+pub const COMMANDS: &[&str] = &["ParseXML", "BuildXML"];
 
 /// Dispatches an `XMLTools` command, returning `None` for unsupported forms.
 #[must_use]
 pub fn command(name: &str, children: &[Term]) -> Option<Term> {
     match name {
         "ParseXML" => inert("ParseXML", children),
+        "BuildXML" => inert("BuildXML", children),
         _ => None,
     }
 }
