@@ -21,3 +21,13 @@ fn data_sets_package_is_registered() {
     assert!(symbolic("with(DataSets)").contains("DataSets"));
     assert_eq!(symbolic("DataSets(\"sample\")"), "DataSets(\"sample\")");
 }
+
+#[test]
+fn import_package_is_registered() {
+    assert!(handles("Import"));
+    assert!(symbolic("with(Import)").contains("Import"));
+    assert_eq!(
+        symbolic("Import(\"data.csv\")"),
+        "Import(\"data.csv\")"
+    );
+}

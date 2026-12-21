@@ -6,6 +6,7 @@
 //! maintaining their own duplicated command-name lists.
 
 pub mod algcurves;
+pub mod data_import;
 pub mod data_sets;
 pub mod detools;
 pub mod differential_geometry;
@@ -432,6 +433,11 @@ pub(crate) const PACKAGES: &[Package] = &[
         name: "DataSets",
         commands: data_sets::COMMANDS,
         eval: data_sets::command,
+    },
+    Package {
+        name: "Import",
+        commands: data_import::COMMANDS,
+        eval: data_import::command,
     },
     Package {
         name: "plots",
