@@ -11,6 +11,14 @@ fn symbolic(expr: &str) -> String {
 }
 
 #[test]
+fn conformal_polygon_map_stays_unevaluated() {
+    assert!(handles("PolygonMap"));
+    assert!(symbolic("with(conformal)").contains("PolygonMap"));
+    let out = symbolic("conformal[PolygonMap](z, a, b, c)");
+    assert!(out.starts_with("conformal(PolygonMap"), "unexpected: {out}");
+}
+
+#[test]
 fn conformal_half_plane_map_stays_unevaluated() {
     assert!(handles("HalfPlaneMap"));
     assert!(symbolic("with(conformal)").contains("HalfPlaneMap"));
