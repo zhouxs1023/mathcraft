@@ -49,6 +49,7 @@ pub const COMMANDS: &[&str] = &[
     "CharacteristicPolynomial",
     "JordanForm",
     "SchurForm",
+    "MatrixExponential",
 ];
 
 /// Routes `LinearAlgebra` package commands.

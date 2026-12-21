@@ -108,6 +108,7 @@ pub fn linear_algebra_command(name: &str, children: &[Term]) -> Option<Term> {
         "Eigenvectors" => eigenvectors_command(children),
         "JordanForm" => jordan_form_command(children),
         "SchurForm" => schur_form_command(children),
+        "MatrixExponential" => inert_matrix_command("MatrixExponential", children),
         "LinearSolve" => linear_solve_command(children),
         "LeastSquares" => least_squares_command(children),
         "NullSpace" => nullspace_command(children),
@@ -123,6 +124,14 @@ pub fn linear_algebra_command(name: &str, children: &[Term]) -> Option<Term> {
         "MatrixMultiply" => matrix_mul_command(children),
         _ => None,
     }
+}
+
+/// Keeps a matrix function call inert; no numeric series evaluation is attempted.
+fn inert_matrix_command(name: &str, children: &[Term]) -> Option<Term> {
+    if children.is_empty() {
+        return None;
+    }
+    Some(Term::Call(name.to_owned(), children.to_vec()))
 }
 
 // ============================================================================

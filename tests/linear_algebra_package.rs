@@ -125,3 +125,11 @@ fn linearalgebra_package_svd_alias() {
     let sv0 = sym("LinearAlgebra[SingularValues](Matrix(Vector(1,0),Vector(0,0)))");
     assert!(sv0.contains("1") && sv0.contains("0"), "{sv0}");
 }
+
+#[test]
+fn linearalgebra_package_matrix_exponential() {
+    let exp = sym("LinearAlgebra[MatrixExponential](Matrix(Vector(1,0),Vector(0,2)))");
+    assert!(exp.starts_with("MatrixExponential("), "{exp}");
+    let exp_top = sym("MatrixExponential(Matrix(Vector(1,0),Vector(0,2)))");
+    assert!(exp_top.starts_with("MatrixExponential("), "{exp_top}");
+}

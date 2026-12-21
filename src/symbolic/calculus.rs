@@ -239,6 +239,9 @@ pub fn command(name: &str, children: &[Term]) -> Option<Term> {
         "Eigenvectors" => linear_algebra::linear_algebra_command("Eigenvectors", children),
         "JordanForm" => linear_algebra::linear_algebra_command("JordanForm", children),
         "SchurForm" => linear_algebra::linear_algebra_command("SchurForm", children),
+        "MatrixExponential" => {
+            linear_algebra::linear_algebra_command("MatrixExponential", children)
+        }
         "LinearSolve" => linear_algebra::linear_algebra_command("LinearSolve", children),
         "LeastSquares" => linear_algebra::linear_algebra_command("LeastSquares", children)
             .or_else(|| crate::symbolic::curve_fitting::least_squares_command(children)),
