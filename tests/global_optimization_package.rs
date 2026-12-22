@@ -11,6 +11,33 @@ fn symbolic(expr: &str) -> String {
 }
 
 #[test]
+fn global_optimization_multistart_stays_unevaluated() {
+    assert!(handles("Multistart"));
+    assert!(symbolic("with(GlobalOptimization)").contains("Multistart"));
+    let out = symbolic("GlobalOptimization[Multistart](f(x), x=-5..5)");
+    assert!(
+        out.starts_with("GlobalOptimization(Multistart"),
+        "unexpected: {out}"
+    );
+}
+
+#[test]
+fn global_optimization_package_exports_all_requested_commands() {
+    let exports = symbolic("with(GlobalOptimization)");
+    for name in [
+        "GlobalMinimize",
+        "GlobalMaximize",
+        "SimulatedAnnealing",
+        "GeneticAlgorithm",
+        "RandomSearch",
+        "Multistart",
+    ] {
+        assert!(handles(name), "{name} should be owned by GlobalOptimization");
+        assert!(exports.contains(name), "{name} missing from {exports}");
+    }
+}
+
+#[test]
 fn global_optimization_random_search_stays_unevaluated() {
     assert!(handles("RandomSearch"));
     assert!(symbolic("with(GlobalOptimization)").contains("RandomSearch"));

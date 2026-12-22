@@ -13,6 +13,7 @@ pub const COMMANDS: &[&str] = &[
     "SimulatedAnnealing",
     "GeneticAlgorithm",
     "RandomSearch",
+    "Multistart",
 ];
 
 /// Conservative dispatcher: returns `None` so calls remain unevaluated.
