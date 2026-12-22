@@ -265,6 +265,31 @@ pub fn to_source(src: &str) -> String {
             continue;
         }
 
+        // Maple's module particle `:-` (`RootFinding:-Contour`) qualifies a
+        // package command just like `RootFinding[Contour]`. Fold the four
+        // tokens `Package`, `:`, `-`, `Command` into `Package[Command]`.
+        if token.kind == Kind::Ident
+            && tokens
+                .get(i + 1)
+                .is_some_and(|t| t.kind == Kind::Op && t.text == ":")
+            && tokens
+                .get(i + 2)
+                .is_some_and(|t| t.kind == Kind::Op && t.text == "-")
+            && let Some(command) = tokens.get(i + 3).filter(|t| t.kind == Kind::Ident)
+        {
+            if needs_star(previous, Kind::Ident) {
+                out.push('*');
+            }
+            out.push_str(&token.text);
+            out.push('[');
+            out.push_str(&command.text);
+            out.push(']');
+            previous = Some(Kind::RParen);
+            after_keyword = false;
+            i += 4;
+            continue;
+        }
+
         // `√x` / `∛x`: a radical binds the single token that follows it.
         if token.kind == Kind::Root {
             match tokens.get(i + 1).map(|t| t.kind) {

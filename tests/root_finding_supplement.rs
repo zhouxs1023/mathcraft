@@ -11,6 +11,34 @@ fn symbolic(expr: &str) -> String {
 }
 
 #[test]
+fn root_finding_contour_stays_unevaluated() {
+    assert!(handles("Contour"));
+    assert!(symbolic("with(RootFinding)").contains("Contour"));
+    let bracket = symbolic("RootFinding[Contour](f(z), z)");
+    let module = symbolic("RootFinding:-Contour(f(z), z)");
+    assert_eq!(module, bracket);
+    assert!(bracket.starts_with("RootFinding(Contour"), "unexpected: {bracket}");
+}
+
+#[test]
+fn root_finding_package_exports_all_requested_commands() {
+    let exports = symbolic("with(RootFinding)");
+    for name in [
+        "NextZero",
+        "AnalyticRoots",
+        "PolynomialRoots",
+        "IsolateRoot",
+        "RootBounding",
+        "RealRoots",
+        "ComplexRoots",
+        "Contour",
+    ] {
+        assert!(handles(name), "{name} should be owned by RootFinding");
+        assert!(exports.contains(name), "{name} missing from {exports}");
+    }
+}
+
+#[test]
 fn root_finding_complex_roots_stays_unevaluated() {
     assert!(handles("ComplexRoots"));
     assert!(symbolic("with(RootFinding)").contains("ComplexRoots"));
