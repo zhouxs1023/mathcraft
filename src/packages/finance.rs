@@ -9,6 +9,7 @@ use crate::symbolic::pipeline::Term;
 /// Commands exposed by the `Finance` package.
 pub const COMMANDS: &[&str] = &[
     "PresentValue",
+    "FutureValue",
 ];
 
 /// Conservative dispatcher: returns `None` so calls remain unevaluated.
