@@ -11,6 +11,36 @@ fn symbolic(expr: &str) -> String {
 }
 
 #[test]
+fn finance_package_exports_all_requested_commands() {
+    let exports = symbolic("with(Finance)");
+    for name in [
+        "PresentValue",
+        "FutureValue",
+        "Annuity",
+        "Rate",
+        "NPV",
+        "IRR",
+        "BondPrice",
+        "BondYield",
+        "BlackScholes",
+        "Delta",
+        "Gamma",
+        "Vega",
+    ] {
+        assert!(handles(name), "{name} should be owned by Finance");
+        assert!(exports.contains(name), "{name} missing from {exports}");
+    }
+}
+
+#[test]
+fn finance_vega_stays_unevaluated() {
+    assert!(handles("Vega"));
+    assert!(symbolic("with(Finance)").contains("Vega"));
+    let out = symbolic("Finance[Vega](100, 100, 0.05, 0.2, 1)");
+    assert!(out.starts_with("Finance(Vega"), "unexpected: {out}");
+}
+
+#[test]
 fn finance_gamma_stays_unevaluated() {
     assert!(handles("Gamma"));
     assert!(symbolic("with(Finance)").contains("Gamma"));
