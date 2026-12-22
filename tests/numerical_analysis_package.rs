@@ -11,6 +11,15 @@ fn symbolic(expr: &str) -> String {
 }
 
 #[test]
+fn numerical_analysis_secant_finds_root() {
+    assert!(handles("Secant"));
+    assert!(symbolic("with(NumericalAnalysis)").contains("Secant"));
+    let out = symbolic("NumericalAnalysis[Secant](cos(x)-x, x=0..1)");
+    let value: f64 = out.parse().expect("numeric: {out}");
+    assert!((value - 0.739_085_133_2).abs() < 1e-6, "unexpected: {out}");
+}
+
+#[test]
 fn numerical_analysis_newton_finds_root() {
     assert!(handles("Newton"));
     assert!(symbolic("with(NumericalAnalysis)").contains("Newton"));

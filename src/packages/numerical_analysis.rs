@@ -8,6 +8,7 @@ use crate::symbolic::pipeline::Term;
 /// Commands exposed by the `NumericalAnalysis` package.
 pub const COMMANDS: &[&str] = &[
     "Newton",
+    "Secant",
 ];
 
 /// Routes `NumericalAnalysis` commands, reusing existing evaluators where they
