@@ -11,6 +11,7 @@ pub const COMMANDS: &[&str] = &[
     "FFT",
     "IFFT",
     "DFT",
+    "IDFT",
 ];
 
 /// Conservative dispatcher: returns `None` so calls remain unevaluated.
