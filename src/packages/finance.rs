@@ -18,6 +18,7 @@ pub const COMMANDS: &[&str] = &[
     "BondYield",
     "BlackScholes",
     "Delta",
+    "Gamma",
 ];
 
 /// Conservative dispatcher: returns `None` so calls remain unevaluated.
