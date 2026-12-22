@@ -10,6 +10,7 @@ use crate::symbolic::pipeline::Term;
 pub const COMMANDS: &[&str] = &[
     "GlobalMinimize",
     "GlobalMaximize",
+    "SimulatedAnnealing",
 ];
 
 /// Conservative dispatcher: returns `None` so calls remain unevaluated.

@@ -11,6 +11,17 @@ fn symbolic(expr: &str) -> String {
 }
 
 #[test]
+fn global_optimization_simulated_annealing_stays_unevaluated() {
+    assert!(handles("SimulatedAnnealing"));
+    assert!(symbolic("with(GlobalOptimization)").contains("SimulatedAnnealing"));
+    let out = symbolic("GlobalOptimization[SimulatedAnnealing](f(x), x=-5..5)");
+    assert!(
+        out.starts_with("GlobalOptimization(SimulatedAnnealing"),
+        "unexpected: {out}"
+    );
+}
+
+#[test]
 fn global_optimization_global_maximize_stays_unevaluated() {
     assert!(handles("GlobalMaximize"));
     assert!(symbolic("with(GlobalOptimization)").contains("GlobalMaximize"));
