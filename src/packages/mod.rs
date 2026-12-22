@@ -21,6 +21,7 @@ pub mod lie_algebras;
 pub mod linear_algebra;
 pub mod logic;
 pub mod magma;
+pub mod numerical_analysis;
 pub mod number_theory;
 pub mod orthopoly;
 pub mod pdetools;
@@ -577,6 +578,11 @@ pub(crate) const PACKAGES: &[Package] = &[
         name: "conformal",
         commands: conformal::COMMANDS,
         eval: conformal::command,
+    },
+    Package {
+        name: "NumericalAnalysis",
+        commands: numerical_analysis::COMMANDS,
+        eval: numerical_analysis::command,
     },
 ];
 
