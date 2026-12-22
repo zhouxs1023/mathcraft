@@ -415,6 +415,7 @@ pub(crate) const PACKAGES: &[Package] = &[
             "NextZero",
             "AnalyticRoots",
             "PolynomialRoots",
+            "IsolateRoot",
         ],
         eval: crate::symbolic::root_finding::command,
     },
