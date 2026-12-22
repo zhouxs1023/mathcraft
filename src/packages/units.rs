@@ -13,6 +13,7 @@ pub const COMMANDS: &[&str] = &[
     "AddUnit",
     "RemoveUnit",
     "GetDimension",
+    "HasDimension",
 ];
 
 /// Conservative dispatcher: returns `None` so calls remain unevaluated.
