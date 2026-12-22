@@ -14,6 +14,7 @@ pub mod data_sets;
 pub mod detools;
 pub mod differential_geometry;
 pub mod geometry;
+pub mod global_optimization;
 pub mod graph_theory;
 pub mod integration_tools;
 pub mod inttrans;
@@ -595,6 +596,11 @@ pub(crate) const PACKAGES: &[Package] = &[
         name: "NumericalAnalysis",
         commands: numerical_analysis::COMMANDS,
         eval: numerical_analysis::command,
+    },
+    Package {
+        name: "GlobalOptimization",
+        commands: global_optimization::COMMANDS,
+        eval: global_optimization::command,
     },
 ];
 
