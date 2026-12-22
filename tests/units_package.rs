@@ -11,6 +11,14 @@ fn symbolic(expr: &str) -> String {
 }
 
 #[test]
+fn units_convert_stays_unevaluated() {
+    assert!(handles("Convert"));
+    assert!(symbolic("with(Units)").contains("Convert"));
+    let out = symbolic("Units[Convert](1*m, cm)");
+    assert!(out.starts_with("Units(Convert"), "unexpected: {out}");
+}
+
+#[test]
 fn units_package_is_registered() {
     assert!(handles("Units"));
     assert!(symbolic("with(Units)").starts_with('['));

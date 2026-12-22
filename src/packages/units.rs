@@ -7,7 +7,9 @@
 use crate::symbolic::pipeline::Term;
 
 /// Commands exposed by the `Units` package.
-pub const COMMANDS: &[&str] = &[];
+pub const COMMANDS: &[&str] = &[
+    "Convert",
+];
 
 /// Conservative dispatcher: returns `None` so calls remain unevaluated.
 #[must_use]
