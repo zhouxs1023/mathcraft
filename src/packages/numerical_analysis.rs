@@ -17,6 +17,7 @@ pub const COMMANDS: &[&str] = &[
     "RungeKutta",
     "AdamsBashforth",
     "BVP",
+    "Interpolate",
 ];
 
 /// Routes `NumericalAnalysis` commands, reusing existing evaluators where they
