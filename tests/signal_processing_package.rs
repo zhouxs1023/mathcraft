@@ -11,6 +11,34 @@ fn symbolic(expr: &str) -> String {
 }
 
 #[test]
+fn signal_processing_resample_stays_unevaluated() {
+    assert!(handles("Resample"));
+    assert!(symbolic("with(SignalProcessing)").contains("Resample"));
+    let out = symbolic("SignalProcessing[Resample]([1,2,3,4], 2)");
+    assert!(out.starts_with("SignalProcessing(Resample"), "unexpected: {out}");
+}
+
+#[test]
+fn signal_processing_package_exports_all_requested_commands() {
+    let exports = symbolic("with(SignalProcessing)");
+    for name in [
+        "FFT",
+        "IFFT",
+        "DFT",
+        "IDFT",
+        "Convolution",
+        "Correlation",
+        "Filter",
+        "Window",
+        "Spectrogram",
+        "Resample",
+    ] {
+        assert!(handles(name), "{name} should be owned by SignalProcessing");
+        assert!(exports.contains(name), "{name} missing from {exports}");
+    }
+}
+
+#[test]
 fn signal_processing_spectrogram_stays_unevaluated() {
     assert!(handles("Spectrogram"));
     assert!(symbolic("with(SignalProcessing)").contains("Spectrogram"));
