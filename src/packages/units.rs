@@ -9,6 +9,7 @@ use crate::symbolic::pipeline::Term;
 /// Commands exposed by the `Units` package.
 pub const COMMANDS: &[&str] = &[
     "Convert",
+    "StandardUnits",
 ];
 
 /// Conservative dispatcher: returns `None` so calls remain unevaluated.
