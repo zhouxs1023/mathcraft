@@ -27,6 +27,7 @@ pub mod number_theory;
 pub mod orthopoly;
 pub mod pdetools;
 pub mod powseries;
+pub mod signal_processing;
 pub mod string_tools;
 pub mod vector_calculus;
 pub mod xml_tools;
@@ -601,6 +602,11 @@ pub(crate) const PACKAGES: &[Package] = &[
         name: "GlobalOptimization",
         commands: global_optimization::COMMANDS,
         eval: global_optimization::command,
+    },
+    Package {
+        name: "SignalProcessing",
+        commands: signal_processing::COMMANDS,
+        eval: signal_processing::command,
     },
 ];
 
