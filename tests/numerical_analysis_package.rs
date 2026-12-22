@@ -11,6 +11,17 @@ fn symbolic(expr: &str) -> String {
 }
 
 #[test]
+fn numerical_analysis_trapezoidal_rule_stays_unevaluated() {
+    assert!(handles("TrapezoidalRule"));
+    assert!(symbolic("with(NumericalAnalysis)").contains("TrapezoidalRule"));
+    let out = symbolic("NumericalAnalysis[TrapezoidalRule](x^2, x=0..1)");
+    assert!(
+        out.starts_with("NumericalAnalysis(TrapezoidalRule"),
+        "unexpected: {out}"
+    );
+}
+
+#[test]
 fn numerical_analysis_fixed_point_iteration_stays_unevaluated() {
     assert!(handles("FixedPointIteration"));
     assert!(symbolic("with(NumericalAnalysis)").contains("FixedPointIteration"));
