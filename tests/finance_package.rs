@@ -11,6 +11,14 @@ fn symbolic(expr: &str) -> String {
 }
 
 #[test]
+fn finance_irr_stays_unevaluated() {
+    assert!(handles("IRR"));
+    assert!(symbolic("with(Finance)").contains("IRR"));
+    let out = symbolic("Finance[IRR]([-100, 60, 60])");
+    assert!(out.starts_with("Finance(IRR"), "unexpected: {out}");
+}
+
+#[test]
 fn finance_npv_stays_unevaluated() {
     assert!(handles("NPV"));
     assert!(symbolic("with(Finance)").contains("NPV"));
