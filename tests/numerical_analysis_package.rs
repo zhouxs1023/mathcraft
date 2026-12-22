@@ -11,6 +11,38 @@ fn symbolic(expr: &str) -> String {
 }
 
 #[test]
+fn numerical_analysis_spline_matches_curve_fitting() {
+    assert!(handles("Spline"));
+    assert!(symbolic("with(NumericalAnalysis)").contains("Spline"));
+    let pkg = symbolic("NumericalAnalysis[Spline]([[0,0],[1,1],[2,0]], x)");
+    let curve = symbolic("CurveFitting[Spline]([[0,0],[1,1],[2,0]], x)");
+    assert_eq!(pkg, curve);
+    assert!(!pkg.starts_with("NumericalAnalysis("), "unexpected: {pkg}");
+}
+
+#[test]
+fn numerical_analysis_package_exports_all_requested_commands() {
+    let exports = symbolic("with(NumericalAnalysis)");
+    for name in [
+        "Newton",
+        "Secant",
+        "FixedPointIteration",
+        "TrapezoidalRule",
+        "SimpsonRule",
+        "Romberg",
+        "EulerMethod",
+        "RungeKutta",
+        "AdamsBashforth",
+        "BVP",
+        "Interpolate",
+        "Spline",
+    ] {
+        assert!(handles(name), "{name} should be owned by NumericalAnalysis");
+        assert!(exports.contains(name), "{name} missing from {exports}");
+    }
+}
+
+#[test]
 fn numerical_analysis_interpolate_stays_unevaluated() {
     assert!(handles("Interpolate"));
     assert!(symbolic("with(NumericalAnalysis)").contains("Interpolate"));
