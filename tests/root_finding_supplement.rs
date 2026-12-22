@@ -11,6 +11,14 @@ fn symbolic(expr: &str) -> String {
 }
 
 #[test]
+fn root_finding_complex_roots_stays_unevaluated() {
+    assert!(handles("ComplexRoots"));
+    assert!(symbolic("with(RootFinding)").contains("ComplexRoots"));
+    let out = symbolic("RootFinding[ComplexRoots](x^2+2, x)");
+    assert!(out.starts_with("RootFinding(ComplexRoots"), "unexpected: {out}");
+}
+
+#[test]
 fn root_finding_real_roots_stays_unevaluated() {
     assert!(handles("RealRoots"));
     assert!(symbolic("with(RootFinding)").contains("RealRoots"));

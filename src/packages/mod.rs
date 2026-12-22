@@ -418,6 +418,7 @@ pub(crate) const PACKAGES: &[Package] = &[
             "IsolateRoot",
             "RootBounding",
             "RealRoots",
+            "ComplexRoots",
         ],
         eval: crate::symbolic::root_finding::command,
     },
