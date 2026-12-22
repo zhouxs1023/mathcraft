@@ -11,6 +11,34 @@ fn symbolic(expr: &str) -> String {
 }
 
 #[test]
+fn units_constants_stays_unevaluated() {
+    assert!(handles("Constants"));
+    assert!(symbolic("with(Units)").contains("Constants"));
+    let out = symbolic("Units:-Constants()");
+    assert!(out.starts_with("Units(Constants"), "unexpected: {out}");
+    let qualified = symbolic("Units[Constants]()");
+    assert!(qualified.starts_with("Units(Constants"), "unexpected: {qualified}");
+}
+
+#[test]
+fn units_package_exports_all_requested_commands() {
+    let exports = symbolic("with(Units)");
+    for name in [
+        "Convert",
+        "StandardUnits",
+        "AddUnit",
+        "RemoveUnit",
+        "GetDimension",
+        "HasDimension",
+        "Temperature",
+        "Constants",
+    ] {
+        assert!(handles(name), "{name} should be owned by Units");
+        assert!(exports.contains(name), "{name} missing from {exports}");
+    }
+}
+
+#[test]
 fn units_temperature_stays_unevaluated() {
     assert!(handles("Temperature"));
     assert!(symbolic("with(Units)").contains("Temperature"));
