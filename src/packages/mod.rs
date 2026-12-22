@@ -13,6 +13,7 @@ pub mod json_tools;
 pub mod data_sets;
 pub mod detools;
 pub mod differential_geometry;
+pub mod finance;
 pub mod geometry;
 pub mod global_optimization;
 pub mod graph_theory;
@@ -613,6 +614,11 @@ pub(crate) const PACKAGES: &[Package] = &[
         name: "Units",
         commands: units::COMMANDS,
         eval: units::command,
+    },
+    Package {
+        name: "Finance",
+        commands: finance::COMMANDS,
+        eval: finance::command,
     },
 ];
 
