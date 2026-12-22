@@ -11,6 +11,14 @@ fn symbolic(expr: &str) -> String {
 }
 
 #[test]
+fn finance_bond_yield_stays_unevaluated() {
+    assert!(handles("BondYield"));
+    assert!(symbolic("with(Finance)").contains("BondYield"));
+    let out = symbolic("Finance[BondYield](950, 1000, 0.05, 10)");
+    assert!(out.starts_with("Finance(BondYield"), "unexpected: {out}");
+}
+
+#[test]
 fn finance_bond_price_stays_unevaluated() {
     assert!(handles("BondPrice"));
     assert!(symbolic("with(Finance)").contains("BondPrice"));
