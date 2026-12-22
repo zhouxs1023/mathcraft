@@ -11,6 +11,17 @@ fn symbolic(expr: &str) -> String {
 }
 
 #[test]
+fn numerical_analysis_fixed_point_iteration_stays_unevaluated() {
+    assert!(handles("FixedPointIteration"));
+    assert!(symbolic("with(NumericalAnalysis)").contains("FixedPointIteration"));
+    let out = symbolic("NumericalAnalysis[FixedPointIteration](cos(x), x=0.5)");
+    assert!(
+        out.starts_with("NumericalAnalysis(FixedPointIteration"),
+        "unexpected: {out}"
+    );
+}
+
+#[test]
 fn numerical_analysis_secant_finds_root() {
     assert!(handles("Secant"));
     assert!(symbolic("with(NumericalAnalysis)").contains("Secant"));

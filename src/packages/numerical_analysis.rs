@@ -9,6 +9,7 @@ use crate::symbolic::pipeline::Term;
 pub const COMMANDS: &[&str] = &[
     "Newton",
     "Secant",
+    "FixedPointIteration",
 ];
 
 /// Routes `NumericalAnalysis` commands, reusing existing evaluators where they
