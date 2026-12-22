@@ -14,6 +14,7 @@ pub const COMMANDS: &[&str] = &[
     "RemoveUnit",
     "GetDimension",
     "HasDimension",
+    "Temperature",
 ];
 
 /// Conservative dispatcher: returns `None` so calls remain unevaluated.

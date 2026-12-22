@@ -11,6 +11,14 @@ fn symbolic(expr: &str) -> String {
 }
 
 #[test]
+fn units_temperature_stays_unevaluated() {
+    assert!(handles("Temperature"));
+    assert!(symbolic("with(Units)").contains("Temperature"));
+    let out = symbolic("Units[Temperature](100, Celsius, Fahrenheit)");
+    assert!(out.starts_with("Units(Temperature"), "unexpected: {out}");
+}
+
+#[test]
 fn units_has_dimension_stays_unevaluated() {
     assert!(handles("HasDimension"));
     assert!(symbolic("with(Units)").contains("HasDimension"));
