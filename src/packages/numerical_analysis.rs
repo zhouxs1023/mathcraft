@@ -15,6 +15,7 @@ pub const COMMANDS: &[&str] = &[
     "Romberg",
     "EulerMethod",
     "RungeKutta",
+    "AdamsBashforth",
 ];
 
 /// Routes `NumericalAnalysis` commands, reusing existing evaluators where they

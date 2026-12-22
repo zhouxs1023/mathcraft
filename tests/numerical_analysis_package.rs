@@ -11,6 +11,17 @@ fn symbolic(expr: &str) -> String {
 }
 
 #[test]
+fn numerical_analysis_adams_bashforth_stays_unevaluated() {
+    assert!(handles("AdamsBashforth"));
+    assert!(symbolic("with(NumericalAnalysis)").contains("AdamsBashforth"));
+    let out = symbolic("NumericalAnalysis[AdamsBashforth](diff(y(x),x)=y(x), y(0)=1, x=1)");
+    assert!(
+        out.starts_with("NumericalAnalysis(AdamsBashforth"),
+        "unexpected: {out}"
+    );
+}
+
+#[test]
 fn numerical_analysis_runge_kutta_stays_unevaluated() {
     assert!(handles("RungeKutta"));
     assert!(symbolic("with(NumericalAnalysis)").contains("RungeKutta"));
