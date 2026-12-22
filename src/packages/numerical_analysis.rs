@@ -13,6 +13,7 @@ pub const COMMANDS: &[&str] = &[
     "TrapezoidalRule",
     "SimpsonRule",
     "Romberg",
+    "EulerMethod",
 ];
 
 /// Routes `NumericalAnalysis` commands, reusing existing evaluators where they
