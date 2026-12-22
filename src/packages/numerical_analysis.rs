@@ -12,6 +12,7 @@ pub const COMMANDS: &[&str] = &[
     "FixedPointIteration",
     "TrapezoidalRule",
     "SimpsonRule",
+    "Romberg",
 ];
 
 /// Routes `NumericalAnalysis` commands, reusing existing evaluators where they
