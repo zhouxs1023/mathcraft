@@ -11,6 +11,14 @@ fn symbolic(expr: &str) -> String {
 }
 
 #[test]
+fn signal_processing_filter_stays_unevaluated() {
+    assert!(handles("Filter"));
+    assert!(symbolic("with(SignalProcessing)").contains("Filter"));
+    let out = symbolic("SignalProcessing[Filter]([1,-1],[1], [1,2,3])");
+    assert!(out.starts_with("SignalProcessing(Filter"), "unexpected: {out}");
+}
+
+#[test]
 fn signal_processing_correlation_stays_unevaluated() {
     assert!(handles("Correlation"));
     assert!(symbolic("with(SignalProcessing)").contains("Correlation"));

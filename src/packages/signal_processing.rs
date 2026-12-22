@@ -14,6 +14,7 @@ pub const COMMANDS: &[&str] = &[
     "IDFT",
     "Convolution",
     "Correlation",
+    "Filter",
 ];
 
 /// Conservative dispatcher: returns `None` so calls remain unevaluated.
