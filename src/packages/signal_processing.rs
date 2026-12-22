@@ -16,6 +16,7 @@ pub const COMMANDS: &[&str] = &[
     "Correlation",
     "Filter",
     "Window",
+    "Spectrogram",
 ];
 
 /// Conservative dispatcher: returns `None` so calls remain unevaluated.
