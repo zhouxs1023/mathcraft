@@ -1,0 +1,29 @@
+//! Verifies the supplemented `RootFinding` command surface.
+
+use mathcraft::packages::handles;
+use mathcraft::symbolic::pipeline::{evaluate, Term};
+use mathcraft::symbolic::render::render;
+
+fn symbolic(expr: &str) -> String {
+    let resolve = |name: &str| Term::Var(name.to_owned());
+    let term = evaluate(expr, resolve).expect("parses: {expr}");
+    render(&term, 10)
+}
+
+#[test]
+fn root_finding_next_zero_stays_unevaluated() {
+    assert!(handles("NextZero"));
+    assert!(symbolic("with(RootFinding)").contains("NextZero"));
+    let out = symbolic("RootFinding[NextZero](cos(x), x=0)");
+    assert!(out.starts_with("RootFinding(NextZero"), "unexpected: {out}");
+}
+
+#[test]
+fn root_finding_package_is_registered() {
+    assert!(handles("RootFinding"));
+    let exports = symbolic("with(RootFinding)");
+    for name in ["Bisection", "Newton", "Secant"] {
+        assert!(handles(name), "{name} should be owned by RootFinding");
+        assert!(exports.contains(name), "{name} missing from {exports}");
+    }
+}
