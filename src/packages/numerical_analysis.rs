@@ -11,6 +11,7 @@ pub const COMMANDS: &[&str] = &[
     "Secant",
     "FixedPointIteration",
     "TrapezoidalRule",
+    "SimpsonRule",
 ];
 
 /// Routes `NumericalAnalysis` commands, reusing existing evaluators where they

@@ -11,6 +11,17 @@ fn symbolic(expr: &str) -> String {
 }
 
 #[test]
+fn numerical_analysis_simpson_rule_stays_unevaluated() {
+    assert!(handles("SimpsonRule"));
+    assert!(symbolic("with(NumericalAnalysis)").contains("SimpsonRule"));
+    let out = symbolic("NumericalAnalysis[SimpsonRule](x^2, x=0..1)");
+    assert!(
+        out.starts_with("NumericalAnalysis(SimpsonRule"),
+        "unexpected: {out}"
+    );
+}
+
+#[test]
 fn numerical_analysis_trapezoidal_rule_stays_unevaluated() {
     assert!(handles("TrapezoidalRule"));
     assert!(symbolic("with(NumericalAnalysis)").contains("TrapezoidalRule"));
