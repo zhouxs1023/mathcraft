@@ -11,6 +11,14 @@ fn symbolic(expr: &str) -> String {
 }
 
 #[test]
+fn units_get_dimension_stays_unevaluated() {
+    assert!(handles("GetDimension"));
+    assert!(symbolic("with(Units)").contains("GetDimension"));
+    let out = symbolic("Units[GetDimension](1*m)");
+    assert!(out.starts_with("Units(GetDimension"), "unexpected: {out}");
+}
+
+#[test]
 fn units_remove_unit_stays_unevaluated() {
     assert!(handles("RemoveUnit"));
     assert!(symbolic("with(Units)").contains("RemoveUnit"));
