@@ -11,6 +11,7 @@ pub const COMMANDS: &[&str] = &[
     "Convert",
     "StandardUnits",
     "AddUnit",
+    "RemoveUnit",
 ];
 
 /// Conservative dispatcher: returns `None` so calls remain unevaluated.
