@@ -343,16 +343,28 @@ fn parse_atom<'a>(
     // operator (e.g. `0..1` should parse as `0` followed by `..1`, not
     // `0.` followed by `.1`).
     if let Ok((rem, val)) = ws(parse_constant)(input) {
-        if rem.starts_with('.') && val.fract() == 0.0 {
-            let dot_offset = input.find('.').unwrap_or(input.len());
-            if input[dot_offset..].starts_with("..") {
-                let int_val = input[..dot_offset].parse::<f64>().unwrap_or(val);
-                let node_id = builder.constant(int_val);
-                return Ok((&input[dot_offset..], node_id));
+        let consumed = &input[..input.len() - rem.len()];
+        let starts_alpha = consumed
+            .trim_start()
+            .chars()
+            .next()
+            .is_some_and(|c| c.is_ascii_alphabetic());
+        let next_is_ident = rem
+            .chars()
+            .next()
+            .is_some_and(|c| c.is_alphanumeric() || c == '_');
+        if !(starts_alpha && next_is_ident) {
+            if rem.starts_with('.') && val.fract() == 0.0 {
+                let dot_offset = input.find('.').unwrap_or(input.len());
+                if input[dot_offset..].starts_with("..") {
+                    let int_val = input[..dot_offset].parse::<f64>().unwrap_or(val);
+                    let node_id = builder.constant(int_val);
+                    return Ok((&input[dot_offset..], node_id));
+                }
             }
+            let node_id = builder.constant(val);
+            return Ok((rem, node_id));
         }
-        let node_id = builder.constant(val);
-        return Ok((rem, node_id));
     }
 
     // 4. Function call `identifier '(' args ')'`, indexed `log[b](x)`, or
@@ -791,16 +803,28 @@ fn parse_atom_with_table<'a>(
     // operator (e.g. `0..1` should parse as `0` followed by `..1`, not
     // `0.` followed by `.1`).
     if let Ok((rem, val)) = ws(parse_constant)(input) {
-        if rem.starts_with('.') && val.fract() == 0.0 {
-            let dot_offset = input.find('.').unwrap_or(input.len());
-            if input[dot_offset..].starts_with("..") {
-                let int_val = input[..dot_offset].parse::<f64>().unwrap_or(val);
-                let node_id = builder.constant(int_val);
-                return Ok((&input[dot_offset..], node_id));
+        let consumed = &input[..input.len() - rem.len()];
+        let starts_alpha = consumed
+            .trim_start()
+            .chars()
+            .next()
+            .is_some_and(|c| c.is_ascii_alphabetic());
+        let next_is_ident = rem
+            .chars()
+            .next()
+            .is_some_and(|c| c.is_alphanumeric() || c == '_');
+        if !(starts_alpha && next_is_ident) {
+            if rem.starts_with('.') && val.fract() == 0.0 {
+                let dot_offset = input.find('.').unwrap_or(input.len());
+                if input[dot_offset..].starts_with("..") {
+                    let int_val = input[..dot_offset].parse::<f64>().unwrap_or(val);
+                    let node_id = builder.constant(int_val);
+                    return Ok((&input[dot_offset..], node_id));
+                }
             }
+            let node_id = builder.constant(val);
+            return Ok((rem, node_id));
         }
-        let node_id = builder.constant(val);
-        return Ok((rem, node_id));
     }
 
     // 4. Function call `identifier '(' args ')'`, indexed `log[b](x)`, or
