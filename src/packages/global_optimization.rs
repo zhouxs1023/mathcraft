@@ -11,6 +11,7 @@ pub const COMMANDS: &[&str] = &[
     "GlobalMinimize",
     "GlobalMaximize",
     "SimulatedAnnealing",
+    "GeneticAlgorithm",
 ];
 
 /// Conservative dispatcher: returns `None` so calls remain unevaluated.
