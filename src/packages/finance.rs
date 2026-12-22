@@ -11,6 +11,7 @@ pub const COMMANDS: &[&str] = &[
     "PresentValue",
     "FutureValue",
     "Annuity",
+    "Rate",
 ];
 
 /// Conservative dispatcher: returns `None` so calls remain unevaluated.
