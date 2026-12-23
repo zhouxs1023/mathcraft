@@ -11,6 +11,7 @@ pub const COMMANDS: &[&str] = &[
     "DiscreteWaveletTransform",
     "InverseDiscreteWaveletTransform",
     "WaveletCoefficients",
+    "Threshold",
 ];
 
 /// Conservative dispatcher: returns `None` so calls remain unevaluated.
