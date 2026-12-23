@@ -4,12 +4,22 @@ use mathcraft::symbolic::pipeline::{evaluate, Term};
 use mathcraft::symbolic::render::render;
 
 fn symbolic(expr: &str) -> String {
+    use mathcraft::symbolic::bigfloat;
+    use mathcraft::symbolic::pipeline::collapse;
+    use mathcraft::symbolic::render::format_value;
+
     let resolve = |name: &str| match mathcraft::symbolic::builtins::constant_name(name) {
         Some(canonical) => Term::Const(canonical),
         None => Term::Var(name.to_owned()),
     };
     let term = evaluate(expr, resolve).expect("parses: {expr}");
-    mathcraft::symbolic::bigfloat::render(&term, 10).unwrap_or_else(|| render(&term, 10))
+    if let Some(text) = bigfloat::render(&term, 10) {
+        return text;
+    }
+    match collapse(&term) {
+        Ok(Some(value)) => format_value(&value, bigfloat::digits_for(&term, 10)),
+        _ => render(&term, 10),
+    }
 }
 
 #[test]
