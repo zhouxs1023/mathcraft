@@ -14,6 +14,7 @@ pub const COMMANDS: &[&str] = &[
     "Order",
     "RecurrenceToOperator",
     "OperatorToRecurrence",
+    "GuessRecurrence",
 ];
 
 /// Conservative dispatcher: returns `None` so calls remain unevaluated.
