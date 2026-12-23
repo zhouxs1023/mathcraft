@@ -13,6 +13,7 @@ pub const COMMANDS: &[&str] = &[
     "WaveletCoefficients",
     "Threshold",
     "HaarWavelet",
+    "DaubechiesWavelet",
 ];
 
 /// Conservative dispatcher: returns `None` so calls remain unevaluated.

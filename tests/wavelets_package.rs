@@ -11,6 +11,17 @@ fn symbolic(expr: &str) -> String {
 }
 
 #[test]
+fn wavelets_daubechies_wavelet_stays_unevaluated() {
+    assert!(handles("DaubechiesWavelet"));
+    assert!(symbolic("with(Wavelets)").contains("DaubechiesWavelet"));
+    let out = symbolic("Wavelets[DaubechiesWavelet](4)");
+    assert!(
+        out.starts_with("Wavelets(DaubechiesWavelet"),
+        "unexpected: {out}"
+    );
+}
+
+#[test]
 fn wavelets_haar_wavelet_stays_unevaluated() {
     assert!(handles("HaarWavelet"));
     assert!(symbolic("with(Wavelets)").contains("HaarWavelet"));
