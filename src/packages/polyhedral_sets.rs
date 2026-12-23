@@ -18,6 +18,7 @@ pub const COMMANDS: &[&str] = &[
     "Edges",
     "Facets",
     "IsBounded",
+    "IsFullDimensional",
 ];
 
 /// Conservative dispatcher: returns `None` so calls remain unevaluated.
