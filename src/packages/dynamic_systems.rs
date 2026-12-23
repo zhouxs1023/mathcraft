@@ -7,7 +7,12 @@
 use crate::symbolic::pipeline::Term;
 
 /// Commands exposed by the `DynamicSystems` package.
-pub const COMMANDS: &[&str] = &["StateSpace", "TransferFunction", "BodePlot"];
+pub const COMMANDS: &[&str] = &[
+    "StateSpace",
+    "TransferFunction",
+    "BodePlot",
+    "NyquistPlot",
+];
 
 /// Conservative dispatcher: returns `None` so calls remain unevaluated.
 #[must_use]
