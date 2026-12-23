@@ -17,6 +17,7 @@ pub const COMMANDS: &[&str] = &[
     "ImpulseResponse",
     "PID",
     "Feedback",
+    "Pole",
 ];
 
 /// Conservative dispatcher: returns `None` so calls remain unevaluated.
