@@ -13,6 +13,7 @@ pub const COMMANDS: &[&str] = &[
     "HypergeometricSolution",
     "Order",
     "RecurrenceToOperator",
+    "OperatorToRecurrence",
 ];
 
 /// Conservative dispatcher: returns `None` so calls remain unevaluated.
