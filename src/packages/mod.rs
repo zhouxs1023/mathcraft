@@ -6,6 +6,7 @@
 //! maintaining their own duplicated command-name lists.
 
 pub mod algcurves;
+pub mod combinatorial;
 pub mod conformal;
 pub mod data_export;
 pub mod data_import;
@@ -579,6 +580,11 @@ pub(crate) const PACKAGES: &[Package] = &[
         name: "GraphTheory",
         commands: graph_theory::COMMANDS,
         eval: graph_theory::command,
+    },
+    Package {
+        name: "Combinatorial",
+        commands: combinatorial::COMMANDS,
+        eval: combinatorial::command,
     },
     Package {
         name: "Geometry",
