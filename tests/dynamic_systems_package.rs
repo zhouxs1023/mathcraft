@@ -11,6 +11,17 @@ fn symbolic(expr: &str) -> String {
 }
 
 #[test]
+fn dynamic_systems_state_space_stays_unevaluated() {
+    assert!(handles("StateSpace"));
+    assert!(symbolic("with(DynamicSystems)").contains("StateSpace"));
+    let out = symbolic("DynamicSystems[StateSpace]([1,2], [1], [1], [0])");
+    assert!(
+        out.starts_with("DynamicSystems(StateSpace"),
+        "unexpected: {out}"
+    );
+}
+
+#[test]
 fn dynamic_systems_package_is_registered() {
     assert!(handles("DynamicSystems"));
     assert!(symbolic("with(DynamicSystems)").starts_with('['));

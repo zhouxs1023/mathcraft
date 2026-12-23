@@ -7,7 +7,7 @@
 use crate::symbolic::pipeline::Term;
 
 /// Commands exposed by the `DynamicSystems` package.
-pub const COMMANDS: &[&str] = &[];
+pub const COMMANDS: &[&str] = &["StateSpace"];
 
 /// Conservative dispatcher: returns `None` so calls remain unevaluated.
 #[must_use]
