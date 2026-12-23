@@ -8,7 +8,7 @@
 use crate::symbolic::pipeline::Term;
 
 /// Commands exposed by the `LREtools` package.
-pub const COMMANDS: &[&str] = &[];
+pub const COMMANDS: &[&str] = &["IsHypergeometricSolution"];
 
 /// Conservative dispatcher: returns `None` so calls remain unevaluated.
 #[must_use]
