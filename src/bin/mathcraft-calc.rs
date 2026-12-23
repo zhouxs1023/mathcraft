@@ -737,6 +737,9 @@ impl Env {
         }
         let outcome = match assignment {
             Some(("Digits", rhs)) => self.set_digits(rhs),
+            Some((name, _)) if calculus::is_protected(&name) => Err(EvalError::Fatal(format!(
+                "Error, attempting to assign to protected name `{name}`"
+            ))),
             Some((name, rhs)) => match evaluate(rhs, |name| self.resolve(name)) {
                 Ok(term) => {
                     let text = self.display(&term);

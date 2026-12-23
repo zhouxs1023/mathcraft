@@ -97,6 +97,7 @@ pub fn command(name: &str, children: &[Term]) -> Option<Term> {
         "alias" => alias_command(children),
         "assign" => assign_command(children),
         "unassign" => unassign_command(children),
+        "protect" => protect_command(children),
         "help" => help_command(children, false),
         "example" => help_command(children, true),
         "gc" => gc_command(children),
@@ -6414,6 +6415,37 @@ thread_local! {
     /// out of the return value leaves the terms and the coefficients separate.
     #[allow(clippy::missing_const_for_thread_local)]
     static PENDING_ASSIGNMENTS: RefCell<Vec<(String, Term)>> = const { RefCell::new(Vec::new()) };
+
+    /// Names marked by `protect(...)` that assignments must not overwrite.
+    static PROTECTED_NAMES: RefCell<std::collections::BTreeSet<String>> =
+        const { RefCell::new(std::collections::BTreeSet::new()) };
+}
+
+/// Whether `name` has been protected by `protect(name)`.
+#[must_use]
+pub fn is_protected(name: &str) -> bool {
+    PROTECTED_NAMES.with(|protected| protected.borrow().contains(name))
+}
+
+/// `protect(name, ...)` — marks names so later assignments are refused.
+fn protect_command(children: &[Term]) -> Option<Term> {
+    if children.is_empty() {
+        return None;
+    }
+    let mut names = Vec::new();
+    for child in children {
+        let Term::Var(name) = child else {
+            return None;
+        };
+        names.push(name.clone());
+    }
+    PROTECTED_NAMES.with(|protected| {
+        let mut protected = protected.borrow_mut();
+        for name in names {
+            protected.insert(name);
+        }
+    });
+    Some(Term::Var("NULL".to_owned()))
 }
 
 /// `assign(name = value)` or `assign(name, value)` — queues a session binding
@@ -6429,6 +6461,9 @@ fn assign_command(children: &[Term]) -> Option<Term> {
         [Term::Var(name), value] => (name.clone(), value.clone()),
         _ => return None,
     };
+    if is_protected(&name) {
+        return None;
+    }
     queue_assignment(name, keep(value));
     Some(Term::Var("NULL".to_owned()))
 }

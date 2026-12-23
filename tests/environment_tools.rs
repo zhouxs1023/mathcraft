@@ -23,6 +23,16 @@ fn symbolic(expr: &str) -> String {
 }
 
 #[test]
+fn protect_blocks_assignment_to_protected_names() {
+    use mathcraft::symbolic::calculus::{is_protected, take_pending_assignments};
+
+    assert_eq!(symbolic("protect(p_env)"), "NULL");
+    assert!(is_protected("p_env"));
+    assert!(symbolic("assign(p_env = 1)").starts_with("assign("));
+    assert!(take_pending_assignments().is_empty());
+}
+
+#[test]
 fn unassign_clears_session_bindings() {
     use mathcraft::symbolic::calculus::take_pending_assignments;
 
