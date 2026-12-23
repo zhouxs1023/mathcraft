@@ -7,7 +7,7 @@
 use crate::symbolic::pipeline::Term;
 
 /// Commands exposed by the `ScientificConstants` package.
-pub const COMMANDS: &[&str] = &["GetConstant", "ConstantName"];
+pub const COMMANDS: &[&str] = &["GetConstant", "ConstantName", "GetError"];
 
 /// Conservative dispatcher: returns `None` so calls remain unevaluated.
 #[must_use]
