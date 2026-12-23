@@ -11,6 +11,17 @@ fn symbolic(expr: &str) -> String {
 }
 
 #[test]
+fn polyhedral_sets_volume_stays_unevaluated() {
+    assert!(handles("Volume"));
+    assert!(symbolic("with(PolyhedralSets)").contains("Volume"));
+    let out = symbolic("PolyhedralSets[Volume](p)");
+    assert!(
+        out.starts_with("PolyhedralSets(Volume"),
+        "unexpected: {out}"
+    );
+}
+
+#[test]
 fn polyhedral_sets_is_full_dimensional_stays_unevaluated() {
     assert!(handles("IsFullDimensional"));
     assert!(symbolic("with(PolyhedralSets)").contains("IsFullDimensional"));
