@@ -33,6 +33,7 @@ pub mod pdetools;
 pub mod polyhedral_sets;
 pub mod powseries;
 pub mod robust_control;
+pub mod scientific_constants;
 pub mod signal_processing;
 pub mod string_tools;
 pub mod units;
@@ -655,6 +656,11 @@ pub(crate) const PACKAGES: &[Package] = &[
         name: "RobustControl",
         commands: robust_control::COMMANDS,
         eval: robust_control::command,
+    },
+    Package {
+        name: "ScientificConstants",
+        commands: scientific_constants::COMMANDS,
+        eval: scientific_constants::command,
     },
 ];
 
