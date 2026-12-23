@@ -80,6 +80,22 @@ fn lretools_is_hypergeometric_solution_stays_unevaluated() {
 }
 
 #[test]
+fn lretools_package_exports_all_requested_commands() {
+    let exports = symbolic("with(LREtools)");
+    for name in [
+        "IsHypergeometricSolution",
+        "HypergeometricSolution",
+        "Order",
+        "RecurrenceToOperator",
+        "OperatorToRecurrence",
+        "GuessRecurrence",
+    ] {
+        assert!(handles(name), "{name} should be owned by LREtools");
+        assert!(exports.contains(name), "{name} missing from {exports}");
+    }
+}
+
+#[test]
 fn lretools_package_is_registered() {
     assert!(handles("LREtools"));
     assert!(symbolic("with(LREtools)").starts_with('['));
