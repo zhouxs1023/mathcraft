@@ -7,7 +7,7 @@
 use crate::symbolic::pipeline::Term;
 
 /// Commands exposed by the `RobustControl` package.
-pub const COMMANDS: &[&str] = &["HInfinity"];
+pub const COMMANDS: &[&str] = &["HInfinity", "MuAnalysis"];
 
 /// Conservative dispatcher: returns `None` so calls remain unevaluated.
 #[must_use]

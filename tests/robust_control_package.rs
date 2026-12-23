@@ -11,6 +11,17 @@ fn symbolic(expr: &str) -> String {
 }
 
 #[test]
+fn robust_control_mu_analysis_stays_unevaluated() {
+    assert!(handles("MuAnalysis"));
+    assert!(symbolic("with(RobustControl)").contains("MuAnalysis"));
+    let out = symbolic("RobustControl[MuAnalysis](M, Delta)");
+    assert!(
+        out.starts_with("RobustControl(MuAnalysis"),
+        "unexpected: {out}"
+    );
+}
+
+#[test]
 fn robust_control_h_infinity_stays_unevaluated() {
     assert!(handles("HInfinity"));
     assert!(symbolic("with(RobustControl)").contains("HInfinity"));
