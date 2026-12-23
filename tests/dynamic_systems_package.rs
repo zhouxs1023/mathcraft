@@ -117,6 +117,27 @@ fn dynamic_systems_state_space_stays_unevaluated() {
 }
 
 #[test]
+fn dynamic_systems_package_exports_all_requested_commands() {
+    let exports = symbolic("with(DynamicSystems)");
+    for name in [
+        "StateSpace",
+        "TransferFunction",
+        "BodePlot",
+        "NyquistPlot",
+        "NicholsPlot",
+        "StepResponse",
+        "ImpulseResponse",
+        "PID",
+        "Feedback",
+        "Pole",
+        "Zero",
+    ] {
+        assert!(handles(name), "{name} should be owned by DynamicSystems");
+        assert!(exports.contains(name), "{name} missing from {exports}");
+    }
+}
+
+#[test]
 fn dynamic_systems_package_is_registered() {
     assert!(handles("DynamicSystems"));
     assert!(symbolic("with(DynamicSystems)").starts_with('['));
