@@ -9,6 +9,7 @@ use crate::symbolic::pipeline::Term;
 /// Commands exposed by the `Combinatorial` package.
 pub const COMMANDS: &[&str] = &[
     "Partition",
+    "SetPartition",
 ];
 
 /// Conservative dispatcher: returns `None` so calls remain unevaluated.

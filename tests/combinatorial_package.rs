@@ -11,6 +11,14 @@ fn symbolic(expr: &str) -> String {
 }
 
 #[test]
+fn combinatorial_set_partition_stays_unevaluated() {
+    assert!(handles("SetPartition"));
+    assert!(symbolic("with(Combinatorial)").contains("SetPartition"));
+    let out = symbolic("Combinatorial[SetPartition]({1,2,3})");
+    assert!(out.starts_with("Combinatorial(SetPartition"), "unexpected: {out}");
+}
+
+#[test]
 fn combinatorial_partition_stays_unevaluated() {
     assert!(handles("Partition"));
     assert!(symbolic("with(Combinatorial)").contains("Partition"));
