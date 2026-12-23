@@ -98,6 +98,7 @@ pub fn command(name: &str, children: &[Term]) -> Option<Term> {
         "assign" => assign_command(children),
         "unassign" => unassign_command(children),
         "protect" => protect_command(children),
+        "unprotect" => unprotect_command(children),
         "help" => help_command(children, false),
         "example" => help_command(children, true),
         "gc" => gc_command(children),
@@ -6443,6 +6444,27 @@ fn protect_command(children: &[Term]) -> Option<Term> {
         let mut protected = protected.borrow_mut();
         for name in names {
             protected.insert(name);
+        }
+    });
+    Some(Term::Var("NULL".to_owned()))
+}
+
+/// `unprotect(name, ...)` — removes `protect` restrictions from names.
+fn unprotect_command(children: &[Term]) -> Option<Term> {
+    if children.is_empty() {
+        return None;
+    }
+    let mut names = Vec::new();
+    for child in children {
+        let Term::Var(name) = child else {
+            return None;
+        };
+        names.push(name.clone());
+    }
+    PROTECTED_NAMES.with(|protected| {
+        let mut protected = protected.borrow_mut();
+        for name in names {
+            protected.remove(&name);
         }
     });
     Some(Term::Var("NULL".to_owned()))

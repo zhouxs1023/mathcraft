@@ -23,6 +23,22 @@ fn symbolic(expr: &str) -> String {
 }
 
 #[test]
+fn unprotect_allows_assignment_again() {
+    use mathcraft::symbolic::calculus::{is_protected, take_pending_assignments};
+    use mathcraft::symbolic::value::Value;
+
+    assert_eq!(symbolic("protect(q_env)"), "NULL");
+    assert_eq!(symbolic("unprotect(q_env)"), "NULL");
+    assert!(!is_protected("q_env"));
+    assert_eq!(symbolic("assign(q_env = 9)"), "NULL");
+    assert!(
+        take_pending_assignments()
+            .iter()
+            .any(|(name, value)| name == "q_env" && value == &Term::Num(Value::from_int(9)))
+    );
+}
+
+#[test]
 fn protect_blocks_assignment_to_protected_names() {
     use mathcraft::symbolic::calculus::{is_protected, take_pending_assignments};
 
