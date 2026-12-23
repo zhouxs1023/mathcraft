@@ -23,6 +23,29 @@ fn symbolic(expr: &str) -> String {
 }
 
 #[test]
+fn assign_queues_session_bindings() {
+    use mathcraft::symbolic::calculus::take_pending_assignments;
+    use mathcraft::symbolic::value::Value;
+
+    assert_eq!(symbolic("assign(a_env = 3+4)"), "NULL");
+    let pending = take_pending_assignments();
+    assert!(
+        pending
+            .iter()
+            .any(|(name, value)| name == "a_env" && value == &Term::Num(Value::from_int(7))),
+        "unexpected bindings: {pending:?}"
+    );
+    assert_eq!(symbolic("assign(b_env, 5)"), "NULL");
+    let pending = take_pending_assignments();
+    assert!(
+        pending
+            .iter()
+            .any(|(name, value)| name == "b_env" && value == &Term::Num(Value::from_int(5))),
+        "unexpected bindings: {pending:?}"
+    );
+}
+
+#[test]
 fn depends_detects_variable_dependencies() {
     assert_eq!(symbolic("depends(x^2+y, x)"), "true");
     assert_eq!(symbolic("depends(x^2+y, z)"), "false");

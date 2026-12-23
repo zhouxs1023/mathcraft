@@ -95,6 +95,7 @@ pub fn command(name: &str, children: &[Term]) -> Option<Term> {
         "max" => crate::symbolic::extrema::max_command(children),
         "min" => crate::symbolic::extrema::min_command(children),
         "alias" => alias_command(children),
+        "assign" => assign_command(children),
         "help" => help_command(children, false),
         "example" => help_command(children, true),
         "gc" => gc_command(children),
@@ -6412,6 +6413,23 @@ thread_local! {
     /// out of the return value leaves the terms and the coefficients separate.
     #[allow(clippy::missing_const_for_thread_local)]
     static PENDING_ASSIGNMENTS: RefCell<Vec<(String, Term)>> = const { RefCell::new(Vec::new()) };
+}
+
+/// `assign(name = value)` or `assign(name, value)` — queues a session binding
+/// and returns `NULL`, mirroring Maple's assignment statement.
+fn assign_command(children: &[Term]) -> Option<Term> {
+    let (name, value) = match children {
+        [Term::Call(eq, pair)] if eq == "eq" => {
+            let [Term::Var(name), value] = pair.as_slice() else {
+                return None;
+            };
+            (name.clone(), value.clone())
+        }
+        [Term::Var(name), value] => (name.clone(), value.clone()),
+        _ => return None,
+    };
+    queue_assignment(name, keep(value));
+    Some(Term::Var("NULL".to_owned()))
 }
 
 /// Records a Maple `alias(name = value)`. The value is queued as an ordinary
