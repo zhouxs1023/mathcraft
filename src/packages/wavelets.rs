@@ -15,6 +15,7 @@ pub const COMMANDS: &[&str] = &[
     "HaarWavelet",
     "DaubechiesWavelet",
     "SymletWavelet",
+    "CoifletWavelet",
 ];
 
 /// Conservative dispatcher: returns `None` so calls remain unevaluated.
