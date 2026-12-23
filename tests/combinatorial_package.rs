@@ -11,6 +11,17 @@ fn symbolic(expr: &str) -> String {
 }
 
 #[test]
+fn combinatorial_mobius_function_stays_unevaluated() {
+    assert!(handles("MobiusFunction"));
+    assert!(symbolic("with(Combinatorial)").contains("MobiusFunction"));
+    let out = symbolic("Combinatorial[MobiusFunction]({1,2,3}, {(1,2),(2,3)}, 1, 3)");
+    assert!(
+        out.starts_with("Combinatorial(MobiusFunction"),
+        "unexpected: {out}"
+    );
+}
+
+#[test]
 fn combinatorial_hasse_diagram_stays_unevaluated() {
     assert!(handles("HasseDiagram"));
     assert!(symbolic("with(Combinatorial)").contains("HasseDiagram"));

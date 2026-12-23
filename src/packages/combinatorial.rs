@@ -15,6 +15,7 @@ pub const COMMANDS: &[&str] = &[
     "HookLength",
     "Poset",
     "HasseDiagram",
+    "MobiusFunction",
 ];
 
 /// Conservative dispatcher: returns `None` so calls remain unevaluated.
