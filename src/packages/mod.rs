@@ -32,6 +32,7 @@ pub mod orthopoly;
 pub mod pdetools;
 pub mod polyhedral_sets;
 pub mod powseries;
+pub mod robust_control;
 pub mod signal_processing;
 pub mod string_tools;
 pub mod units;
@@ -649,6 +650,11 @@ pub(crate) const PACKAGES: &[Package] = &[
         name: "DynamicSystems",
         commands: dynamic_systems::COMMANDS,
         eval: dynamic_systems::command,
+    },
+    Package {
+        name: "RobustControl",
+        commands: robust_control::COMMANDS,
+        eval: robust_control::command,
     },
 ];
 
