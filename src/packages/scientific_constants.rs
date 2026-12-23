@@ -13,6 +13,7 @@ pub const COMMANDS: &[&str] = &[
     "GetError",
     "PlanckConstant",
     "SpeedOfLight",
+    "GravitationalConstant",
 ];
 
 /// Conservative dispatcher: returns `None` so calls remain unevaluated.
