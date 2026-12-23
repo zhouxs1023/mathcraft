@@ -15,6 +15,7 @@ pub const COMMANDS: &[&str] = &[
     "MinkowskiSum",
     "Faces",
     "Vertices",
+    "Edges",
 ];
 
 /// Conservative dispatcher: returns `None` so calls remain unevaluated.
