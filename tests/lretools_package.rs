@@ -11,6 +11,14 @@ fn symbolic(expr: &str) -> String {
 }
 
 #[test]
+fn lretools_order_stays_unevaluated() {
+    assert!(handles("Order"));
+    assert!(symbolic("with(LREtools)").contains("Order"));
+    let out = symbolic("LREtools[Order]((n+1)*u(n+1)-(n+2)*u(n)=0, u(n))");
+    assert!(out.starts_with("LREtools(Order"), "unexpected: {out}");
+}
+
+#[test]
 fn lretools_hypergeometric_solution_stays_unevaluated() {
     assert!(handles("HypergeometricSolution"));
     assert!(symbolic("with(LREtools)").contains("HypergeometricSolution"));

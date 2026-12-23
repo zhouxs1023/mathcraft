@@ -11,6 +11,7 @@ use crate::symbolic::pipeline::Term;
 pub const COMMANDS: &[&str] = &[
     "IsHypergeometricSolution",
     "HypergeometricSolution",
+    "Order",
 ];
 
 /// Conservative dispatcher: returns `None` so calls remain unevaluated.
