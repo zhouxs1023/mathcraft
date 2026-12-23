@@ -7,7 +7,7 @@
 use crate::symbolic::pipeline::Term;
 
 /// Commands exposed by the `PolyhedralSets` package.
-pub const COMMANDS: &[&str] = &["Polyhedron"];
+pub const COMMANDS: &[&str] = &["Polyhedron", "ConvexHull"];
 
 /// Conservative dispatcher: returns `None` so calls remain unevaluated.
 #[must_use]
