@@ -11,6 +11,19 @@ fn symbolic(expr: &str) -> String {
 }
 
 #[test]
+fn lretools_recurrence_to_operator_stays_unevaluated() {
+    assert!(handles("RecurrenceToOperator"));
+    assert!(symbolic("with(LREtools)").contains("RecurrenceToOperator"));
+    let out = symbolic(
+        "LREtools[RecurrenceToOperator]((n+1)*u(n+1)-(n+2)*u(n)=0, u(n), E)",
+    );
+    assert!(
+        out.starts_with("LREtools(RecurrenceToOperator"),
+        "unexpected: {out}"
+    );
+}
+
+#[test]
 fn lretools_order_stays_unevaluated() {
     assert!(handles("Order"));
     assert!(symbolic("with(LREtools)").contains("Order"));

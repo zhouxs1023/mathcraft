@@ -12,6 +12,7 @@ pub const COMMANDS: &[&str] = &[
     "IsHypergeometricSolution",
     "HypergeometricSolution",
     "Order",
+    "RecurrenceToOperator",
 ];
 
 /// Conservative dispatcher: returns `None` so calls remain unevaluated.
