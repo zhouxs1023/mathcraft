@@ -13,6 +13,7 @@ pub mod data_import;
 pub mod json_tools;
 pub mod data_sets;
 pub mod detools;
+pub mod dynamic_systems;
 pub mod differential_geometry;
 pub mod finance;
 pub mod geometry;
@@ -643,6 +644,11 @@ pub(crate) const PACKAGES: &[Package] = &[
         name: "Wavelets",
         commands: wavelets::COMMANDS,
         eval: wavelets::command,
+    },
+    Package {
+        name: "DynamicSystems",
+        commands: dynamic_systems::COMMANDS,
+        eval: dynamic_systems::command,
     },
 ];
 
