@@ -35,6 +35,7 @@ pub mod signal_processing;
 pub mod string_tools;
 pub mod units;
 pub mod vector_calculus;
+pub mod wavelets;
 pub mod xml_tools;
 
 use crate::symbolic::pipeline::Term;
@@ -637,6 +638,11 @@ pub(crate) const PACKAGES: &[Package] = &[
         name: "PolyhedralSets",
         commands: polyhedral_sets::COMMANDS,
         eval: polyhedral_sets::command,
+    },
+    Package {
+        name: "Wavelets",
+        commands: wavelets::COMMANDS,
+        eval: wavelets::command,
     },
 ];
 
