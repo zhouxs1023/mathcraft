@@ -23,6 +23,22 @@ fn symbolic(expr: &str) -> String {
 }
 
 #[test]
+fn unassign_clears_session_bindings() {
+    use mathcraft::symbolic::calculus::take_pending_assignments;
+
+    assert_eq!(symbolic("unassign(c_env, d_env)"), "NULL");
+    let pending = take_pending_assignments();
+    for name in ["c_env", "d_env"] {
+        assert!(
+            pending
+                .iter()
+                .any(|(binding, value)| binding == name && value == &Term::Var(name.to_owned())),
+            "unexpected bindings: {pending:?}"
+        );
+    }
+}
+
+#[test]
 fn assign_queues_session_bindings() {
     use mathcraft::symbolic::calculus::take_pending_assignments;
     use mathcraft::symbolic::value::Value;

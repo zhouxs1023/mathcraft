@@ -96,6 +96,7 @@ pub fn command(name: &str, children: &[Term]) -> Option<Term> {
         "min" => crate::symbolic::extrema::min_command(children),
         "alias" => alias_command(children),
         "assign" => assign_command(children),
+        "unassign" => unassign_command(children),
         "help" => help_command(children, false),
         "example" => help_command(children, true),
         "gc" => gc_command(children),
@@ -6429,6 +6430,25 @@ fn assign_command(children: &[Term]) -> Option<Term> {
         _ => return None,
     };
     queue_assignment(name, keep(value));
+    Some(Term::Var("NULL".to_owned()))
+}
+
+/// `unassign(name, ...)` — clears session bindings by rebinding each name to
+/// itself, so later lookups resolve it back to a free symbol.
+fn unassign_command(children: &[Term]) -> Option<Term> {
+    if children.is_empty() {
+        return None;
+    }
+    let mut names = Vec::new();
+    for child in children {
+        let Term::Var(name) = child else {
+            return None;
+        };
+        names.push(name.clone());
+    }
+    for name in names {
+        queue_assignment(name.clone(), Term::Var(name));
+    }
     Some(Term::Var("NULL".to_owned()))
 }
 
