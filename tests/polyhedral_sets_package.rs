@@ -139,6 +139,29 @@ fn polyhedral_sets_polyhedron_stays_unevaluated() {
 }
 
 #[test]
+fn polyhedral_sets_package_exports_all_requested_commands() {
+    let exports = symbolic("with(PolyhedralSets)");
+    for name in [
+        "Polyhedron",
+        "ConvexHull",
+        "Intersection",
+        "Union",
+        "MinkowskiSum",
+        "Faces",
+        "Vertices",
+        "Edges",
+        "Facets",
+        "IsBounded",
+        "IsFullDimensional",
+        "Volume",
+        "ContainsPoint",
+    ] {
+        assert!(handles(name), "{name} should be owned by PolyhedralSets");
+        assert!(exports.contains(name), "{name} missing from {exports}");
+    }
+}
+
+#[test]
 fn polyhedral_sets_package_is_registered() {
     assert!(handles("PolyhedralSets"));
     assert!(symbolic("with(PolyhedralSets)").starts_with('['));
