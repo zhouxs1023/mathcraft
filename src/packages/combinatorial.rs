@@ -13,6 +13,7 @@ pub const COMMANDS: &[&str] = &[
     "YoungTableau",
     "StandardTableau",
     "HookLength",
+    "Poset",
 ];
 
 /// Conservative dispatcher: returns `None` so calls remain unevaluated.

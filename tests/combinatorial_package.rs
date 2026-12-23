@@ -11,6 +11,14 @@ fn symbolic(expr: &str) -> String {
 }
 
 #[test]
+fn combinatorial_poset_stays_unevaluated() {
+    assert!(handles("Poset"));
+    assert!(symbolic("with(Combinatorial)").contains("Poset"));
+    let out = symbolic("Combinatorial[Poset]({1,2,3}, {(1,2),(2,3)})");
+    assert!(out.starts_with("Combinatorial(Poset"), "unexpected: {out}");
+}
+
+#[test]
 fn combinatorial_hook_length_stays_unevaluated() {
     assert!(handles("HookLength"));
     assert!(symbolic("with(Combinatorial)").contains("HookLength"));
