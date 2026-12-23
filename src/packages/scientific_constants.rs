@@ -17,6 +17,7 @@ pub const COMMANDS: &[&str] = &[
     "BoltzmannConstant",
     "ElementaryCharge",
     "AvogadroConstant",
+    "MolarGasConstant",
 ];
 
 /// Conservative dispatcher: returns `None` so calls remain unevaluated.
