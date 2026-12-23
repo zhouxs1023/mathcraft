@@ -11,6 +11,17 @@ fn symbolic(expr: &str) -> String {
 }
 
 #[test]
+fn wavelets_discrete_wavelet_transform_stays_unevaluated() {
+    assert!(handles("DiscreteWaveletTransform"));
+    assert!(symbolic("with(Wavelets)").contains("DiscreteWaveletTransform"));
+    let out = symbolic("Wavelets[DiscreteWaveletTransform]([1,2,3,4], HaarWavelet, 1)");
+    assert!(
+        out.starts_with("Wavelets(DiscreteWaveletTransform"),
+        "unexpected: {out}"
+    );
+}
+
+#[test]
 fn wavelets_package_is_registered() {
     assert!(handles("Wavelets"));
     assert!(symbolic("with(Wavelets)").starts_with('['));

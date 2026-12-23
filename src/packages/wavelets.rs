@@ -7,7 +7,7 @@
 use crate::symbolic::pipeline::Term;
 
 /// Commands exposed by the `Wavelets` package.
-pub const COMMANDS: &[&str] = &[];
+pub const COMMANDS: &[&str] = &["DiscreteWaveletTransform"];
 
 /// Conservative dispatcher: returns `None` so calls remain unevaluated.
 #[must_use]
