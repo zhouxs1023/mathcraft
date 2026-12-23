@@ -121,6 +121,26 @@ fn scientific_constants_get_constant_stays_unevaluated() {
 }
 
 #[test]
+fn scientific_constants_package_exports_all_requested_commands() {
+    let exports = symbolic("with(ScientificConstants)");
+    for name in [
+        "GetConstant",
+        "ConstantName",
+        "GetError",
+        "PlanckConstant",
+        "SpeedOfLight",
+        "GravitationalConstant",
+        "BoltzmannConstant",
+        "ElementaryCharge",
+        "AvogadroConstant",
+        "MolarGasConstant",
+    ] {
+        assert!(handles(name), "{name} should be owned by ScientificConstants");
+        assert!(exports.contains(name), "{name} missing from {exports}");
+    }
+}
+
+#[test]
 fn scientific_constants_package_is_registered() {
     assert!(handles("ScientificConstants"));
     assert!(symbolic("with(ScientificConstants)").starts_with('['));
