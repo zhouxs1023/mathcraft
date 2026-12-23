@@ -33,7 +33,7 @@ fn combinatorial_package_exports_all_requested_commands() {
 fn combinatorial_order_ideals_stays_unevaluated() {
     assert!(handles("OrderIdeals"));
     assert!(symbolic("with(Combinatorial)").contains("OrderIdeals"));
-    let out = symbolic("Combinatorial[OrderIdeals]({1,2,3}, {(1,2),(2,3)})");
+    let out = symbolic("Combinatorial[OrderIdeals]({1,2,3}, {{1,2},{2,3}})");
     assert!(out.starts_with("Combinatorial(OrderIdeals"), "unexpected: {out}");
 }
 
@@ -41,7 +41,7 @@ fn combinatorial_order_ideals_stays_unevaluated() {
 fn combinatorial_mobius_function_stays_unevaluated() {
     assert!(handles("MobiusFunction"));
     assert!(symbolic("with(Combinatorial)").contains("MobiusFunction"));
-    let out = symbolic("Combinatorial[MobiusFunction]({1,2,3}, {(1,2),(2,3)}, 1, 3)");
+    let out = symbolic("Combinatorial[MobiusFunction]({1,2,3}, {{1,2},{2,3}}, 1, 3)");
     assert!(
         out.starts_with("Combinatorial(MobiusFunction"),
         "unexpected: {out}"
@@ -52,7 +52,7 @@ fn combinatorial_mobius_function_stays_unevaluated() {
 fn combinatorial_hasse_diagram_stays_unevaluated() {
     assert!(handles("HasseDiagram"));
     assert!(symbolic("with(Combinatorial)").contains("HasseDiagram"));
-    let out = symbolic("Combinatorial[HasseDiagram]({1,2,3}, {(1,2),(2,3)})");
+    let out = symbolic("Combinatorial[HasseDiagram]({1,2,3}, {{1,2},{2,3}})");
     assert!(out.starts_with("Combinatorial(HasseDiagram"), "unexpected: {out}");
 }
 
@@ -60,7 +60,7 @@ fn combinatorial_hasse_diagram_stays_unevaluated() {
 fn combinatorial_poset_stays_unevaluated() {
     assert!(handles("Poset"));
     assert!(symbolic("with(Combinatorial)").contains("Poset"));
-    let out = symbolic("Combinatorial[Poset]({1,2,3}, {(1,2),(2,3)})");
+    let out = symbolic("Combinatorial[Poset]({1,2,3}, {{1,2},{2,3}})");
     assert!(out.starts_with("Combinatorial(Poset"), "unexpected: {out}");
 }
 
