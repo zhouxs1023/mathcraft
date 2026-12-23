@@ -16,6 +16,7 @@ pub const COMMANDS: &[&str] = &[
     "Faces",
     "Vertices",
     "Edges",
+    "Facets",
 ];
 
 /// Conservative dispatcher: returns `None` so calls remain unevaluated.
