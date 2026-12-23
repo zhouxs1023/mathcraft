@@ -11,6 +11,33 @@ fn symbolic(expr: &str) -> String {
 }
 
 #[test]
+fn combinatorial_package_exports_all_requested_commands() {
+    let exports = symbolic("with(Combinatorial)");
+    for name in [
+        "Partition",
+        "SetPartition",
+        "YoungTableau",
+        "StandardTableau",
+        "HookLength",
+        "Poset",
+        "HasseDiagram",
+        "MobiusFunction",
+        "OrderIdeals",
+    ] {
+        assert!(handles(name), "{name} should be owned by Combinatorial");
+        assert!(exports.contains(name), "{name} missing from {exports}");
+    }
+}
+
+#[test]
+fn combinatorial_order_ideals_stays_unevaluated() {
+    assert!(handles("OrderIdeals"));
+    assert!(symbolic("with(Combinatorial)").contains("OrderIdeals"));
+    let out = symbolic("Combinatorial[OrderIdeals]({1,2,3}, {(1,2),(2,3)})");
+    assert!(out.starts_with("Combinatorial(OrderIdeals"), "unexpected: {out}");
+}
+
+#[test]
 fn combinatorial_mobius_function_stays_unevaluated() {
     assert!(handles("MobiusFunction"));
     assert!(symbolic("with(Combinatorial)").contains("MobiusFunction"));
