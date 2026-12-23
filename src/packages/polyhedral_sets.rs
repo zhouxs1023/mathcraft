@@ -20,6 +20,7 @@ pub const COMMANDS: &[&str] = &[
     "IsBounded",
     "IsFullDimensional",
     "Volume",
+    "ContainsPoint",
 ];
 
 /// Conservative dispatcher: returns `None` so calls remain unevaluated.
