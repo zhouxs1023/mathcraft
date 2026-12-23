@@ -23,6 +23,7 @@ pub mod inttrans;
 pub mod lie_algebras;
 pub mod linear_algebra;
 pub mod logic;
+pub mod lretools;
 pub mod magma;
 pub mod numerical_analysis;
 pub mod number_theory;
@@ -625,6 +626,11 @@ pub(crate) const PACKAGES: &[Package] = &[
         name: "Finance",
         commands: finance::COMMANDS,
         eval: finance::command,
+    },
+    Package {
+        name: "LREtools",
+        commands: lretools::COMMANDS,
+        eval: lretools::command,
     },
 ];
 
