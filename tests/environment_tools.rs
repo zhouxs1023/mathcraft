@@ -13,6 +13,13 @@ fn symbolic(expr: &str) -> String {
 }
 
 #[test]
+fn evalc_evaluates_complex_expressions() {
+    assert_eq!(symbolic("evalc((1+I)*(1-I))"), "2");
+    assert_eq!(symbolic("evalc(Re(3+4*I))"), "3");
+    assert_eq!(symbolic("evalc(Im(3+4*I))"), "4");
+}
+
+#[test]
 fn existing_environment_and_expression_tools_work() {
     assert_eq!(symbolic("eval(x^2, x=3)"), "9");
     assert_eq!(symbolic("evalb(1<2)"), "true");

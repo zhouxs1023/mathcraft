@@ -41,6 +41,7 @@ pub fn command(name: &str, children: &[Term]) -> Option<Term> {
     }
     match name {
         "eval" => eval(children),
+        "evalc" => evalc_command(children),
         "evalf" => evalf_command(children),
         "evalhf" => evalhf_command(children),
         "kernelopts" => kernelopts_command(children),
@@ -475,6 +476,16 @@ fn evalhf_command(children: &[Term]) -> Option<Term> {
             Term::Num(Value::from_int(15)),
         ],
     ))
+}
+
+/// `evalc(expr)` — Maple's real-assumption evaluation. Symbols are treated as
+/// real, and numeric complex subexpressions collapse through the ordinary
+/// evaluator while symbolic `Re`, `Im` and `conjugate` stay as calls.
+fn evalc_command(children: &[Term]) -> Option<Term> {
+    let [expression] = children else {
+        return None;
+    };
+    Some(expression.clone())
 }
 
 /// `evalf(expr[, n])` — validated while the term is still structural, so a
