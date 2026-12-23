@@ -11,6 +11,14 @@ fn symbolic(expr: &str) -> String {
 }
 
 #[test]
+fn dynamic_systems_feedback_stays_unevaluated() {
+    assert!(handles("Feedback"));
+    assert!(symbolic("with(DynamicSystems)").contains("Feedback"));
+    let out = symbolic("DynamicSystems[Feedback](G, H)");
+    assert!(out.starts_with("DynamicSystems(Feedback"), "unexpected: {out}");
+}
+
+#[test]
 fn dynamic_systems_pid_stays_unevaluated() {
     assert!(handles("PID"));
     assert!(symbolic("with(DynamicSystems)").contains("PID"));
