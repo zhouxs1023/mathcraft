@@ -104,6 +104,25 @@ fn wavelets_discrete_wavelet_transform_stays_unevaluated() {
 }
 
 #[test]
+fn wavelets_package_exports_all_requested_commands() {
+    let exports = symbolic("with(Wavelets)");
+    for name in [
+        "DiscreteWaveletTransform",
+        "InverseDiscreteWaveletTransform",
+        "WaveletCoefficients",
+        "Threshold",
+        "HaarWavelet",
+        "DaubechiesWavelet",
+        "SymletWavelet",
+        "CoifletWavelet",
+        "WaveletFilterBank",
+    ] {
+        assert!(handles(name), "{name} should be owned by Wavelets");
+        assert!(exports.contains(name), "{name} missing from {exports}");
+    }
+}
+
+#[test]
 fn wavelets_package_is_registered() {
     assert!(handles("Wavelets"));
     assert!(symbolic("with(Wavelets)").starts_with('['));
