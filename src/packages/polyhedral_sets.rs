@@ -17,6 +17,7 @@ pub const COMMANDS: &[&str] = &[
     "Vertices",
     "Edges",
     "Facets",
+    "IsBounded",
 ];
 
 /// Conservative dispatcher: returns `None` so calls remain unevaluated.

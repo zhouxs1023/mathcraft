@@ -11,6 +11,17 @@ fn symbolic(expr: &str) -> String {
 }
 
 #[test]
+fn polyhedral_sets_is_bounded_stays_unevaluated() {
+    assert!(handles("IsBounded"));
+    assert!(symbolic("with(PolyhedralSets)").contains("IsBounded"));
+    let out = symbolic("PolyhedralSets[IsBounded](p)");
+    assert!(
+        out.starts_with("PolyhedralSets(IsBounded"),
+        "unexpected: {out}"
+    );
+}
+
+#[test]
 fn polyhedral_sets_facets_stays_unevaluated() {
     assert!(handles("Facets"));
     assert!(symbolic("with(PolyhedralSets)").contains("Facets"));
