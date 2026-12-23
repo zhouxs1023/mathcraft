@@ -11,6 +11,19 @@ fn symbolic(expr: &str) -> String {
 }
 
 #[test]
+fn lretools_hypergeometric_solution_stays_unevaluated() {
+    assert!(handles("HypergeometricSolution"));
+    assert!(symbolic("with(LREtools)").contains("HypergeometricSolution"));
+    let out = symbolic(
+        "LREtools[HypergeometricSolution]((n+1)*u(n+1)-(n+2)*u(n)=0, u(n))",
+    );
+    assert!(
+        out.starts_with("LREtools(HypergeometricSolution"),
+        "unexpected: {out}"
+    );
+}
+
+#[test]
 fn lretools_is_hypergeometric_solution_stays_unevaluated() {
     assert!(handles("IsHypergeometricSolution"));
     assert!(symbolic("with(LREtools)").contains("IsHypergeometricSolution"));
