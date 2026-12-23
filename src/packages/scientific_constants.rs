@@ -14,6 +14,7 @@ pub const COMMANDS: &[&str] = &[
     "PlanckConstant",
     "SpeedOfLight",
     "GravitationalConstant",
+    "BoltzmannConstant",
 ];
 
 /// Conservative dispatcher: returns `None` so calls remain unevaluated.
