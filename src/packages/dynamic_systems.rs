@@ -12,6 +12,7 @@ pub const COMMANDS: &[&str] = &[
     "TransferFunction",
     "BodePlot",
     "NyquistPlot",
+    "NicholsPlot",
 ];
 
 /// Conservative dispatcher: returns `None` so calls remain unevaluated.
