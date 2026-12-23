@@ -11,6 +11,17 @@ fn symbolic(expr: &str) -> String {
 }
 
 #[test]
+fn scientific_constants_elementary_charge_stays_unevaluated() {
+    assert!(handles("ElementaryCharge"));
+    assert!(symbolic("with(ScientificConstants)").contains("ElementaryCharge"));
+    let out = symbolic("ScientificConstants[ElementaryCharge]()");
+    assert!(
+        out.starts_with("ScientificConstants(ElementaryCharge"),
+        "unexpected: {out}"
+    );
+}
+
+#[test]
 fn scientific_constants_boltzmann_constant_stays_unevaluated() {
     assert!(handles("BoltzmannConstant"));
     assert!(symbolic("with(ScientificConstants)").contains("BoltzmannConstant"));
