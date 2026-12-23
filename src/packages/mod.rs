@@ -29,6 +29,7 @@ pub mod numerical_analysis;
 pub mod number_theory;
 pub mod orthopoly;
 pub mod pdetools;
+pub mod polyhedral_sets;
 pub mod powseries;
 pub mod signal_processing;
 pub mod string_tools;
@@ -631,6 +632,11 @@ pub(crate) const PACKAGES: &[Package] = &[
         name: "LREtools",
         commands: lretools::COMMANDS,
         eval: lretools::command,
+    },
+    Package {
+        name: "PolyhedralSets",
+        commands: polyhedral_sets::COMMANDS,
+        eval: polyhedral_sets::command,
     },
 ];
 
