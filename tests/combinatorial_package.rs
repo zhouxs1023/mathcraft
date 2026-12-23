@@ -11,6 +11,14 @@ fn symbolic(expr: &str) -> String {
 }
 
 #[test]
+fn combinatorial_standard_tableau_stays_unevaluated() {
+    assert!(handles("StandardTableau"));
+    assert!(symbolic("with(Combinatorial)").contains("StandardTableau"));
+    let out = symbolic("Combinatorial[StandardTableau]([3,2])");
+    assert!(out.starts_with("Combinatorial(StandardTableau"), "unexpected: {out}");
+}
+
+#[test]
 fn combinatorial_young_tableau_stays_unevaluated() {
     assert!(handles("YoungTableau"));
     assert!(symbolic("with(Combinatorial)").contains("YoungTableau"));

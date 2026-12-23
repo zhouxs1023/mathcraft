@@ -11,6 +11,7 @@ pub const COMMANDS: &[&str] = &[
     "Partition",
     "SetPartition",
     "YoungTableau",
+    "StandardTableau",
 ];
 
 /// Conservative dispatcher: returns `None` so calls remain unevaluated.
