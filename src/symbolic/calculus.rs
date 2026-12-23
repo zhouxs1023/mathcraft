@@ -112,6 +112,7 @@ pub fn command(name: &str, children: &[Term]) -> Option<Term> {
         "sort" => sort_command(children),
         "indets" => indets(children),
         "has" => has(children),
+        "depends" => depends_command(children),
         "subsop" => subsop(children),
         "evalindets" => evalindets(children),
         "eliminate" => eliminate_command(children),
@@ -7373,6 +7374,33 @@ fn collect_indets(term: &Term, filter: Option<&Term>, out: &mut Vec<Term>) {
         // Numbers and constants are not indeterminates, even when a numeric
         // type would match them; `indets` reports names and functions only.
         _ => {}
+    }
+}
+
+/// `depends(expr, x, ...)` — whether `expr` depends on any of the given names.
+/// With no variable argument it returns the indeterminates of `expr`.
+fn depends_command(children: &[Term]) -> Option<Term> {
+    let (expression, targets) = children.split_first()?;
+    if targets.is_empty() {
+        return indets(std::slice::from_ref(expression));
+    }
+    let mut names = Vec::new();
+    collect_dependency_names(targets, &mut names);
+    let variables = free_variables(expression);
+    Some(boolean(
+        names.iter().any(|target| variables.iter().any(|var| var == target)),
+    ))
+}
+
+fn collect_dependency_names(terms: &[Term], out: &mut Vec<String>) {
+    for term in terms {
+        match term {
+            Term::Var(name) => out.push(name.clone()),
+            Term::Call(kind, items) if kind == "list" || kind == "set" => {
+                collect_dependency_names(items, out);
+            }
+            _ => {}
+        }
     }
 }
 

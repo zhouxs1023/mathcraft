@@ -13,6 +13,16 @@ fn symbolic(expr: &str) -> String {
 }
 
 #[test]
+fn depends_detects_variable_dependencies() {
+    assert_eq!(symbolic("depends(x^2+y, x)"), "true");
+    assert_eq!(symbolic("depends(x^2+y, z)"), "false");
+    assert_eq!(symbolic("depends(x^2+y, [z, y])"), "true");
+    assert_eq!(symbolic("depends(f(x), x)"), "true");
+    assert_eq!(symbolic("depends(3, x)"), "false");
+    assert_eq!(symbolic("depends(x^2+y)"), "{x, y}");
+}
+
+#[test]
 fn evalc_evaluates_complex_expressions() {
     assert_eq!(symbolic("evalc((1+I)*(1-I))"), "2");
     assert_eq!(symbolic("evalc(Re(3+4*I))"), "3");
