@@ -12,6 +12,7 @@ pub const COMMANDS: &[&str] = &[
     "ConvexHull",
     "Intersection",
     "Union",
+    "MinkowskiSum",
 ];
 
 /// Conservative dispatcher: returns `None` so calls remain unevaluated.
