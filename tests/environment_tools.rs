@@ -1,0 +1,27 @@
+//! Verifies the Maple environment and expression tools that already exist.
+
+use mathcraft::symbolic::pipeline::{evaluate, Term};
+use mathcraft::symbolic::render::render;
+
+fn symbolic(expr: &str) -> String {
+    let resolve = |name: &str| match mathcraft::symbolic::builtins::constant_name(name) {
+        Some(canonical) => Term::Const(canonical),
+        None => Term::Var(name.to_owned()),
+    };
+    let term = evaluate(expr, resolve).expect("parses: {expr}");
+    mathcraft::symbolic::bigfloat::render(&term, 10).unwrap_or_else(|| render(&term, 10))
+}
+
+#[test]
+fn existing_environment_and_expression_tools_work() {
+    assert_eq!(symbolic("eval(x^2, x=3)"), "9");
+    assert_eq!(symbolic("evalb(1<2)"), "true");
+    assert_eq!(symbolic("evalf(Pi, 20)"), "3.1415926535897932385");
+    assert_eq!(symbolic("evalf[20](Pi)"), "3.1415926535897932385");
+    assert_eq!(symbolic("subs(x=2, x^2+1)"), "5");
+    assert_eq!(symbolic("subsop(1=9, [1,2,3])"), "[9, 2, 3]");
+    assert_eq!(symbolic("op(1, f(a,b))"), "a");
+    assert_eq!(symbolic("nops([1,2,3])"), "3");
+    assert_eq!(symbolic("indets(x^2+y)"), "{x, y}");
+    assert_eq!(symbolic("has(x^2+y, y)"), "true");
+}
