@@ -11,6 +11,14 @@ fn symbolic(expr: &str) -> String {
 }
 
 #[test]
+fn robust_control_h_infinity_stays_unevaluated() {
+    assert!(handles("HInfinity"));
+    assert!(symbolic("with(RobustControl)").contains("HInfinity"));
+    let out = symbolic("RobustControl[HInfinity](P)");
+    assert!(out.starts_with("RobustControl(HInfinity"), "unexpected: {out}");
+}
+
+#[test]
 fn robust_control_package_is_registered() {
     assert!(handles("RobustControl"));
     assert!(symbolic("with(RobustControl)").starts_with('['));
