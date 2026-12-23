@@ -80,6 +80,15 @@ fn lretools_is_hypergeometric_solution_stays_unevaluated() {
 }
 
 #[test]
+fn rsolve_is_already_available() {
+    assert_eq!(
+        symbolic("rsolve({f(n)=f(n-1)+1, f(0)=0}, f)"),
+        "n"
+    );
+    assert_eq!(symbolic("rsolve({f(n)=2*f(n-1), f(0)=3}, f)"), "3*2^n");
+}
+
+#[test]
 fn lretools_package_exports_all_requested_commands() {
     let exports = symbolic("with(LREtools)");
     for name in [
