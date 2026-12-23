@@ -6,6 +6,8 @@
 //! maintaining their own duplicated command-name lists.
 
 pub mod algcurves;
+pub mod automatic_differentiation;
+pub mod chemistry;
 pub mod combinatorial;
 pub mod conformal;
 pub mod data_export;
@@ -15,10 +17,12 @@ pub mod data_sets;
 pub mod detools;
 pub mod dynamic_systems;
 pub mod differential_geometry;
+pub mod differential_operators;
 pub mod finance;
 pub mod geometry;
 pub mod global_optimization;
 pub mod graph_theory;
+pub mod interval;
 pub mod integration_tools;
 pub mod inttrans;
 pub mod lie_algebras;
@@ -29,13 +33,18 @@ pub mod magma;
 pub mod numerical_analysis;
 pub mod number_theory;
 pub mod orthopoly;
+pub mod parametric_problems;
 pub mod pdetools;
 pub mod polyhedral_sets;
 pub mod powseries;
+pub mod rational_normal_forms;
 pub mod robust_control;
 pub mod scientific_constants;
 pub mod signal_processing;
+pub mod spatial_graphs;
 pub mod string_tools;
+pub mod thermophysical_data;
+pub mod tolerances;
 pub mod units;
 pub mod vector_calculus;
 pub mod wavelets;
@@ -661,6 +670,51 @@ pub(crate) const PACKAGES: &[Package] = &[
         name: "ScientificConstants",
         commands: scientific_constants::COMMANDS,
         eval: scientific_constants::command,
+    },
+    Package {
+        name: "AutomaticDifferentiation",
+        commands: automatic_differentiation::COMMANDS,
+        eval: automatic_differentiation::command,
+    },
+    Package {
+        name: "Chemistry",
+        commands: chemistry::COMMANDS,
+        eval: chemistry::command,
+    },
+    Package {
+        name: "DifferentialOperators",
+        commands: differential_operators::COMMANDS,
+        eval: differential_operators::command,
+    },
+    Package {
+        name: "Interval",
+        commands: interval::COMMANDS,
+        eval: interval::command,
+    },
+    Package {
+        name: "ParametricProblems",
+        commands: parametric_problems::COMMANDS,
+        eval: parametric_problems::command,
+    },
+    Package {
+        name: "RationalNormalForms",
+        commands: rational_normal_forms::COMMANDS,
+        eval: rational_normal_forms::command,
+    },
+    Package {
+        name: "SpatialGraphs",
+        commands: spatial_graphs::COMMANDS,
+        eval: spatial_graphs::command,
+    },
+    Package {
+        name: "ThermophysicalData",
+        commands: thermophysical_data::COMMANDS,
+        eval: thermophysical_data::command,
+    },
+    Package {
+        name: "Tolerances",
+        commands: tolerances::COMMANDS,
+        eval: tolerances::command,
     },
 ];
 
