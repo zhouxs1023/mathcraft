@@ -30,6 +30,15 @@ fn robust_control_h_infinity_stays_unevaluated() {
 }
 
 #[test]
+fn robust_control_package_exports_all_requested_commands() {
+    let exports = symbolic("with(RobustControl)");
+    for name in ["HInfinity", "MuAnalysis"] {
+        assert!(handles(name), "{name} should be owned by RobustControl");
+        assert!(exports.contains(name), "{name} missing from {exports}");
+    }
+}
+
+#[test]
 fn robust_control_package_is_registered() {
     assert!(handles("RobustControl"));
     assert!(symbolic("with(RobustControl)").starts_with('['));
