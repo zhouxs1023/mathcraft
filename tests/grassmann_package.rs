@@ -28,3 +28,9 @@ fn grassmann_grassmann_algebra_stays_unevaluated() {
         "unexpected: {out}"
     );
 }
+
+#[test]
+fn grassmann_wedge_is_exported() {
+    assert!(handles("&wedge"));
+    assert!(symbolic("with(Grassmann)").contains("&wedge"));
+}

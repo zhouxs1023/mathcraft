@@ -10,6 +10,7 @@ use crate::symbolic::pipeline::Term;
 pub const COMMANDS: &[&str] = &[
     "Grassmann",
     "GrassmannAlgebra",
+    "&wedge",
 ];
 
 /// Conservative dispatcher: returns `None` so calls remain unevaluated.
