@@ -81,3 +81,9 @@ fn top_level_showstat_stays_unevaluated() {
     let out = symbolic("showstat(f)");
     assert!(out.starts_with("showstat("), "unexpected: {out}");
 }
+
+#[test]
+fn top_level_print_stays_unevaluated() {
+    let out = symbolic("print(x)");
+    assert!(out.starts_with("print("), "unexpected: {out}");
+}
