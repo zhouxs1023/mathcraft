@@ -54,6 +54,17 @@ fn automatic_differentiation_gradient_ad_stays_unevaluated() {
 }
 
 #[test]
+fn automatic_differentiation_jacobian_ad_stays_unevaluated() {
+    assert!(handles("JacobianAD"));
+    assert!(symbolic("with(AutomaticDifferentiation)").contains("JacobianAD"));
+    let out = symbolic("AutomaticDifferentiation[JacobianAD]([x^2, x*y], [x, y])");
+    assert!(
+        out.starts_with("AutomaticDifferentiation(JacobianAD"),
+        "unexpected: {out}"
+    );
+}
+
+#[test]
 fn automatic_differentiation_exports_all_requested_commands() {
     let exports = symbolic("with(AutomaticDifferentiation)");
     for name in [
