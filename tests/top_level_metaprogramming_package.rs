@@ -63,3 +63,9 @@ fn top_level_uses_stays_unevaluated() {
     let out = symbolic("uses(LinearAlgebra, Determinant(M))");
     assert!(out.starts_with("uses("), "unexpected: {out}");
 }
+
+#[test]
+fn top_level_libname_stays_unevaluated() {
+    let out = symbolic("libname()");
+    assert!(out.starts_with("libname("), "unexpected: {out}");
+}
