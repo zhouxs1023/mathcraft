@@ -43,6 +43,17 @@ fn automatic_differentiation_reverse_diff_stays_unevaluated() {
 }
 
 #[test]
+fn automatic_differentiation_gradient_ad_stays_unevaluated() {
+    assert!(handles("GradientAD"));
+    assert!(symbolic("with(AutomaticDifferentiation)").contains("GradientAD"));
+    let out = symbolic("AutomaticDifferentiation[GradientAD](x^2 + y^2, [x, y])");
+    assert!(
+        out.starts_with("AutomaticDifferentiation(GradientAD"),
+        "unexpected: {out}"
+    );
+}
+
+#[test]
 fn automatic_differentiation_exports_all_requested_commands() {
     let exports = symbolic("with(AutomaticDifferentiation)");
     for name in [
