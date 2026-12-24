@@ -169,3 +169,14 @@ fn group_theory_conjugacy_classes_stays_unevaluated() {
         "unexpected: {out}"
     );
 }
+
+#[test]
+fn group_theory_character_table_stays_unevaluated() {
+    assert!(handles("CharacterTable"));
+    assert!(symbolic("with(GroupTheory)").contains("CharacterTable"));
+    let out = symbolic("GroupTheory[CharacterTable](G)");
+    assert!(
+        out.starts_with("GroupTheory(CharacterTable"),
+        "unexpected: {out}"
+    );
+}

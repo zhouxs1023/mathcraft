@@ -25,6 +25,7 @@ pub const COMMANDS: &[&str] = &[
     "IsSolvable",
     "SylowSubgroup",
     "ConjugacyClasses",
+    "CharacterTable",
 ];
 
 /// Conservative dispatcher: returns `None` so calls remain unevaluated.
