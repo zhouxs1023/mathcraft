@@ -147,3 +147,14 @@ fn group_theory_is_solvable_stays_unevaluated() {
     let out = symbolic("GroupTheory[IsSolvable](G)");
     assert!(out.starts_with("GroupTheory(IsSolvable"), "unexpected: {out}");
 }
+
+#[test]
+fn group_theory_sylow_subgroup_stays_unevaluated() {
+    assert!(handles("SylowSubgroup"));
+    assert!(symbolic("with(GroupTheory)").contains("SylowSubgroup"));
+    let out = symbolic("GroupTheory[SylowSubgroup](2, G)");
+    assert!(
+        out.starts_with("GroupTheory(SylowSubgroup"),
+        "unexpected: {out}"
+    );
+}
