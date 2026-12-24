@@ -198,6 +198,7 @@ const STATISTICS_COMMANDS: &[&str] = &[
     "ChiSquareTest",
     "FTest",
     "ANOVA",
+    "CorrelationTest",
     "Histogram",
     "ScatterPlot",
     "BoxPlot",
