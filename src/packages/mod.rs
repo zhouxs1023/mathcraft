@@ -19,6 +19,7 @@ pub mod dynamic_systems;
 pub mod differential_geometry;
 pub mod differential_operators;
 pub mod finance;
+pub mod fractals;
 pub mod geometry;
 pub mod global_optimization;
 pub mod graph_theory;
@@ -743,6 +744,11 @@ pub(crate) const PACKAGES: &[Package] = &[
         name: "Grassmann",
         commands: grassmann::COMMANDS,
         eval: grassmann::command,
+    },
+    Package {
+        name: "Fractals",
+        commands: fractals::COMMANDS,
+        eval: fractals::command,
     },
 ];
 

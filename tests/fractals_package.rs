@@ -1,0 +1,19 @@
+//! Verifies the conservative `Fractals` package surface.
+
+use mathcraft::packages::handles;
+use mathcraft::symbolic::pipeline::{evaluate, Term};
+use mathcraft::symbolic::render::render;
+
+fn symbolic(expr: &str) -> String {
+    let resolve = |name: &str| Term::Var(name.to_owned());
+    let term = evaluate(expr, resolve).expect("parses: {expr}");
+    render(&term, 10)
+}
+
+#[test]
+fn fractals_fractals_stays_unevaluated() {
+    assert!(handles("Fractals"));
+    assert!(symbolic("with(Fractals)").contains("Fractals"));
+    let out = symbolic("Fractals[Fractals]()");
+    assert!(out.starts_with("Fractals(Fractals"), "unexpected: {out}");
+}
