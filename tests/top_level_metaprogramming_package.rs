@@ -15,3 +15,9 @@ fn top_level_hastype_stays_unevaluated() {
     let out = symbolic("hastype(x + 1, integer)");
     assert!(out.starts_with("hastype("), "unexpected: {out}");
 }
+
+#[test]
+fn top_level_couldbe_stays_unevaluated() {
+    let out = symbolic("couldbe(x, positive)");
+    assert!(out.starts_with("couldbe("), "unexpected: {out}");
+}
