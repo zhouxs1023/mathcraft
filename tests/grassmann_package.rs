@@ -42,3 +42,11 @@ fn grassmann_hodge_star_stays_unevaluated() {
     let out = symbolic("Grassmann[HodgeStar](e1)");
     assert!(out.starts_with("Grassmann(HodgeStar"), "unexpected: {out}");
 }
+
+#[test]
+fn grassmann_grade_stays_unevaluated() {
+    assert!(handles("Grade"));
+    assert!(symbolic("with(Grassmann)").contains("Grade"));
+    let out = symbolic("Grassmann[Grade](u)");
+    assert!(out.starts_with("Grassmann(Grade"), "unexpected: {out}");
+}
