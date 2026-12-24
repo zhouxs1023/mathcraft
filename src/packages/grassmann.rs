@@ -11,6 +11,7 @@ pub const COMMANDS: &[&str] = &[
     "Grassmann",
     "GrassmannAlgebra",
     "&wedge",
+    "HodgeStar",
 ];
 
 /// Conservative dispatcher: returns `None` so calls remain unevaluated.

@@ -34,3 +34,11 @@ fn grassmann_wedge_is_exported() {
     assert!(handles("&wedge"));
     assert!(symbolic("with(Grassmann)").contains("&wedge"));
 }
+
+#[test]
+fn grassmann_hodge_star_stays_unevaluated() {
+    assert!(handles("HodgeStar"));
+    assert!(symbolic("with(Grassmann)").contains("HodgeStar"));
+    let out = symbolic("Grassmann[HodgeStar](e1)");
+    assert!(out.starts_with("Grassmann(HodgeStar"), "unexpected: {out}");
+}
