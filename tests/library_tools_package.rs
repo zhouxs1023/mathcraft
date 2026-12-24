@@ -42,3 +42,18 @@ fn library_tools_read_library_stays_unevaluated() {
         "unexpected: {out}"
     );
 }
+
+#[test]
+fn library_tools_package_exports_all_requested_commands() {
+    let exports = symbolic("with(LibraryTools)");
+    for name in ["LibraryTools", "SaveLibrary", "ReadLibrary"] {
+        assert!(handles(name), "{name} should be owned by LibraryTools");
+        assert!(exports.contains(name), "{name} missing from {exports}");
+    }
+}
+
+#[test]
+fn library_tools_package_is_registered() {
+    assert!(handles("LibraryTools"));
+    assert!(symbolic("with(LibraryTools)").starts_with('['));
+}
