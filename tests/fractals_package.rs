@@ -63,3 +63,11 @@ fn fractals_escape_time_stays_unevaluated() {
     let out = symbolic("Fractals[EscapeTime](f, z0, n)");
     assert!(out.starts_with("Fractals(EscapeTime"), "unexpected: {out}");
 }
+
+#[test]
+fn fractals_fractal_plot_stays_unevaluated() {
+    assert!(handles("FractalPlot"));
+    assert!(symbolic("with(Fractals)").contains("FractalPlot"));
+    let out = symbolic("Fractals[FractalPlot](f, -2..2)");
+    assert!(out.starts_with("Fractals(FractalPlot"), "unexpected: {out}");
+}
