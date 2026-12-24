@@ -67,3 +67,14 @@ fn statistics_correlation_test_stays_unevaluated() {
         "unexpected: {out}"
     );
 }
+
+#[test]
+fn statistics_goodness_of_fit_stays_unevaluated() {
+    assert!(handles("GoodnessOfFit"));
+    assert!(symbolic("with(Statistics)").contains("GoodnessOfFit"));
+    let out = symbolic("Statistics[GoodnessOfFit]([1, 2, 3], ChiSquare(2))");
+    assert!(
+        out.starts_with("Statistics(GoodnessOfFit"),
+        "unexpected: {out}"
+    );
+}
