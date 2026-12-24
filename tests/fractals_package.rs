@@ -71,3 +71,26 @@ fn fractals_fractal_plot_stays_unevaluated() {
     let out = symbolic("Fractals[FractalPlot](f, -2..2)");
     assert!(out.starts_with("Fractals(FractalPlot"), "unexpected: {out}");
 }
+
+#[test]
+fn fractals_package_exports_all_requested_commands() {
+    let exports = symbolic("with(Fractals)");
+    for name in [
+        "Fractals",
+        "Mandelbrot",
+        "Julia",
+        "NewtonFractal",
+        "IterateFractal",
+        "EscapeTime",
+        "FractalPlot",
+    ] {
+        assert!(handles(name), "{name} should be owned by Fractals");
+        assert!(exports.contains(name), "{name} missing from {exports}");
+    }
+}
+
+#[test]
+fn fractals_package_is_registered() {
+    assert!(handles("Fractals"));
+    assert!(symbolic("with(Fractals)").starts_with('['));
+}
