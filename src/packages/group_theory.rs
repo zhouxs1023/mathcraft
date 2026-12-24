@@ -22,6 +22,7 @@ pub const COMMANDS: &[&str] = &[
     "CommutatorSubgroup",
     "IsSimple",
     "IsNilpotent",
+    "IsSolvable",
 ];
 
 /// Conservative dispatcher: returns `None` so calls remain unevaluated.
