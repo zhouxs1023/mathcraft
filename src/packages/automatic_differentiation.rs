@@ -8,6 +8,7 @@ use crate::symbolic::pipeline::Term;
 /// Commands exposed by the `AutomaticDifferentiation` package.
 pub const COMMANDS: &[&str] = &[
     "AutomaticDifferentiation",
+    "ForwardDiff",
 ];
 
 /// Conservative dispatcher: returns `None` so calls remain unevaluated.

@@ -21,6 +21,17 @@ fn automatic_differentiation_stays_unevaluated() {
 }
 
 #[test]
+fn automatic_differentiation_forward_diff_stays_unevaluated() {
+    assert!(handles("ForwardDiff"));
+    assert!(symbolic("with(AutomaticDifferentiation)").contains("ForwardDiff"));
+    let out = symbolic("AutomaticDifferentiation[ForwardDiff](x^2, x)");
+    assert!(
+        out.starts_with("AutomaticDifferentiation(ForwardDiff"),
+        "unexpected: {out}"
+    );
+}
+
+#[test]
 fn automatic_differentiation_exports_all_requested_commands() {
     let exports = symbolic("with(AutomaticDifferentiation)");
     for name in [
