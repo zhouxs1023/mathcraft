@@ -9,6 +9,7 @@ use crate::symbolic::pipeline::Term;
 pub const COMMANDS: &[&str] = &[
     "AutomaticDifferentiation",
     "ForwardDiff",
+    "ReverseDiff",
 ];
 
 /// Conservative dispatcher: returns `None` so calls remain unevaluated.

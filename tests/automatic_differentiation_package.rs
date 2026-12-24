@@ -32,6 +32,17 @@ fn automatic_differentiation_forward_diff_stays_unevaluated() {
 }
 
 #[test]
+fn automatic_differentiation_reverse_diff_stays_unevaluated() {
+    assert!(handles("ReverseDiff"));
+    assert!(symbolic("with(AutomaticDifferentiation)").contains("ReverseDiff"));
+    let out = symbolic("AutomaticDifferentiation[ReverseDiff](x^2, x)");
+    assert!(
+        out.starts_with("AutomaticDifferentiation(ReverseDiff"),
+        "unexpected: {out}"
+    );
+}
+
+#[test]
 fn automatic_differentiation_exports_all_requested_commands() {
     let exports = symbolic("with(AutomaticDifferentiation)");
     for name in [
