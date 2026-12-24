@@ -82,3 +82,14 @@ fn group_theory_subgroup_stays_unevaluated() {
     let out = symbolic("GroupTheory[Subgroup]([1, 2], G)");
     assert!(out.starts_with("GroupTheory(Subgroup"), "unexpected: {out}");
 }
+
+#[test]
+fn group_theory_normal_subgroup_stays_unevaluated() {
+    assert!(handles("NormalSubgroup"));
+    assert!(symbolic("with(GroupTheory)").contains("NormalSubgroup"));
+    let out = symbolic("GroupTheory[NormalSubgroup](H, G)");
+    assert!(
+        out.starts_with("GroupTheory(NormalSubgroup"),
+        "unexpected: {out}"
+    );
+}
