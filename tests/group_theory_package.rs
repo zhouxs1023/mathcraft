@@ -158,3 +158,14 @@ fn group_theory_sylow_subgroup_stays_unevaluated() {
         "unexpected: {out}"
     );
 }
+
+#[test]
+fn group_theory_conjugacy_classes_stays_unevaluated() {
+    assert!(handles("ConjugacyClasses"));
+    assert!(symbolic("with(GroupTheory)").contains("ConjugacyClasses"));
+    let out = symbolic("GroupTheory[ConjugacyClasses](G)");
+    assert!(
+        out.starts_with("GroupTheory(ConjugacyClasses"),
+        "unexpected: {out}"
+    );
+}
