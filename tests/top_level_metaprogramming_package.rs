@@ -45,3 +45,9 @@ fn top_level_map_stays_unevaluated() {
     let out = symbolic("map(f, [1, 2, 3])");
     assert!(out.starts_with("map("), "unexpected: {out}");
 }
+
+#[test]
+fn top_level_map2_stays_unevaluated() {
+    let out = symbolic("map2(f, a, [1, 2, 3])");
+    assert!(out.starts_with("map2("), "unexpected: {out}");
+}
