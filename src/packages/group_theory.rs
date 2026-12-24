@@ -20,6 +20,7 @@ pub const COMMANDS: &[&str] = &[
     "QuotientGroup",
     "Centre",
     "CommutatorSubgroup",
+    "IsSimple",
 ];
 
 /// Conservative dispatcher: returns `None` so calls remain unevaluated.

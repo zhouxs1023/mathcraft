@@ -123,3 +123,11 @@ fn group_theory_commutator_subgroup_stays_unevaluated() {
         "unexpected: {out}"
     );
 }
+
+#[test]
+fn group_theory_is_simple_stays_unevaluated() {
+    assert!(handles("IsSimple"));
+    assert!(symbolic("with(GroupTheory)").contains("IsSimple"));
+    let out = symbolic("GroupTheory[IsSimple](G)");
+    assert!(out.starts_with("GroupTheory(IsSimple"), "unexpected: {out}");
+}
