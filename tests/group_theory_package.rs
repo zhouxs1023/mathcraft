@@ -58,3 +58,11 @@ fn group_theory_abelian_group_stays_unevaluated() {
         "unexpected: {out}"
     );
 }
+
+#[test]
+fn group_theory_order_stays_unevaluated() {
+    assert!(handles("Order"));
+    assert!(symbolic("with(GroupTheory)").contains("Order"));
+    let out = symbolic("GroupTheory[Order](G)");
+    assert!(out.starts_with("GroupTheory(Order"), "unexpected: {out}");
+}

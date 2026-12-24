@@ -13,6 +13,7 @@ pub const COMMANDS: &[&str] = &[
     "PermutationGroup",
     "FinitelyPresentedGroup",
     "AbelianGroup",
+    "Order",
 ];
 
 /// Conservative dispatcher: returns `None` so calls remain unevaluated.
