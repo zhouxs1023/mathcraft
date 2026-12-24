@@ -51,3 +51,9 @@ fn top_level_map2_stays_unevaluated() {
     let out = symbolic("map2(f, a, [1, 2, 3])");
     assert!(out.starts_with("map2("), "unexpected: {out}");
 }
+
+#[test]
+fn top_level_zip_stays_unevaluated() {
+    let out = symbolic("zip(f, [1, 2], [3, 4])");
+    assert!(out.starts_with("zip("), "unexpected: {out}");
+}
