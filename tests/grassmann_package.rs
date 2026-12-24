@@ -58,3 +58,11 @@ fn grassmann_contract_stays_unevaluated() {
     let out = symbolic("Grassmann[Contract](u, v)");
     assert!(out.starts_with("Grassmann(Contract"), "unexpected: {out}");
 }
+
+#[test]
+fn grassmann_clifford_stays_unevaluated() {
+    assert!(handles("Clifford"));
+    assert!(symbolic("with(Grassmann)").contains("Clifford"));
+    let out = symbolic("Grassmann[Clifford]([e1, e2])");
+    assert!(out.starts_with("Grassmann(Clifford"), "unexpected: {out}");
+}

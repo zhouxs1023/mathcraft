@@ -14,6 +14,7 @@ pub const COMMANDS: &[&str] = &[
     "HodgeStar",
     "Grade",
     "Contract",
+    "Clifford",
 ];
 
 /// Conservative dispatcher: returns `None` so calls remain unevaluated.
