@@ -40,3 +40,11 @@ fn statistics_chi_square_test_stays_unevaluated() {
         "unexpected: {out}"
     );
 }
+
+#[test]
+fn statistics_f_test_stays_unevaluated() {
+    assert!(handles("FTest"));
+    assert!(symbolic("with(Statistics)").contains("FTest"));
+    let out = symbolic("Statistics[FTest]([1, 2, 3], [2, 4, 6])");
+    assert!(out.starts_with("Statistics(FTest"), "unexpected: {out}");
+}
