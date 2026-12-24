@@ -22,6 +22,7 @@ pub mod finance;
 pub mod geometry;
 pub mod global_optimization;
 pub mod graph_theory;
+pub mod group_theory;
 pub mod interval;
 pub mod integration_tools;
 pub mod inttrans;
@@ -731,6 +732,11 @@ pub(crate) const PACKAGES: &[Package] = &[
         name: "LibraryTools",
         commands: library_tools::COMMANDS,
         eval: library_tools::command,
+    },
+    Package {
+        name: "GroupTheory",
+        commands: group_theory::COMMANDS,
+        eval: group_theory::command,
     },
 ];
 
