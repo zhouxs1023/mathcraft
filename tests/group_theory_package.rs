@@ -112,3 +112,14 @@ fn group_theory_centre_stays_unevaluated() {
     let out = symbolic("GroupTheory[Centre](G)");
     assert!(out.starts_with("GroupTheory(Centre"), "unexpected: {out}");
 }
+
+#[test]
+fn group_theory_commutator_subgroup_stays_unevaluated() {
+    assert!(handles("CommutatorSubgroup"));
+    assert!(symbolic("with(GroupTheory)").contains("CommutatorSubgroup"));
+    let out = symbolic("GroupTheory[CommutatorSubgroup](G)");
+    assert!(
+        out.starts_with("GroupTheory(CommutatorSubgroup"),
+        "unexpected: {out}"
+    );
+}
