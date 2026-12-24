@@ -26,6 +26,7 @@ pub mod interval;
 pub mod integration_tools;
 pub mod inttrans;
 pub mod lie_algebras;
+pub mod library_tools;
 pub mod linear_algebra;
 pub mod logic;
 pub mod lretools;
@@ -725,6 +726,11 @@ pub(crate) const PACKAGES: &[Package] = &[
         name: "Tolerances",
         commands: tolerances::COMMANDS,
         eval: tolerances::command,
+    },
+    Package {
+        name: "LibraryTools",
+        commands: library_tools::COMMANDS,
+        eval: library_tools::command,
     },
 ];
 
