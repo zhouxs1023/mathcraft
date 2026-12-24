@@ -80,6 +80,11 @@ fn automatic_differentiation_exports_all_requested_commands() {
     let exports = symbolic("with(AutomaticDifferentiation)");
     for name in [
         "AutomaticDifferentiation",
+        "ForwardDiff",
+        "ReverseDiff",
+        "GradientAD",
+        "JacobianAD",
+        "HessianAD",
     ] {
         assert!(handles(name), "{name} should be owned by AutomaticDifferentiation");
         assert!(exports.contains(name), "{name} missing from {exports}");
