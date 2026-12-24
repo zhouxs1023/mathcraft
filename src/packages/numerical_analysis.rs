@@ -19,6 +19,7 @@ pub const COMMANDS: &[&str] = &[
     "BVP",
     "Interpolate",
     "Spline",
+    "OrthogonalCollocation",
 ];
 
 /// Routes `NumericalAnalysis` commands, reusing existing evaluators where they

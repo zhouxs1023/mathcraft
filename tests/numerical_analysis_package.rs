@@ -21,6 +21,17 @@ fn numerical_analysis_spline_matches_curve_fitting() {
 }
 
 #[test]
+fn numerical_analysis_orthogonal_collocation_stays_unevaluated() {
+    assert!(handles("OrthogonalCollocation"));
+    assert!(symbolic("with(NumericalAnalysis)").contains("OrthogonalCollocation"));
+    let out = symbolic("NumericalAnalysis[OrthogonalCollocation]([0, 1], 3)");
+    assert!(
+        out.starts_with("NumericalAnalysis(OrthogonalCollocation"),
+        "unexpected: {out}"
+    );
+}
+
+#[test]
 fn numerical_analysis_package_exports_all_requested_commands() {
     let exports = symbolic("with(NumericalAnalysis)");
     for name in [
@@ -36,6 +47,7 @@ fn numerical_analysis_package_exports_all_requested_commands() {
         "BVP",
         "Interpolate",
         "Spline",
+        "OrthogonalCollocation",
     ] {
         assert!(handles(name), "{name} should be owned by NumericalAnalysis");
         assert!(exports.contains(name), "{name} missing from {exports}");
