@@ -571,6 +571,7 @@ pub fn collapse(term: &Term) -> Result<Option<Value>, String> {
                         | "showstat"
                         | "print"
                         | "printf"
+                        | "sprintf"
                 )
                 || packages::handles(name)
             {

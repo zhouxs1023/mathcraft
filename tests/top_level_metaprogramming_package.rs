@@ -93,3 +93,9 @@ fn top_level_printf_stays_unevaluated() {
     let out = symbolic("printf(\"%d\", 1)");
     assert!(out.starts_with("printf("), "unexpected: {out}");
 }
+
+#[test]
+fn top_level_sprintf_stays_unevaluated() {
+    let out = symbolic("sprintf(\"%d\", 1)");
+    assert!(out.starts_with("sprintf("), "unexpected: {out}");
+}
