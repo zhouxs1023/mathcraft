@@ -11,6 +11,7 @@ pub const COMMANDS: &[&str] = &[
     "GroupTheory",
     "Group",
     "PermutationGroup",
+    "FinitelyPresentedGroup",
 ];
 
 /// Conservative dispatcher: returns `None` so calls remain unevaluated.

@@ -36,3 +36,14 @@ fn group_theory_permutation_group_stays_unevaluated() {
         "unexpected: {out}"
     );
 }
+
+#[test]
+fn group_theory_finitely_presented_group_stays_unevaluated() {
+    assert!(handles("FinitelyPresentedGroup"));
+    assert!(symbolic("with(GroupTheory)").contains("FinitelyPresentedGroup"));
+    let out = symbolic("GroupTheory[FinitelyPresentedGroup]([a, b], [a^2, b^3])");
+    assert!(
+        out.starts_with("GroupTheory(FinitelyPresentedGroup"),
+        "unexpected: {out}"
+    );
+}
