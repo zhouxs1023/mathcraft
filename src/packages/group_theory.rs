@@ -9,6 +9,7 @@ use crate::symbolic::pipeline::Term;
 /// Commands exposed by the `GroupTheory` package.
 pub const COMMANDS: &[&str] = &[
     "GroupTheory",
+    "Group",
 ];
 
 /// Conservative dispatcher: returns `None` so calls remain unevaluated.

@@ -17,3 +17,11 @@ fn group_theory_group_theory_stays_unevaluated() {
     let out = symbolic("GroupTheory[GroupTheory]()");
     assert!(out.starts_with("GroupTheory(GroupTheory"), "unexpected: {out}");
 }
+
+#[test]
+fn group_theory_group_stays_unevaluated() {
+    assert!(handles("Group"));
+    assert!(symbolic("with(GroupTheory)").contains("Group"));
+    let out = symbolic("GroupTheory[Group]([1, 2, 3], [1, 2])");
+    assert!(out.starts_with("GroupTheory(Group"), "unexpected: {out}");
+}
