@@ -567,6 +567,7 @@ pub fn collapse(term: &Term) -> Result<Option<Value>, String> {
                         | "zip"
                         | "uses"
                         | "libname"
+                        | "info"
                 )
                 || packages::handles(name)
             {

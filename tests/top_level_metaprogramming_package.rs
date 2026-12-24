@@ -69,3 +69,9 @@ fn top_level_libname_stays_unevaluated() {
     let out = symbolic("libname()");
     assert!(out.starts_with("libname("), "unexpected: {out}");
 }
+
+#[test]
+fn top_level_info_stays_unevaluated() {
+    let out = symbolic("info(x)");
+    assert!(out.starts_with("info("), "unexpected: {out}");
+}
