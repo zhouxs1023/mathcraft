@@ -13,6 +13,7 @@ pub const COMMANDS: &[&str] = &[
     "Julia",
     "NewtonFractal",
     "IterateFractal",
+    "EscapeTime",
 ];
 
 /// Conservative dispatcher: returns `None` so calls remain unevaluated.

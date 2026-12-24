@@ -55,3 +55,11 @@ fn fractals_iterate_fractal_stays_unevaluated() {
         "unexpected: {out}"
     );
 }
+
+#[test]
+fn fractals_escape_time_stays_unevaluated() {
+    assert!(handles("EscapeTime"));
+    assert!(symbolic("with(Fractals)").contains("EscapeTime"));
+    let out = symbolic("Fractals[EscapeTime](f, z0, n)");
+    assert!(out.starts_with("Fractals(EscapeTime"), "unexpected: {out}");
+}
