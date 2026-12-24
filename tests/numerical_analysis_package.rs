@@ -32,6 +32,17 @@ fn numerical_analysis_orthogonal_collocation_stays_unevaluated() {
 }
 
 #[test]
+fn numerical_analysis_chebyshev_collocation_stays_unevaluated() {
+    assert!(handles("ChebyshevCollocation"));
+    assert!(symbolic("with(NumericalAnalysis)").contains("ChebyshevCollocation"));
+    let out = symbolic("NumericalAnalysis[ChebyshevCollocation](3)");
+    assert!(
+        out.starts_with("NumericalAnalysis(ChebyshevCollocation"),
+        "unexpected: {out}"
+    );
+}
+
+#[test]
 fn numerical_analysis_package_exports_all_requested_commands() {
     let exports = symbolic("with(NumericalAnalysis)");
     for name in [
@@ -48,6 +59,7 @@ fn numerical_analysis_package_exports_all_requested_commands() {
         "Interpolate",
         "Spline",
         "OrthogonalCollocation",
+        "ChebyshevCollocation",
     ] {
         assert!(handles(name), "{name} should be owned by NumericalAnalysis");
         assert!(exports.contains(name), "{name} missing from {exports}");

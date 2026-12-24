@@ -20,6 +20,7 @@ pub const COMMANDS: &[&str] = &[
     "Interpolate",
     "Spline",
     "OrthogonalCollocation",
+    "ChebyshevCollocation",
 ];
 
 /// Routes `NumericalAnalysis` commands, reusing existing evaluators where they
