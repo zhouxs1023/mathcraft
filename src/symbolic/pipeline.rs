@@ -557,6 +557,7 @@ pub fn collapse(term: &Term) -> Result<Option<Value>, String> {
                         | "prem"
                         | "sprem"
                         | "with"
+                        | "hastype"
                 )
                 || packages::handles(name)
             {

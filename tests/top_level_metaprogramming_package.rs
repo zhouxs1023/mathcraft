@@ -1,0 +1,17 @@
+//! Verifies the conservative top-level expression-type, metaprogramming,
+//! package-loading, and help/printing command surface.
+
+use mathcraft::symbolic::pipeline::{evaluate, Term};
+use mathcraft::symbolic::render::render;
+
+fn symbolic(expr: &str) -> String {
+    let resolve = |name: &str| Term::Var(name.to_owned());
+    let term = evaluate(expr, resolve).expect("parses: {expr}");
+    render(&term, 10)
+}
+
+#[test]
+fn top_level_hastype_stays_unevaluated() {
+    let out = symbolic("hastype(x + 1, integer)");
+    assert!(out.starts_with("hastype("), "unexpected: {out}");
+}
