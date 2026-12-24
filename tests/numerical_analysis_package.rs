@@ -54,6 +54,17 @@ fn numerical_analysis_legendre_collocation_stays_unevaluated() {
 }
 
 #[test]
+fn numerical_analysis_spectral_derivative_matrix_stays_unevaluated() {
+    assert!(handles("SpectralDerivativeMatrix"));
+    assert!(symbolic("with(NumericalAnalysis)").contains("SpectralDerivativeMatrix"));
+    let out = symbolic("NumericalAnalysis[SpectralDerivativeMatrix]([0, 1], 3)");
+    assert!(
+        out.starts_with("NumericalAnalysis(SpectralDerivativeMatrix"),
+        "unexpected: {out}"
+    );
+}
+
+#[test]
 fn numerical_analysis_package_exports_all_requested_commands() {
     let exports = symbolic("with(NumericalAnalysis)");
     for name in [
@@ -72,6 +83,7 @@ fn numerical_analysis_package_exports_all_requested_commands() {
         "OrthogonalCollocation",
         "ChebyshevCollocation",
         "LegendreCollocation",
+        "SpectralDerivativeMatrix",
     ] {
         assert!(handles(name), "{name} should be owned by NumericalAnalysis");
         assert!(exports.contains(name), "{name} missing from {exports}");

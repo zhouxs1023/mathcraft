@@ -22,6 +22,7 @@ pub const COMMANDS: &[&str] = &[
     "OrthogonalCollocation",
     "ChebyshevCollocation",
     "LegendreCollocation",
+    "SpectralDerivativeMatrix",
 ];
 
 /// Routes `NumericalAnalysis` commands, reusing existing evaluators where they
