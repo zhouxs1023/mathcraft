@@ -561,6 +561,7 @@ pub fn collapse(term: &Term) -> Result<Option<Value>, String> {
                         | "couldbe"
                         | "additionally"
                         | "attributes"
+                        | "setattribute"
                 )
                 || packages::handles(name)
             {

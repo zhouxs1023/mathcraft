@@ -33,3 +33,9 @@ fn top_level_attributes_stays_unevaluated() {
     let out = symbolic("attributes(x)");
     assert!(out.starts_with("attributes("), "unexpected: {out}");
 }
+
+#[test]
+fn top_level_setattribute_stays_unevaluated() {
+    let out = symbolic("setattribute(x, symmetric)");
+    assert!(out.starts_with("setattribute("), "unexpected: {out}");
+}
