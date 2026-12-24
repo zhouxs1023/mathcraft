@@ -131,3 +131,11 @@ fn group_theory_is_simple_stays_unevaluated() {
     let out = symbolic("GroupTheory[IsSimple](G)");
     assert!(out.starts_with("GroupTheory(IsSimple"), "unexpected: {out}");
 }
+
+#[test]
+fn group_theory_is_nilpotent_stays_unevaluated() {
+    assert!(handles("IsNilpotent"));
+    assert!(symbolic("with(GroupTheory)").contains("IsNilpotent"));
+    let out = symbolic("GroupTheory[IsNilpotent](G)");
+    assert!(out.starts_with("GroupTheory(IsNilpotent"), "unexpected: {out}");
+}
