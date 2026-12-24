@@ -66,3 +66,11 @@ fn grassmann_clifford_stays_unevaluated() {
     let out = symbolic("Grassmann[Clifford]([e1, e2])");
     assert!(out.starts_with("Grassmann(Clifford"), "unexpected: {out}");
 }
+
+#[test]
+fn grassmann_dual_basis_stays_unevaluated() {
+    assert!(handles("DualBasis"));
+    assert!(symbolic("with(Grassmann)").contains("DualBasis"));
+    let out = symbolic("Grassmann[DualBasis]([e1, e2])");
+    assert!(out.starts_with("Grassmann(DualBasis"), "unexpected: {out}");
+}
