@@ -93,3 +93,14 @@ fn group_theory_normal_subgroup_stays_unevaluated() {
         "unexpected: {out}"
     );
 }
+
+#[test]
+fn group_theory_quotient_group_stays_unevaluated() {
+    assert!(handles("QuotientGroup"));
+    assert!(symbolic("with(GroupTheory)").contains("QuotientGroup"));
+    let out = symbolic("GroupTheory[QuotientGroup](N, G)");
+    assert!(
+        out.starts_with("GroupTheory(QuotientGroup"),
+        "unexpected: {out}"
+    );
+}

@@ -17,6 +17,7 @@ pub const COMMANDS: &[&str] = &[
     "Elements",
     "Subgroup",
     "NormalSubgroup",
+    "QuotientGroup",
 ];
 
 /// Conservative dispatcher: returns `None` so calls remain unevaluated.
