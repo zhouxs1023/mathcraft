@@ -180,3 +180,37 @@ fn group_theory_character_table_stays_unevaluated() {
         "unexpected: {out}"
     );
 }
+
+#[test]
+fn group_theory_package_exports_all_requested_commands() {
+    let exports = symbolic("with(GroupTheory)");
+    for name in [
+        "GroupTheory",
+        "Group",
+        "PermutationGroup",
+        "FinitelyPresentedGroup",
+        "AbelianGroup",
+        "Order",
+        "Elements",
+        "Subgroup",
+        "NormalSubgroup",
+        "QuotientGroup",
+        "Centre",
+        "CommutatorSubgroup",
+        "IsSimple",
+        "IsNilpotent",
+        "IsSolvable",
+        "SylowSubgroup",
+        "ConjugacyClasses",
+        "CharacterTable",
+    ] {
+        assert!(handles(name), "{name} should be owned by GroupTheory");
+        assert!(exports.contains(name), "{name} missing from {exports}");
+    }
+}
+
+#[test]
+fn group_theory_package_is_registered() {
+    assert!(handles("GroupTheory"));
+    assert!(symbolic("with(GroupTheory)").starts_with('['));
+}
