@@ -21,3 +21,11 @@ fn statistics_hypothesis_tests_stays_unevaluated() {
         "unexpected: {out}"
     );
 }
+
+#[test]
+fn statistics_z_test_stays_unevaluated() {
+    assert!(handles("ZTest"));
+    assert!(symbolic("with(Statistics)").contains("ZTest"));
+    let out = symbolic("Statistics[ZTest]([1, 2, 3], 2, 1)");
+    assert!(out.starts_with("Statistics(ZTest"), "unexpected: {out}");
+}

@@ -194,6 +194,7 @@ const STATISTICS_COMMANDS: &[&str] = &[
     "HypothesisTests",
     "Statistics:-HypothesisTests",
     "TTest",
+    "ZTest",
     "Histogram",
     "ScatterPlot",
     "BoxPlot",
