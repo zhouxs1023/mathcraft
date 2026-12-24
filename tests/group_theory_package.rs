@@ -66,3 +66,11 @@ fn group_theory_order_stays_unevaluated() {
     let out = symbolic("GroupTheory[Order](G)");
     assert!(out.starts_with("GroupTheory(Order"), "unexpected: {out}");
 }
+
+#[test]
+fn group_theory_elements_stays_unevaluated() {
+    assert!(handles("Elements"));
+    assert!(symbolic("with(GroupTheory)").contains("Elements"));
+    let out = symbolic("GroupTheory[Elements](G)");
+    assert!(out.starts_with("GroupTheory(Elements"), "unexpected: {out}");
+}
