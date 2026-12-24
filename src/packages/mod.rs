@@ -200,6 +200,7 @@ const STATISTICS_COMMANDS: &[&str] = &[
     "ANOVA",
     "CorrelationTest",
     "GoodnessOfFit",
+    "ConfidenceInterval",
     "Histogram",
     "ScatterPlot",
     "BoxPlot",

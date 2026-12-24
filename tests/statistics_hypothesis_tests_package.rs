@@ -78,3 +78,14 @@ fn statistics_goodness_of_fit_stays_unevaluated() {
         "unexpected: {out}"
     );
 }
+
+#[test]
+fn statistics_confidence_interval_stays_unevaluated() {
+    assert!(handles("ConfidenceInterval"));
+    assert!(symbolic("with(Statistics)").contains("ConfidenceInterval"));
+    let out = symbolic("Statistics[ConfidenceInterval](Normal(0, 1), 0.95)");
+    assert!(
+        out.starts_with("Statistics(ConfidenceInterval"),
+        "unexpected: {out}"
+    );
+}
