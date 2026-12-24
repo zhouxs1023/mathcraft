@@ -27,3 +27,9 @@ fn top_level_additionally_stays_unevaluated() {
     let out = symbolic("additionally(x > 0)");
     assert!(out.starts_with("additionally("), "unexpected: {out}");
 }
+
+#[test]
+fn top_level_attributes_stays_unevaluated() {
+    let out = symbolic("attributes(x)");
+    assert!(out.starts_with("attributes("), "unexpected: {out}");
+}
