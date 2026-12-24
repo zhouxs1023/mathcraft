@@ -9,6 +9,7 @@ use crate::symbolic::pipeline::Term;
 /// Commands exposed by the `Grassmann` package.
 pub const COMMANDS: &[&str] = &[
     "Grassmann",
+    "GrassmannAlgebra",
 ];
 
 /// Conservative dispatcher: returns `None` so calls remain unevaluated.

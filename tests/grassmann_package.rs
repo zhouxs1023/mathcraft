@@ -17,3 +17,14 @@ fn grassmann_grassmann_stays_unevaluated() {
     let out = symbolic("Grassmann[Grassmann]()");
     assert!(out.starts_with("Grassmann(Grassmann"), "unexpected: {out}");
 }
+
+#[test]
+fn grassmann_grassmann_algebra_stays_unevaluated() {
+    assert!(handles("GrassmannAlgebra"));
+    assert!(symbolic("with(Grassmann)").contains("GrassmannAlgebra"));
+    let out = symbolic("Grassmann[GrassmannAlgebra]([e1, e2])");
+    assert!(
+        out.starts_with("Grassmann(GrassmannAlgebra"),
+        "unexpected: {out}"
+    );
+}
