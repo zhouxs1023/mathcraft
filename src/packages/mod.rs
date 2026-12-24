@@ -22,6 +22,7 @@ pub mod finance;
 pub mod geometry;
 pub mod global_optimization;
 pub mod graph_theory;
+pub mod grassmann;
 pub mod group_theory;
 pub mod interval;
 pub mod integration_tools;
@@ -737,6 +738,11 @@ pub(crate) const PACKAGES: &[Package] = &[
         name: "GroupTheory",
         commands: group_theory::COMMANDS,
         eval: group_theory::command,
+    },
+    Package {
+        name: "Grassmann",
+        commands: grassmann::COMMANDS,
+        eval: grassmann::command,
     },
 ];
 
