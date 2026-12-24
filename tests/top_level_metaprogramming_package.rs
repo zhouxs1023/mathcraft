@@ -57,3 +57,9 @@ fn top_level_zip_stays_unevaluated() {
     let out = symbolic("zip(f, [1, 2], [3, 4])");
     assert!(out.starts_with("zip("), "unexpected: {out}");
 }
+
+#[test]
+fn top_level_uses_stays_unevaluated() {
+    let out = symbolic("uses(LinearAlgebra, Determinant(M))");
+    assert!(out.starts_with("uses("), "unexpected: {out}");
+}
