@@ -568,6 +568,7 @@ pub fn collapse(term: &Term) -> Result<Option<Value>, String> {
                         | "uses"
                         | "libname"
                         | "info"
+                        | "showstat"
                 )
                 || packages::handles(name)
             {
