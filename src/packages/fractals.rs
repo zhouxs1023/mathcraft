@@ -9,6 +9,7 @@ use crate::symbolic::pipeline::Term;
 /// Commands exposed by the `Fractals` package.
 pub const COMMANDS: &[&str] = &[
     "Fractals",
+    "Mandelbrot",
 ];
 
 /// Conservative dispatcher: returns `None` so calls remain unevaluated.
