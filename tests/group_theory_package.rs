@@ -47,3 +47,14 @@ fn group_theory_finitely_presented_group_stays_unevaluated() {
         "unexpected: {out}"
     );
 }
+
+#[test]
+fn group_theory_abelian_group_stays_unevaluated() {
+    assert!(handles("AbelianGroup"));
+    assert!(symbolic("with(GroupTheory)").contains("AbelianGroup"));
+    let out = symbolic("GroupTheory[AbelianGroup]([2, 3])");
+    assert!(
+        out.starts_with("GroupTheory(AbelianGroup"),
+        "unexpected: {out}"
+    );
+}
