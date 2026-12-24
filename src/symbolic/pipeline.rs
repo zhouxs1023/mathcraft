@@ -562,6 +562,7 @@ pub fn collapse(term: &Term) -> Result<Option<Value>, String> {
                         | "additionally"
                         | "attributes"
                         | "setattribute"
+                        | "map"
                 )
                 || packages::handles(name)
             {

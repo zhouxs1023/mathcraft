@@ -39,3 +39,9 @@ fn top_level_setattribute_stays_unevaluated() {
     let out = symbolic("setattribute(x, symmetric)");
     assert!(out.starts_with("setattribute("), "unexpected: {out}");
 }
+
+#[test]
+fn top_level_map_stays_unevaluated() {
+    let out = symbolic("map(f, [1, 2, 3])");
+    assert!(out.starts_with("map("), "unexpected: {out}");
+}
