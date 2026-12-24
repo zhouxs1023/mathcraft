@@ -29,3 +29,14 @@ fn statistics_z_test_stays_unevaluated() {
     let out = symbolic("Statistics[ZTest]([1, 2, 3], 2, 1)");
     assert!(out.starts_with("Statistics(ZTest"), "unexpected: {out}");
 }
+
+#[test]
+fn statistics_chi_square_test_stays_unevaluated() {
+    assert!(handles("ChiSquareTest"));
+    assert!(symbolic("with(Statistics)").contains("ChiSquareTest"));
+    let out = symbolic("Statistics[ChiSquareTest]([1, 2, 3], 1)");
+    assert!(
+        out.starts_with("Statistics(ChiSquareTest"),
+        "unexpected: {out}"
+    );
+}
