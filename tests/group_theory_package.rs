@@ -25,3 +25,14 @@ fn group_theory_group_stays_unevaluated() {
     let out = symbolic("GroupTheory[Group]([1, 2, 3], [1, 2])");
     assert!(out.starts_with("GroupTheory(Group"), "unexpected: {out}");
 }
+
+#[test]
+fn group_theory_permutation_group_stays_unevaluated() {
+    assert!(handles("PermutationGroup"));
+    assert!(symbolic("with(GroupTheory)").contains("PermutationGroup"));
+    let out = symbolic("GroupTheory[PermutationGroup]([1, 2])");
+    assert!(
+        out.starts_with("GroupTheory(PermutationGroup"),
+        "unexpected: {out}"
+    );
+}
