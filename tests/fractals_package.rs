@@ -33,3 +33,14 @@ fn fractals_julia_stays_unevaluated() {
     let out = symbolic("Fractals[Julia](z, c)");
     assert!(out.starts_with("Fractals(Julia"), "unexpected: {out}");
 }
+
+#[test]
+fn fractals_newton_fractal_stays_unevaluated() {
+    assert!(handles("NewtonFractal"));
+    assert!(symbolic("with(Fractals)").contains("NewtonFractal"));
+    let out = symbolic("Fractals[NewtonFractal](f, z)");
+    assert!(
+        out.starts_with("Fractals(NewtonFractal"),
+        "unexpected: {out}"
+    );
+}
