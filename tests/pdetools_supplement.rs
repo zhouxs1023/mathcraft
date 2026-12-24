@@ -19,6 +19,15 @@ fn pdetools_polynomial_solutions_stays_unevaluated() {
 }
 
 #[test]
+fn pdetools_numeric_pde_stays_unevaluated() {
+    assert!(handles("NumericPDE"));
+    assert!(handles("PDEtools:-NumericPDE"));
+    assert!(symbolic("with(PDEtools)").contains("NumericPDE"));
+    let out = symbolic("PDEtools[NumericPDE](PDE, f(x,t))");
+    assert!(out.starts_with("PDEtools(NumericPDE"), "unexpected: {out}");
+}
+
+#[test]
 fn pdetools_package_exports_all_requested_commands() {
     let exports = symbolic("with(PDEtools)");
     for name in [
@@ -37,6 +46,8 @@ fn pdetools_package_exports_all_requested_commands() {
         "WavePDE",
         "HeatPDE",
         "PolynomialSolutions",
+        "NumericPDE",
+        "PDEtools:-NumericPDE",
     ] {
         assert!(handles(name), "{name} should be owned by PDEtools");
         assert!(exports.contains(name), "{name} missing from {exports}");

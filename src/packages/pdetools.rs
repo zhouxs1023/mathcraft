@@ -25,6 +25,8 @@ pub const COMMANDS: &[&str] = &[
     "ConservedCurrents",
     "ConservedCurrentTest",
     "PDEplot",
+    "NumericPDE",
+    "PDEtools:-NumericPDE",
 ];
 
 /// Routes `PDEtools` commands.
