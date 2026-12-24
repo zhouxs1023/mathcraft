@@ -104,3 +104,11 @@ fn group_theory_quotient_group_stays_unevaluated() {
         "unexpected: {out}"
     );
 }
+
+#[test]
+fn group_theory_centre_stays_unevaluated() {
+    assert!(handles("Centre"));
+    assert!(symbolic("with(GroupTheory)").contains("Centre"));
+    let out = symbolic("GroupTheory[Centre](G)");
+    assert!(out.starts_with("GroupTheory(Centre"), "unexpected: {out}");
+}
