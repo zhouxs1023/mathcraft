@@ -9,6 +9,7 @@ use crate::symbolic::pipeline::Term;
 /// Commands exposed by the `LibraryTools` package.
 pub const COMMANDS: &[&str] = &[
     "LibraryTools",
+    "SaveLibrary",
 ];
 
 /// Conservative dispatcher: returns `None` so calls remain unevaluated.

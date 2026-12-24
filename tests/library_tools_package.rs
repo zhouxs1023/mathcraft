@@ -20,3 +20,14 @@ fn library_tools_library_tools_stays_unevaluated() {
         "unexpected: {out}"
     );
 }
+
+#[test]
+fn library_tools_save_library_stays_unevaluated() {
+    assert!(handles("SaveLibrary"));
+    assert!(symbolic("with(LibraryTools)").contains("SaveLibrary"));
+    let out = symbolic("LibraryTools[SaveLibrary](\"lib.mla\", [f])");
+    assert!(
+        out.starts_with("LibraryTools(SaveLibrary"),
+        "unexpected: {out}"
+    );
+}
