@@ -99,3 +99,14 @@ fn top_level_sprintf_stays_unevaluated() {
     let out = symbolic("sprintf(\"%d\", 1)");
     assert!(out.starts_with("sprintf("), "unexpected: {out}");
 }
+
+#[test]
+fn top_level_exports_all_requested_commands() {
+    for name in [
+        "hastype", "couldbe", "additionally", "attributes", "setattribute", "map", "map2", "zip",
+        "uses", "libname", "info", "showstat", "print", "printf", "sprintf",
+    ] {
+        let out = symbolic(&format!("{name}()"));
+        assert!(out.starts_with(&format!("{name}(")), "{name}: unexpected: {out}");
+    }
+}
