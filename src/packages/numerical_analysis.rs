@@ -21,6 +21,7 @@ pub const COMMANDS: &[&str] = &[
     "Spline",
     "OrthogonalCollocation",
     "ChebyshevCollocation",
+    "LegendreCollocation",
 ];
 
 /// Routes `NumericalAnalysis` commands, reusing existing evaluators where they

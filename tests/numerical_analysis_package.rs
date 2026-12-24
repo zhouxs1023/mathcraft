@@ -43,6 +43,17 @@ fn numerical_analysis_chebyshev_collocation_stays_unevaluated() {
 }
 
 #[test]
+fn numerical_analysis_legendre_collocation_stays_unevaluated() {
+    assert!(handles("LegendreCollocation"));
+    assert!(symbolic("with(NumericalAnalysis)").contains("LegendreCollocation"));
+    let out = symbolic("NumericalAnalysis[LegendreCollocation](3)");
+    assert!(
+        out.starts_with("NumericalAnalysis(LegendreCollocation"),
+        "unexpected: {out}"
+    );
+}
+
+#[test]
 fn numerical_analysis_package_exports_all_requested_commands() {
     let exports = symbolic("with(NumericalAnalysis)");
     for name in [
@@ -60,6 +71,7 @@ fn numerical_analysis_package_exports_all_requested_commands() {
         "Spline",
         "OrthogonalCollocation",
         "ChebyshevCollocation",
+        "LegendreCollocation",
     ] {
         assert!(handles(name), "{name} should be owned by NumericalAnalysis");
         assert!(exports.contains(name), "{name} missing from {exports}");
