@@ -23,6 +23,14 @@ fn statistics_hypothesis_tests_stays_unevaluated() {
 }
 
 #[test]
+fn statistics_t_test_stays_unevaluated() {
+    assert!(handles("TTest"));
+    assert!(symbolic("with(Statistics)").contains("TTest"));
+    let out = symbolic("Statistics[TTest]([1, 2, 3], 2)");
+    assert!(out.starts_with("Statistics(TTest"), "unexpected: {out}");
+}
+
+#[test]
 fn statistics_z_test_stays_unevaluated() {
     assert!(handles("ZTest"));
     assert!(symbolic("with(Statistics)").contains("ZTest"));
@@ -88,4 +96,24 @@ fn statistics_confidence_interval_stays_unevaluated() {
         out.starts_with("Statistics(ConfidenceInterval"),
         "unexpected: {out}"
     );
+}
+
+#[test]
+fn statistics_hypothesis_tests_package_exports_all_requested_commands() {
+    let exports = symbolic("with(Statistics)");
+    for name in [
+        "HypothesisTests",
+        "Statistics:-HypothesisTests",
+        "TTest",
+        "ZTest",
+        "ChiSquareTest",
+        "FTest",
+        "ANOVA",
+        "CorrelationTest",
+        "GoodnessOfFit",
+        "ConfidenceInterval",
+    ] {
+        assert!(handles(name), "{name} should be owned by Statistics");
+        assert!(exports.contains(name), "{name} missing from {exports}");
+    }
 }
