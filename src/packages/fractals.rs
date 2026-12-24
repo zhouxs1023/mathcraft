@@ -10,6 +10,7 @@ use crate::symbolic::pipeline::Term;
 pub const COMMANDS: &[&str] = &[
     "Fractals",
     "Mandelbrot",
+    "Julia",
 ];
 
 /// Conservative dispatcher: returns `None` so calls remain unevaluated.
