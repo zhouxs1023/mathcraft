@@ -12,6 +12,7 @@ pub const COMMANDS: &[&str] = &[
     "ReverseDiff",
     "GradientAD",
     "JacobianAD",
+    "HessianAD",
 ];
 
 /// Conservative dispatcher: returns `None` so calls remain unevaluated.

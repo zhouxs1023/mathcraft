@@ -65,6 +65,17 @@ fn automatic_differentiation_jacobian_ad_stays_unevaluated() {
 }
 
 #[test]
+fn automatic_differentiation_hessian_ad_stays_unevaluated() {
+    assert!(handles("HessianAD"));
+    assert!(symbolic("with(AutomaticDifferentiation)").contains("HessianAD"));
+    let out = symbolic("AutomaticDifferentiation[HessianAD](x^2 + x*y, [x, y])");
+    assert!(
+        out.starts_with("AutomaticDifferentiation(HessianAD"),
+        "unexpected: {out}"
+    );
+}
+
+#[test]
 fn automatic_differentiation_exports_all_requested_commands() {
     let exports = symbolic("with(AutomaticDifferentiation)");
     for name in [
