@@ -44,3 +44,14 @@ fn fractals_newton_fractal_stays_unevaluated() {
         "unexpected: {out}"
     );
 }
+
+#[test]
+fn fractals_iterate_fractal_stays_unevaluated() {
+    assert!(handles("IterateFractal"));
+    assert!(symbolic("with(Fractals)").contains("IterateFractal"));
+    let out = symbolic("Fractals[IterateFractal](f, z0, n)");
+    assert!(
+        out.starts_with("Fractals(IterateFractal"),
+        "unexpected: {out}"
+    );
+}

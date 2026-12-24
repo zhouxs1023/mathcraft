@@ -12,6 +12,7 @@ pub const COMMANDS: &[&str] = &[
     "Mandelbrot",
     "Julia",
     "NewtonFractal",
+    "IterateFractal",
 ];
 
 /// Conservative dispatcher: returns `None` so calls remain unevaluated.
