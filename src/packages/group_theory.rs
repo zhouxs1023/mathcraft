@@ -15,6 +15,7 @@ pub const COMMANDS: &[&str] = &[
     "AbelianGroup",
     "Order",
     "Elements",
+    "Subgroup",
 ];
 
 /// Conservative dispatcher: returns `None` so calls remain unevaluated.
