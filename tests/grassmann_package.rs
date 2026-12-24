@@ -74,3 +74,27 @@ fn grassmann_dual_basis_stays_unevaluated() {
     let out = symbolic("Grassmann[DualBasis]([e1, e2])");
     assert!(out.starts_with("Grassmann(DualBasis"), "unexpected: {out}");
 }
+
+#[test]
+fn grassmann_package_exports_all_requested_commands() {
+    let exports = symbolic("with(Grassmann)");
+    for name in [
+        "Grassmann",
+        "GrassmannAlgebra",
+        "&wedge",
+        "HodgeStar",
+        "Grade",
+        "Contract",
+        "Clifford",
+        "DualBasis",
+    ] {
+        assert!(handles(name), "{name} should be owned by Grassmann");
+        assert!(exports.contains(name), "{name} missing from {exports}");
+    }
+}
+
+#[test]
+fn grassmann_package_is_registered() {
+    assert!(handles("Grassmann"));
+    assert!(symbolic("with(Grassmann)").starts_with('['));
+}
