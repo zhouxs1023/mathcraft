@@ -21,3 +21,9 @@ fn top_level_couldbe_stays_unevaluated() {
     let out = symbolic("couldbe(x, positive)");
     assert!(out.starts_with("couldbe("), "unexpected: {out}");
 }
+
+#[test]
+fn top_level_additionally_stays_unevaluated() {
+    let out = symbolic("additionally(x > 0)");
+    assert!(out.starts_with("additionally("), "unexpected: {out}");
+}
