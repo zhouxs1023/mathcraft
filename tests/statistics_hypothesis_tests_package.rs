@@ -48,3 +48,11 @@ fn statistics_f_test_stays_unevaluated() {
     let out = symbolic("Statistics[FTest]([1, 2, 3], [2, 4, 6])");
     assert!(out.starts_with("Statistics(FTest"), "unexpected: {out}");
 }
+
+#[test]
+fn statistics_anova_stays_unevaluated() {
+    assert!(handles("ANOVA"));
+    assert!(symbolic("with(Statistics)").contains("ANOVA"));
+    let out = symbolic("Statistics[ANOVA]([[1, 2, 3], [4, 5, 6]])");
+    assert!(out.starts_with("Statistics(ANOVA"), "unexpected: {out}");
+}
