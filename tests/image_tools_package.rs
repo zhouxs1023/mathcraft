@@ -41,3 +41,11 @@ fn image_tools_image_stays_unevaluated() {
     let out = symbolic("ImageTools[Image](data)");
     assert!(out.starts_with("ImageTools(Image"), "unexpected: {out}");
 }
+
+#[test]
+fn image_tools_convert_image_stays_unevaluated() {
+    assert!(handles("ConvertImage"));
+    assert!(symbolic("with(ImageTools)").contains("ConvertImage"));
+    let out = symbolic("ImageTools[ConvertImage](img, fmt)");
+    assert!(out.starts_with("ImageTools(ConvertImage"), "unexpected: {out}");
+}

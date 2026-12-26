@@ -12,6 +12,7 @@ pub const COMMANDS: &[&str] = &[
     "ReadImage",
     "WriteImage",
     "Image",
+    "ConvertImage",
 ];
 
 /// Conservative dispatcher: returns `None` so calls remain unevaluated.
