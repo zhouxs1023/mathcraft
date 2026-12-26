@@ -18,6 +18,7 @@ pub const COMMANDS: &[&str] = &[
     "Blur",
     "EdgeDetect",
     "ResizeImage",
+    "RotateImage",
 ];
 
 /// Conservative dispatcher: returns `None` so calls remain unevaluated.

@@ -89,3 +89,11 @@ fn image_tools_resize_image_stays_unevaluated() {
     let out = symbolic("ImageTools[ResizeImage](img, 100, 100)");
     assert!(out.starts_with("ImageTools(ResizeImage"), "unexpected: {out}");
 }
+
+#[test]
+fn image_tools_rotate_image_stays_unevaluated() {
+    assert!(handles("RotateImage"));
+    assert!(symbolic("with(ImageTools)").contains("RotateImage"));
+    let out = symbolic("ImageTools[RotateImage](img, 90)");
+    assert!(out.starts_with("ImageTools(RotateImage"), "unexpected: {out}");
+}
