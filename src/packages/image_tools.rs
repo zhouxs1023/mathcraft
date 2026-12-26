@@ -10,6 +10,7 @@ use crate::symbolic::pipeline::Term;
 pub const COMMANDS: &[&str] = &[
     "ImageTools",
     "ReadImage",
+    "WriteImage",
 ];
 
 /// Conservative dispatcher: returns `None` so calls remain unevaluated.

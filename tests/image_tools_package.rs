@@ -25,3 +25,11 @@ fn image_tools_read_image_stays_unevaluated() {
     let out = symbolic("ImageTools[ReadImage](f)");
     assert!(out.starts_with("ImageTools(ReadImage"), "unexpected: {out}");
 }
+
+#[test]
+fn image_tools_write_image_stays_unevaluated() {
+    assert!(handles("WriteImage"));
+    assert!(symbolic("with(ImageTools)").contains("WriteImage"));
+    let out = symbolic("ImageTools[WriteImage](img, f)");
+    assert!(out.starts_with("ImageTools(WriteImage"), "unexpected: {out}");
+}
