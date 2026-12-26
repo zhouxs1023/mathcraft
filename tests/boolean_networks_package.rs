@@ -57,3 +57,11 @@ fn boolean_networks_synchronous_update_stays_unevaluated() {
     let out = symbolic("BooleanNetworks[SynchronousUpdate]()");
     assert!(out.starts_with("BooleanNetworks(SynchronousUpdate"), "unexpected: {out}");
 }
+
+#[test]
+fn boolean_networks_asynchronous_update_stays_unevaluated() {
+    assert!(handles("AsynchronousUpdate"));
+    assert!(symbolic("with(BooleanNetworks)").contains("AsynchronousUpdate"));
+    let out = symbolic("BooleanNetworks[AsynchronousUpdate]()");
+    assert!(out.starts_with("BooleanNetworks(AsynchronousUpdate"), "unexpected: {out}");
+}

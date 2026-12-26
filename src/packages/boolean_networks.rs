@@ -12,6 +12,7 @@ pub const COMMANDS: &[&str] = &[
     "Attractors",
     "BasinsOfAttraction",
     "SynchronousUpdate",
+    "AsynchronousUpdate",
 ];
 
 /// Conservative dispatcher: returns `None` so calls remain unevaluated.
