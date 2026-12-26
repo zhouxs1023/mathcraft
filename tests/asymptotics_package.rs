@@ -17,3 +17,11 @@ fn asymptotics_asymptotics_stays_unevaluated() {
     let out = symbolic("Asymptotics[Asymptotics]()");
     assert!(out.starts_with("Asymptotics(Asymptotics"), "unexpected: {out}");
 }
+
+#[test]
+fn asymptotics_asymptotic_stays_unevaluated() {
+    assert!(handles("Asymptotic"));
+    assert!(symbolic("with(Asymptotics)").contains("Asymptotic"));
+    let out = symbolic("Asymptotics[Asymptotic]()");
+    assert!(out.starts_with("Asymptotics(Asymptotic"), "unexpected: {out}");
+}

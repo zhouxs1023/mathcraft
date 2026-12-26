@@ -7,6 +7,7 @@ use crate::symbolic::pipeline::Term;
 /// Commands exposed by the `Asymptotics` package.
 pub const COMMANDS: &[&str] = &[
     "Asymptotics",
+    "Asymptotic",
 ];
 
 /// Conservative dispatcher: returns `None` so calls remain unevaluated.
