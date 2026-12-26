@@ -41,3 +41,11 @@ fn hopf_algebras_product_stays_unevaluated() {
     let out = symbolic("HopfAlgebras[Product]()");
     assert!(out.starts_with("HopfAlgebras(Product"), "unexpected: {out}");
 }
+
+#[test]
+fn hopf_algebras_primitive_elements_stays_unevaluated() {
+    assert!(handles("PrimitiveElements"));
+    assert!(symbolic("with(HopfAlgebras)").contains("PrimitiveElements"));
+    let out = symbolic("HopfAlgebras[PrimitiveElements]()");
+    assert!(out.starts_with("HopfAlgebras(PrimitiveElements"), "unexpected: {out}");
+}
