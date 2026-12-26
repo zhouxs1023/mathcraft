@@ -9,6 +9,7 @@ use crate::symbolic::pipeline::Term;
 /// Commands exposed by the `ImageTools` package.
 pub const COMMANDS: &[&str] = &[
     "ImageTools",
+    "ReadImage",
 ];
 
 /// Conservative dispatcher: returns `None` so calls remain unevaluated.
