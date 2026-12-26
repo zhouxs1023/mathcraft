@@ -13,6 +13,7 @@ pub const COMMANDS: &[&str] = &[
     "FirstIntegrals",
     "JacobiEquation",
     "VariationalDerivative",
+    "NoetherTheorem",
 ];
 
 /// Conservative dispatcher: returns `None` so calls remain unevaluated.

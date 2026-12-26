@@ -52,3 +52,11 @@ fn variational_calculus_variational_derivative_stays_unevaluated() {
     let out = symbolic("VariationalCalculus[VariationalDerivative]()");
     assert!(out.starts_with("VariationalCalculus(VariationalDerivative"), "unexpected: {out}");
 }
+
+#[test]
+fn variational_calculus_noether_theorem_stays_unevaluated() {
+    assert!(handles("NoetherTheorem"));
+    assert!(symbolic("with(VariationalCalculus)").contains("NoetherTheorem"));
+    let out = symbolic("VariationalCalculus[NoetherTheorem]()");
+    assert!(out.starts_with("VariationalCalculus(NoetherTheorem"), "unexpected: {out}");
+}
