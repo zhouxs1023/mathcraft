@@ -1,0 +1,19 @@
+//! Verifies the conservative `ImageTools` package surface.
+
+use mathcraft::packages::handles;
+use mathcraft::symbolic::pipeline::{evaluate, Term};
+use mathcraft::symbolic::render::render;
+
+fn symbolic(expr: &str) -> String {
+    let resolve = |name: &str| Term::Var(name.to_owned());
+    let term = evaluate(expr, resolve).expect("parses: {expr}");
+    render(&term, 10)
+}
+
+#[test]
+fn image_tools_image_tools_stays_unevaluated() {
+    assert!(handles("ImageTools"));
+    assert!(symbolic("with(ImageTools)").contains("ImageTools"));
+    let out = symbolic("ImageTools[ImageTools]()");
+    assert!(out.starts_with("ImageTools(ImageTools"), "unexpected: {out}");
+}

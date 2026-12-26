@@ -25,6 +25,7 @@ pub mod global_optimization;
 pub mod graph_theory;
 pub mod grassmann;
 pub mod group_theory;
+pub mod image_tools;
 pub mod interval;
 pub mod integration_tools;
 pub mod inttrans;
@@ -749,6 +750,10 @@ pub(crate) const PACKAGES: &[Package] = &[
         name: "Fractals",
         commands: fractals::COMMANDS,
         eval: fractals::command,
+    },    Package {
+        name: "ImageTools",
+        commands: image_tools::COMMANDS,
+        eval: image_tools::command,
     },
 ];
 
