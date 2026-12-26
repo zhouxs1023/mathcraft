@@ -1,0 +1,19 @@
+//! Verifies the conservative `Asymptotics` package surface.
+
+use mathcraft::packages::handles;
+use mathcraft::symbolic::pipeline::{evaluate, Term};
+use mathcraft::symbolic::render::render;
+
+fn symbolic(expr: &str) -> String {
+    let resolve = |name: &str| Term::Var(name.to_owned());
+    let term = evaluate(expr, resolve).expect("parses: {expr}");
+    render(&term, 10)
+}
+
+#[test]
+fn asymptotics_asymptotics_stays_unevaluated() {
+    assert!(handles("Asymptotics"));
+    assert!(symbolic("with(Asymptotics)").contains("Asymptotics"));
+    let out = symbolic("Asymptotics[Asymptotics]()");
+    assert!(out.starts_with("Asymptotics(Asymptotics"), "unexpected: {out}");
+}

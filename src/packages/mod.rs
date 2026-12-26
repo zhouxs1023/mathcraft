@@ -6,6 +6,7 @@
 //! maintaining their own duplicated command-name lists.
 
 pub mod algcurves;
+pub mod asymptotics;
 pub mod audio_tools;
 pub mod automatic_differentiation;
 pub mod chemistry;
@@ -783,6 +784,11 @@ pub(crate) const PACKAGES: &[Package] = &[
         name: "VariationalCalculus",
         commands: variational_calculus::COMMANDS,
         eval: variational_calculus::command,
+    },
+    Package {
+        name: "Asymptotics",
+        commands: asymptotics::COMMANDS,
+        eval: asymptotics::command,
     },
 ];
 
