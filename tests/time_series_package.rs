@@ -73,3 +73,11 @@ fn time_series_arma_stays_unevaluated() {
     let out = symbolic("TimeSeries[ARMA]()");
     assert!(out.starts_with("TimeSeries(ARMA"), "unexpected: {out}");
 }
+
+#[test]
+fn time_series_arima_stays_unevaluated() {
+    assert!(handles("ARIMA"));
+    assert!(symbolic("with(TimeSeries)").contains("ARIMA"));
+    let out = symbolic("TimeSeries[ARIMA]()");
+    assert!(out.starts_with("TimeSeries(ARIMA"), "unexpected: {out}");
+}
