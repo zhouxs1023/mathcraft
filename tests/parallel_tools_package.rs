@@ -33,3 +33,31 @@ fn parallel_thread_map_stays_unevaluated() {
     let out = symbolic("Parallel[ThreadMap](f, [1,2,3])");
     assert!(out.starts_with("Parallel(ThreadMap"), "unexpected: {out}");
 }
+
+#[test]
+fn parallel_thread_seq_stays_unevaluated() {
+    assert!(handles("ThreadSeq"));
+    assert!(symbolic("with(Parallel)").contains("ThreadSeq"));
+    let out = symbolic("Parallel[ThreadSeq](f, [1,2,3])");
+    assert!(out.starts_with("Parallel(ThreadSeq"), "unexpected: {out}");
+}
+
+#[test]
+fn parallel_package_exports_all_requested_commands() {
+    let exports = symbolic("with(Parallel)");
+    for name in [
+        "Parallel",
+        "Threads",
+        "ThreadMap",
+        "ThreadSeq",
+    ] {
+        assert!(handles(name), "{name} should be owned by Parallel");
+        assert!(exports.contains(name), "{name} missing from {exports}");
+    }
+}
+
+#[test]
+fn parallel_package_is_registered() {
+    assert!(handles("Parallel"));
+    assert!(symbolic("with(Parallel)").starts_with('['));
+}
