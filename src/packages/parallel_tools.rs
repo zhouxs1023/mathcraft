@@ -7,7 +7,7 @@
 use crate::symbolic::pipeline::Term;
 
 /// Commands exposed by the `Parallel` package.
-pub const PARALLEL_COMMANDS: &[&str] = &["Parallel"];
+pub const PARALLEL_COMMANDS: &[&str] = &["Parallel", "Threads"];
 
 /// Commands exposed by the `Grid` package.
 pub const GRID_COMMANDS: &[&str] = &[];

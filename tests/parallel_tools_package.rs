@@ -17,3 +17,11 @@ fn parallel_parallel_stays_unevaluated() {
     let out = symbolic("Parallel[Parallel]()");
     assert!(out.starts_with("Parallel(Parallel"), "unexpected: {out}");
 }
+
+#[test]
+fn parallel_threads_stays_unevaluated() {
+    assert!(handles("Threads"));
+    assert!(symbolic("with(Parallel)").contains("Threads"));
+    let out = symbolic("Parallel[Threads]()");
+    assert!(out.starts_with("Parallel(Threads"), "unexpected: {out}");
+}
