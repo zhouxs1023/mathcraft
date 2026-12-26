@@ -9,6 +9,7 @@ use crate::symbolic::pipeline::Term;
 /// Commands exposed by the `AudioTools` package.
 pub const COMMANDS: &[&str] = &[
     "AudioTools",
+    "ReadAudio",
 ];
 
 /// Conservative dispatcher: returns `None` so calls remain unevaluated.

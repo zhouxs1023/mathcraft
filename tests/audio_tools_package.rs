@@ -17,3 +17,11 @@ fn audio_tools_audio_tools_stays_unevaluated() {
     let out = symbolic("AudioTools[AudioTools]()");
     assert!(out.starts_with("AudioTools(AudioTools"), "unexpected: {out}");
 }
+
+#[test]
+fn audio_tools_read_audio_stays_unevaluated() {
+    assert!(handles("ReadAudio"));
+    assert!(symbolic("with(AudioTools)").contains("ReadAudio"));
+    let out = symbolic("AudioTools[ReadAudio](f)");
+    assert!(out.starts_with("AudioTools(ReadAudio"), "unexpected: {out}");
+}
