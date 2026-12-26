@@ -41,3 +41,11 @@ fn boolean_networks_attractors_stays_unevaluated() {
     let out = symbolic("BooleanNetworks[Attractors]()");
     assert!(out.starts_with("BooleanNetworks(Attractors"), "unexpected: {out}");
 }
+
+#[test]
+fn boolean_networks_basins_of_attraction_stays_unevaluated() {
+    assert!(handles("BasinsOfAttraction"));
+    assert!(symbolic("with(BooleanNetworks)").contains("BasinsOfAttraction"));
+    let out = symbolic("BooleanNetworks[BasinsOfAttraction]()");
+    assert!(out.starts_with("BooleanNetworks(BasinsOfAttraction"), "unexpected: {out}");
+}
