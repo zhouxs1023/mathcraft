@@ -15,6 +15,7 @@ pub const COMMANDS: &[&str] = &[
     "SampleRate",
     "MonoToStereo",
     "StereoToMono",
+    "AudioSpectrum",
 ];
 
 /// Conservative dispatcher: returns `None` so calls remain unevaluated.
