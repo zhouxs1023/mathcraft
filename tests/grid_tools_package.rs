@@ -33,3 +33,11 @@ fn grid_grid_map_stays_unevaluated() {
     let out = symbolic("Grid[GridMap](f, [1,2,3])");
     assert!(out.starts_with("Grid(GridMap"), "unexpected: {out}");
 }
+
+#[test]
+fn grid_grid_reduce_stays_unevaluated() {
+    assert!(handles("GridReduce"));
+    assert!(symbolic("with(Grid)").contains("GridReduce"));
+    let out = symbolic("Grid[GridReduce](f, [1,2,3])");
+    assert!(out.starts_with("Grid(GridReduce"), "unexpected: {out}");
+}

@@ -14,6 +14,7 @@ pub const GRID_COMMANDS: &[&str] = &[
     "Grid",
     "GridLaunch",
     "GridMap",
+    "GridReduce",
 ];
 
 /// Conservative dispatcher: returns `None` so calls remain unevaluated.
