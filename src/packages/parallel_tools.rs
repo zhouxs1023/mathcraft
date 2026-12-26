@@ -13,6 +13,7 @@ pub const PARALLEL_COMMANDS: &[&str] = &["Parallel", "Threads", "ThreadMap", "Th
 pub const GRID_COMMANDS: &[&str] = &[
     "Grid",
     "GridLaunch",
+    "GridMap",
 ];
 
 /// Conservative dispatcher: returns `None` so calls remain unevaluated.
