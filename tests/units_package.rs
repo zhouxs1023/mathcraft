@@ -99,3 +99,12 @@ fn units_package_is_registered() {
     assert!(handles("Units"));
     assert!(symbolic("with(Units)").starts_with('['));
 }
+
+#[test]
+fn units_standard_stays_unevaluated() {
+    assert!(handles("Standard"));
+    assert!(symbolic("with(Units)").contains("Standard"));
+    assert!(symbolic("Units[Standard]()").starts_with("Units(Standard"));
+    let out = symbolic("Units:-Standard()");
+    assert!(out.starts_with("Units(Standard"), "unexpected: {out}");
+}
