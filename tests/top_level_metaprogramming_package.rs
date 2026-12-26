@@ -116,3 +116,9 @@ fn top_level_proc_stays_unevaluated() {
     let out = symbolic("proc(x)");
     assert!(out.starts_with("proc("), "unexpected: {out}");
 }
+
+#[test]
+fn top_level_local_stays_unevaluated() {
+    let out = symbolic("local(x)");
+    assert!(out.starts_with("local("), "unexpected: {out}");
+}
