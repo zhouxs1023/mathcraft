@@ -17,3 +17,11 @@ fn boolean_networks_boolean_networks_stays_unevaluated() {
     let out = symbolic("BooleanNetworks[BooleanNetworks]()");
     assert!(out.starts_with("BooleanNetworks(BooleanNetworks"), "unexpected: {out}");
 }
+
+#[test]
+fn boolean_networks_boolean_network_stays_unevaluated() {
+    assert!(handles("BooleanNetwork"));
+    assert!(symbolic("with(BooleanNetworks)").contains("BooleanNetwork"));
+    let out = symbolic("BooleanNetworks[BooleanNetwork]()");
+    assert!(out.starts_with("BooleanNetworks(BooleanNetwork"), "unexpected: {out}");
+}

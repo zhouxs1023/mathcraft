@@ -7,6 +7,7 @@ use crate::symbolic::pipeline::Term;
 /// Commands exposed by the `BooleanNetworks` package.
 pub const COMMANDS: &[&str] = &[
     "BooleanNetworks",
+    "BooleanNetwork",
 ];
 
 /// Conservative dispatcher: returns `None` so calls remain unevaluated.
