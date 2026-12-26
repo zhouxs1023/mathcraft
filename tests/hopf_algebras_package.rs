@@ -25,3 +25,11 @@ fn hopf_algebras_coproduct_stays_unevaluated() {
     let out = symbolic("HopfAlgebras[Coproduct]()");
     assert!(out.starts_with("HopfAlgebras(Coproduct"), "unexpected: {out}");
 }
+
+#[test]
+fn hopf_algebras_antipode_stays_unevaluated() {
+    assert!(handles("Antipode"));
+    assert!(symbolic("with(HopfAlgebras)").contains("Antipode"));
+    let out = symbolic("HopfAlgebras[Antipode]()");
+    assert!(out.starts_with("HopfAlgebras(Antipode"), "unexpected: {out}");
+}
