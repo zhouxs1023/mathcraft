@@ -65,3 +65,11 @@ fn time_series_ma_stays_unevaluated() {
     let out = symbolic("TimeSeries[MA]()");
     assert!(out.starts_with("TimeSeries(MA"), "unexpected: {out}");
 }
+
+#[test]
+fn time_series_arma_stays_unevaluated() {
+    assert!(handles("ARMA"));
+    assert!(symbolic("with(TimeSeries)").contains("ARMA"));
+    let out = symbolic("TimeSeries[ARMA]()");
+    assert!(out.starts_with("TimeSeries(ARMA"), "unexpected: {out}");
+}
