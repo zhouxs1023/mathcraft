@@ -33,3 +33,11 @@ fn boolean_networks_state_transition_graph_stays_unevaluated() {
     let out = symbolic("BooleanNetworks[StateTransitionGraph]()");
     assert!(out.starts_with("BooleanNetworks(StateTransitionGraph"), "unexpected: {out}");
 }
+
+#[test]
+fn boolean_networks_attractors_stays_unevaluated() {
+    assert!(handles("Attractors"));
+    assert!(symbolic("with(BooleanNetworks)").contains("Attractors"));
+    let out = symbolic("BooleanNetworks[Attractors]()");
+    assert!(out.starts_with("BooleanNetworks(Attractors"), "unexpected: {out}");
+}

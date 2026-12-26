@@ -9,6 +9,7 @@ pub const COMMANDS: &[&str] = &[
     "BooleanNetworks",
     "BooleanNetwork",
     "StateTransitionGraph",
+    "Attractors",
 ];
 
 /// Conservative dispatcher: returns `None` so calls remain unevaluated.
