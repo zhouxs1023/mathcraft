@@ -16,6 +16,7 @@ pub const GRID_COMMANDS: &[&str] = &[
     "GridMap",
     "GridReduce",
     "GridWait",
+    "SharedMemory",
 ];
 
 /// Conservative dispatcher: returns `None` so calls remain unevaluated.

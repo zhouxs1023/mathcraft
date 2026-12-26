@@ -49,3 +49,33 @@ fn grid_grid_wait_stays_unevaluated() {
     let out = symbolic("Grid[GridWait](job)");
     assert!(out.starts_with("Grid(GridWait"), "unexpected: {out}");
 }
+
+#[test]
+fn grid_shared_memory_stays_unevaluated() {
+    assert!(handles("SharedMemory"));
+    assert!(symbolic("with(Grid)").contains("SharedMemory"));
+    let out = symbolic("Grid[SharedMemory](name)");
+    assert!(out.starts_with("Grid(SharedMemory"), "unexpected: {out}");
+}
+
+#[test]
+fn grid_package_exports_all_requested_commands() {
+    let exports = symbolic("with(Grid)");
+    for name in [
+        "Grid",
+        "GridLaunch",
+        "GridMap",
+        "GridReduce",
+        "GridWait",
+        "SharedMemory",
+    ] {
+        assert!(handles(name), "{name} should be owned by Grid");
+        assert!(exports.contains(name), "{name} missing from {exports}");
+    }
+}
+
+#[test]
+fn grid_package_is_registered() {
+    assert!(handles("Grid"));
+    assert!(symbolic("with(Grid)").starts_with('['));
+}
