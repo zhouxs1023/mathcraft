@@ -10,6 +10,7 @@ pub const COMMANDS: &[&str] = &[
     "JobShop",
     "FlowShop",
     "Makespan",
+    "SchedulePlot",
 ];
 
 /// Conservative dispatcher: returns `None` so calls remain unevaluated.

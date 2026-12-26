@@ -41,3 +41,11 @@ fn scheduling_makespan_stays_unevaluated() {
     let out = symbolic("Scheduling[Makespan]()");
     assert!(out.starts_with("Scheduling(Makespan"), "unexpected: {out}");
 }
+
+#[test]
+fn scheduling_schedule_plot_stays_unevaluated() {
+    assert!(handles("SchedulePlot"));
+    assert!(symbolic("with(Scheduling)").contains("SchedulePlot"));
+    let out = symbolic("Scheduling[SchedulePlot]()");
+    assert!(out.starts_with("Scheduling(SchedulePlot"), "unexpected: {out}");
+}
