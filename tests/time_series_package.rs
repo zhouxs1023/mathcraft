@@ -17,3 +17,11 @@ fn time_series_time_series_stays_unevaluated() {
     let out = symbolic("TimeSeries[TimeSeries]()");
     assert!(out.starts_with("TimeSeries(TimeSeries"), "unexpected: {out}");
 }
+
+#[test]
+fn time_series_time_series_data_stays_unevaluated() {
+    assert!(handles("TimeSeriesData"));
+    assert!(symbolic("with(TimeSeries)").contains("TimeSeriesData"));
+    let out = symbolic("TimeSeries[TimeSeriesData]()");
+    assert!(out.starts_with("TimeSeries(TimeSeriesData"), "unexpected: {out}");
+}
