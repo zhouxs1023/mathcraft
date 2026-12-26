@@ -12,6 +12,7 @@ pub const COMMANDS: &[&str] = &[
     "SaveLibrary",
     "ReadLibrary",
     "Save",
+    "Read",
 ];
 
 /// Conservative dispatcher: returns `None` so calls remain unevaluated.

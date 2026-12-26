@@ -65,3 +65,11 @@ fn library_tools_save_stays_unevaluated() {
     let out = symbolic("LibraryTools:-Save(lib, [f])");
     assert!(out.starts_with("LibraryTools(Save"), "unexpected: {out}");
 }
+
+#[test]
+fn library_tools_read_stays_unevaluated() {
+    assert!(handles("Read"));
+    assert!(symbolic("with(LibraryTools)").contains("Read"));
+    let out = symbolic("LibraryTools:-Read(lib)");
+    assert!(out.starts_with("LibraryTools(Read"), "unexpected: {out}");
+}
