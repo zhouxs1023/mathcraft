@@ -33,3 +33,11 @@ fn time_series_lag_stays_unevaluated() {
     let out = symbolic("TimeSeries[Lag]()");
     assert!(out.starts_with("TimeSeries(Lag"), "unexpected: {out}");
 }
+
+#[test]
+fn time_series_autocorrelation_stays_unevaluated() {
+    assert!(handles("Autocorrelation"));
+    assert!(symbolic("with(TimeSeries)").contains("Autocorrelation"));
+    let out = symbolic("TimeSeries[Autocorrelation]()");
+    assert!(out.starts_with("TimeSeries(Autocorrelation"), "unexpected: {out}");
+}
