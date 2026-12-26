@@ -6,6 +6,7 @@
 //! maintaining their own duplicated command-name lists.
 
 pub mod algcurves;
+pub mod audio_tools;
 pub mod automatic_differentiation;
 pub mod chemistry;
 pub mod combinatorial;
@@ -754,6 +755,11 @@ pub(crate) const PACKAGES: &[Package] = &[
         name: "ImageTools",
         commands: image_tools::COMMANDS,
         eval: image_tools::command,
+    },
+    Package {
+        name: "AudioTools",
+        commands: audio_tools::COMMANDS,
+        eval: audio_tools::command,
     },
 ];
 
