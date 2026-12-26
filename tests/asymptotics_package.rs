@@ -33,3 +33,11 @@ fn asymptotics_series_asymptotic_stays_unevaluated() {
     let out = symbolic("Asymptotics[SeriesAsymptotic]()");
     assert!(out.starts_with("Asymptotics(SeriesAsymptotic"), "unexpected: {out}");
 }
+
+#[test]
+fn asymptotics_laplace_method_stays_unevaluated() {
+    assert!(handles("LaplaceMethod"));
+    assert!(symbolic("with(Asymptotics)").contains("LaplaceMethod"));
+    let out = symbolic("Asymptotics[LaplaceMethod]()");
+    assert!(out.starts_with("Asymptotics(LaplaceMethod"), "unexpected: {out}");
+}
