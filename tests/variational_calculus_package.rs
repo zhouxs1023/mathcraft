@@ -36,3 +36,11 @@ fn variational_calculus_first_integrals_stays_unevaluated() {
     let out = symbolic("VariationalCalculus[FirstIntegrals]()");
     assert!(out.starts_with("VariationalCalculus(FirstIntegrals"), "unexpected: {out}");
 }
+
+#[test]
+fn variational_calculus_jacobi_equation_stays_unevaluated() {
+    assert!(handles("JacobiEquation"));
+    assert!(symbolic("with(VariationalCalculus)").contains("JacobiEquation"));
+    let out = symbolic("VariationalCalculus[JacobiEquation]()");
+    assert!(out.starts_with("VariationalCalculus(JacobiEquation"), "unexpected: {out}");
+}
