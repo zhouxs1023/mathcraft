@@ -33,3 +33,11 @@ fn scheduling_flow_shop_stays_unevaluated() {
     let out = symbolic("Scheduling[FlowShop]()");
     assert!(out.starts_with("Scheduling(FlowShop"), "unexpected: {out}");
 }
+
+#[test]
+fn scheduling_makespan_stays_unevaluated() {
+    assert!(handles("Makespan"));
+    assert!(symbolic("with(Scheduling)").contains("Makespan"));
+    let out = symbolic("Scheduling[Makespan]()");
+    assert!(out.starts_with("Scheduling(Makespan"), "unexpected: {out}");
+}
