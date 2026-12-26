@@ -25,3 +25,11 @@ fn parallel_threads_stays_unevaluated() {
     let out = symbolic("Parallel[Threads]()");
     assert!(out.starts_with("Parallel(Threads"), "unexpected: {out}");
 }
+
+#[test]
+fn parallel_thread_map_stays_unevaluated() {
+    assert!(handles("ThreadMap"));
+    assert!(symbolic("with(Parallel)").contains("ThreadMap"));
+    let out = symbolic("Parallel[ThreadMap](f, [1,2,3])");
+    assert!(out.starts_with("Parallel(ThreadMap"), "unexpected: {out}");
+}
