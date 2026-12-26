@@ -20,6 +20,7 @@ pub const COMMANDS: &[&str] = &[
     "ResizeImage",
     "RotateImage",
     "Histogram",
+    "ThresholdImage",
 ];
 
 /// Conservative dispatcher: returns `None` so calls remain unevaluated.

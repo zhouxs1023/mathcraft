@@ -105,3 +105,40 @@ fn image_tools_histogram_stays_unevaluated() {
     let out = symbolic("ImageTools[Histogram](img)");
     assert!(out.starts_with("ImageTools(Histogram"), "unexpected: {out}");
 }
+
+#[test]
+fn image_tools_threshold_image_stays_unevaluated() {
+    assert!(handles("ThresholdImage"));
+    assert!(symbolic("with(ImageTools)").contains("ThresholdImage"));
+    let out = symbolic("ImageTools[ThresholdImage](img, 128)");
+    assert!(out.starts_with("ImageTools(ThresholdImage"), "unexpected: {out}");
+}
+
+#[test]
+fn image_tools_package_exports_all_requested_commands() {
+    let exports = symbolic("with(ImageTools)");
+    for name in [
+        "ImageTools",
+        "ReadImage",
+        "WriteImage",
+        "Image",
+        "ConvertImage",
+        "Grayscale",
+        "RGBToGray",
+        "Blur",
+        "EdgeDetect",
+        "ResizeImage",
+        "RotateImage",
+        "Histogram",
+        "ThresholdImage",
+    ] {
+        assert!(handles(name), "{name} should be owned by ImageTools");
+        assert!(exports.contains(name), "{name} missing from {exports}");
+    }
+}
+
+#[test]
+fn image_tools_package_is_registered() {
+    assert!(handles("ImageTools"));
+    assert!(symbolic("with(ImageTools)").starts_with('['));
+}
