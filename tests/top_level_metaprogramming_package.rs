@@ -164,3 +164,9 @@ fn top_level_trace_stays_unevaluated() {
     let out = symbolic("trace(x)");
     assert!(out.starts_with("trace("), "unexpected: {out}");
 }
+
+#[test]
+fn top_level_untrace_stays_unevaluated() {
+    let out = symbolic("untrace(x)");
+    assert!(out.starts_with("untrace("), "unexpected: {out}");
+}
