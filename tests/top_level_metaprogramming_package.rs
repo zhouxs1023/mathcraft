@@ -110,3 +110,9 @@ fn top_level_exports_all_requested_commands() {
         assert!(out.starts_with(&format!("{name}(")), "{name}: unexpected: {out}");
     }
 }
+
+#[test]
+fn top_level_proc_stays_unevaluated() {
+    let out = symbolic("proc(x)");
+    assert!(out.starts_with("proc("), "unexpected: {out}");
+}
