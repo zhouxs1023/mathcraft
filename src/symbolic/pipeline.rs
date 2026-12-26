@@ -577,6 +577,7 @@ pub fn collapse(term: &Term) -> Result<Option<Value>, String> {
                         | "global"
                         | "option"
                         | "return"
+                        | "error"
                 )
                 || packages::handles(name)
             {
