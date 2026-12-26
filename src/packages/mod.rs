@@ -28,6 +28,7 @@ pub mod global_optimization;
 pub mod graph_theory;
 pub mod grassmann;
 pub mod group_theory;
+pub mod hopf_algebras;
 pub mod image_tools;
 pub mod interval;
 pub mod integration_tools;
@@ -801,6 +802,11 @@ pub(crate) const PACKAGES: &[Package] = &[
         name: "BooleanNetworks",
         commands: boolean_networks::COMMANDS,
         eval: boolean_networks::command,
+    },
+    Package {
+        name: "HopfAlgebras",
+        commands: hopf_algebras::COMMANDS,
+        eval: hopf_algebras::command,
     },
 ];
 
