@@ -17,6 +17,7 @@ pub mod conformal;
 pub mod data_export;
 pub mod data_import;
 pub mod json_tools;
+pub mod knot_theory;
 pub mod data_sets;
 pub mod detools;
 pub mod dynamic_systems;
@@ -837,6 +838,11 @@ pub(crate) const PACKAGES: &[Package] = &[
         name: "IntegerRelations",
         commands: integer_relations::COMMANDS,
         eval: integer_relations::command,
+    },
+    Package {
+        name: "KnotTheory",
+        commands: knot_theory::COMMANDS,
+        eval: knot_theory::command,
     },
 ];
 
