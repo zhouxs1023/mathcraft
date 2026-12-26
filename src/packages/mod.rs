@@ -43,6 +43,7 @@ pub mod magma;
 pub mod numerical_analysis;
 pub mod number_theory;
 pub mod orthopoly;
+pub mod orthogonal_polynomials;
 pub mod parallel_tools;
 pub mod parametric_problems;
 pub mod pdetools;
@@ -825,6 +826,11 @@ pub(crate) const PACKAGES: &[Package] = &[
         name: "TDA",
         commands: tda::COMMANDS,
         eval: tda::command,
+    },
+    Package {
+        name: "OrthogonalPolynomials",
+        commands: orthogonal_polynomials::COMMANDS,
+        eval: orthogonal_polynomials::command,
     },
 ];
 
