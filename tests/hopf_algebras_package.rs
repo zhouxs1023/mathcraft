@@ -33,3 +33,11 @@ fn hopf_algebras_antipode_stays_unevaluated() {
     let out = symbolic("HopfAlgebras[Antipode]()");
     assert!(out.starts_with("HopfAlgebras(Antipode"), "unexpected: {out}");
 }
+
+#[test]
+fn hopf_algebras_product_stays_unevaluated() {
+    assert!(handles("Product"));
+    assert!(symbolic("with(HopfAlgebras)").contains("Product"));
+    let out = symbolic("HopfAlgebras[Product]()");
+    assert!(out.starts_with("HopfAlgebras(Product"), "unexpected: {out}");
+}

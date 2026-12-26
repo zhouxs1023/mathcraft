@@ -9,6 +9,7 @@ pub const COMMANDS: &[&str] = &[
     "HopfAlgebras",
     "Coproduct",
     "Antipode",
+    "Product",
 ];
 
 /// Conservative dispatcher: returns `None` so calls remain unevaluated.
