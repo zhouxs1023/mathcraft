@@ -33,6 +33,7 @@ pub mod hopf_algebras;
 pub mod image_tools;
 pub mod interval;
 pub mod integration_tools;
+pub mod integer_relations;
 pub mod inttrans;
 pub mod lie_algebras;
 pub mod library_tools;
@@ -831,6 +832,11 @@ pub(crate) const PACKAGES: &[Package] = &[
         name: "OrthogonalPolynomials",
         commands: orthogonal_polynomials::COMMANDS,
         eval: orthogonal_polynomials::command,
+    },
+    Package {
+        name: "IntegerRelations",
+        commands: integer_relations::COMMANDS,
+        eval: integer_relations::command,
     },
 ];
 
