@@ -51,6 +51,7 @@ pub mod scientific_constants;
 pub mod signal_processing;
 pub mod spatial_graphs;
 pub mod string_tools;
+pub mod time_series;
 pub mod test_suite;
 pub mod thermophysical_data;
 pub mod tolerances;
@@ -789,6 +790,11 @@ pub(crate) const PACKAGES: &[Package] = &[
         name: "Asymptotics",
         commands: asymptotics::COMMANDS,
         eval: asymptotics::command,
+    },
+    Package {
+        name: "TimeSeries",
+        commands: time_series::COMMANDS,
+        eval: time_series::command,
     },
 ];
 
