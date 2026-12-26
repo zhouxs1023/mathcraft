@@ -41,3 +41,11 @@ fn audio_tools_audio_stays_unevaluated() {
     let out = symbolic("AudioTools[Audio](data)");
     assert!(out.starts_with("AudioTools(Audio"), "unexpected: {out}");
 }
+
+#[test]
+fn audio_tools_sample_rate_stays_unevaluated() {
+    assert!(handles("SampleRate"));
+    assert!(symbolic("with(AudioTools)").contains("SampleRate"));
+    let out = symbolic("AudioTools[SampleRate](a)");
+    assert!(out.starts_with("AudioTools(SampleRate"), "unexpected: {out}");
+}
