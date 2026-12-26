@@ -33,3 +33,11 @@ fn audio_tools_write_audio_stays_unevaluated() {
     let out = symbolic("AudioTools[WriteAudio](a, f)");
     assert!(out.starts_with("AudioTools(WriteAudio"), "unexpected: {out}");
 }
+
+#[test]
+fn audio_tools_audio_stays_unevaluated() {
+    assert!(handles("Audio"));
+    assert!(symbolic("with(AudioTools)").contains("Audio"));
+    let out = symbolic("AudioTools[Audio](data)");
+    assert!(out.starts_with("AudioTools(Audio"), "unexpected: {out}");
+}

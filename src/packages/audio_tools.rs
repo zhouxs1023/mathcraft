@@ -11,6 +11,7 @@ pub const COMMANDS: &[&str] = &[
     "AudioTools",
     "ReadAudio",
     "WriteAudio",
+    "Audio",
 ];
 
 /// Conservative dispatcher: returns `None` so calls remain unevaluated.
