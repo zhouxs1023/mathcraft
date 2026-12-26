@@ -9,6 +9,7 @@ use crate::symbolic::pipeline::Term;
 /// Commands exposed by the `VariationalCalculus` package.
 pub const COMMANDS: &[&str] = &[
     "VariationalCalculus",
+    "EulerLagrangeEquation",
 ];
 
 /// Conservative dispatcher: returns `None` so calls remain unevaluated.

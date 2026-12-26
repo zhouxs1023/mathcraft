@@ -20,3 +20,11 @@ fn variational_calculus_variational_calculus_stays_unevaluated() {
         "unexpected: {out}"
     );
 }
+
+#[test]
+fn variational_calculus_euler_lagrange_equation_stays_unevaluated() {
+    assert!(handles("EulerLagrangeEquation"));
+    assert!(symbolic("with(VariationalCalculus)").contains("EulerLagrangeEquation"));
+    let out = symbolic("VariationalCalculus[EulerLagrangeEquation]()");
+    assert!(out.starts_with("VariationalCalculus(EulerLagrangeEquation"), "unexpected: {out}");
+}
