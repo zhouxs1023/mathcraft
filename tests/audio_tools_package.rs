@@ -49,3 +49,11 @@ fn audio_tools_sample_rate_stays_unevaluated() {
     let out = symbolic("AudioTools[SampleRate](a)");
     assert!(out.starts_with("AudioTools(SampleRate"), "unexpected: {out}");
 }
+
+#[test]
+fn audio_tools_mono_to_stereo_stays_unevaluated() {
+    assert!(handles("MonoToStereo"));
+    assert!(symbolic("with(AudioTools)").contains("MonoToStereo"));
+    let out = symbolic("AudioTools[MonoToStereo](a)");
+    assert!(out.starts_with("AudioTools(MonoToStereo"), "unexpected: {out}");
+}
