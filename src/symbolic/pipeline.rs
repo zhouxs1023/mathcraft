@@ -582,6 +582,7 @@ pub fn collapse(term: &Term) -> Result<Option<Value>, String> {
                         | "catch"
                         | "trace"
                         | "untrace"
+                        | "memo"
                 )
                 || packages::handles(name)
             {

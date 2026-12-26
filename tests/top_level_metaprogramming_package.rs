@@ -170,3 +170,9 @@ fn top_level_untrace_stays_unevaluated() {
     let out = symbolic("untrace(x)");
     assert!(out.starts_with("untrace("), "unexpected: {out}");
 }
+
+#[test]
+fn top_level_memo_stays_unevaluated() {
+    let out = symbolic("memo(x)");
+    assert!(out.starts_with("memo("), "unexpected: {out}");
+}
