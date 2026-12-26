@@ -50,6 +50,7 @@ pub mod powseries;
 pub mod rational_normal_forms;
 pub mod robust_control;
 pub mod scientific_constants;
+pub mod scheduling;
 pub mod signal_processing;
 pub mod spatial_graphs;
 pub mod string_tools;
@@ -807,6 +808,11 @@ pub(crate) const PACKAGES: &[Package] = &[
         name: "HopfAlgebras",
         commands: hopf_algebras::COMMANDS,
         eval: hopf_algebras::command,
+    },
+    Package {
+        name: "Scheduling",
+        commands: scheduling::COMMANDS,
+        eval: scheduling::command,
     },
 ];
 
