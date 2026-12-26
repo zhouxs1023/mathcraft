@@ -55,6 +55,7 @@ pub mod scheduling;
 pub mod signal_processing;
 pub mod spatial_graphs;
 pub mod string_tools;
+pub mod tda;
 pub mod time_series;
 pub mod test_suite;
 pub mod thermophysical_data;
@@ -819,6 +820,11 @@ pub(crate) const PACKAGES: &[Package] = &[
         name: "BEM",
         commands: bem::COMMANDS,
         eval: bem::command,
+    },
+    Package {
+        name: "TDA",
+        commands: tda::COMMANDS,
+        eval: tda::command,
     },
 ];
 

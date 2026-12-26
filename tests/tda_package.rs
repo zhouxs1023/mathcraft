@@ -1,0 +1,19 @@
+//! Verifies the conservative `TDA` package surface.
+
+use mathcraft::packages::handles;
+use mathcraft::symbolic::pipeline::{evaluate, Term};
+use mathcraft::symbolic::render::render;
+
+fn symbolic(expr: &str) -> String {
+    let resolve = |name: &str| Term::Var(name.to_owned());
+    let term = evaluate(expr, resolve).expect("parses: {expr}");
+    render(&term, 10)
+}
+
+#[test]
+fn tda_tda_stays_unevaluated() {
+    assert!(handles("TDA"));
+    assert!(symbolic("with(TDA)").contains("TDA"));
+    let out = symbolic("TDA[TDA]()");
+    assert!(out.starts_with("TDA(TDA"), "unexpected: {out}");
+}
