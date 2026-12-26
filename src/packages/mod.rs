@@ -39,6 +39,7 @@ pub mod magma;
 pub mod numerical_analysis;
 pub mod number_theory;
 pub mod orthopoly;
+pub mod parallel_tools;
 pub mod parametric_problems;
 pub mod pdetools;
 pub mod polyhedral_sets;
@@ -760,6 +761,11 @@ pub(crate) const PACKAGES: &[Package] = &[
         name: "AudioTools",
         commands: audio_tools::COMMANDS,
         eval: audio_tools::command,
+    },
+    Package {
+        name: "Parallel",
+        commands: parallel_tools::PARALLEL_COMMANDS,
+        eval: parallel_tools::command,
     },
 ];
 
