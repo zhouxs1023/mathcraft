@@ -25,3 +25,11 @@ fn asymptotics_asymptotic_stays_unevaluated() {
     let out = symbolic("Asymptotics[Asymptotic]()");
     assert!(out.starts_with("Asymptotics(Asymptotic"), "unexpected: {out}");
 }
+
+#[test]
+fn asymptotics_series_asymptotic_stays_unevaluated() {
+    assert!(handles("SeriesAsymptotic"));
+    assert!(symbolic("with(Asymptotics)").contains("SeriesAsymptotic"));
+    let out = symbolic("Asymptotics[SeriesAsymptotic]()");
+    assert!(out.starts_with("Asymptotics(SeriesAsymptotic"), "unexpected: {out}");
+}
