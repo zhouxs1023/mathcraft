@@ -57,3 +57,11 @@ fn image_tools_grayscale_stays_unevaluated() {
     let out = symbolic("ImageTools[Grayscale](img)");
     assert!(out.starts_with("ImageTools(Grayscale"), "unexpected: {out}");
 }
+
+#[test]
+fn image_tools_rgb_to_gray_stays_unevaluated() {
+    assert!(handles("RGBToGray"));
+    assert!(symbolic("with(ImageTools)").contains("RGBToGray"));
+    let out = symbolic("ImageTools[RGBToGray](img)");
+    assert!(out.starts_with("ImageTools(RGBToGray"), "unexpected: {out}");
+}
