@@ -50,6 +50,7 @@ pub mod scientific_constants;
 pub mod signal_processing;
 pub mod spatial_graphs;
 pub mod string_tools;
+pub mod test_suite;
 pub mod thermophysical_data;
 pub mod tolerances;
 pub mod units;
@@ -771,6 +772,11 @@ pub(crate) const PACKAGES: &[Package] = &[
         name: "Grid",
         commands: parallel_tools::GRID_COMMANDS,
         eval: parallel_tools::command,
+    },
+    Package {
+        name: "TestSuite",
+        commands: test_suite::COMMANDS,
+        eval: test_suite::command,
     },
 ];
 
