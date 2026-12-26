@@ -9,6 +9,7 @@ pub mod algcurves;
 pub mod asymptotics;
 pub mod audio_tools;
 pub mod automatic_differentiation;
+pub mod boolean_networks;
 pub mod chemistry;
 pub mod combinatorial;
 pub mod conformal;
@@ -795,6 +796,11 @@ pub(crate) const PACKAGES: &[Package] = &[
         name: "TimeSeries",
         commands: time_series::COMMANDS,
         eval: time_series::command,
+    },
+    Package {
+        name: "BooleanNetworks",
+        commands: boolean_networks::COMMANDS,
+        eval: boolean_networks::command,
     },
 ];
 

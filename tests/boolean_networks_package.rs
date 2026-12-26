@@ -1,0 +1,19 @@
+//! Verifies the conservative `BooleanNetworks` package surface.
+
+use mathcraft::packages::handles;
+use mathcraft::symbolic::pipeline::{evaluate, Term};
+use mathcraft::symbolic::render::render;
+
+fn symbolic(expr: &str) -> String {
+    let resolve = |name: &str| Term::Var(name.to_owned());
+    let term = evaluate(expr, resolve).expect("parses: {expr}");
+    render(&term, 10)
+}
+
+#[test]
+fn boolean_networks_boolean_networks_stays_unevaluated() {
+    assert!(handles("BooleanNetworks"));
+    assert!(symbolic("with(BooleanNetworks)").contains("BooleanNetworks"));
+    let out = symbolic("BooleanNetworks[BooleanNetworks]()");
+    assert!(out.starts_with("BooleanNetworks(BooleanNetworks"), "unexpected: {out}");
+}
