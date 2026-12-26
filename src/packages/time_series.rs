@@ -10,6 +10,7 @@ pub const COMMANDS: &[&str] = &[
     "TimeSeriesData",
     "Lag",
     "Autocorrelation",
+    "PartialAutocorrelation",
 ];
 
 /// Conservative dispatcher: returns `None` so calls remain unevaluated.
