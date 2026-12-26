@@ -152,3 +152,9 @@ fn top_level_try_stays_unevaluated() {
     let out = symbolic("try(x)");
     assert!(out.starts_with("try("), "unexpected: {out}");
 }
+
+#[test]
+fn top_level_catch_stays_unevaluated() {
+    let out = symbolic("catch(x)");
+    assert!(out.starts_with("catch("), "unexpected: {out}");
+}
