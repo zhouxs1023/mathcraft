@@ -25,3 +25,11 @@ fn tda_vietoris_rips_complex_stays_unevaluated() {
     let out = symbolic("TDA[VietorisRipsComplex]()");
     assert!(out.starts_with("TDA(VietorisRipsComplex"), "unexpected: {out}");
 }
+
+#[test]
+fn tda_persistent_homology_stays_unevaluated() {
+    assert!(handles("PersistentHomology"));
+    assert!(symbolic("with(TDA)").contains("PersistentHomology"));
+    let out = symbolic("TDA[PersistentHomology]()");
+    assert!(out.starts_with("TDA(PersistentHomology"), "unexpected: {out}");
+}
