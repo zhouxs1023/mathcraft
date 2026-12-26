@@ -97,3 +97,11 @@ fn image_tools_rotate_image_stays_unevaluated() {
     let out = symbolic("ImageTools[RotateImage](img, 90)");
     assert!(out.starts_with("ImageTools(RotateImage"), "unexpected: {out}");
 }
+
+#[test]
+fn image_tools_histogram_stays_unevaluated() {
+    assert!(handles("Histogram"));
+    assert!(symbolic("with(ImageTools)").contains("Histogram"));
+    let out = symbolic("ImageTools[Histogram](img)");
+    assert!(out.starts_with("ImageTools(Histogram"), "unexpected: {out}");
+}

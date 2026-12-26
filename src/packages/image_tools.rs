@@ -19,6 +19,7 @@ pub const COMMANDS: &[&str] = &[
     "EdgeDetect",
     "ResizeImage",
     "RotateImage",
+    "Histogram",
 ];
 
 /// Conservative dispatcher: returns `None` so calls remain unevaluated.
