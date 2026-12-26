@@ -9,6 +9,7 @@ pub mod algcurves;
 pub mod asymptotics;
 pub mod audio_tools;
 pub mod automatic_differentiation;
+pub mod bem;
 pub mod boolean_networks;
 pub mod chemistry;
 pub mod combinatorial;
@@ -813,6 +814,11 @@ pub(crate) const PACKAGES: &[Package] = &[
         name: "Scheduling",
         commands: scheduling::COMMANDS,
         eval: scheduling::command,
+    },
+    Package {
+        name: "BEM",
+        commands: bem::COMMANDS,
+        eval: bem::command,
     },
 ];
 
