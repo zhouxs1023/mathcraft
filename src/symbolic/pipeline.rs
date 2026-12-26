@@ -584,6 +584,7 @@ pub fn collapse(term: &Term) -> Result<Option<Value>, String> {
                         | "untrace"
                         | "memo"
                         | "evalproc"
+                        | "subsbody"
                 )
                 || packages::handles(name)
             {

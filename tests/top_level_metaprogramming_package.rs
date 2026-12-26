@@ -182,3 +182,9 @@ fn top_level_evalproc_stays_unevaluated() {
     let out = symbolic("evalproc(x)");
     assert!(out.starts_with("evalproc("), "unexpected: {out}");
 }
+
+#[test]
+fn top_level_subsbody_stays_unevaluated() {
+    let out = symbolic("subsbody(x)");
+    assert!(out.starts_with("subsbody("), "unexpected: {out}");
+}
