@@ -11,6 +11,7 @@ pub const COMMANDS: &[&str] = &[
     "FlowShop",
     "Makespan",
     "SchedulePlot",
+    "ResourceConstraint",
 ];
 
 /// Conservative dispatcher: returns `None` so calls remain unevaluated.

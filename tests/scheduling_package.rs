@@ -49,3 +49,11 @@ fn scheduling_schedule_plot_stays_unevaluated() {
     let out = symbolic("Scheduling[SchedulePlot]()");
     assert!(out.starts_with("Scheduling(SchedulePlot"), "unexpected: {out}");
 }
+
+#[test]
+fn scheduling_resource_constraint_stays_unevaluated() {
+    assert!(handles("ResourceConstraint"));
+    assert!(symbolic("with(Scheduling)").contains("ResourceConstraint"));
+    let out = symbolic("Scheduling[ResourceConstraint]()");
+    assert!(out.starts_with("Scheduling(ResourceConstraint"), "unexpected: {out}");
+}
