@@ -13,6 +13,7 @@ pub const COMMANDS: &[&str] = &[
     "WriteImage",
     "Image",
     "ConvertImage",
+    "Grayscale",
 ];
 
 /// Conservative dispatcher: returns `None` so calls remain unevaluated.
