@@ -176,3 +176,9 @@ fn top_level_memo_stays_unevaluated() {
     let out = symbolic("memo(x)");
     assert!(out.starts_with("memo("), "unexpected: {out}");
 }
+
+#[test]
+fn top_level_evalproc_stays_unevaluated() {
+    let out = symbolic("evalproc(x)");
+    assert!(out.starts_with("evalproc("), "unexpected: {out}");
+}
