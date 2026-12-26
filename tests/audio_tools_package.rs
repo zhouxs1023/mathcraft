@@ -57,3 +57,11 @@ fn audio_tools_mono_to_stereo_stays_unevaluated() {
     let out = symbolic("AudioTools[MonoToStereo](a)");
     assert!(out.starts_with("AudioTools(MonoToStereo"), "unexpected: {out}");
 }
+
+#[test]
+fn audio_tools_stereo_to_mono_stays_unevaluated() {
+    assert!(handles("StereoToMono"));
+    assert!(symbolic("with(AudioTools)").contains("StereoToMono"));
+    let out = symbolic("AudioTools[StereoToMono](a)");
+    assert!(out.starts_with("AudioTools(StereoToMono"), "unexpected: {out}");
+}
