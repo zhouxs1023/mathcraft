@@ -11,6 +11,7 @@ pub const COMMANDS: &[&str] = &[
     "ImageTools",
     "ReadImage",
     "WriteImage",
+    "Image",
 ];
 
 /// Conservative dispatcher: returns `None` so calls remain unevaluated.
