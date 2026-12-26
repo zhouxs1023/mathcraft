@@ -25,3 +25,11 @@ fn time_series_time_series_data_stays_unevaluated() {
     let out = symbolic("TimeSeries[TimeSeriesData]()");
     assert!(out.starts_with("TimeSeries(TimeSeriesData"), "unexpected: {out}");
 }
+
+#[test]
+fn time_series_lag_stays_unevaluated() {
+    assert!(handles("Lag"));
+    assert!(symbolic("with(TimeSeries)").contains("Lag"));
+    let out = symbolic("TimeSeries[Lag]()");
+    assert!(out.starts_with("TimeSeries(Lag"), "unexpected: {out}");
+}
