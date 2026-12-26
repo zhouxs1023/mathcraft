@@ -49,3 +49,11 @@ fn time_series_partial_autocorrelation_stays_unevaluated() {
     let out = symbolic("TimeSeries[PartialAutocorrelation]()");
     assert!(out.starts_with("TimeSeries(PartialAutocorrelation"), "unexpected: {out}");
 }
+
+#[test]
+fn time_series_ar_stays_unevaluated() {
+    assert!(handles("AR"));
+    assert!(symbolic("with(TimeSeries)").contains("AR"));
+    let out = symbolic("TimeSeries[AR]()");
+    assert!(out.starts_with("TimeSeries(AR"), "unexpected: {out}");
+}

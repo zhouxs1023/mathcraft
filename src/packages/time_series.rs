@@ -11,6 +11,7 @@ pub const COMMANDS: &[&str] = &[
     "Lag",
     "Autocorrelation",
     "PartialAutocorrelation",
+    "AR",
 ];
 
 /// Conservative dispatcher: returns `None` so calls remain unevaluated.
