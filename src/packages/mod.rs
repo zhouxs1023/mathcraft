@@ -47,6 +47,7 @@ pub mod number_theory;
 pub mod orthopoly;
 pub mod orthogonal_polynomials;
 pub mod parallel_tools;
+pub mod padic;
 pub mod parametric_problems;
 pub mod pdetools;
 pub mod polyhedral_sets;
@@ -844,6 +845,16 @@ pub(crate) const PACKAGES: &[Package] = &[
         name: "KnotTheory",
         commands: knot_theory::COMMANDS,
         eval: knot_theory::command,
+    },
+    Package {
+        name: "p-adic",
+        commands: padic::COMMANDS,
+        eval: padic::command,
+    },
+    Package {
+        name: "padic",
+        commands: padic::COMMANDS,
+        eval: padic::command,
     },
 ];
 
