@@ -17,6 +17,7 @@ pub const COMMANDS: &[&str] = &[
     "HasseDiagram",
     "MobiusFunction",
     "OrderIdeals",
+    "RamseyNumber",
 ];
 
 /// Conservative dispatcher: returns `None` so calls remain unevaluated.

@@ -109,3 +109,11 @@ fn combinatorial_package_is_registered() {
     assert!(handles("Combinatorial"));
     assert!(symbolic("with(Combinatorial)").starts_with('['));
 }
+
+#[test]
+fn combinatorial_ramsey_number_stays_unevaluated() {
+    assert!(handles("RamseyNumber"));
+    assert!(symbolic("with(Combinatorial)").contains("RamseyNumber"));
+    let out = symbolic("Combinatorial[RamseyNumber]()");
+    assert!(out.starts_with("Combinatorial(RamseyNumber"), "unexpected: {out}");
+}
