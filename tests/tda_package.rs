@@ -17,3 +17,11 @@ fn tda_tda_stays_unevaluated() {
     let out = symbolic("TDA[TDA]()");
     assert!(out.starts_with("TDA(TDA"), "unexpected: {out}");
 }
+
+#[test]
+fn tda_vietoris_rips_complex_stays_unevaluated() {
+    assert!(handles("VietorisRipsComplex"));
+    assert!(symbolic("with(TDA)").contains("VietorisRipsComplex"));
+    let out = symbolic("TDA[VietorisRipsComplex]()");
+    assert!(out.starts_with("TDA(VietorisRipsComplex"), "unexpected: {out}");
+}

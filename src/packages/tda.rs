@@ -7,6 +7,7 @@ use crate::symbolic::pipeline::Term;
 /// Commands exposed by the `TDA` package.
 pub const COMMANDS: &[&str] = &[
     "TDA",
+    "VietorisRipsComplex",
 ];
 
 /// Conservative dispatcher: returns `None` so calls remain unevaluated.
