@@ -10,7 +10,9 @@ use crate::symbolic::pipeline::Term;
 pub const PARALLEL_COMMANDS: &[&str] = &["Parallel", "Threads", "ThreadMap", "ThreadSeq"];
 
 /// Commands exposed by the `Grid` package.
-pub const GRID_COMMANDS: &[&str] = &[];
+pub const GRID_COMMANDS: &[&str] = &[
+    "Grid",
+];
 
 /// Conservative dispatcher: returns `None` so calls remain unevaluated.
 #[must_use]

@@ -767,6 +767,11 @@ pub(crate) const PACKAGES: &[Package] = &[
         commands: parallel_tools::PARALLEL_COMMANDS,
         eval: parallel_tools::command,
     },
+    Package {
+        name: "Grid",
+        commands: parallel_tools::GRID_COMMANDS,
+        eval: parallel_tools::command,
+    },
 ];
 
 /// True when `name` is a package name or one of its commands.
