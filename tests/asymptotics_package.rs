@@ -49,3 +49,11 @@ fn asymptotics_method_of_steepest_descent_stays_unevaluated() {
     let out = symbolic("Asymptotics[MethodOfSteepestDescent]()");
     assert!(out.starts_with("Asymptotics(MethodOfSteepestDescent"), "unexpected: {out}");
 }
+
+#[test]
+fn asymptotics_dominant_term_stays_unevaluated() {
+    assert!(handles("DominantTerm"));
+    assert!(symbolic("with(Asymptotics)").contains("DominantTerm"));
+    let out = symbolic("Asymptotics[DominantTerm]()");
+    assert!(out.starts_with("Asymptotics(DominantTerm"), "unexpected: {out}");
+}

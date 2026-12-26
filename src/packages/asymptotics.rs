@@ -11,6 +11,7 @@ pub const COMMANDS: &[&str] = &[
     "SeriesAsymptotic",
     "LaplaceMethod",
     "MethodOfSteepestDescent",
+    "DominantTerm",
 ];
 
 /// Conservative dispatcher: returns `None` so calls remain unevaluated.
