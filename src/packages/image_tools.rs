@@ -15,6 +15,7 @@ pub const COMMANDS: &[&str] = &[
     "ConvertImage",
     "Grayscale",
     "RGBToGray",
+    "Blur",
 ];
 
 /// Conservative dispatcher: returns `None` so calls remain unevaluated.

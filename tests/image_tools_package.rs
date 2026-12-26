@@ -65,3 +65,11 @@ fn image_tools_rgb_to_gray_stays_unevaluated() {
     let out = symbolic("ImageTools[RGBToGray](img)");
     assert!(out.starts_with("ImageTools(RGBToGray"), "unexpected: {out}");
 }
+
+#[test]
+fn image_tools_blur_stays_unevaluated() {
+    assert!(handles("Blur"));
+    assert!(symbolic("with(ImageTools)").contains("Blur"));
+    let out = symbolic("ImageTools[Blur](img, 2)");
+    assert!(out.starts_with("ImageTools(Blur"), "unexpected: {out}");
+}
