@@ -11,6 +11,7 @@ pub const COMMANDS: &[&str] = &[
     "TestSuite",
     "Test",
     "RunTests",
+    "AssertEqual",
 ];
 
 /// Conservative dispatcher: returns `None` so calls remain unevaluated.

@@ -33,3 +33,11 @@ fn test_suite_run_tests_stays_unevaluated() {
     let out = symbolic("TestSuite[RunTests](suite)");
     assert!(out.starts_with("TestSuite(RunTests"), "unexpected: {out}");
 }
+
+#[test]
+fn test_suite_assert_equal_stays_unevaluated() {
+    assert!(handles("AssertEqual"));
+    assert!(symbolic("with(TestSuite)").contains("AssertEqual"));
+    let out = symbolic("TestSuite[AssertEqual](1, 1)");
+    assert!(out.starts_with("TestSuite(AssertEqual"), "unexpected: {out}");
+}
