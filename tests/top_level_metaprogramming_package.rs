@@ -128,3 +128,9 @@ fn top_level_global_stays_unevaluated() {
     let out = symbolic("global(x)");
     assert!(out.starts_with("global("), "unexpected: {out}");
 }
+
+#[test]
+fn top_level_option_stays_unevaluated() {
+    let out = symbolic("option(x)");
+    assert!(out.starts_with("option("), "unexpected: {out}");
+}
