@@ -10,6 +10,7 @@ pub const COMMANDS: &[&str] = &[
     "VietorisRipsComplex",
     "PersistentHomology",
     "PersistenceDiagram",
+    "BottleneckDistance",
 ];
 
 /// Conservative dispatcher: returns `None` so calls remain unevaluated.

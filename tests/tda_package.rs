@@ -41,3 +41,11 @@ fn tda_persistence_diagram_stays_unevaluated() {
     let out = symbolic("TDA[PersistenceDiagram]()");
     assert!(out.starts_with("TDA(PersistenceDiagram"), "unexpected: {out}");
 }
+
+#[test]
+fn tda_bottleneck_distance_stays_unevaluated() {
+    assert!(handles("BottleneckDistance"));
+    assert!(symbolic("with(TDA)").contains("BottleneckDistance"));
+    let out = symbolic("TDA[BottleneckDistance]()");
+    assert!(out.starts_with("TDA(BottleneckDistance"), "unexpected: {out}");
+}
