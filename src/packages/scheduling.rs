@@ -7,6 +7,7 @@ use crate::symbolic::pipeline::Term;
 /// Commands exposed by the `Scheduling` package.
 pub const COMMANDS: &[&str] = &[
     "Scheduling",
+    "JobShop",
 ];
 
 /// Conservative dispatcher: returns `None` so calls remain unevaluated.
