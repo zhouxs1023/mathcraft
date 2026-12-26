@@ -17,3 +17,11 @@ fn grid_grid_stays_unevaluated() {
     let out = symbolic("Grid[Grid]()");
     assert!(out.starts_with("Grid(Grid"), "unexpected: {out}");
 }
+
+#[test]
+fn grid_grid_launch_stays_unevaluated() {
+    assert!(handles("GridLaunch"));
+    assert!(symbolic("with(Grid)").contains("GridLaunch"));
+    let out = symbolic("Grid[GridLaunch](f, 1)");
+    assert!(out.starts_with("Grid(GridLaunch"), "unexpected: {out}");
+}
