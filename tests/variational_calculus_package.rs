@@ -28,3 +28,11 @@ fn variational_calculus_euler_lagrange_equation_stays_unevaluated() {
     let out = symbolic("VariationalCalculus[EulerLagrangeEquation]()");
     assert!(out.starts_with("VariationalCalculus(EulerLagrangeEquation"), "unexpected: {out}");
 }
+
+#[test]
+fn variational_calculus_first_integrals_stays_unevaluated() {
+    assert!(handles("FirstIntegrals"));
+    assert!(symbolic("with(VariationalCalculus)").contains("FirstIntegrals"));
+    let out = symbolic("VariationalCalculus[FirstIntegrals]()");
+    assert!(out.starts_with("VariationalCalculus(FirstIntegrals"), "unexpected: {out}");
+}
