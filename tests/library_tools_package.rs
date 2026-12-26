@@ -57,3 +57,11 @@ fn library_tools_package_is_registered() {
     assert!(handles("LibraryTools"));
     assert!(symbolic("with(LibraryTools)").starts_with('['));
 }
+
+#[test]
+fn library_tools_save_stays_unevaluated() {
+    assert!(handles("Save"));
+    assert!(symbolic("with(LibraryTools)").contains("Save"));
+    let out = symbolic("LibraryTools:-Save(lib, [f])");
+    assert!(out.starts_with("LibraryTools(Save"), "unexpected: {out}");
+}
