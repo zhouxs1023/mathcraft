@@ -25,3 +25,11 @@ fn integer_relations_lattice_reduce_stays_unevaluated() {
     let out = symbolic("IntegerRelations[LatticeReduce]()");
     assert!(out.starts_with("IntegerRelations(LatticeReduce"), "unexpected: {out}");
 }
+
+#[test]
+fn integer_relations_pslq_stays_unevaluated() {
+    assert!(handles("PSLQ"));
+    assert!(symbolic("with(IntegerRelations)").contains("PSLQ"));
+    let out = symbolic("IntegerRelations[PSLQ]()");
+    assert!(out.starts_with("IntegerRelations(PSLQ"), "unexpected: {out}");
+}

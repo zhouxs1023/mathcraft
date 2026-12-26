@@ -8,6 +8,7 @@ use crate::symbolic::pipeline::Term;
 pub const COMMANDS: &[&str] = &[
     "IntegerRelations",
     "LatticeReduce",
+    "PSLQ",
 ];
 
 /// Conservative dispatcher: returns `None` so calls remain unevaluated.
