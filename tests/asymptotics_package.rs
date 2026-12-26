@@ -41,3 +41,11 @@ fn asymptotics_laplace_method_stays_unevaluated() {
     let out = symbolic("Asymptotics[LaplaceMethod]()");
     assert!(out.starts_with("Asymptotics(LaplaceMethod"), "unexpected: {out}");
 }
+
+#[test]
+fn asymptotics_method_of_steepest_descent_stays_unevaluated() {
+    assert!(handles("MethodOfSteepestDescent"));
+    assert!(symbolic("with(Asymptotics)").contains("MethodOfSteepestDescent"));
+    let out = symbolic("Asymptotics[MethodOfSteepestDescent]()");
+    assert!(out.starts_with("Asymptotics(MethodOfSteepestDescent"), "unexpected: {out}");
+}
