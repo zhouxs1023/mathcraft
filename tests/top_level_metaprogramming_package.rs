@@ -122,3 +122,9 @@ fn top_level_local_stays_unevaluated() {
     let out = symbolic("local(x)");
     assert!(out.starts_with("local("), "unexpected: {out}");
 }
+
+#[test]
+fn top_level_global_stays_unevaluated() {
+    let out = symbolic("global(x)");
+    assert!(out.starts_with("global("), "unexpected: {out}");
+}

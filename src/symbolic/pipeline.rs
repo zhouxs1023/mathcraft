@@ -574,6 +574,7 @@ pub fn collapse(term: &Term) -> Result<Option<Value>, String> {
                         | "sprintf"
                         | "proc"
                         | "local"
+                        | "global"
                 )
                 || packages::handles(name)
             {
