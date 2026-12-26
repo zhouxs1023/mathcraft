@@ -7,6 +7,7 @@ use crate::symbolic::pipeline::Term;
 /// Commands exposed by the `IntegerRelations` package.
 pub const COMMANDS: &[&str] = &[
     "IntegerRelations",
+    "LatticeReduce",
 ];
 
 /// Conservative dispatcher: returns `None` so calls remain unevaluated.

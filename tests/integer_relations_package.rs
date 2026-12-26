@@ -17,3 +17,11 @@ fn integer_relations_integer_relations_stays_unevaluated() {
     let out = symbolic("IntegerRelations[IntegerRelations]()");
     assert!(out.starts_with("IntegerRelations(IntegerRelations"), "unexpected: {out}");
 }
+
+#[test]
+fn integer_relations_lattice_reduce_stays_unevaluated() {
+    assert!(handles("LatticeReduce"));
+    assert!(symbolic("with(IntegerRelations)").contains("LatticeReduce"));
+    let out = symbolic("IntegerRelations[LatticeReduce]()");
+    assert!(out.starts_with("IntegerRelations(LatticeReduce"), "unexpected: {out}");
+}
