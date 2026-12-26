@@ -12,6 +12,7 @@ pub const COMMANDS: &[&str] = &[
     "EulerLagrangeEquation",
     "FirstIntegrals",
     "JacobiEquation",
+    "VariationalDerivative",
 ];
 
 /// Conservative dispatcher: returns `None` so calls remain unevaluated.

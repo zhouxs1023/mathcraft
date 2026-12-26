@@ -44,3 +44,11 @@ fn variational_calculus_jacobi_equation_stays_unevaluated() {
     let out = symbolic("VariationalCalculus[JacobiEquation]()");
     assert!(out.starts_with("VariationalCalculus(JacobiEquation"), "unexpected: {out}");
 }
+
+#[test]
+fn variational_calculus_variational_derivative_stays_unevaluated() {
+    assert!(handles("VariationalDerivative"));
+    assert!(symbolic("with(VariationalCalculus)").contains("VariationalDerivative"));
+    let out = symbolic("VariationalCalculus[VariationalDerivative]()");
+    assert!(out.starts_with("VariationalCalculus(VariationalDerivative"), "unexpected: {out}");
+}
