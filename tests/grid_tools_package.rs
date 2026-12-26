@@ -41,3 +41,11 @@ fn grid_grid_reduce_stays_unevaluated() {
     let out = symbolic("Grid[GridReduce](f, [1,2,3])");
     assert!(out.starts_with("Grid(GridReduce"), "unexpected: {out}");
 }
+
+#[test]
+fn grid_grid_wait_stays_unevaluated() {
+    assert!(handles("GridWait"));
+    assert!(symbolic("with(Grid)").contains("GridWait"));
+    let out = symbolic("Grid[GridWait](job)");
+    assert!(out.starts_with("Grid(GridWait"), "unexpected: {out}");
+}
