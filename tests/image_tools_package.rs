@@ -81,3 +81,11 @@ fn image_tools_edge_detect_stays_unevaluated() {
     let out = symbolic("ImageTools[EdgeDetect](img)");
     assert!(out.starts_with("ImageTools(EdgeDetect"), "unexpected: {out}");
 }
+
+#[test]
+fn image_tools_resize_image_stays_unevaluated() {
+    assert!(handles("ResizeImage"));
+    assert!(symbolic("with(ImageTools)").contains("ResizeImage"));
+    let out = symbolic("ImageTools[ResizeImage](img, 100, 100)");
+    assert!(out.starts_with("ImageTools(ResizeImage"), "unexpected: {out}");
+}

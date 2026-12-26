@@ -17,6 +17,7 @@ pub const COMMANDS: &[&str] = &[
     "RGBToGray",
     "Blur",
     "EdgeDetect",
+    "ResizeImage",
 ];
 
 /// Conservative dispatcher: returns `None` so calls remain unevaluated.
