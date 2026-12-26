@@ -33,3 +33,11 @@ fn tda_persistent_homology_stays_unevaluated() {
     let out = symbolic("TDA[PersistentHomology]()");
     assert!(out.starts_with("TDA(PersistentHomology"), "unexpected: {out}");
 }
+
+#[test]
+fn tda_persistence_diagram_stays_unevaluated() {
+    assert!(handles("PersistenceDiagram"));
+    assert!(symbolic("with(TDA)").contains("PersistenceDiagram"));
+    let out = symbolic("TDA[PersistenceDiagram]()");
+    assert!(out.starts_with("TDA(PersistenceDiagram"), "unexpected: {out}");
+}
