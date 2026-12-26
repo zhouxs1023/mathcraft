@@ -7,6 +7,7 @@ use crate::symbolic::pipeline::Term;
 /// Commands exposed by the `HopfAlgebras` package.
 pub const COMMANDS: &[&str] = &[
     "HopfAlgebras",
+    "Coproduct",
 ];
 
 /// Conservative dispatcher: returns `None` so calls remain unevaluated.
