@@ -1,3 +1,4 @@
+use mathcraft::packages::handles;
 use mathcraft::symbolic::builtins::constant_name;
 use mathcraft::symbolic::pipeline::{evaluate, Term};
 use mathcraft::symbolic::render::render;
@@ -144,4 +145,12 @@ fn number_theory_isprime() {
     assert_eq!(sym("isprime(2^30*3^30+7)"), "true");
     assert_eq!(sym("NumberTheory[isprime](17)"), "true");
     assert_eq!(sym("isprime(n)"), "isprime(n)");
+}
+
+#[test]
+fn number_theory_continued_fractions_stays_unevaluated() {
+    assert!(handles("ContinuedFractions"));
+    assert!(sym("with(NumberTheory)").contains("ContinuedFractions"));
+    let out = sym("NumberTheory[ContinuedFractions](x)");
+    assert!(out.starts_with("NumberTheory(ContinuedFractions"), "unexpected: {out}");
 }

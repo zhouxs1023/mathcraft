@@ -164,6 +164,7 @@ const NUMBER_THEORY_COMMANDS: &[&str] = &[
     "fibonacci",
     "numbpart",
     "mipolys",
+    "ContinuedFractions",
 ];
 
 /// The commands exported by the `Statistics` package.
