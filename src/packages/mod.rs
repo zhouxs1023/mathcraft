@@ -54,6 +54,7 @@ pub mod test_suite;
 pub mod thermophysical_data;
 pub mod tolerances;
 pub mod units;
+pub mod variational_calculus;
 pub mod vector_calculus;
 pub mod wavelets;
 pub mod xml_tools;
@@ -777,6 +778,11 @@ pub(crate) const PACKAGES: &[Package] = &[
         name: "TestSuite",
         commands: test_suite::COMMANDS,
         eval: test_suite::command,
+    },
+    Package {
+        name: "VariationalCalculus",
+        commands: variational_calculus::COMMANDS,
+        eval: variational_calculus::command,
     },
 ];
 
