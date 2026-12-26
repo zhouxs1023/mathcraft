@@ -11,6 +11,7 @@ pub const COMMANDS: &[&str] = &[
     "StateTransitionGraph",
     "Attractors",
     "BasinsOfAttraction",
+    "SynchronousUpdate",
 ];
 
 /// Conservative dispatcher: returns `None` so calls remain unevaluated.

@@ -49,3 +49,11 @@ fn boolean_networks_basins_of_attraction_stays_unevaluated() {
     let out = symbolic("BooleanNetworks[BasinsOfAttraction]()");
     assert!(out.starts_with("BooleanNetworks(BasinsOfAttraction"), "unexpected: {out}");
 }
+
+#[test]
+fn boolean_networks_synchronous_update_stays_unevaluated() {
+    assert!(handles("SynchronousUpdate"));
+    assert!(symbolic("with(BooleanNetworks)").contains("SynchronousUpdate"));
+    let out = symbolic("BooleanNetworks[SynchronousUpdate]()");
+    assert!(out.starts_with("BooleanNetworks(SynchronousUpdate"), "unexpected: {out}");
+}
