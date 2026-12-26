@@ -134,3 +134,9 @@ fn top_level_option_stays_unevaluated() {
     let out = symbolic("option(x)");
     assert!(out.starts_with("option("), "unexpected: {out}");
 }
+
+#[test]
+fn top_level_return_stays_unevaluated() {
+    let out = symbolic("return(x)");
+    assert!(out.starts_with("return("), "unexpected: {out}");
+}
