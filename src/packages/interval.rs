@@ -13,6 +13,7 @@ pub const COMMANDS: &[&str] = &[
     "IntervalIntersection",
     "IntervalContains",
     "IntervalOverlap",
+    "IntervalODE",
 ];
 
 /// Conservative dispatcher: returns `None` so calls remain unevaluated.

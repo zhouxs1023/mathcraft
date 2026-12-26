@@ -93,3 +93,11 @@ fn interval_package_is_registered() {
     assert!(handles("Interval"));
     assert!(symbolic("with(Interval)").starts_with('['));
 }
+
+#[test]
+fn interval_interval_ode_stays_unevaluated() {
+    assert!(handles("IntervalODE"));
+    assert!(symbolic("with(Interval)").contains("IntervalODE"));
+    let out = symbolic("Interval[IntervalODE]()");
+    assert!(out.starts_with("Interval(IntervalODE"), "unexpected: {out}");
+}
