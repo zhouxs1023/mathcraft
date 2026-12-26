@@ -73,3 +73,11 @@ fn image_tools_blur_stays_unevaluated() {
     let out = symbolic("ImageTools[Blur](img, 2)");
     assert!(out.starts_with("ImageTools(Blur"), "unexpected: {out}");
 }
+
+#[test]
+fn image_tools_edge_detect_stays_unevaluated() {
+    assert!(handles("EdgeDetect"));
+    assert!(symbolic("with(ImageTools)").contains("EdgeDetect"));
+    let out = symbolic("ImageTools[EdgeDetect](img)");
+    assert!(out.starts_with("ImageTools(EdgeDetect"), "unexpected: {out}");
+}
