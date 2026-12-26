@@ -15,6 +15,7 @@ pub const COMMANDS: &[&str] = &[
     "AssertTrue",
     "AssertFalse",
     "AssertError",
+    "TestReport",
 ];
 
 /// Conservative dispatcher: returns `None` so calls remain unevaluated.

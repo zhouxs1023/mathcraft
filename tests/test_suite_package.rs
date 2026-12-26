@@ -65,3 +65,35 @@ fn test_suite_assert_error_stays_unevaluated() {
     let out = symbolic("TestSuite[AssertError](f(x))");
     assert!(out.starts_with("TestSuite(AssertError"), "unexpected: {out}");
 }
+
+#[test]
+fn test_suite_test_report_stays_unevaluated() {
+    assert!(handles("TestReport"));
+    assert!(symbolic("with(TestSuite)").contains("TestReport"));
+    let out = symbolic("TestSuite[TestReport](suite)");
+    assert!(out.starts_with("TestSuite(TestReport"), "unexpected: {out}");
+}
+
+#[test]
+fn test_suite_package_exports_all_requested_commands() {
+    let exports = symbolic("with(TestSuite)");
+    for name in [
+        "TestSuite",
+        "Test",
+        "RunTests",
+        "AssertEqual",
+        "AssertTrue",
+        "AssertFalse",
+        "AssertError",
+        "TestReport",
+    ] {
+        assert!(handles(name), "{name} should be owned by TestSuite");
+        assert!(exports.contains(name), "{name} missing from {exports}");
+    }
+}
+
+#[test]
+fn test_suite_package_is_registered() {
+    assert!(handles("TestSuite"));
+    assert!(symbolic("with(TestSuite)").starts_with('['));
+}
