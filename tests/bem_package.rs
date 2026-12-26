@@ -17,3 +17,11 @@ fn bem_bem_stays_unevaluated() {
     let out = symbolic("BEM[BEM]()");
     assert!(out.starts_with("BEM(BEM"), "unexpected: {out}");
 }
+
+#[test]
+fn bem_boundary_element_matrix_stays_unevaluated() {
+    assert!(handles("BoundaryElementMatrix"));
+    assert!(symbolic("with(BEM)").contains("BoundaryElementMatrix"));
+    let out = symbolic("BEM[BoundaryElementMatrix]()");
+    assert!(out.starts_with("BEM(BoundaryElementMatrix"), "unexpected: {out}");
+}

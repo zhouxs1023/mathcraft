@@ -7,6 +7,7 @@ use crate::symbolic::pipeline::Term;
 /// Commands exposed by the `BEM` package.
 pub const COMMANDS: &[&str] = &[
     "BEM",
+    "BoundaryElementMatrix",
 ];
 
 /// Conservative dispatcher: returns `None` so calls remain unevaluated.
