@@ -73,3 +73,36 @@ fn audio_tools_audio_spectrum_stays_unevaluated() {
     let out = symbolic("AudioTools[AudioSpectrum](a)");
     assert!(out.starts_with("AudioTools(AudioSpectrum"), "unexpected: {out}");
 }
+
+#[test]
+fn audio_tools_envelope_stays_unevaluated() {
+    assert!(handles("Envelope"));
+    assert!(symbolic("with(AudioTools)").contains("Envelope"));
+    let out = symbolic("AudioTools[Envelope](a)");
+    assert!(out.starts_with("AudioTools(Envelope"), "unexpected: {out}");
+}
+
+#[test]
+fn audio_tools_package_exports_all_requested_commands() {
+    let exports = symbolic("with(AudioTools)");
+    for name in [
+        "AudioTools",
+        "ReadAudio",
+        "WriteAudio",
+        "Audio",
+        "SampleRate",
+        "MonoToStereo",
+        "StereoToMono",
+        "AudioSpectrum",
+        "Envelope",
+    ] {
+        assert!(handles(name), "{name} should be owned by AudioTools");
+        assert!(exports.contains(name), "{name} missing from {exports}");
+    }
+}
+
+#[test]
+fn audio_tools_package_is_registered() {
+    assert!(handles("AudioTools"));
+    assert!(symbolic("with(AudioTools)").starts_with('['));
+}
