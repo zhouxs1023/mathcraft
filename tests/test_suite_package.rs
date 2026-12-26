@@ -17,3 +17,11 @@ fn test_suite_test_suite_stays_unevaluated() {
     let out = symbolic("TestSuite[TestSuite]()");
     assert!(out.starts_with("TestSuite(TestSuite"), "unexpected: {out}");
 }
+
+#[test]
+fn test_suite_test_stays_unevaluated() {
+    assert!(handles("Test"));
+    assert!(symbolic("with(TestSuite)").contains("Test"));
+    let out = symbolic("TestSuite[Test](1, 1)");
+    assert!(out.starts_with("TestSuite(Test"), "unexpected: {out}");
+}

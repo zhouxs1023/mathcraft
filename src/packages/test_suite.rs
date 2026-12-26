@@ -9,6 +9,7 @@ use crate::symbolic::pipeline::Term;
 /// Commands exposed by the `TestSuite` package.
 pub const COMMANDS: &[&str] = &[
     "TestSuite",
+    "Test",
 ];
 
 /// Conservative dispatcher: returns `None` so calls remain unevaluated.
