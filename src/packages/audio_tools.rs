@@ -10,6 +10,7 @@ use crate::symbolic::pipeline::Term;
 pub const COMMANDS: &[&str] = &[
     "AudioTools",
     "ReadAudio",
+    "WriteAudio",
 ];
 
 /// Conservative dispatcher: returns `None` so calls remain unevaluated.
