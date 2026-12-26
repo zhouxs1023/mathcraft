@@ -9,6 +9,7 @@ pub const COMMANDS: &[&str] = &[
     "BEM",
     "BoundaryElementMatrix",
     "BoundaryCondition",
+    "SolveBEM",
 ];
 
 /// Conservative dispatcher: returns `None` so calls remain unevaluated.

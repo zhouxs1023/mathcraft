@@ -33,3 +33,11 @@ fn bem_boundary_condition_stays_unevaluated() {
     let out = symbolic("BEM[BoundaryCondition]()");
     assert!(out.starts_with("BEM(BoundaryCondition"), "unexpected: {out}");
 }
+
+#[test]
+fn bem_solve_bem_stays_unevaluated() {
+    assert!(handles("SolveBEM"));
+    assert!(symbolic("with(BEM)").contains("SolveBEM"));
+    let out = symbolic("BEM[SolveBEM]()");
+    assert!(out.starts_with("BEM(SolveBEM"), "unexpected: {out}");
+}
