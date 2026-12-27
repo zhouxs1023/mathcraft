@@ -39,6 +39,7 @@ pub mod inttrans;
 pub mod lie_algebras;
 pub mod library_tools;
 pub mod linear_algebra;
+pub mod list_tools;
 pub mod logic;
 pub mod lretools;
 pub mod magma;
@@ -855,6 +856,11 @@ pub(crate) const PACKAGES: &[Package] = &[
         name: "padic",
         commands: padic::COMMANDS,
         eval: padic::command,
+    },
+    Package {
+        name: "ListTools",
+        commands: list_tools::COMMANDS,
+        eval: list_tools::command,
     },
 ];
 
