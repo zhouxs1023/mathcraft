@@ -25,3 +25,11 @@ fn list_tools_flatten_stays_unevaluated() {
     let out = symbolic("ListTools[Flatten](x)");
     assert!(out.starts_with("ListTools(Flatten"), "unexpected: {out}");
 }
+
+#[test]
+fn list_tools_reverse_stays_unevaluated() {
+    assert!(handles("Reverse"));
+    assert!(symbolic("with(ListTools)").contains("Reverse"));
+    let out = symbolic("ListTools[Reverse](x)");
+    assert!(out.starts_with("ListTools(Reverse"), "unexpected: {out}");
+}
