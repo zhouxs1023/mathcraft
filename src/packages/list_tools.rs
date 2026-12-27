@@ -12,6 +12,7 @@ pub const COMMANDS: &[&str] = &[
     "Flatten",
     "Reverse",
     "Rotate",
+    "Search",
 ];
 
 /// Conservative dispatcher: returns `None` so calls remain unevaluated.

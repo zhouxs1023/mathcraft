@@ -41,3 +41,11 @@ fn list_tools_rotate_stays_unevaluated() {
     let out = symbolic("ListTools[Rotate](x)");
     assert!(out.starts_with("ListTools(Rotate"), "unexpected: {out}");
 }
+
+#[test]
+fn list_tools_search_stays_unevaluated() {
+    assert!(handles("Search"));
+    assert!(symbolic("with(ListTools)").contains("Search"));
+    let out = symbolic("ListTools[Search](x)");
+    assert!(out.starts_with("ListTools(Search"), "unexpected: {out}");
+}
