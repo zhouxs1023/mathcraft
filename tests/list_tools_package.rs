@@ -49,3 +49,11 @@ fn list_tools_search_stays_unevaluated() {
     let out = symbolic("ListTools[Search](x)");
     assert!(out.starts_with("ListTools(Search"), "unexpected: {out}");
 }
+
+#[test]
+fn list_tools_search_all_stays_unevaluated() {
+    assert!(handles("SearchAll"));
+    assert!(symbolic("with(ListTools)").contains("SearchAll"));
+    let out = symbolic("ListTools[SearchAll](x)");
+    assert!(out.starts_with("ListTools(SearchAll"), "unexpected: {out}");
+}

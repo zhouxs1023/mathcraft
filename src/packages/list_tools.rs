@@ -13,6 +13,7 @@ pub const COMMANDS: &[&str] = &[
     "Reverse",
     "Rotate",
     "Search",
+    "SearchAll",
 ];
 
 /// Conservative dispatcher: returns `None` so calls remain unevaluated.
