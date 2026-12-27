@@ -17,3 +17,11 @@ fn list_tools_list_tools_stays_unevaluated() {
     let out = symbolic("ListTools[ListTools]()");
     assert!(out.starts_with("ListTools(ListTools"), "unexpected: {out}");
 }
+
+#[test]
+fn list_tools_flatten_stays_unevaluated() {
+    assert!(handles("Flatten"));
+    assert!(symbolic("with(ListTools)").contains("Flatten"));
+    let out = symbolic("ListTools[Flatten](x)");
+    assert!(out.starts_with("ListTools(Flatten"), "unexpected: {out}");
+}

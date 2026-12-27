@@ -9,6 +9,7 @@ use crate::symbolic::pipeline::Term;
 /// Commands exposed by the `ListTools` package.
 pub const COMMANDS: &[&str] = &[
     "ListTools",
+    "Flatten",
 ];
 
 /// Conservative dispatcher: returns `None` so calls remain unevaluated.
