@@ -1,6 +1,6 @@
 use egui::{Color32, Context, Id, Key, KeyboardShortcut, Modifiers, RichText, ScrollArea, Ui};
 
-use crate::render::FormulaRenderer;
+use crate::render::{FormulaRenderer, em_size_for_input_font};
 use crate::session::{OutputLine, Session, eval_rich_on_big_stack};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -349,13 +349,14 @@ impl WorksheetApp {
         let error = self.cells[idx].error;
         let show_source = self.cells[idx].show_source;
         let view = self.formula_view;
-        // Match the input `TextEdit::code_editor()` font (`TextStyle::Monospace`).
-        let font_size = input_font_size(ui);
+        // Match the visual digit height of the input `TextEdit::code_editor()`
+        // font (`TextStyle::Monospace`, Hack) rather than the nominal em box.
+        let formula_em_size = em_size_for_input_font(input_font_size(ui));
 
         for line in &outputs {
             match view {
                 FormulaView::Svg if !error && !line.latex.is_empty() => {
-                    match self.renderer.texture(ctx, &line.latex, OUTPUT_COLOR, font_size) {
+                    match self.renderer.texture(ctx, &line.latex, OUTPUT_COLOR, formula_em_size) {
                         Ok(tex) => {
                             let available = ui.available_width().max(40.0);
                             let scale = (available / tex.size.x).min(1.0);
@@ -428,7 +429,10 @@ impl WorksheetApp {
                     let svgs = outputs
                         .iter()
                         .filter(|line| !line.latex.is_empty())
-                        .map(|line| self.renderer.latex_to_svg(&line.latex, OUTPUT_COLOR, font_size))
+                        .map(|line| {
+                            self.renderer
+                                .latex_to_svg(&line.latex, OUTPUT_COLOR, formula_em_size)
+                        })
                         .collect::<Result<Vec<_>, _>>();
                     match svgs {
                         Ok(svgs) if !svgs.is_empty() => {

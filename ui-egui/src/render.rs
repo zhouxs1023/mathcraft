@@ -17,6 +17,19 @@ pub struct FormulaTexture {
     pub size: Vec2,
 }
 
+/// Hack (`TextStyle::Monospace` default face) digit/cap height over em:
+/// `sCapHeight = 1493`, `unitsPerEm = 2048`.
+const INPUT_DIGIT_HEIGHT_RATIO: f32 = 1493.0 / 2048.0;
+/// STIX Two Math digit `2` ink height over em (`7.728 / 12`, from layout box).
+const MATH_DIGIT_HEIGHT_RATIO: f32 = 0.644;
+
+/// Converts the worksheet input font size (in egui logical points) to the
+/// LaTeX `font_size_pt` (em size) that makes STIX digits/capital letters have
+/// the same visual ink height as the input's Hack digits.
+pub fn em_size_for_input_font(input_font_pt: f32) -> f32 {
+    input_font_pt * (INPUT_DIGIT_HEIGHT_RATIO / MATH_DIGIT_HEIGHT_RATIO)
+}
+
 pub struct FormulaRenderer {
     font: MathFont,
     svg_cache: HashMap<String, Result<String, String>>,
@@ -37,7 +50,7 @@ impl FormulaRenderer {
 
     /// Renders LaTeX math to a standalone SVG document.
     pub fn latex_to_svg(&mut self, latex: &str, color: Color32, font_size_pt: f32) -> Result<String, String> {
-        let key = format!("{font_size_pt:.1}|{:?}|{latex}", color.to_array());
+        let key = format!("{font_size_pt:.4}|{:?}|{latex}", color.to_array());
         if let Some(cached) = self.svg_cache.get(&key) {
             return cached.clone();
         }
@@ -66,7 +79,7 @@ impl FormulaRenderer {
     ) -> Result<FormulaTexture, String> {
         let ppp = ctx.pixels_per_point().max(0.25);
         let key = format!(
-            "{font_size_pt:.3}|{ppp:.2}|{:?}|{latex}",
+            "{font_size_pt:.4}|{ppp:.2}|{:?}|{latex}",
             color.to_array()
         );
         if let Some(cached) = self.textures.get(&key) {
@@ -79,7 +92,9 @@ impl FormulaRenderer {
         let size = tree.size();
         const PT_PER_USVG_PX: f32 = 72.0 / 96.0;
         let logical = Vec2::new(size.width() * PT_PER_USVG_PX, size.height() * PT_PER_USVG_PX);
-        let scale = PT_PER_USVG_PX * ppp;
+        // Render at 2x device pixels and let egui's linear filter downsample,
+        // which stays crisp even when logical size is fractional.
+        let scale = PT_PER_USVG_PX * ppp * 2.0;
         let width = ((size.width() * scale).ceil() as u32).max(1);
         let height = ((size.height() * scale).ceil() as u32).max(1);
         let mut pixmap = resvg::tiny_skia::Pixmap::new(width, height)
@@ -135,6 +150,21 @@ mod tests {
             .filter(|px| px[3] != 0)
             .count();
         assert!(inked > 0, "blank render for {label} -> {latex}");
+    }
+
+    #[test]
+    fn formula_digits_match_input_digit_ink_height() {
+        let mut renderer = FormulaRenderer::new();
+        let input_pt = 12.0_f32;
+        let em = em_size_for_input_font(input_pt);
+        let svg = renderer.latex_to_svg("2", Color32::BLACK, em).unwrap();
+        let tree = resvg::usvg::Tree::from_str(&svg, &resvg::usvg::Options::default()).unwrap();
+        let digit_h_logical_pt = tree.size().height() * (72.0 / 96.0);
+        let expected_input_digit_h = input_pt * INPUT_DIGIT_HEIGHT_RATIO;
+        assert!(
+            (digit_h_logical_pt - expected_input_digit_h).abs() < 0.05,
+            "digit_h={digit_h_logical_pt}, expected={expected_input_digit_h}, em={em}"
+        );
     }
 
     #[test]
