@@ -1,0 +1,16 @@
+[package]
+name = "mathcraft-worksheet-egui"
+version = "0.1.0"
+edition = "2024"
+description = "Maple-style linear worksheet UI for mathcraft, built with egui"
+
+[dependencies]
+eframe = { version = "=0.31.1", default-features = true }
+egui = "=0.31.1"
+mathcraft = { path = "..", default-features = false }
+
+[profile.release]
+lto = true
+codegen-units = 1
+opt-level = 3
+strip = true
