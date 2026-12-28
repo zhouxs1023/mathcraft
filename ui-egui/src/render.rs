@@ -1,0 +1,198 @@
+//! LaTeX → SVG → texture pipeline for worksheet output.
+//!
+//! `latex-rust` lays out LaTeX math with TeX metrics against the embedded
+//! STIX Two Math font and emits self-contained path-only SVG (the same role ReX
+//! plays). `resvg` rasterizes that SVG once per unique formula and egui caches
+//! the resulting texture. No WebView, no JS runtime, no system TeX install.
+
+use std::collections::HashMap;
+
+use egui::{Color32, Context, TextureHandle, TextureOptions, Vec2};
+use latex_rust::{Color, Dim, MathFont, SvgOptions};
+
+#[derive(Clone)]
+pub struct FormulaTexture {
+    pub handle: TextureHandle,
+    /// Logical size in points at the requested font size.
+    pub size: Vec2,
+}
+
+pub struct FormulaRenderer {
+    font: MathFont,
+    svg_cache: HashMap<String, Result<String, String>>,
+    textures: HashMap<String, FormulaTexture>,
+    next_id: usize,
+}
+
+impl FormulaRenderer {
+    pub fn new() -> Self {
+        let font = MathFont::stix_two_math().expect("embedded STIX Two Math font");
+        Self {
+            font,
+            svg_cache: HashMap::new(),
+            textures: HashMap::new(),
+            next_id: 0,
+        }
+    }
+
+    /// Renders LaTeX math to a standalone SVG document.
+    pub fn latex_to_svg(&mut self, latex: &str, color: Color32, font_size_pt: f32) -> Result<String, String> {
+        let key = format!("{font_size_pt:.1}|{:?}|{latex}", color.to_array());
+        if let Some(cached) = self.svg_cache.get(&key) {
+            return cached.clone();
+        }
+        let mut options = SvgOptions::new();
+        options.font_size_pt = Dim::from_i64(font_size_pt.round().max(6.0) as i64);
+        options.color = Color::rgb(color.r(), color.g(), color.b());
+        options.display = true;
+        let result = latex_rust::latex_to_svg(latex, &self.font, &options).map_err(|err| err.to_string());
+        self.svg_cache.insert(key, result.clone());
+        result
+    }
+
+    /// Rasterizes a formula SVG via `resvg` and caches the egui texture.
+    pub fn texture(
+        &mut self,
+        ctx: &Context,
+        latex: &str,
+        color: Color32,
+        font_size_pt: f32,
+    ) -> Result<FormulaTexture, String> {
+        let key = format!("{font_size_pt:.1}|{:?}|{latex}", color.to_array());
+        if let Some(cached) = self.textures.get(&key) {
+            return Ok(cached.clone());
+        }
+
+        let svg = self.latex_to_svg(latex, color, font_size_pt)?;
+        let tree = resvg::usvg::Tree::from_str(&svg, &resvg::usvg::Options::default())
+            .map_err(|err| format!("SVG parse failed: {err}"))?;
+        let size = tree.size();
+        let scale = 2.0_f32;
+        let width = ((size.width() * scale).ceil() as u32).max(1);
+        let height = ((size.height() * scale).ceil() as u32).max(1);
+        let mut pixmap = resvg::tiny_skia::Pixmap::new(width, height)
+            .ok_or_else(|| "failed to allocate formula bitmap".to_owned())?;
+        resvg::render(
+            &tree,
+            resvg::tiny_skia::Transform::from_scale(scale, scale),
+            &mut pixmap.as_mut(),
+        );
+        let image = egui::ColorImage::from_rgba_unmultiplied(
+            [width as usize, height as usize],
+            pixmap.data(),
+        );
+        self.next_id += 1;
+        let handle = ctx.load_texture(
+            format!("mathcraft_formula_{}", self.next_id),
+            image,
+            TextureOptions::LINEAR,
+        );
+        let texture = FormulaTexture {
+            handle,
+            size: Vec2::new(size.width(), size.height()),
+        };
+        self.textures.insert(key, texture.clone());
+        Ok(texture)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::session::{Session, eval_rich_on_big_stack};
+
+    fn assert_renders_to_pixels(renderer: &mut FormulaRenderer, label: &str, latex: &str) {
+        let svg = renderer
+            .latex_to_svg(latex, Color32::from_rgb(20, 58, 138), 16.0)
+            .unwrap_or_else(|err| panic!("{label} -> {latex}: {err}"));
+        assert!(svg.contains("<svg"), "{label} -> {latex}");
+        let tree = resvg::usvg::Tree::from_str(&svg, &resvg::usvg::Options::default())
+            .unwrap_or_else(|err| panic!("resvg {label} -> {latex}: {err}"));
+        assert!(tree.size().width() > 0.0, "{label} -> {latex}");
+        assert!(tree.size().height() > 0.0, "{label} -> {latex}");
+
+        let mut pixmap = resvg::tiny_skia::Pixmap::new(600, 240).expect("pixmap");
+        resvg::render(
+            &tree,
+            resvg::tiny_skia::Transform::from_scale(1.0, 1.0),
+            &mut pixmap.as_mut(),
+        );
+        let inked = pixmap
+            .data()
+            .chunks_exact(4)
+            .filter(|px| px[3] != 0)
+            .count();
+        assert!(inked > 0, "blank render for {label} -> {latex}");
+    }
+
+    #[test]
+    fn maple_session_outputs_render_to_svg() {
+        let mut renderer = FormulaRenderer::new();
+        let session = Session::new();
+        let inputs = [
+            "2+3*4",
+            "1/3 + 1/6",
+            "Digits := 20",
+            "sqrt(2) + 1/3",
+            "a := 5",
+            "a^2 + 2*a + 1",
+            "x^2 + 2*x + 1",
+            "(x+y)^2",
+            "expand((x+1)^3)",
+            "factor(x^2 - 1)",
+            "diff(x*sin(x), x)",
+            "int(x^2, x)",
+            "int(x^2, x=0..1)",
+            "limit(sin(x)/x, x=0)",
+            "sum(k, k=1..n)",
+            "sqrt(2) + sqrt(3)",
+            "sin(pi/6)",
+            "abs(x) + floor(y) + ceil(z)",
+            "binomial(n, 2)",
+            "solve(x^2 - 4 = 0, x)",
+            "1.2345e-7 + 0.0",
+            "my_var + alpha_1",
+            "5 mod 3",
+            "x <> 0",
+        ];
+        let mut s = session;
+        for src in inputs {
+            let (returned, result) = eval_rich_on_big_stack(s, format!("{src};"));
+            s = returned;
+            let lines = result.unwrap_or_else(|err| panic!("{src}: {err}"));
+            assert!(!lines.is_empty(), "no output for {src}");
+            for line in &lines {
+                assert!(!line.latex.is_empty(), "empty latex for {src}");
+                assert_renders_to_pixels(&mut renderer, src, &line.latex);
+            }
+        }
+    }
+
+    #[test]
+    fn latex_constructs_supported_by_renderer() {
+        let mut renderer = FormulaRenderer::new();
+        let samples = [
+            r"\frac{-b \pm \sqrt{b^2-4ac}}{2a}",
+            r"\sum_{k=1}^{n} k = \frac{n(n+1)}{2}",
+            r"\prod_{i=1}^{m} x_i",
+            r"\int_{0}^{1} x^2 \, dx",
+            r"\lim_{x \to 0} \frac{\sin(x)}{x}",
+            r"\frac{d}{dx} \left( x\sin(x) \right)",
+            r"\binom{n}{2}",
+            r"a \operatorname{mod} b",
+            r"\left\lfloor x \right\rfloor + \left\lceil y \right\rceil",
+            r"\left| x \right| + \left\{ a, b \right\}",
+            r"\operatorname{erf}(x) + \operatorname{sign}(x)",
+            r"\log_{10}\left(100\right) + \Gamma(x) + \pi + \infty",
+            r"x \land y \lor \lnot z",
+            r"x \le y \quad y \ge z \quad a \ne b",
+            r"\mathrm{Digits}:=20",
+            r"\mathrm{my\_var}",
+            r"\text{Error: division by zero}",
+            r"1.23 \times 10^{-4}",
+        ];
+        for latex in samples {
+            assert_renders_to_pixels(&mut renderer, latex, latex);
+        }
+    }
+}

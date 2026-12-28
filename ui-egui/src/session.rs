@@ -1,6 +1,7 @@
 use std::collections::HashMap;
 
-use mathcraft::symbolic::bigfloat;
+use crate::latex::{term_to_latex, text_to_latex, value_to_latex};
+pub use mathcraft::symbolic::bigfloat;
 use mathcraft::symbolic::builtins::constant_name;
 use mathcraft::symbolic::calculus;
 use mathcraft::symbolic::pipeline::collapse;
@@ -10,6 +11,13 @@ use mathcraft::symbolic::value::Value;
 use mathcraft::symbolic::{EvalError, Term, evaluate};
 
 const DEFAULT_DIGITS: usize = bigfloat::DEFAULT_DIGITS;
+
+/// One displayed result line: Maple-style text plus its LaTeX counterpart.
+#[derive(Clone, Debug)]
+pub struct OutputLine {
+    pub text: String,
+    pub latex: String,
+}
 
 /// Session state for linear Maple-style evaluation.
 #[derive(Clone)]
@@ -71,16 +79,25 @@ impl Session {
         })
     }
 
-    fn display(&self, term: &Term) -> Result<String, String> {
+    fn display(&self, term: &Term) -> Result<OutputLine, String> {
         if let Some(text) = bigfloat::render(term, self.digits) {
-            return Ok(text);
+            return Ok(OutputLine {
+                latex: text_to_latex(&text),
+                text,
+            });
         }
         match collapse(term) {
-            Ok(Some(value)) => Ok(format_value(
-                &value,
-                bigfloat::digits_for(term, self.digits),
-            )),
-            Ok(None) => Ok(render(term, self.digits)),
+            Ok(Some(value)) => {
+                let digits = bigfloat::digits_for(term, self.digits);
+                Ok(OutputLine {
+                    latex: value_to_latex(value, digits),
+                    text: format_value(&value, digits),
+                })
+            }
+            Ok(None) => Ok(OutputLine {
+                latex: term_to_latex(term, self.digits),
+                text: render(term, self.digits),
+            }),
             Err(msg) => Err(msg),
         }
     }
@@ -107,7 +124,18 @@ impl Session {
 
     /// Evaluates one worksheet input. Multiple statements may be separated by `;`.
     /// A trailing `:` suppresses that statement's output, Maple-style.
+    #[allow(dead_code)]
     pub fn eval(&mut self, src: &str) -> Result<String, String> {
+        Ok(self
+            .eval_lines(src)?
+            .into_iter()
+            .map(|line| line.text)
+            .collect::<Vec<_>>()
+            .join("\n"))
+    }
+
+    /// Same as [`Session::eval`], preserving LaTeX for every output line.
+    pub fn eval_lines(&mut self, src: &str) -> Result<Vec<OutputLine>, String> {
         let mut outputs = Vec::new();
 
         for statement in split_top_level(src, ';') {
@@ -126,7 +154,11 @@ impl Session {
                 if name == "Digits" {
                     let text = self.set_digits(rhs)?;
                     if !suppressed {
-                        outputs.push(text);
+                        let value_text = text.trim_start_matches("Digits := ");
+                        outputs.push(OutputLine {
+                            latex: format!("\\mathrm{{Digits}}:={value_text}"),
+                            text,
+                        });
                     }
                     continue;
                 }
@@ -135,9 +167,9 @@ impl Session {
                 }
                 let term = self.eval_expr(rhs)?;
                 let shown = if suppressed {
-                    String::new()
+                    None
                 } else {
-                    self.display(&term)?
+                    Some(self.display(&term)?)
                 };
                 if name == "mod" {
                     let function = match &term {
@@ -148,7 +180,7 @@ impl Session {
                 }
                 random::bind_assignment(name, &term);
                 self.vars.insert(name.to_owned(), term);
-                if !shown.is_empty() {
+                if let Some(shown) = shown {
                     outputs.push(shown);
                 }
             } else {
@@ -163,22 +195,22 @@ impl Session {
             }
         }
 
-        Ok(outputs.join("\n"))
+        Ok(outputs)
     }
 }
 
-/// Runs evaluation on a roomy worker stack.
-///
-/// The Windows main thread only has 1 MiB of stack, while collapsing/rendering
-/// long symbolic expressions recurses once per term.
-pub fn eval_on_big_stack(session: Session, src: String) -> (Session, Result<String, String>) {
+/// Runs evaluation on a roomy worker stack and returns per-line LaTeX.
+pub fn eval_rich_on_big_stack(
+    session: Session,
+    src: String,
+) -> (Session, Result<Vec<OutputLine>, String>) {
     let worker_session = session.clone();
     let worker_src = src.clone();
     let worker = std::thread::Builder::new()
         .stack_size(64 * 1024 * 1024)
         .spawn(move || {
             let mut session = worker_session;
-            let result = session.eval(&worker_src);
+            let result = session.eval_lines(&worker_src);
             (session, result)
         });
 
@@ -189,10 +221,29 @@ pub fn eval_on_big_stack(session: Session, src: String) -> (Session, Result<Stri
         },
         Err(_) => {
             let mut session = session;
-            let result = session.eval(&src);
+            let result = session.eval_lines(&src);
             (session, result)
         }
     }
+}
+
+/// Runs evaluation on a roomy worker stack.
+///
+/// The Windows main thread only has 1 MiB of stack, while collapsing/rendering
+/// long symbolic expressions recurses once per term.
+#[allow(dead_code)]
+pub fn eval_on_big_stack(session: Session, src: String) -> (Session, Result<String, String>) {
+    let (session, result) = eval_rich_on_big_stack(session, src);
+    (
+        session,
+        result.map(|lines| {
+            lines
+                .into_iter()
+                .map(|line| line.text)
+                .collect::<Vec<_>>()
+                .join("\n")
+        }),
+    )
 }
 
 fn split_top_level(src: &str, separator: char) -> Vec<&str> {

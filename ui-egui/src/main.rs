@@ -1,4 +1,6 @@
 mod app;
+mod latex;
+mod render;
 mod session;
 
 fn main() -> eframe::Result<()> {

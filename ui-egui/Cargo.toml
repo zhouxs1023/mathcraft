@@ -8,6 +8,8 @@ description = "Maple-style linear worksheet UI for mathcraft, built with egui"
 eframe = { version = "=0.31.1", default-features = true }
 egui = "=0.31.1"
 mathcraft = { path = "..", default-features = false }
+latex-rust = "=2.1.1"
+resvg = { version = "=0.49.0", default-features = false }
 
 [profile.release]
 lto = true
