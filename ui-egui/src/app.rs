@@ -349,11 +349,13 @@ impl WorksheetApp {
         let error = self.cells[idx].error;
         let show_source = self.cells[idx].show_source;
         let view = self.formula_view;
+        // Match the input `TextEdit::code_editor()` font (`TextStyle::Monospace`).
+        let font_size = input_font_size(ui);
 
         for line in &outputs {
             match view {
                 FormulaView::Svg if !error && !line.latex.is_empty() => {
-                    match self.renderer.texture(ctx, &line.latex, OUTPUT_COLOR, 16.0) {
+                    match self.renderer.texture(ctx, &line.latex, OUTPUT_COLOR, font_size) {
                         Ok(tex) => {
                             let available = ui.available_width().max(40.0);
                             let scale = (available / tex.size.x).min(1.0);
@@ -378,6 +380,7 @@ impl WorksheetApp {
                     ui.add(
                         egui::Label::new(
                             RichText::new(format!("= {}", line.latex))
+                                .text_style(egui::TextStyle::Monospace)
                                 .monospace()
                                 .color(OUTPUT_COLOR),
                         )
@@ -389,6 +392,7 @@ impl WorksheetApp {
                     ui.add(
                         egui::Label::new(
                             RichText::new(format!("= {}", line.text))
+                                .text_style(egui::TextStyle::Monospace)
                                 .monospace()
                                 .color(color),
                         )
@@ -424,7 +428,7 @@ impl WorksheetApp {
                     let svgs = outputs
                         .iter()
                         .filter(|line| !line.latex.is_empty())
-                        .map(|line| self.renderer.latex_to_svg(&line.latex, OUTPUT_COLOR, 16.0))
+                        .map(|line| self.renderer.latex_to_svg(&line.latex, OUTPUT_COLOR, font_size))
                         .collect::<Result<Vec<_>, _>>();
                     match svgs {
                         Ok(svgs) if !svgs.is_empty() => {
@@ -586,6 +590,13 @@ impl WorksheetApp {
         self.focus_request = Some(idx);
         self.focused_cell = Some(idx);
     }
+}
+
+fn input_font_size(ui: &Ui) -> f32 {
+    ui.style()
+        .text_styles
+        .get(&egui::TextStyle::Monospace)
+        .map_or(12.0, |id| id.size)
 }
 
 struct TextEditResult {

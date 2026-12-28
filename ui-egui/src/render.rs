@@ -42,7 +42,8 @@ impl FormulaRenderer {
             return cached.clone();
         }
         let mut options = SvgOptions::new();
-        options.font_size_pt = Dim::from_i64(font_size_pt.round().max(6.0) as i64);
+        let size_pt = if font_size_pt.is_finite() { font_size_pt.max(4.0) } else { 12.0 };
+        options.font_size_pt = Dim::from_ieee32_bits(size_pt.to_bits());
         options.color = Color::rgb(color.r(), color.g(), color.b());
         options.display = true;
         let result = latex_rust::latex_to_svg(latex, &self.font, &options).map_err(|err| err.to_string());
@@ -51,6 +52,11 @@ impl FormulaRenderer {
     }
 
     /// Rasterizes a formula SVG via `resvg` and caches the egui texture.
+    ///
+    /// `font_size_pt` is the em size in egui logical points, matching the input
+    /// `Monospace` font size. The SVG is emitted in `pt`, which `usvg` converts
+    /// to user units at 96 DPI (`pt * 96 / 72`), so we convert back to logical
+    /// points (`* 72 / 96`) and rasterize at the window's `pixels_per_point`.
     pub fn texture(
         &mut self,
         ctx: &Context,
@@ -58,7 +64,11 @@ impl FormulaRenderer {
         color: Color32,
         font_size_pt: f32,
     ) -> Result<FormulaTexture, String> {
-        let key = format!("{font_size_pt:.1}|{:?}|{latex}", color.to_array());
+        let ppp = ctx.pixels_per_point().max(0.25);
+        let key = format!(
+            "{font_size_pt:.3}|{ppp:.2}|{:?}|{latex}",
+            color.to_array()
+        );
         if let Some(cached) = self.textures.get(&key) {
             return Ok(cached.clone());
         }
@@ -67,7 +77,9 @@ impl FormulaRenderer {
         let tree = resvg::usvg::Tree::from_str(&svg, &resvg::usvg::Options::default())
             .map_err(|err| format!("SVG parse failed: {err}"))?;
         let size = tree.size();
-        let scale = 2.0_f32;
+        const PT_PER_USVG_PX: f32 = 72.0 / 96.0;
+        let logical = Vec2::new(size.width() * PT_PER_USVG_PX, size.height() * PT_PER_USVG_PX);
+        let scale = PT_PER_USVG_PX * ppp;
         let width = ((size.width() * scale).ceil() as u32).max(1);
         let height = ((size.height() * scale).ceil() as u32).max(1);
         let mut pixmap = resvg::tiny_skia::Pixmap::new(width, height)
@@ -89,7 +101,7 @@ impl FormulaRenderer {
         );
         let texture = FormulaTexture {
             handle,
-            size: Vec2::new(size.width(), size.height()),
+            size: logical,
         };
         self.textures.insert(key, texture.clone());
         Ok(texture)
@@ -123,6 +135,25 @@ mod tests {
             .filter(|px| px[3] != 0)
             .count();
         assert!(inked > 0, "blank render for {label} -> {latex}");
+    }
+
+    #[test]
+    fn svg_logical_size_matches_requested_point_size() {
+        let mut renderer = FormulaRenderer::new();
+        let height_for = |renderer: &mut FormulaRenderer, pt: f32| {
+            let svg = renderer.latex_to_svg("x", Color32::BLACK, pt).unwrap();
+            let tree =
+                resvg::usvg::Tree::from_str(&svg, &resvg::usvg::Options::default()).unwrap();
+            tree.size().height() * (72.0 / 96.0)
+        };
+        let h12 = height_for(&mut renderer, 12.0);
+        let h24 = height_for(&mut renderer, 24.0);
+        let h125 = height_for(&mut renderer, 12.5);
+        // A single lowercase `x` is x-height tall (< 1 em), and must not carry
+        // the usvg pt->px 4/3 inflation once converted back to logical points.
+        assert!(h12 > 3.0 && h12 < 12.0, "unexpected 12pt x-height: {h12}");
+        assert!((h24 - 2.0 * h12).abs() < 0.01, "h12={h12}, h24={h24}");
+        assert!(h125 > h12 && h125 < h24, "fractional pt failed: {h125}");
     }
 
     #[test]
