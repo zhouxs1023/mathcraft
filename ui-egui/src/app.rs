@@ -167,6 +167,12 @@ impl WorksheetApp {
 
 impl eframe::App for WorksheetApp {
     fn update(&mut self, ctx: &Context, _frame: &mut eframe::Frame) {
+        self.draw_ui(ctx);
+    }
+}
+
+impl WorksheetApp {
+    fn draw_ui(&mut self, ctx: &Context) {
         egui::TopBottomPanel::top("top").show(ctx, |ui| {
             ui.horizontal_wrapped(|ui| {
                 ui.heading("Mathcraft Worksheet");
@@ -280,7 +286,9 @@ impl eframe::App for WorksheetApp {
 
         egui::CentralPanel::default().show(ctx, |ui| {
             ScrollArea::vertical().show(ui, |ui| {
-                ui.set_max_width(980.0);
+                // `set_max_width` widens the ui if given a value larger than the available
+                // space, so clamp it to the area left by the side panels (Help / Palettes).
+                ui.set_max_width(ui.available_width().min(980.0));
                 ui.add_space(14.0);
                 ui.heading("Untitled Worksheet");
                 ui.label("Maple / Jupyter 风格线性工作表 · Maple → LaTeX → SVG");
@@ -858,4 +866,56 @@ fn setup_fonts(ctx: &Context) {
     }
 
     ctx.set_fonts(fonts);
+}
+
+#[cfg(test)]
+mod layout_tests {
+    use super::*;
+    use eframe::egui::containers::panel::PanelState;
+
+    fn frame_input() -> egui::RawInput {
+        let mut input = egui::RawInput::default();
+        input.screen_rect = Some(egui::Rect::from_min_size(
+            egui::Pos2::ZERO,
+            egui::vec2(1180.0, 780.0),
+        ));
+        input
+    }
+
+    /// With both Palettes and Help open, worksheet inputs and outputs must fit in the
+    /// space between the panels rather than expanding underneath the Help panel.
+    #[test]
+    fn help_panel_does_not_overlap_cell_content() {
+        let ctx = Context::default();
+        setup_fonts(&ctx);
+        setup_visuals(&ctx);
+        let mut app = WorksheetApp::new(&ctx);
+        app.show_help = true;
+
+        // First frame establishes the panels; evaluate all cells so SVG outputs are present.
+        let _ = ctx.run(frame_input(), |ctx| app.draw_ui(ctx));
+        app.run_all();
+
+        let _ = ctx.run(frame_input(), |ctx| {
+            app.draw_ui(ctx);
+            let help = PanelState::load(ctx, Id::new("help")).expect("help panel");
+            let available = ctx.available_rect();
+            assert!(
+                help.rect.min.x >= available.max.x - 1.0,
+                "help panel overlaps central area: {:?} vs {:?}",
+                help.rect,
+                available
+            );
+            for idx in 0..app.cells.len() {
+                if let Some(r) = ctx.read_response(Id::new(("cell_input", idx))) {
+                    assert!(
+                        r.rect.max.x <= help.rect.min.x,
+                        "cell {idx} input extends under help panel: {:?} vs {:?}",
+                        r.rect,
+                        help.rect
+                    );
+                }
+            }
+        });
+    }
 }

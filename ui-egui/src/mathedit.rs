@@ -70,7 +70,8 @@ impl MathEditor {
         let small_font = FontId::new(font_size * 0.72, FontFamily::Name("stix-math".into()));
 
         let layout = ui.fonts(|fonts| layout_row(fonts, &doc.row, &[], &font, &small_font, color));
-        let desired = Vec2::new(layout.width.max(min_width).max(120.0) + 12.0, layout.height().max(font_size * 1.6) + 10.0);
+        let desired_width = (layout.width.max(min_width).max(120.0) + 12.0).min(ui.available_width());
+        let desired = Vec2::new(desired_width, layout.height().max(font_size * 1.6) + 10.0);
         let (rect, mut response) = ui.allocate_exact_size(desired, Sense::click_and_drag());
         let painter = ui.painter_at(rect.expand(1.0));
         let baseline = rect.min.y + 5.0 + layout.ascent;
