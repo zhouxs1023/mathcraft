@@ -95,23 +95,38 @@ impl Cell {
     }
 }
 
-const PALETTE: &[(&str, &str)] = &[
-    ("√", "sqrt(x)"),
-    ("a/b", "(a)/(b)"),
-    ("x^n", "x^n"),
-    ("x_i", "x__i"),
-    ("π", "pi"),
-    ("sin", "sin(x)"),
-    ("cos", "cos(x)"),
-    ("ln", "ln(x)"),
-    ("exp", "exp(x)"),
-    ("diff", "diff(x^2, x)"),
-    ("int", "int(x, x=0..1)"),
-    ("solve", "solve(x^2-4=0, x)"),
-    ("expand", "expand((x+1)^2)"),
-    ("factor", "factor(x^2-1)"),
-    ("simplify", "simplify(sin(x)^2+cos(x)^2)"),
-    ("sum", "sum(k, k=1..n)"),
+const PALETTE_GROUPS: &[(&str, &[(&str, &str)])] = &[
+    (
+        "常用符号",
+        &[
+            ("√", "sqrt(x)"),
+            ("a/b", "(a)/(b)"),
+            ("x^n", "x^n"),
+            ("x_i", "x__i"),
+            ("π", "pi"),
+        ],
+    ),
+    (
+        "初等函数",
+        &[("sin", "sin(x)"), ("cos", "cos(x)"), ("ln", "ln(x)"), ("exp", "exp(x)")],
+    ),
+    (
+        "微积分",
+        &[
+            ("diff", "diff(x^2, x)"),
+            ("int", "int(x, x=0..1)"),
+            ("sum", "sum(k, k=1..n)"),
+        ],
+    ),
+    (
+        "代数与方程",
+        &[
+            ("solve", "solve(x^2-4=0, x)"),
+            ("expand", "expand((x+1)^2)"),
+            ("factor", "factor(x^2-1)"),
+            ("simplify", "simplify(sin(x)^2+cos(x)^2)"),
+        ],
+    ),
 ];
 
 const HELP_ITEMS: &[(&str, &str)] = &[
@@ -140,6 +155,7 @@ pub struct WorksheetApp {
     pending_run: Option<usize>,
     show_help: bool,
     show_palette: bool,
+    palette_open: [bool; 4],
     status: String,
 }
 
@@ -160,6 +176,7 @@ impl WorksheetApp {
             pending_run: None,
             show_help: false,
             show_palette: true,
+            palette_open: [true; 4],
             status: "Ready — 2D 输入：/ 分式、^ 上标、_ 下标、sqrt 根号，Enter 计算".to_owned(),
         }
     }
@@ -231,29 +248,7 @@ impl WorksheetApp {
             });
         });
 
-        if self.show_palette {
-            egui::SidePanel::left("palettes")
-                .resizable(true)
-                .default_width(210.0)
-                .show(ctx, |ui| {
-                    ui.heading("Palettes");
-                    ui.label("点击插入到当前输入单元");
-                    ui.separator();
-                    for (label, template) in PALETTE {
-                        if ui.button(*label).clicked() {
-                            self.insert_text(template);
-                        }
-                    }
-                    ui.separator();
-                    ui.label(format!("Digits = {}", self.session.digits()));
-                    let vars = self.session.var_names();
-                    if vars.is_empty() {
-                        ui.label("Variables: (none)");
-                    } else {
-                        ui.label(format!("Variables: {}", vars.join(", ")));
-                    }
-                });
-        }
+        self.show_palette_panel(ctx);
 
         if self.show_help {
             egui::SidePanel::right("help")
@@ -324,6 +319,70 @@ impl WorksheetApp {
 }
 
 impl WorksheetApp {
+    /// Maple-style collapsible palette sidebar with a top-left arrow to hide/show it.
+    fn show_palette_panel(&mut self, ctx: &Context) {
+        if !self.show_palette {
+            egui::SidePanel::left("palette_toggle")
+                .resizable(false)
+                .exact_width(28.0)
+                .show(ctx, |ui| {
+                    if ui
+                        .add_sized([20.0, 20.0], egui::Button::new("▶"))
+                        .on_hover_text("展开左侧栏")
+                        .clicked()
+                    {
+                        self.show_palette = true;
+                    }
+                });
+            return;
+        }
+
+        egui::SidePanel::left("palettes")
+            .resizable(true)
+            .default_width(210.0)
+            .show(ctx, |ui| {
+                ui.horizontal(|ui| {
+                    if ui
+                        .add_sized([20.0, 20.0], egui::Button::new("◀"))
+                        .on_hover_text("收起左侧栏")
+                        .clicked()
+                    {
+                        self.show_palette = false;
+                    }
+                    ui.strong("Palettes");
+                });
+                ui.label("点击插入到当前输入单元");
+                ui.separator();
+                ScrollArea::vertical().show(ui, |ui| {
+                    for (group_idx, (title, items)) in PALETTE_GROUPS.iter().enumerate() {
+                        let header = egui::CollapsingHeader::new(*title)
+                            .id_salt(("palette_group", group_idx))
+                            .open(Some(self.palette_open[group_idx]))
+                            .show(ui, |ui| {
+                                ui.horizontal_wrapped(|ui| {
+                                    for (label, template) in *items {
+                                        if ui.button(*label).on_hover_text(*template).clicked() {
+                                            self.insert_text(template);
+                                        }
+                                    }
+                                });
+                            });
+                        if header.header_response.clicked() {
+                            self.palette_open[group_idx] = !self.palette_open[group_idx];
+                        }
+                        ui.separator();
+                    }
+                    ui.label(format!("Digits = {}", self.session.digits()));
+                    let vars = self.session.var_names();
+                    if vars.is_empty() {
+                        ui.label("Variables: (none)");
+                    } else {
+                        ui.label(format!("Variables: {}", vars.join(", ")));
+                    }
+                });
+            });
+    }
+
     fn show_cell(&mut self, ui: &mut Ui, ctx: &Context, idx: usize) {
         let kind = self.cells[idx].kind;
         let exec_label = self.cells[idx]
@@ -880,6 +939,73 @@ mod layout_tests {
             egui::vec2(1180.0, 780.0),
         ));
         input
+    }
+
+    fn click_at(input: &mut egui::RawInput, pos: egui::Pos2) {
+        use eframe::egui::{Event, PointerButton};
+        input.events.push(Event::PointerMoved(pos));
+        input.events.push(Event::PointerButton {
+            pos,
+            button: PointerButton::Primary,
+            pressed: true,
+            modifiers: Default::default(),
+        });
+        input.events.push(Event::PointerButton {
+            pos,
+            button: PointerButton::Primary,
+            pressed: false,
+            modifiers: Default::default(),
+        });
+    }
+
+    /// Palette categories collapse/expand on label click, and the top-left arrow
+    /// hides/shows the whole left sidebar.
+    #[test]
+    fn palette_sections_and_sidebar_arrow() {
+        let ctx = Context::default();
+        setup_fonts(&ctx);
+        setup_visuals(&ctx);
+        let mut app = WorksheetApp::new(&ctx);
+        assert!(app.show_palette);
+
+        let mut input = frame_input();
+        input.time = Some(1.0);
+        let _ = ctx.run(input, |ctx| app.draw_ui(ctx));
+        assert!(app.palette_open.iter().all(|&open| open));
+
+        // First category header sits below the title, hint and separator.
+        let header_pos = egui::pos2(40.0, 91.0);
+
+        // Click the category label to collapse, then again to expand.
+        for expected in [false, true, false, true] {
+            let mut input = frame_input();
+            input.time = Some(2.0 + (if expected { 2.0 } else { 1.0 }));
+            click_at(&mut input, header_pos);
+            let _ = ctx.run(input, |ctx| app.draw_ui(ctx));
+            assert_eq!(app.palette_open[0], expected, "header click {expected}");
+        }
+
+        // Click the top-left arrow to collapse the whole left sidebar.
+        let mut input = frame_input();
+        input.time = Some(10.0);
+        click_at(&mut input, egui::pos2(17.0, 46.0));
+        let _ = ctx.run(input, |ctx| app.draw_ui(ctx));
+        assert!(!app.show_palette);
+        let _ = ctx.run(frame_input(), |ctx| {
+            app.draw_ui(ctx);
+            assert!(ctx.available_rect().min.x < 40.0, "sidebar did not collapse");
+        });
+
+        // Click the arrow in the collapsed strip to show the sidebar again.
+        let mut input = frame_input();
+        input.time = Some(11.0);
+        click_at(&mut input, egui::pos2(17.0, 46.0));
+        let _ = ctx.run(input, |ctx| app.draw_ui(ctx));
+        assert!(app.show_palette);
+        let _ = ctx.run(frame_input(), |ctx| {
+            app.draw_ui(ctx);
+            assert!(ctx.available_rect().min.x > 180.0, "sidebar did not expand");
+        });
     }
 
     /// With both Palettes and Help open, worksheet inputs and outputs must fit in the
