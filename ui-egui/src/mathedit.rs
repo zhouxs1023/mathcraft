@@ -4,7 +4,7 @@
 
 use std::collections::HashMap;
 
-use eframe::egui::{self, Color32, Event, EventFilter, FontFamily, FontId, Id, ImeEvent, Key, Pos2, Rect, Sense, Stroke, Ui, Vec2};
+use eframe::egui::{self, Color32, Event, EventFilter, FontFamily, FontId, Id, ImeEvent, Key, Pos2, Rect, Sense, Shape, Stroke, Ui, Vec2};
 use eframe::egui::epaint::text::Fonts;
 
 use crate::mathdoc::{self, MathDoc, MathNode, Pos, Row};
@@ -202,8 +202,12 @@ impl MathEditor {
             paint_selection(&painter, &slots, &a, &b, ui.visuals().selection.bg_fill);
         }
 
-        // Paint formula.
-        ui.fonts(|fonts| paint_row(fonts, &painter, &doc.row, &[], origin, &font, &small_font, color));
+        // Build formula shapes while holding the font lock, then submit them after releasing it.
+        // Calling `painter` inside `ui.fonts(...)` would re-enter `Context::graphics_mut`
+        // and deadlock on egui's internal RwLock.
+        let mut shapes: Vec<Shape> = Vec::new();
+        ui.fonts(|fonts| paint_row(fonts, &mut shapes, &doc.row, &[], origin, &font, &small_font, color));
+        painter.extend(shapes);
 
         // Paint cursor.
         if has_focus {
@@ -416,29 +420,29 @@ fn layout_script(fonts: &Fonts, base: &Row, sub: Option<&Row>, sup: Option<&Row>
 
 // ---------------- painting ----------------
 
-fn paint_row(fonts: &Fonts, painter: &egui::Painter, row: &Row, path: &[usize], origin: Pos2, font: &FontId, small: &FontId, color: Color32) {
+fn paint_row(fonts: &Fonts, shapes: &mut Vec<Shape>, row: &Row, path: &[usize], origin: Pos2, font: &FontId, small: &FontId, color: Color32) {
     let mut x = origin.x;
     for (i, node) in row.iter().enumerate() {
         let mut np = path.to_vec();
         np.push(i);
         let b = layout_node(fonts, node, font, small, color);
-        paint_node(fonts, painter, node, &np, Pos2::new(x, origin.y), font, small, color);
+        paint_node(fonts, shapes, node, &np, Pos2::new(x, origin.y), font, small, color);
         x += b.width + row_gap(node, row.get(i + 1), font);
     }
     if row.is_empty() {
         let b = BoxLayout::empty(fonts, font);
         let r = Rect::from_min_size(Pos2::new(origin.x, origin.y - b.ascent), Vec2::new(b.width, b.height()));
-        painter.rect_stroke(r, 2.0, Stroke::new(0.8_f32, Color32::from_rgba_unmultiplied(120, 120, 120, 120)), egui::StrokeKind::Inside);
+        shapes.push(Shape::rect_stroke(r, 2.0, Stroke::new(0.8_f32, Color32::from_rgba_unmultiplied(120, 120, 120, 120)), egui::StrokeKind::Inside));
     }
 }
 
-fn paint_glyph(fonts: &Fonts, painter: &egui::Painter, text: String, font: &FontId, color: Color32, origin: Pos2, fallback_ascent: f32) {
+fn paint_glyph(fonts: &Fonts, shapes: &mut Vec<Shape>, text: String, font: &FontId, color: Color32, origin: Pos2, fallback_ascent: f32) {
     let galley = fonts.layout_no_wrap(text, font.clone(), color);
     let glyph_y = galley.rows.first().and_then(|r| r.glyphs.first()).map(|g| g.pos.y).unwrap_or(fallback_ascent);
-    painter.galley(Pos2::new(origin.x, origin.y - glyph_y), galley, color);
+    shapes.push(Shape::galley(Pos2::new(origin.x, origin.y - glyph_y), galley, color));
 }
 
-fn paint_node(fonts: &Fonts, painter: &egui::Painter, node: &MathNode, node_path: &[usize], origin: Pos2, font: &FontId, small: &FontId, color: Color32) {
+fn paint_node(fonts: &Fonts, shapes: &mut Vec<Shape>, node: &MathNode, node_path: &[usize], origin: Pos2, font: &FontId, small: &FontId, color: Color32) {
     let layout = layout_node(fonts, node, font, small, color);
     match node {
         MathNode::Ch(c) => {
@@ -447,7 +451,7 @@ fn paint_node(fonts: &Fonts, painter: &egui::Painter, node: &MathNode, node_path
             } else {
                 c.to_string()
             };
-            paint_glyph(fonts, painter, text, font, color, origin, layout.ascent);
+            paint_glyph(fonts, shapes, text, font, color, origin, layout.ascent);
         }
         MathNode::Sym(s) => {
             let text = if mathdoc::is_word_op_name(s) {
@@ -455,7 +459,7 @@ fn paint_node(fonts: &Fonts, painter: &egui::Painter, node: &MathNode, node_path
             } else {
                 s.clone()
             };
-            paint_glyph(fonts, painter, text, font, color, origin, layout.ascent);
+            paint_glyph(fonts, shapes, text, font, color, origin, layout.ascent);
         }
         MathNode::Paren { body, .. } | MathNode::Bracket { body, .. } => {
             let inner = layout_row(fonts, body, &[], font, small, color);
@@ -470,11 +474,11 @@ fn paint_node(fonts: &Fonts, painter: &egui::Painter, node: &MathNode, node_path
             let cg = fonts.layout_no_wrap(close.to_string(), pfont, color);
             let ogy = og.rows.first().and_then(|r| r.glyphs.first()).map(|g| g.pos.y).unwrap_or(og.rect.height() * 0.8);
             let cgy = cg.rows.first().and_then(|r| r.glyphs.first()).map(|g| g.pos.y).unwrap_or(cg.rect.height() * 0.8);
-            painter.galley(Pos2::new(origin.x, origin.y - ogy), og.clone(), color);
+            shapes.push(Shape::galley(Pos2::new(origin.x, origin.y - ogy), og.clone(), color));
             let body_origin = Pos2::new(origin.x + og.rect.width(), origin.y);
             let mut child_path = node_path.to_vec(); child_path.push(0);
-            paint_row(fonts, painter, body, &child_path, body_origin, font, small, color);
-            painter.galley(Pos2::new(origin.x + og.rect.width() + inner.width, origin.y - cgy), cg, color);
+            paint_row(fonts, shapes, body, &child_path, body_origin, font, small, color);
+            shapes.push(Shape::galley(Pos2::new(origin.x + og.rect.width() + inner.width, origin.y - cgy), cg, color));
         }
         MathNode::Frac { num, den } => {
             let n = layout_row(fonts, num, &[], small, small, color);
@@ -486,10 +490,10 @@ fn paint_node(fonts: &Fonts, painter: &egui::Painter, node: &MathNode, node_path
             let den_y = axis + gap + d.ascent;
             let mut np = node_path.to_vec(); np.push(0);
             let mut dp = node_path.to_vec(); dp.push(1);
-            paint_row(fonts, painter, num, &np, Pos2::new(origin.x + (w - n.width) * 0.5, origin.y + num_y), small, small, color);
-            paint_row(fonts, painter, den, &dp, Pos2::new(origin.x + (w - d.width) * 0.5, origin.y + den_y), small, small, color);
+            paint_row(fonts, shapes, num, &np, Pos2::new(origin.x + (w - n.width) * 0.5, origin.y + num_y), small, small, color);
+            paint_row(fonts, shapes, den, &dp, Pos2::new(origin.x + (w - d.width) * 0.5, origin.y + den_y), small, small, color);
             let y = origin.y - axis;
-            painter.line_segment([Pos2::new(origin.x, y), Pos2::new(origin.x + w, y)], Stroke::new(1.0_f32, color));
+            shapes.push(Shape::line_segment([Pos2::new(origin.x, y), Pos2::new(origin.x + w, y)], Stroke::new(1.0_f32, color)));
         }
         MathNode::Rad { index, radicand } => {
             let inner = layout_row(fonts, radicand, &[], font, small, color);
@@ -499,51 +503,51 @@ fn paint_node(fonts: &Fonts, painter: &egui::Painter, node: &MathNode, node_path
             let x0 = origin.x + idx_w;
             let top = origin.y - inner.ascent - font_size_of(font) * 0.12;
             let bottom = origin.y + inner.descent;
-            painter.line_segment([Pos2::new(x0, origin.y), Pos2::new(x0 + tick_w * 0.45, bottom)], Stroke::new(1.2_f32, color));
-            painter.line_segment([Pos2::new(x0 + tick_w * 0.45, bottom), Pos2::new(x0 + tick_w, top)], Stroke::new(1.4_f32, color));
-            painter.line_segment([Pos2::new(x0 + tick_w, top), Pos2::new(origin.x + layout.width, top)], Stroke::new(1.0_f32, color));
+            shapes.push(Shape::line_segment([Pos2::new(x0, origin.y), Pos2::new(x0 + tick_w * 0.45, bottom)], Stroke::new(1.2_f32, color)));
+            shapes.push(Shape::line_segment([Pos2::new(x0 + tick_w * 0.45, bottom), Pos2::new(x0 + tick_w, top)], Stroke::new(1.4_f32, color)));
+            shapes.push(Shape::line_segment([Pos2::new(x0 + tick_w, top), Pos2::new(origin.x + layout.width, top)], Stroke::new(1.0_f32, color)));
             if let (Some(idx), Some(_)) = (index, idx_box.as_ref()) {
                 let mut ip = node_path.to_vec(); ip.push(1);
-                paint_row(fonts, painter, idx, &ip, Pos2::new(origin.x, origin.y - inner.ascent * 0.55), small, small, color);
+                paint_row(fonts, shapes, idx, &ip, Pos2::new(origin.x, origin.y - inner.ascent * 0.55), small, small, color);
             }
             let mut rp = node_path.to_vec(); rp.push(0);
-            paint_row(fonts, painter, radicand, &rp, Pos2::new(x0 + tick_w + 2.0, origin.y), font, small, color);
+            paint_row(fonts, shapes, radicand, &rp, Pos2::new(x0 + tick_w + 2.0, origin.y), font, small, color);
         }
         MathNode::Sup { base, sup } => {
             let base_b = layout_row(fonts, base, &[], font, small, color);
             let mut bp = node_path.to_vec(); bp.push(0);
-            paint_row(fonts, painter, base, &bp, origin, font, small, color);
+            paint_row(fonts, shapes, base, &bp, origin, font, small, color);
             let mut sp = node_path.to_vec(); sp.push(1);
             let y = -font_size_of(font) * 0.42;
-            paint_row(fonts, painter, sup, &sp, Pos2::new(origin.x + base_b.width, origin.y + y), small, small, color);
+            paint_row(fonts, shapes, sup, &sp, Pos2::new(origin.x + base_b.width, origin.y + y), small, small, color);
         }
         MathNode::Sub { base, sub } => {
             let base_b = layout_row(fonts, base, &[], font, small, color);
             let mut bp = node_path.to_vec(); bp.push(0);
-            paint_row(fonts, painter, base, &bp, origin, font, small, color);
+            paint_row(fonts, shapes, base, &bp, origin, font, small, color);
             let mut sp = node_path.to_vec(); sp.push(1);
             let y = font_size_of(font) * 0.25;
-            paint_row(fonts, painter, sub, &sp, Pos2::new(origin.x + base_b.width, origin.y + y), small, small, color);
+            paint_row(fonts, shapes, sub, &sp, Pos2::new(origin.x + base_b.width, origin.y + y), small, small, color);
         }
         MathNode::SubSup { base, sub, sup } => {
             let base_b = layout_row(fonts, base, &[], font, small, color);
             let mut bp = node_path.to_vec(); bp.push(0);
-            paint_row(fonts, painter, base, &bp, origin, font, small, color);
+            paint_row(fonts, shapes, base, &bp, origin, font, small, color);
             let mut subp = node_path.to_vec(); subp.push(1);
             let mut supp = node_path.to_vec(); supp.push(2);
             let ysub = font_size_of(font) * 0.25;
             let ysup = -font_size_of(font) * 0.42;
-            paint_row(fonts, painter, sub, &subp, Pos2::new(origin.x + base_b.width, origin.y + ysub), small, small, color);
-            paint_row(fonts, painter, sup, &supp, Pos2::new(origin.x + base_b.width, origin.y + ysup), small, small, color);
+            paint_row(fonts, shapes, sub, &subp, Pos2::new(origin.x + base_b.width, origin.y + ysub), small, small, color);
+            paint_row(fonts, shapes, sup, &supp, Pos2::new(origin.x + base_b.width, origin.y + ysup), small, small, color);
         }
         MathNode::Func { name, sub, args } => {
             let name_g = fonts.layout_no_wrap(name.clone(), font.clone(), color);
             let gy = name_g.rows.first().and_then(|r| r.glyphs.first()).map(|g| g.pos.y).unwrap_or(name_g.rect.height() * 0.8);
-            painter.galley(Pos2::new(origin.x, origin.y - gy), name_g.clone(), color);
+            shapes.push(Shape::galley(Pos2::new(origin.x, origin.y - gy), name_g.clone(), color));
             let mut x = origin.x + name_g.rect.width();
             if let Some(sub_row) = sub {
                 let mut sp = node_path.to_vec(); sp.push(args.len());
-                paint_row(fonts, painter, sub_row, &sp, Pos2::new(x, origin.y + font_size_of(font) * 0.25), small, small, color);
+                paint_row(fonts, shapes, sub_row, &sp, Pos2::new(x, origin.y + font_size_of(font) * 0.25), small, small, color);
                 let sb = layout_row(fonts, sub_row, &[], small, small, color);
                 x += sb.width + 1.0;
             }
@@ -557,29 +561,29 @@ fn paint_node(fonts: &Fonts, painter: &egui::Painter, node: &MathNode, node_path
             let cg = fonts.layout_no_wrap(close.to_string(), pfont, color);
             let ogy = og.rows.first().and_then(|r| r.glyphs.first()).map(|g| g.pos.y).unwrap_or(og.rect.height() * 0.8);
             let cgy = cg.rows.first().and_then(|r| r.glyphs.first()).map(|g| g.pos.y).unwrap_or(cg.rect.height() * 0.8);
-            painter.galley(Pos2::new(x, origin.y - ogy), og.clone(), color);
+            shapes.push(Shape::galley(Pos2::new(x, origin.y - ogy), og.clone(), color));
             // paint args sequentially with commas
             let mut ax = x + og.rect.width();
             for (ai, arg) in args.iter().enumerate() {
                 if ai > 0 {
                     let comma = fonts.layout_no_wrap(",".to_string(), font.clone(), color);
                     let com_y = comma.rows.first().and_then(|r| r.glyphs.first()).map(|g| g.pos.y).unwrap_or(layout_row(fonts, arg, &[], font, small, color).ascent);
-                    painter.galley(Pos2::new(ax, origin.y - com_y), comma.clone(), color);
+                    shapes.push(Shape::galley(Pos2::new(ax, origin.y - com_y), comma.clone(), color));
                     ax += comma.rect.width();
                 }
                 let mut ap = node_path.to_vec(); ap.push(ai);
-                paint_row(fonts, painter, arg, &ap, Pos2::new(ax, origin.y), font, small, color);
+                paint_row(fonts, shapes, arg, &ap, Pos2::new(ax, origin.y), font, small, color);
                 ax += layout_row(fonts, arg, &[], font, small, color).width;
             }
-            painter.galley(Pos2::new(x + og.rect.width() + inner.width, origin.y - cgy), cg, color);
+            shapes.push(Shape::galley(Pos2::new(x + og.rect.width() + inner.width, origin.y - cgy), cg, color));
         }
         MathNode::Fact(body) => {
             let mut bp = node_path.to_vec(); bp.push(0);
             let inner = layout_row(fonts, body, &[], font, small, color);
-            paint_row(fonts, painter, body, &bp, origin, font, small, color);
+            paint_row(fonts, shapes, body, &bp, origin, font, small, color);
             let bang = fonts.layout_no_wrap("!".to_owned(), font.clone(), color);
             let by = bang.rows.first().and_then(|r| r.glyphs.first()).map(|g| g.pos.y).unwrap_or(inner.ascent);
-            painter.galley(Pos2::new(origin.x + inner.width, origin.y - by), bang, color);
+            shapes.push(Shape::galley(Pos2::new(origin.x + inner.width, origin.y - by), bang, color));
         }
     }
 }
