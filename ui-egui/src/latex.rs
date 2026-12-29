@@ -253,7 +253,7 @@ impl LatexConverter {
             "assuming" => self.infix(args, " \\mathrm{assuming} "),
             "not" if args.len() == 1 => format!("\\lnot {}", self.term(&args[0], PREC_NEG)),
             "sqrt" if args.len() == 1 => format!("\\sqrt{{{}}}", self.term(&args[0], 0)),
-            "factorial" if args.len() == 1 => format!("{}!", self.term(&args[0], PREC_ATOM)),
+            "factorial" | "fact" if args.len() == 1 => format!("{}!", self.term(&args[0], PREC_ATOM)),
             "binomial" if args.len() == 2 => {
                 format!(
                     "\\binom{{{}}}{{{}}}",
@@ -262,6 +262,16 @@ impl LatexConverter {
                 )
             }
             "exp" if args.len() == 1 => format!("e^{{{}}}", self.term(&args[0], 0)),
+            "__sub" if args.len() == 2 => {
+                let base = self.term(&args[0], PREC_POW + 1);
+                let sub = self.term(&args[1], 0);
+                format!("{{{base}}}_{{{sub}}}")
+            }
+            "log" if args.len() == 2 => {
+                let base = self.term(&args[0], 0);
+                let value = self.term(&args[1], 0);
+                format!("\\log_{{{base}}}\\left({value}\\right)")
+            }
             "sum" | "product" | "mul" => self.big_operator(name, args),
             "int" | "Int" => self.integral(args),
             "limit" | "Limit" => self.limit(args),
@@ -325,6 +335,24 @@ impl LatexConverter {
     fn integral(&self, args: &[Term]) -> String {
         match args {
             [body, Term::Var(var)] => format!("\\int {} \\, d{}", self.term(body, 0), identifier_to_latex(var)),
+            [body, Term::Call(name, bind)] if (name == "eq" || name == "=") && bind.len() == 2 => {
+                if let Term::Call(inner, inner_args) = &bind[1] {
+                    if inner == ".." && inner_args.len() == 2 {
+                        let var = match &bind[0] {
+                            Term::Var(name) => identifier_to_latex(name),
+                            other => self.term(other, 0),
+                        };
+                        return format!(
+                            "\\int_{{{}}}^{{{}}} {} \\, d{}",
+                            self.term(&inner_args[0], 0),
+                            self.term(&inner_args[1], 0),
+                            self.term(body, 0),
+                            var
+                        );
+                    }
+                }
+                format!("\\int {}", self.term(body, 0))
+            }
             [body, range, Term::Var(var)] => {
                 if let Some((_, lo, hi)) = range_binding(range) {
                     format!(
@@ -464,8 +492,21 @@ fn constant_to_latex(name: &str) -> String {
 }
 
 fn identifier_to_latex(name: &str) -> String {
-    if name.len() == 1 && name.chars().all(|c| c.is_ascii_alphabetic()) {
-        return name.to_owned();
+    if let Some((base, sub)) = name.split_once("__") {
+        if !base.is_empty() && !base.starts_with('_') && !sub.is_empty() && sub.chars().all(|c| c.is_ascii_alphanumeric()) {
+            return format!("{}_{{{}}}", identifier_to_latex(base), escape_plain(sub));
+        }
+    }
+    if let Some(cmd) = crate::mathdoc::greek_name_to_latex_cmd(name) {
+        if name.chars().next().is_some_and(|c| c.is_ascii_lowercase()) {
+            return format!("\\{cmd}");
+        }
+    }
+    let mut chars = name.chars();
+    if let (Some(ch), None) = (chars.next(), chars.next()) {
+        if ch.is_ascii_alphabetic() || crate::mathdoc::is_greek_char(ch) {
+            return ch.to_string();
+        }
     }
     let safe = name.replace('_', "\\_");
     format!("\\mathrm{{{safe}}}")

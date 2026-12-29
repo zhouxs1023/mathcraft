@@ -138,60 +138,64 @@ impl Session {
     pub fn eval_lines(&mut self, src: &str) -> Result<Vec<OutputLine>, String> {
         let mut outputs = Vec::new();
 
-        for statement in split_top_level(src, ';') {
-            let statement = statement.trim();
-            if statement.is_empty() {
-                continue;
-            }
-
-            let suppressed = statement.ends_with(':') && !statement.ends_with(":=");
-            let clean = statement.trim_end_matches([';', ':']).trim();
-            if clean.is_empty() {
-                continue;
-            }
-
-            if let Some((name, rhs)) = split_assignment(clean) {
-                if name == "Digits" {
-                    let text = self.set_digits(rhs)?;
-                    if !suppressed {
-                        let value_text = text.trim_start_matches("Digits := ");
-                        outputs.push(OutputLine {
-                            latex: format!("\\mathrm{{Digits}}:={value_text}"),
-                            text,
-                        });
-                    }
+        // Lines entered with Shift+Enter in Linear mode are separate statements,
+        // just like semicolon-separated statements on one line.
+        for line in split_top_level(src, '\n') {
+            for statement in split_top_level(line, ';') {
+                let statement = statement.trim();
+                if statement.is_empty() {
                     continue;
                 }
-                if calculus::is_protected(name) {
-                    return Err(format!("attempting to assign to protected name `{name}`"));
-                }
-                let term = self.eval_expr(rhs)?;
-                let shown = if suppressed {
-                    None
-                } else {
-                    Some(self.display(&term)?)
-                };
-                if name == "mod" {
-                    let function = match &term {
-                        Term::Var(function) => Some(function.as_str()),
-                        _ => None,
-                    };
-                    calculus::set_mod_function(function);
-                }
-                random::bind_assignment(name, &term);
-                self.vars.insert(name.to_owned(), term);
-                if let Some(shown) = shown {
-                    outputs.push(shown);
-                }
-            } else {
-                let term = self.eval_expr(clean)?;
-                if !suppressed {
-                    outputs.push(self.display(&term)?);
-                }
-            }
 
-            for (name, term) in calculus::take_pending_assignments() {
-                self.vars.insert(name, term);
+                let suppressed = statement.ends_with(':') && !statement.ends_with(":=");
+                let clean = statement.trim_end_matches([';', ':']).trim();
+                if clean.is_empty() {
+                    continue;
+                }
+
+                if let Some((name, rhs)) = split_assignment(clean) {
+                    if name == "Digits" {
+                        let text = self.set_digits(rhs)?;
+                        if !suppressed {
+                            let value_text = text.trim_start_matches("Digits := ");
+                            outputs.push(OutputLine {
+                                latex: format!("\\mathrm{{Digits}}:={value_text}"),
+                                text,
+                            });
+                        }
+                        continue;
+                    }
+                    if calculus::is_protected(name) {
+                        return Err(format!("attempting to assign to protected name `{name}`"));
+                    }
+                    let term = self.eval_expr(rhs)?;
+                    let shown = if suppressed {
+                        None
+                    } else {
+                        Some(self.display(&term)?)
+                    };
+                    if name == "mod" {
+                        let function = match &term {
+                            Term::Var(function) => Some(function.as_str()),
+                            _ => None,
+                        };
+                        calculus::set_mod_function(function);
+                    }
+                    random::bind_assignment(name, &term);
+                    self.vars.insert(name.to_owned(), term);
+                    if let Some(shown) = shown {
+                        outputs.push(shown);
+                    }
+                } else {
+                    let term = self.eval_expr(clean)?;
+                    if !suppressed {
+                        outputs.push(self.display(&term)?);
+                    }
+                }
+
+                for (name, term) in calculus::take_pending_assignments() {
+                    self.vars.insert(name, term);
+                }
             }
         }
 

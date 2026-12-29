@@ -1,5 +1,7 @@
 mod app;
 mod latex;
+mod mathdoc;
+mod mathedit;
 mod render;
 mod session;
 

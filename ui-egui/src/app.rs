@@ -1,5 +1,7 @@
 use egui::{Color32, Context, Id, Key, KeyboardShortcut, Modifiers, RichText, ScrollArea, Ui};
 
+use crate::mathdoc::MathDoc;
+use crate::mathedit::{MathEditResponse, MathEditor};
 use crate::render::{FormulaRenderer, em_size_for_input_font};
 use crate::session::{OutputLine, Session, eval_rich_on_big_stack};
 
@@ -26,53 +28,85 @@ impl FormulaView {
     }
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum InputMode {
+    TwoD,
+    Linear,
+}
+
+impl InputMode {
+    fn label(self) -> &'static str {
+        match self {
+            Self::TwoD => "2D",
+            Self::Linear => "Linear",
+        }
+    }
+}
+
 const OUTPUT_COLOR: Color32 = Color32::from_rgb(20, 58, 138);
 const ERROR_COLOR: Color32 = Color32::from_rgb(180, 35, 24);
 
 struct Cell {
     kind: CellKind,
     source: String,
+    doc: MathDoc,
     outputs: Vec<OutputLine>,
     error: bool,
     exec_count: Option<usize>,
     show_source: bool,
+    mode: Option<InputMode>,
 }
 
 impl Cell {
     fn text(source: impl Into<String>) -> Self {
+        let source = source.into();
         Self {
             kind: CellKind::Text,
-            source: source.into(),
+            doc: MathDoc::from_text(&source),
+            source,
             outputs: Vec::new(),
             error: false,
             exec_count: None,
             show_source: false,
+            mode: None,
         }
     }
 
     fn math(source: impl Into<String>) -> Self {
+        let source = source.into();
         Self {
             kind: CellKind::Math,
-            source: source.into(),
+            doc: MathDoc::from_text(&source),
+            source,
             outputs: Vec::new(),
             error: false,
             exec_count: None,
             show_source: false,
+            mode: None,
         }
+    }
+
+    fn sync_source_from_doc(&mut self) {
+        self.source = self.doc.to_maple();
+    }
+
+    fn sync_doc_from_source(&mut self) {
+        self.doc.set_from_maple(&self.source);
     }
 }
 
 const PALETTE: &[(&str, &str)] = &[
     ("√", "sqrt(x)"),
-    ("x²", "x^2"),
-    ("xⁿ", "x^n"),
-    ("a/b", "a/b"),
+    ("a/b", "(a)/(b)"),
+    ("x^n", "x^n"),
+    ("x_i", "x__i"),
     ("π", "pi"),
     ("sin", "sin(x)"),
     ("cos", "cos(x)"),
     ("ln", "ln(x)"),
     ("exp", "exp(x)"),
     ("diff", "diff(x^2, x)"),
+    ("int", "int(x, x=0..1)"),
     ("solve", "solve(x^2-4=0, x)"),
     ("expand", "expand((x+1)^2)"),
     ("factor", "factor(x^2-1)"),
@@ -81,6 +115,7 @@ const PALETTE: &[(&str, &str)] = &[
 ];
 
 const HELP_ITEMS: &[(&str, &str)] = &[
+    ("2D 输入", "/ 分式，^ 上标，_ 下标，sqrt(...) 根号，( ) 分组，Space 跳出脚本/分式"),
     ("算术", "2+3*4, 1/3+1/6, 20!, sqrt(9/16)"),
     ("精确实数", "1/3 保持分数；1./3 得到浮点；Digits := 20 改变精度"),
     ("符号化简", "a+2a, expand((x+1)^2), factor(x^2-1), simplify(sin(x)^2+cos(x)^2)"),
@@ -89,8 +124,8 @@ const HELP_ITEMS: &[(&str, &str)] = &[
     ("赋值", "a := 5 后可在后续单元使用 a^2+1"),
     ("多语句", "a := 3; b := 4; a^2+b^2"),
     ("抑制输出", "a := 5:   （末尾冒号不显示结果）"),
-    ("公式渲染", "第二阶段：Maple 结果 → LaTeX → SVG（STIX Two Math / resvg），可切换 SVG/LaTeX/Plain"),
-    ("按键", "Enter 计算；Shift+Enter 换行"),
+    ("公式渲染", "Maple 结果 → LaTeX → SVG（STIX Two Math / resvg），可切换 SVG/LaTeX/Plain"),
+    ("按键", "Enter 计算；Shift+Enter 可在 Linear 文本框换行；方向键移动 2D 光标"),
 ];
 
 pub struct WorksheetApp {
@@ -98,6 +133,7 @@ pub struct WorksheetApp {
     session: Session,
     renderer: FormulaRenderer,
     formula_view: FormulaView,
+    input_mode: InputMode,
     next_exec: usize,
     focused_cell: Option<usize>,
     focus_request: Option<usize>,
@@ -117,13 +153,14 @@ impl WorksheetApp {
             session: Session::new(),
             renderer: FormulaRenderer::new(),
             formula_view: FormulaView::Svg,
+            input_mode: InputMode::TwoD,
             next_exec: 0,
             focused_cell: None,
             focus_request: None,
             pending_run: None,
             show_help: false,
             show_palette: true,
-            status: "Ready — Enter 计算，输出以 SVG 公式渲染".to_owned(),
+            status: "Ready — 2D 输入：/ 分式、^ 上标、_ 下标、sqrt 根号，Enter 计算".to_owned(),
         }
     }
 }
@@ -167,6 +204,22 @@ impl eframe::App for WorksheetApp {
                     }
                 }
                 ui.separator();
+                for mode in [InputMode::TwoD, InputMode::Linear] {
+                    if ui.selectable_label(self.input_mode == mode, mode.label()).clicked() {
+                        for cell in &mut self.cells {
+                            if cell.kind == CellKind::Math && cell.mode.is_none() {
+                                if mode == InputMode::TwoD {
+                                    cell.sync_doc_from_source();
+                                } else {
+                                    cell.sync_source_from_doc();
+                                }
+                            }
+                        }
+                        self.input_mode = mode;
+                        self.status = format!("Input mode: {}", mode.label());
+                    }
+                }
+                ui.separator();
                 ui.toggle_value(&mut self.show_palette, "Palettes");
                 ui.toggle_value(&mut self.show_help, "Help");
             });
@@ -201,8 +254,8 @@ impl eframe::App for WorksheetApp {
                 .resizable(true)
                 .default_width(310.0)
                 .show(ctx, |ui| {
-                    ui.heading("Linear Maple Syntax");
-                    ui.label("第二阶段：公式转 LaTeX 并渲染 SVG");
+                    ui.heading("Mathcraft Syntax");
+                    ui.label("第三阶段：2D WYSIWYG 公式编辑（/、^、_、sqrt）+ Maple 求值");
                     ui.separator();
                     for (title, body) in HELP_ITEMS {
                         ui.strong(*title);
@@ -306,25 +359,75 @@ impl WorksheetApp {
                         self.focus_request = None;
                     }
 
-                    let edit = {
-                        let cell = &mut self.cells[idx];
-                        match kind {
-                            CellKind::Math => TextEditBuilder::new(&mut cell.source, idx)
-                                .hint_text("输入线性 Maple 公式，例如 2+3*4、expand((x+1)^2)")
-                                .return_key(KeyboardShortcut::new(Modifiers::SHIFT, Key::Enter))
-                                .show(ui, input_id),
-                            CellKind::Text => TextEditBuilder::new(&mut cell.source, idx)
+                    let effective_mode = self.cells[idx].mode.unwrap_or(self.input_mode);
+                    match kind {
+                        CellKind::Math => {
+                            ui.horizontal(|ui| {
+                                ui.small("Input:");
+                                for mode in [InputMode::TwoD, InputMode::Linear] {
+                                    let selected = effective_mode == mode;
+                                    if ui.selectable_label(selected, mode.label()).clicked() {
+                                        let cell = &mut self.cells[idx];
+                                        if mode == InputMode::TwoD {
+                                            cell.sync_doc_from_source();
+                                        } else {
+                                            cell.sync_source_from_doc();
+                                        }
+                                        cell.mode = Some(mode);
+                                        self.status = format!("Cell {} input mode: {}", idx + 1, mode.label());
+                                    }
+                                }
+                                ui.label(RichText::new("  / 分式  ^ 上标  _ 下标  sqrt 根号  Space 跳出").small().color(Color32::from_gray(120)));
+                            });
+
+                            let (gained_focus, has_focus, enter_pressed) = {
+                                let cell = &mut self.cells[idx];
+                                match effective_mode {
+                                    InputMode::TwoD => {
+                                        let size = two_d_font_size(ui);
+                                        let MathEditResponse { response, enter_pressed, changed } =
+                                            MathEditor::show(ui, input_id, &mut cell.doc, size, ui.available_width().max(260.0));
+                                        if changed {
+                                            cell.sync_source_from_doc();
+                                        }
+                                        (response.gained_focus(), response.has_focus(), enter_pressed)
+                                    }
+                                    InputMode::Linear => {
+                                        let r = TextEditBuilder::new(&mut cell.source, idx)
+                                            .hint_text("输入线性 Maple 公式，例如 2+3*4、expand((x+1)^2)")
+                                            .return_key(KeyboardShortcut::new(Modifiers::SHIFT, Key::Enter))
+                                            .show(ui, input_id);
+                                        (r.gained_focus, r.has_focus, false)
+                                    }
+                                }
+                            };
+
+                            if gained_focus {
+                                self.focused_cell = Some(idx);
+                            }
+                            if effective_mode == InputMode::Linear && has_focus && plain_enter_pressed(ctx) {
+                                self.pending_run = Some(idx);
+                            }
+                            if effective_mode == InputMode::TwoD && enter_pressed {
+                                self.pending_run = Some(idx);
+                            }
+
+                            ui.label(
+                                RichText::new(format!("Maple: {}", self.cells[idx].source))
+                                    .small()
+                                    .monospace()
+                                    .color(Color32::from_gray(130)),
+                            );
+                        }
+                        CellKind::Text => {
+                            let edit = TextEditBuilder::new(&mut self.cells[idx].source, idx)
                                 .hint_text("文本说明（不会计算）")
                                 .return_key(KeyboardShortcut::new(Modifiers::SHIFT, Key::Enter))
-                                .show(ui, input_id),
+                                .show(ui, input_id);
+                            if edit.gained_focus {
+                                self.focused_cell = Some(idx);
+                            }
                         }
-                    };
-
-                    if edit.gained_focus {
-                        self.focused_cell = Some(idx);
-                    }
-                    if kind == CellKind::Math && edit.has_focus && plain_enter_pressed(ctx) {
-                        self.pending_run = Some(idx);
                     }
 
                     if kind == CellKind::Math {
@@ -349,9 +452,12 @@ impl WorksheetApp {
         let error = self.cells[idx].error;
         let show_source = self.cells[idx].show_source;
         let view = self.formula_view;
-        // Match the visual digit height of the input `TextEdit::code_editor()`
-        // font (`TextStyle::Monospace`, Hack) rather than the nominal em box.
-        let formula_em_size = em_size_for_input_font(input_font_size(ui));
+        let mode = self.cells[idx].mode.unwrap_or(self.input_mode);
+        let formula_em_size = match mode {
+            // 2D editor and SVG both use STIX Two Math with the same digit ratio.
+            InputMode::TwoD => two_d_font_size(ui),
+            InputMode::Linear => em_size_for_input_font(input_font_size(ui)),
+        };
 
         for line in &outputs {
             match view {
@@ -558,7 +664,13 @@ impl WorksheetApp {
             Some(i) => i,
             None => self.append_math(""),
         };
-        self.cells[idx].source.push_str(text);
+        let mode = self.cells[idx].mode.unwrap_or(self.input_mode);
+        if mode == InputMode::TwoD {
+            self.cells[idx].doc.insert_maple(text);
+            self.cells[idx].sync_source_from_doc();
+        } else {
+            self.cells[idx].source.push_str(text);
+        }
         self.request_focus(idx);
         self.status = format!("Inserted `{text}` into cell {}", idx + 1);
     }
@@ -601,6 +713,10 @@ fn input_font_size(ui: &Ui) -> f32 {
         .text_styles
         .get(&egui::TextStyle::Monospace)
         .map_or(12.0, |id| id.size)
+}
+
+fn two_d_font_size(ui: &Ui) -> f32 {
+    (input_font_size(ui) + 4.0).max(16.0)
 }
 
 struct TextEditResult {
@@ -678,14 +794,15 @@ fn plain_enter_pressed(ctx: &Context) -> bool {
 fn seed_cells() -> Vec<Cell> {
     vec![
         Cell::text(
-            "Mathcraft Worksheet — 第二阶段：公式渲染\n\
-              Maple 结果自动转为 LaTeX 并渲染为 SVG（STIX Two Math）。\n\
-              顶部可切换 SVG / LaTeX / Plain，单元下方支持 TeX 与 SVG 复制。",
+            "Mathcraft Worksheet — 第三阶段：2D WYSIWYG 公式编辑\n\
+              输入支持 / 分式、^ 上标、_ 下标、sqrt 根号（可继续输入，Space 可跳出脚本/分式）。\n\
+              Enter 计算；结果以 Maple → LaTeX → SVG（STIX Two Math）渲染，可切换 SVG/LaTeX/Plain。",
         ),
         Cell::math("2+3*4"),
         Cell::math("1/3 + 1/6"),
         Cell::math("a := 5"),
         Cell::math("a^2 + 2*a + 1"),
+        Cell::math("sqrt(2) + 1"),
         Cell::math("expand((x+1)^2)"),
         Cell::math("diff(x*sin(x), x)"),
         Cell::math("sum(k, k=1..n)"),
@@ -702,9 +819,18 @@ fn setup_visuals(ctx: &Context) {
 }
 
 fn setup_fonts(ctx: &Context) {
+    let mut fonts = egui::FontDefinitions::default();
+    // STIX Two Math is used by both 2D editor input and SVG formula output.
+    fonts.font_data.insert(
+        "stix-math".to_owned(),
+        std::sync::Arc::new(egui::FontData::from_static(latex_rust::STIX_TWO_MATH_OTF)),
+    );
+    fonts
+        .families
+        .insert(egui::FontFamily::Name("stix-math".into()), vec!["stix-math".to_owned()]);
+
     #[cfg(not(target_arch = "wasm32"))]
     {
-        let mut fonts = egui::FontDefinitions::default();
         let candidates = [
             r"C:\Windows\Fonts\msyh.ttc",
             r"C:\Windows\Fonts\simhei.ttf",
@@ -712,9 +838,10 @@ fn setup_fonts(ctx: &Context) {
         ];
         for path in candidates {
             if let Ok(bytes) = std::fs::read(path) {
-                fonts
-                    .font_data
-                    .insert("cjk".to_owned(), std::sync::Arc::new(egui::FontData::from_owned(bytes)));
+                fonts.font_data.insert(
+                    "cjk".to_owned(),
+                    std::sync::Arc::new(egui::FontData::from_owned(bytes)),
+                );
                 fonts
                     .families
                     .entry(egui::FontFamily::Proportional)
@@ -728,10 +855,7 @@ fn setup_fonts(ctx: &Context) {
                 break;
             }
         }
-        ctx.set_fonts(fonts);
     }
-    #[cfg(target_arch = "wasm32")]
-    {
-        let _ = ctx;
-    }
+
+    ctx.set_fonts(fonts);
 }

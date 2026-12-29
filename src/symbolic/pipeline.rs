@@ -471,6 +471,7 @@ pub fn collapse(term: &Term) -> Result<Option<Value>, String> {
                          | "gc"
                          | "evalhf"
                         | "__string"
+                        | "__sub"
                         | "subs"
                         | "algsubs"
                         | "sort"
