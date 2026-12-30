@@ -261,6 +261,91 @@ pub fn is_greek_char(c: char) -> bool {
     (0x0391..=0x03A9).contains(&u) && u != 0x03A2 || (0x03B1..=0x03C9).contains(&u)
 }
 
+/// Unicode math symbol inserted directly from a palette into a 2D document.
+///
+/// `glyph` is displayed verbatim (upright, not math-italic), and `maple` is the
+/// engine-safe ASCII spelling produced by `to_maple`. Keeping the mapping here
+/// means a symbol shown in the 2D editor evaluates to the same thing in the
+/// Linear input mode.
+struct SymbolSpec {
+    glyph: char,
+    maple: &'static str,
+    /// True for binary/spaced operators that get padding around them in 2D.
+    spaced: bool,
+}
+
+const fn sym(glyph: char, maple: &'static str, spaced: bool) -> SymbolSpec {
+    SymbolSpec { glyph, maple, spaced }
+}
+
+/// Palette symbols beyond the Greek alphabet, all verified present in STIX Two Math.
+const PALETTE_SYMBOLS: &[SymbolSpec] = &[
+    sym('∑', "sum", false),
+    sym('∏', "product", false),
+    sym('∫', "int", false),
+    sym('≡', "equiv", true),
+    sym('≢', "nequiv", true),
+    sym('≈', "approxeq", true),
+    sym('∼', "sim", true),
+    sym('≯', "not>", true),
+    sym('≮', "not<", true),
+    sym('≰', "not<=", true),
+    sym('≱', "not>=", true),
+    sym('∩', "intersect", true),
+    sym('∪', "union", true),
+    sym('∖', "minus", true),
+    sym('∅', "emptyset", false),
+    sym('∈', "in", true),
+    sym('∉', "notin", true),
+    sym('⊆', "subset", true),
+    sym('¬', "not", true),
+    sym('∧', "and", true),
+    sym('∨', "or", true),
+    sym('⊽', "nor", true),
+    sym('⇒', "implies", true),
+    sym('∃', "exists", false),
+    sym('∀', "forall", false),
+    sym('ℂ', "C", false),
+    sym('ℝ', "R", false),
+    sym('ℕ', "N", false),
+    sym('ℚ', "Q", false),
+    sym('ℤ', "Z", false),
+    sym('ℜ', "Re", false),
+    sym('ℑ', "Im", false),
+    sym('∥', "norm", false),
+    sym('⊥', "perp", true),
+    sym('±', "pm", true),
+    sym('∓', "mp", true),
+    sym('∘', "compose", true),
+    sym('∗', "star", true),
+    sym('∙', "bullet", true),
+    sym('∇', "nabla", false),
+    sym('′', "prime", false),
+    sym('∠', "angle", false),
+    sym('ℵ', "aleph", false),
+    sym('ℏ', "hbar", false),
+    sym('ℓ', "ell", false),
+];
+
+fn symbol_spec(c: char) -> Option<&'static SymbolSpec> {
+    PALETTE_SYMBOLS.iter().find(|s| s.glyph == c)
+}
+
+/// True for a Unicode symbol inserted from the Palettes sidebar (rendered upright).
+pub fn is_palette_symbol(c: char) -> bool {
+    symbol_spec(c).is_some()
+}
+
+/// Engine-safe Maple spelling of a Unicode symbol (`None` if not a known symbol).
+pub fn symbol_to_maple(c: char) -> Option<&'static str> {
+    symbol_spec(c).map(|s| s.maple)
+}
+
+/// True when a Unicode symbol should get operator padding in the 2D editor.
+pub fn is_spaced_symbol(c: char) -> bool {
+    symbol_spec(c).is_some_and(|s| s.spaced)
+}
+
 /// `(maple_name, char, latex_command)` — canonical lowercase names and verified STIX glyphs.
 const GREEK: &[(&str, char, &str)] = &[
     ("alpha", 'α', "alpha"),
@@ -345,7 +430,9 @@ fn maple_char_text(c: char) -> String {
         '⋅' | '×' | '·' => "*".to_owned(),
         '÷' => "/".to_owned(),
         other => {
-            if let Some(name) = greek_char_to_maple_name(other) {
+            if let Some(maple) = symbol_to_maple(other) {
+                maple.to_owned()
+            } else if let Some(name) = greek_char_to_maple_name(other) {
                 name.to_owned()
             } else {
                 other.to_string()
@@ -410,6 +497,11 @@ fn serialize_node(node: &MathNode) -> (Tag, Tag, String) {
         MathNode::Ch(c) if matches!(c, '(' | '[' | '{') => (Tag::Open, Tag::Open, c.to_string()),
         MathNode::Ch(c) if matches!(c, ')' | ']' | '}') => {
             (Tag::Close, Tag::Close, c.to_string())
+        }
+        MathNode::Ch(c) if is_spaced_symbol(*c) => {
+            // Pad with spaces so alphabetic Maple names (`and`, `equiv`, `in`,
+            // `not>` …) never merge into adjacent identifiers.
+            (Tag::SpaceOp, Tag::SpaceOp, maple_char_text(*c))
         }
         MathNode::Ch(c) if c.is_alphabetic() || *c == 'π' || *c == '∞' => {
             let s = maple_char_text(*c);
@@ -1600,6 +1692,21 @@ impl MathDoc {
         self.apply_auto_conversions();
     }
 
+    /// Inserts a single character verbatim, bypassing 2D shortcuts such as
+    /// `/` → fraction. Used by palette buttons for literal arithmetic symbols.
+    pub fn insert_literal_char(&mut self, c: char) {
+        self.delete_selection();
+        self.insert_plain_char(c);
+    }
+
+    /// Inserts an upright multi-character symbol (`Sym` node), e.g. the
+    /// differential `d`, which must not be math-italic like a variable.
+    pub fn insert_upright(&mut self, text: &str) {
+        if text.is_empty() { return; }
+        self.delete_selection();
+        self.insert_nodes(vec![MathNode::Sym(text.to_owned())]);
+    }
+
     fn insert_nodes(&mut self, nodes: Vec<MathNode>) {
         let path = self.cursor.path.clone();
         let idx = self.cursor.index;
@@ -2238,5 +2345,45 @@ mod tests {
             doc.insert_char(c);
         }
         assert_eq!(eval(&doc.to_maple()).unwrap(), eval("sqrt(2)+1").unwrap());
+    }
+
+    #[test]
+    fn palette_symbols_serialize_to_maple() {
+        for spec in PALETTE_SYMBOLS {
+            let mut doc = MathDoc::new();
+            doc.insert_literal_char(spec.glyph);
+            assert_eq!(doc.to_maple(), spec.maple, "glyph {}", spec.glyph);
+            let out = to_maple(&from_maple(spec.maple));
+            assert_eq!(to_maple(&from_maple(&out)), out, "round trip {}", spec.glyph);
+        }
+    }
+
+    #[test]
+    fn literal_and_upright_palette_insertion() {
+        let mut doc = MathDoc::new();
+        doc.insert_literal_char('/');
+        assert!(matches!(doc.row.first(), Some(MathNode::Ch('/'))));
+        assert_eq!(doc.to_maple(), "/");
+
+        let mut doc = MathDoc::new();
+        doc.insert_upright("d");
+        assert!(matches!(doc.row.first(), Some(MathNode::Sym(s)) if s == "d"));
+        assert_eq!(doc.to_maple(), "d");
+    }
+
+    #[test]
+    fn spaced_symbols_do_not_glue_to_identifiers() {
+        let mut doc = MathDoc::new();
+        for c in "x∈y".chars() {
+            if c == '∈' {
+                doc.insert_literal_char(c);
+            } else {
+                doc.insert_plain_char(c);
+            }
+        }
+        let src = doc.to_maple();
+        assert!(src.contains(' '), "missing operator padding: {src}");
+        assert!(src.contains("in"), "missing maple spelling: {src}");
+        assert!(!src.contains("xin"), "glued identifier: {src}");
     }
 }

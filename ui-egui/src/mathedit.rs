@@ -289,9 +289,10 @@ fn layout_row(fonts: &Fonts, row: &Row, _path: &[usize], font: &FontId, small: &
 }
 
 fn row_gap(node: &MathNode, next: Option<&MathNode>, font: &FontId) -> f32 {
+    let spaced = |c: char| "+-=<>≤≥≠,;:".contains(c) || mathdoc::is_spaced_symbol(c);
     match (node, next) {
-        (MathNode::Ch(c), _) if "+-=<>≤≥≠,;:".contains(*c) => font.size * 0.18,
-        (_, Some(MathNode::Ch(c))) if "+-=<>≤≥≠,;:".contains(*c) => font.size * 0.18,
+        (MathNode::Ch(c), _) if spaced(*c) => font.size * 0.18,
+        (_, Some(MathNode::Ch(c))) if spaced(*c) => font.size * 0.18,
         (MathNode::Sym(s), _) if mathdoc::is_word_op_name(s) => font.size * 0.2,
         _ => 1.0,
     }
@@ -302,7 +303,10 @@ fn font_size_of(font: &FontId) -> f32 { font.size }
 fn layout_node(fonts: &Fonts, node: &MathNode, font: &FontId, small: &FontId, color: Color32) -> BoxLayout {
     match node {
         MathNode::Ch(c) => {
-            let text = if c.is_alphabetic() || mathdoc::is_greek_char(*c) {
+            let text = if mathdoc::is_palette_symbol(*c) {
+                // Palette symbols are upright glyphs, not math-italic letters.
+                c.to_string()
+            } else if c.is_alphabetic() || mathdoc::is_greek_char(*c) {
                 latex_rust::styled_char(*c, latex_rust::TextStyle::It).to_string()
             } else {
                 c.to_string()
@@ -447,7 +451,9 @@ fn paint_node(fonts: &Fonts, shapes: &mut Vec<Shape>, node: &MathNode, node_path
     let layout = layout_node(fonts, node, font, small, color);
     match node {
         MathNode::Ch(c) => {
-            let text = if c.is_alphabetic() || mathdoc::is_greek_char(*c) {
+            let text = if mathdoc::is_palette_symbol(*c) {
+                c.to_string()
+            } else if c.is_alphabetic() || mathdoc::is_greek_char(*c) {
                 latex_rust::styled_char(*c, latex_rust::TextStyle::It).to_string()
             } else {
                 c.to_string()

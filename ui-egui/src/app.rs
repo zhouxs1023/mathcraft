@@ -95,39 +95,195 @@ impl Cell {
     }
 }
 
-const PALETTE_GROUPS: &[(&str, &[(&str, &str)])] = &[
+/// How a palette button inserts its content into the active cell.
+#[derive(Clone, Copy)]
+enum PaletteInsert {
+    /// Maple snippet parsed into 2D nodes (or appended in Linear mode).
+    Maple(&'static str),
+    /// A single character inserted verbatim, without 2D key shortcuts.
+    Literal(char),
+    /// An upright `Sym` node, e.g. the differential `d`.
+    Upright(&'static str),
+}
+
+impl PaletteInsert {
+    fn label(self) -> &'static str {
+        match self {
+            Self::Maple(s) | Self::Upright(s) => s,
+            Self::Literal(c) => {
+                match c {
+                    '∖' => "\\",
+                    other => {
+                        // Static strs for the few literal chars used by palettes.
+                        match other {
+                            '/' => "/",
+                            _ => "",
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+type PaletteItems = &'static [(&'static str, PaletteInsert)];
+
+/// Sub-groups inside the "常用符号" panel (Maple-style symbol categories).
+const COMMON_SYMBOL_GROUPS: &[(&str, PaletteItems)] = &[
     (
-        "常用符号",
+        "常数与虚数单位",
         &[
-            ("√", "sqrt(x)"),
-            ("a/b", "(a)/(b)"),
-            ("x^n", "x^n"),
-            ("x_i", "x__i"),
-            ("π", "pi"),
+            ("π", PaletteInsert::Literal('π')),
+            ("e", PaletteInsert::Maple("e")),
+            ("i", PaletteInsert::Maple("I")),
+            ("j", PaletteInsert::Maple("I")),
+            ("I", PaletteInsert::Maple("I")),
+        ],
+    ),
+    (
+        "大运算符",
+        &[
+            ("∑", PaletteInsert::Literal('∑')),
+            ("∏", PaletteInsert::Literal('∏')),
+            ("∫", PaletteInsert::Literal('∫')),
+            ("d", PaletteInsert::Upright("d")),
+        ],
+    ),
+    (
+        "关系与比较",
+        &[
+            ("=", PaletteInsert::Literal('=')),
+            ("≠", PaletteInsert::Literal('≠')),
+            ("≡", PaletteInsert::Literal('≡')),
+            ("≢", PaletteInsert::Literal('≢')),
+            ("≈", PaletteInsert::Literal('≈')),
+            ("∼", PaletteInsert::Literal('∼')),
+            ("≥", PaletteInsert::Literal('≥')),
+            (">", PaletteInsert::Literal('>')),
+            ("≤", PaletteInsert::Literal('≤')),
+            ("<", PaletteInsert::Literal('<')),
+            ("≯", PaletteInsert::Literal('≯')),
+            ("≮", PaletteInsert::Literal('≮')),
+            ("≰", PaletteInsert::Literal('≰')),
+            ("≱", PaletteInsert::Literal('≱')),
+        ],
+    ),
+    (
+        "集合",
+        &[
+            ("∩", PaletteInsert::Literal('∩')),
+            ("∪", PaletteInsert::Literal('∪')),
+            ("\\", PaletteInsert::Literal('∖')),
+            ("∅", PaletteInsert::Literal('∅')),
+            ("∈", PaletteInsert::Literal('∈')),
+            ("∉", PaletteInsert::Literal('∉')),
+            ("⊆", PaletteInsert::Literal('⊆')),
+        ],
+    ),
+    (
+        "逻辑",
+        &[
+            ("¬", PaletteInsert::Literal('¬')),
+            ("∧", PaletteInsert::Literal('∧')),
+            ("∨", PaletteInsert::Literal('∨')),
+            ("⊽", PaletteInsert::Literal('⊽')),
+            ("⇒", PaletteInsert::Literal('⇒')),
+            ("∃", PaletteInsert::Literal('∃')),
+            ("∀", PaletteInsert::Literal('∀')),
+        ],
+    ),
+    (
+        "数系与实虚部",
+        &[
+            ("ℂ", PaletteInsert::Literal('ℂ')),
+            ("ℝ", PaletteInsert::Literal('ℝ')),
+            ("ℕ", PaletteInsert::Literal('ℕ')),
+            ("ℚ", PaletteInsert::Literal('ℚ')),
+            ("ℤ", PaletteInsert::Literal('ℤ')),
+            ("ℜ", PaletteInsert::Literal('ℜ')),
+            ("ℑ", PaletteInsert::Literal('ℑ')),
+        ],
+    ),
+    (
+        "赋值与线性代数类",
+        &[
+            (":=", PaletteInsert::Maple(":=")),
+            ("∥", PaletteInsert::Literal('∥')),
+            ("⊥", PaletteInsert::Literal('⊥')),
+        ],
+    ),
+    (
+        "算术与排版杂项",
+        &[
+            ("+", PaletteInsert::Literal('+')),
+            ("−", PaletteInsert::Literal('−')),
+            ("×", PaletteInsert::Literal('×')),
+            ("/", PaletteInsert::Literal('/')),
+            ("±", PaletteInsert::Literal('±')),
+            ("∓", PaletteInsert::Literal('∓')),
+            ("∘", PaletteInsert::Literal('∘')),
+            ("∗", PaletteInsert::Literal('∗')),
+            ("∙", PaletteInsert::Literal('∙')),
+            ("⋅", PaletteInsert::Literal('⋅')),
+            ("∇", PaletteInsert::Literal('∇')),
+            ("′", PaletteInsert::Literal('′')),
+            ("!", PaletteInsert::Literal('!')),
+            ("∠", PaletteInsert::Literal('∠')),
+        ],
+    ),
+    (
+        "特殊字母",
+        &[
+            ("α", PaletteInsert::Literal('α')),
+            ("ℵ", PaletteInsert::Literal('ℵ')),
+            ("ℏ", PaletteInsert::Literal('ℏ')),
+            ("ℓ", PaletteInsert::Literal('ℓ')),
+        ],
+    ),
+];
+
+/// Top-level palette panels. The first ("常用符号") expands into the
+/// symbol sub-groups above; the rest hold expression/command templates.
+const PALETTE_GROUPS: &[(&str, PaletteItems)] = &[
+    ("常用符号", &[]),
+    (
+        "表达式",
+        &[
+            ("a/b", PaletteInsert::Maple("(a)/(b)")),
+            ("x^n", PaletteInsert::Maple("x^n")),
+            ("x_i", PaletteInsert::Maple("x__i")),
+            ("√", PaletteInsert::Maple("sqrt(x)")),
         ],
     ),
     (
         "初等函数",
-        &[("sin", "sin(x)"), ("cos", "cos(x)"), ("ln", "ln(x)"), ("exp", "exp(x)")],
+        &[
+            ("sin", PaletteInsert::Maple("sin(x)")),
+            ("cos", PaletteInsert::Maple("cos(x)")),
+            ("ln", PaletteInsert::Maple("ln(x)")),
+            ("exp", PaletteInsert::Maple("exp(x)")),
+        ],
     ),
     (
         "微积分",
         &[
-            ("diff", "diff(x^2, x)"),
-            ("int", "int(x, x=0..1)"),
-            ("sum", "sum(k, k=1..n)"),
+            ("diff", PaletteInsert::Maple("diff(x^2, x)")),
+            ("int", PaletteInsert::Maple("int(x, x=0..1)")),
+            ("sum", PaletteInsert::Maple("sum(k, k=1..n)")),
         ],
     ),
     (
         "代数与方程",
         &[
-            ("solve", "solve(x^2-4=0, x)"),
-            ("expand", "expand((x+1)^2)"),
-            ("factor", "factor(x^2-1)"),
-            ("simplify", "simplify(sin(x)^2+cos(x)^2)"),
+            ("solve", PaletteInsert::Maple("solve(x^2-4=0, x)")),
+            ("expand", PaletteInsert::Maple("expand((x+1)^2)")),
+            ("factor", PaletteInsert::Maple("factor(x^2-1)")),
+            ("simplify", PaletteInsert::Maple("simplify(sin(x)^2+cos(x)^2)")),
         ],
     ),
 ];
+
+const PALETTE_HEADER_COUNT: usize = PALETTE_GROUPS.len() + COMMON_SYMBOL_GROUPS.len();
 
 const HELP_ITEMS: &[(&str, &str)] = &[
     ("2D 输入", "/ 分式，^ 上标，_ 下标，sqrt(...) 根号，( ) 分组，Space 跳出脚本/分式"),
@@ -155,7 +311,7 @@ pub struct WorksheetApp {
     pending_run: Option<usize>,
     show_help: bool,
     show_palette: bool,
-    palette_open: [bool; 4],
+    palette_open: [bool; PALETTE_HEADER_COUNT],
     status: String,
 }
 
@@ -176,7 +332,7 @@ impl WorksheetApp {
             pending_run: None,
             show_help: false,
             show_palette: true,
-            palette_open: [true; 4],
+            palette_open: [true; PALETTE_HEADER_COUNT],
             status: "Ready — 2D 输入：/ 分式、^ 上标、_ 下标、sqrt 根号，Enter 计算".to_owned(),
         }
     }
@@ -318,6 +474,23 @@ impl WorksheetApp {
     }
 }
 
+fn show_palette_items(ui: &mut Ui, items: PaletteItems, app: &mut WorksheetApp) {
+    ui.horizontal_wrapped(|ui| {
+        for (label, insert) in items {
+            let hint = insert.label();
+            let response = ui.button(*label);
+            let hovered = if hint.is_empty() {
+                response.on_hover_text(*label)
+            } else {
+                response.on_hover_text(hint)
+            };
+            if hovered.clicked() {
+                app.insert_palette(*insert);
+            }
+        }
+    });
+}
+
 impl WorksheetApp {
     /// Maple-style collapsible palette sidebar with a top-left arrow to hide/show it.
     fn show_palette_panel(&mut self, ctx: &Context) {
@@ -353,24 +526,38 @@ impl WorksheetApp {
                 ui.label("点击插入到当前输入单元");
                 ui.separator();
                 ScrollArea::vertical().show(ui, |ui| {
+                    let mut open = self.palette_open;
                     for (group_idx, (title, items)) in PALETTE_GROUPS.iter().enumerate() {
                         let header = egui::CollapsingHeader::new(*title)
                             .id_salt(("palette_group", group_idx))
-                            .open(Some(self.palette_open[group_idx]))
+                            .open(Some(open[group_idx]))
                             .show(ui, |ui| {
-                                ui.horizontal_wrapped(|ui| {
-                                    for (label, template) in *items {
-                                        if ui.button(*label).on_hover_text(*template).clicked() {
-                                            self.insert_text(template);
+                                if group_idx == 0 {
+                                    // "常用符号" contains the Maple-style symbol sub-groups.
+                                    for (sub_idx, (sub_title, sub_items)) in
+                                        COMMON_SYMBOL_GROUPS.iter().enumerate()
+                                    {
+                                        let idx = PALETTE_GROUPS.len() + sub_idx;
+                                        let sub_header = egui::CollapsingHeader::new(*sub_title)
+                                            .id_salt(("palette_sub", sub_idx))
+                                            .open(Some(open[idx]))
+                                            .show(ui, |ui| {
+                                                show_palette_items(ui, sub_items, self);
+                                            });
+                                        if sub_header.header_response.clicked() {
+                                            open[idx] = !open[idx];
                                         }
                                     }
-                                });
+                                } else {
+                                    show_palette_items(ui, items, self);
+                                }
                             });
                         if header.header_response.clicked() {
-                            self.palette_open[group_idx] = !self.palette_open[group_idx];
+                            open[group_idx] = !open[group_idx];
                         }
                         ui.separator();
                     }
+                    self.palette_open = open;
                     ui.label(format!("Digits = {}", self.session.digits()));
                     let vars = self.session.var_names();
                     if vars.is_empty() {
@@ -721,6 +908,55 @@ impl WorksheetApp {
         self.status = "Outputs cleared".to_owned();
     }
 
+    fn insert_palette(&mut self, insert: PaletteInsert) {
+        match insert {
+            PaletteInsert::Maple(text) => self.insert_text(text),
+            PaletteInsert::Literal(c) => self.insert_literal(c),
+            PaletteInsert::Upright(text) => self.insert_upright(text),
+        }
+    }
+
+    fn insert_literal(&mut self, c: char) {
+        let text = c.to_string();
+        let target = self
+            .focused_cell
+            .filter(|&i| i < self.cells.len() && self.cells[i].kind == CellKind::Math)
+            .or_else(|| self.cells.iter().rposition(|c| c.kind == CellKind::Math));
+        let idx = match target {
+            Some(i) => i,
+            None => self.append_math(""),
+        };
+        let mode = self.cells[idx].mode.unwrap_or(self.input_mode);
+        if mode == InputMode::TwoD {
+            self.cells[idx].doc.insert_literal_char(c);
+            self.cells[idx].sync_source_from_doc();
+        } else {
+            self.cells[idx].source.push_str(&text);
+        }
+        self.request_focus(idx);
+        self.status = format!("Inserted `{text}` into cell {}", idx + 1);
+    }
+
+    fn insert_upright(&mut self, text: &str) {
+        let target = self
+            .focused_cell
+            .filter(|&i| i < self.cells.len() && self.cells[i].kind == CellKind::Math)
+            .or_else(|| self.cells.iter().rposition(|c| c.kind == CellKind::Math));
+        let idx = match target {
+            Some(i) => i,
+            None => self.append_math(""),
+        };
+        let mode = self.cells[idx].mode.unwrap_or(self.input_mode);
+        if mode == InputMode::TwoD {
+            self.cells[idx].doc.insert_upright(text);
+            self.cells[idx].sync_source_from_doc();
+        } else {
+            self.cells[idx].source.push_str(text);
+        }
+        self.request_focus(idx);
+        self.status = format!("Inserted `{text}` into cell {}", idx + 1);
+    }
+
     fn insert_text(&mut self, text: &str) {
         let target = self
             .focused_cell
@@ -1017,6 +1253,28 @@ mod layout_tests {
             assert_eq!(app.palette_open[0], expected, "header click {expected}");
         }
 
+        // Click a symbol sub-group header inside "常用符号" to collapse/expand it.
+        // egui hit-tests against the previous frame's pointer position, so move
+        // the pointer in its own frame before clicking.
+        let sub_idx = PALETTE_GROUPS.len();
+        let sub_pos = egui::pos2(40.0, 113.0);
+        for (step, expected) in [false, true, false, true].into_iter().enumerate() {
+            let t = 10.0 + step as f64 * 2.0;
+            let mut move_input = frame_input();
+            move_input.time = Some(t);
+            move_input.events.push(eframe::egui::Event::PointerMoved(sub_pos));
+            let _ = ctx.run(move_input, |ctx| app.draw_ui(ctx));
+
+            let mut click_input = frame_input();
+            click_input.time = Some(t + 0.1);
+            click_at(&mut click_input, sub_pos);
+            let _ = ctx.run(click_input, |ctx| app.draw_ui(ctx));
+            assert_eq!(
+                app.palette_open[sub_idx], expected,
+                "sub-group header click {expected}"
+            );
+        }
+
         // Click the top-left arrow to collapse the whole left sidebar.
         let mut input = frame_input();
         input.time = Some(10.0);
@@ -1043,6 +1301,57 @@ mod layout_tests {
                 ctx.available_rect()
             );
         });
+    }
+
+    /// The expression templates live in their own panel; the common-symbol panel
+    /// holds the Maple-style symbol sub-groups, and every button inserts into the
+    /// active 2D cell.
+    #[test]
+    fn common_symbols_and_expression_panel() {
+        let ctx = Context::default();
+        setup_fonts(&ctx);
+        setup_visuals(&ctx);
+        let mut app = WorksheetApp::new(&ctx);
+
+        assert_eq!(PALETTE_GROUPS[0].0, "常用符号");
+        assert_eq!(PALETTE_GROUPS[1].0, "表达式");
+        assert_eq!(COMMON_SYMBOL_GROUPS.len(), 9);
+        assert_eq!(PALETTE_HEADER_COUNT, PALETTE_GROUPS.len() + COMMON_SYMBOL_GROUPS.len());
+        assert!(PALETTE_GROUPS[0].1.is_empty());
+
+        let expr = PALETTE_GROUPS[1].1;
+        assert!(expr.iter().any(|(label, _)| *label == "a/b"));
+        assert!(expr.iter().any(|(label, _)| *label == "x^n"));
+        assert!(!COMMON_SYMBOL_GROUPS
+            .iter()
+            .flat_map(|(_, items)| *items)
+            .any(|(label, _)| *label == "a/b" || *label == "x^n"));
+
+        // All imaginary-unit spellings normalize to uppercase `I`.
+        let constants = COMMON_SYMBOL_GROUPS[0].1;
+        for (label, insert) in constants {
+            let (PaletteInsert::Literal('π') | PaletteInsert::Maple("I") | PaletteInsert::Maple("e")) = insert else {
+                panic!("unexpected constant {label}");
+            };
+            app.insert_palette(*insert);
+        }
+        assert!(app.cells.last().unwrap().source.ends_with("pi*e*I*I*I"));
+
+        // Expression templates build real 2D fraction and superscript boxes.
+        let idx = app.append_math("");
+        app.request_focus(idx);
+        for (label, insert) in expr {
+            if *label == "a/b" || *label == "x^n" {
+                app.insert_palette(*insert);
+            }
+        }
+        assert!(matches!(app.cells[idx].doc.row.first(), Some(crate::mathdoc::MathNode::Frac { .. })));
+
+        // Literal `/` stays a division slash rather than opening a fraction box.
+        let idx = app.append_math("");
+        app.request_focus(idx);
+        app.insert_palette(PaletteInsert::Literal('/'));
+        assert!(matches!(app.cells[idx].doc.row.first(), Some(crate::mathdoc::MathNode::Ch('/'))));
     }
 
     /// With both Palettes and Help open, worksheet inputs and outputs must fit in the
