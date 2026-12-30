@@ -322,15 +322,14 @@ impl WorksheetApp {
     /// Maple-style collapsible palette sidebar with a top-left arrow to hide/show it.
     fn show_palette_panel(&mut self, ctx: &Context) {
         if !self.show_palette {
-            egui::SidePanel::left("palette_toggle")
-                .resizable(false)
-                .exact_width(28.0)
+            // When collapsed, show only a small expand arrow (no side panel) so there
+            // is no empty panel strip left of the worksheet.
+            egui::Area::new(Id::new("palette_expand"))
+                .fixed_pos(egui::pos2(6.0, 34.0))
+                .order(egui::Order::Foreground)
                 .show(ctx, |ui| {
-                    if ui
-                        .add_sized([20.0, 20.0], egui::Button::new("▶"))
-                        .on_hover_text("展开左侧栏")
-                        .clicked()
-                    {
+                    let resp = ui.add_sized([24.0, 24.0], egui::Button::new("▶"));
+                    if resp.on_hover_text("展开左侧栏").clicked() {
                         self.show_palette = true;
                     }
                 });
@@ -343,7 +342,7 @@ impl WorksheetApp {
             .show(ctx, |ui| {
                 ui.horizontal(|ui| {
                     if ui
-                        .add_sized([20.0, 20.0], egui::Button::new("◀"))
+                        .add_sized([20.0, 20.0], egui::Button::new("◀").frame(false))
                         .on_hover_text("收起左侧栏")
                         .clicked()
                     {
@@ -958,6 +957,39 @@ mod layout_tests {
         });
     }
 
+    fn click_at_separate_frames(
+        ctx: &Context,
+        app: &mut WorksheetApp,
+        pos: egui::Pos2,
+        time_base: f64,
+    ) {
+        use eframe::egui::{Event, PointerButton};
+        let mut input = frame_input();
+        input.time = Some(time_base);
+        input.events.push(Event::PointerMoved(pos));
+        let _ = ctx.run(input, |ctx| app.draw_ui(ctx));
+
+        let mut input = frame_input();
+        input.time = Some(time_base + 0.1);
+        input.events.push(Event::PointerButton {
+            pos,
+            button: PointerButton::Primary,
+            pressed: true,
+            modifiers: Default::default(),
+        });
+        let _ = ctx.run(input, |ctx| app.draw_ui(ctx));
+
+        let mut input = frame_input();
+        input.time = Some(time_base + 0.2);
+        input.events.push(Event::PointerButton {
+            pos,
+            button: PointerButton::Primary,
+            pressed: false,
+            modifiers: Default::default(),
+        });
+        let _ = ctx.run(input, |ctx| app.draw_ui(ctx));
+    }
+
     /// Palette categories collapse/expand on label click, and the top-left arrow
     /// hides/shows the whole left sidebar.
     #[test]
@@ -988,23 +1020,28 @@ mod layout_tests {
         // Click the top-left arrow to collapse the whole left sidebar.
         let mut input = frame_input();
         input.time = Some(10.0);
-        click_at(&mut input, egui::pos2(17.0, 46.0));
+        click_at(&mut input, egui::pos2(18.0, 46.0));
         let _ = ctx.run(input, |ctx| app.draw_ui(ctx));
         assert!(!app.show_palette);
         let _ = ctx.run(frame_input(), |ctx| {
             app.draw_ui(ctx);
-            assert!(ctx.available_rect().min.x < 40.0, "sidebar did not collapse");
+            assert!(
+                ctx.available_rect().min.x < 20.0,
+                "sidebar did not collapse: avail={:?}",
+                ctx.available_rect()
+            );
         });
 
-        // Click the arrow in the collapsed strip to show the sidebar again.
-        let mut input = frame_input();
-        input.time = Some(11.0);
-        click_at(&mut input, egui::pos2(17.0, 46.0));
-        let _ = ctx.run(input, |ctx| app.draw_ui(ctx));
+        // Click the floating arrow to show the sidebar again.
+        click_at_separate_frames(&ctx, &mut app, egui::pos2(18.0, 46.0), 11.0);
         assert!(app.show_palette);
         let _ = ctx.run(frame_input(), |ctx| {
             app.draw_ui(ctx);
-            assert!(ctx.available_rect().min.x > 180.0, "sidebar did not expand");
+            assert!(
+                ctx.available_rect().min.x > 180.0,
+                "sidebar did not expand: avail={:?}",
+                ctx.available_rect()
+            );
         });
     }
 
