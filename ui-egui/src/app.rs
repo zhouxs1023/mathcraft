@@ -609,7 +609,7 @@ impl WorksheetApp {
 }
 
 /// Font size for the symbol/template buttons in the Palettes sidebar.
-const PALETTE_SYMBOL_FONT_SIZE: f32 = 20.0;
+const PALETTE_SYMBOL_FONT_SIZE: f32 = 16.0;
 
 fn show_palette_items(ui: &mut Ui, items: PaletteItems, app: &mut WorksheetApp) {
     ui.horizontal_wrapped(|ui| {
