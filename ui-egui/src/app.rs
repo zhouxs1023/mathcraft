@@ -96,12 +96,15 @@ impl Cell {
 }
 
 /// How a palette button inserts its content into the active cell.
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum PaletteInsert {
     /// Maple snippet parsed into 2D nodes (or appended in Linear mode).
     Maple(&'static str),
     /// A single character inserted verbatim, without 2D key shortcuts.
     Literal(char),
+    /// A symbol shown as `glyph` with an English hover hint and engine-safe
+    /// spelling (used by the Greek letter palette).
+    Named(char, &'static str),
     /// An upright `Sym` node, e.g. the differential `d`.
     Upright(&'static str),
     /// A structured 2D template (tooltip comes from `TemplateKind::tip`).
@@ -113,7 +116,7 @@ use crate::mathdoc::TemplateKind;
 impl PaletteInsert {
     fn label(self) -> &'static str {
         match self {
-            Self::Maple(s) | Self::Upright(s) => s,
+            Self::Maple(s) | Self::Upright(s) | Self::Named(_, s) => s,
             Self::Template(kind) => kind.tip(),
             Self::Literal(c) => {
                 match c {
@@ -239,7 +242,7 @@ const COMMON_SYMBOL_GROUPS: &[(&str, PaletteItems)] = &[
     (
         "特殊字母",
         &[
-            ("α", PaletteInsert::Literal('α')),
+            ("α", PaletteInsert::Named('α', "alpha")),
             ("ℵ", PaletteInsert::Literal('ℵ')),
             ("ℏ", PaletteInsert::Literal('ℏ')),
             ("ℓ", PaletteInsert::Literal('ℓ')),
@@ -328,9 +331,59 @@ const EXPRESSION_GROUPS: &[(&str, PaletteItems)] = &[
     ),
 ];
 
+/// Greek letters with English hover hints (matching their Maple spellings).
+const GREEK_GROUPS: &[(&str, PaletteItems)] = &[
+    (
+        "小写字母",
+        &[
+            ("α", PaletteInsert::Named('α', "alpha")),
+            ("β", PaletteInsert::Named('β', "beta")),
+            ("γ", PaletteInsert::Named('γ', "gamma")),
+            ("δ", PaletteInsert::Named('δ', "delta")),
+            ("ε", PaletteInsert::Named('ε', "epsilon")),
+            ("ζ", PaletteInsert::Named('ζ', "zeta")),
+            ("η", PaletteInsert::Named('η', "eta")),
+            ("θ", PaletteInsert::Named('θ', "theta")),
+            ("ι", PaletteInsert::Named('ι', "iota")),
+            ("κ", PaletteInsert::Named('κ', "kappa")),
+            ("λ", PaletteInsert::Named('λ', "lambda")),
+            ("μ", PaletteInsert::Named('μ', "mu")),
+            ("ν", PaletteInsert::Named('ν', "nu")),
+            ("ξ", PaletteInsert::Named('ξ', "xi")),
+            ("ο", PaletteInsert::Named('ο', "omicron")),
+            ("π", PaletteInsert::Named('π', "pi")),
+            ("ρ", PaletteInsert::Named('ρ', "rho")),
+            ("σ", PaletteInsert::Named('σ', "sigma")),
+            ("τ", PaletteInsert::Named('τ', "tau")),
+            ("υ", PaletteInsert::Named('υ', "upsilon")),
+            ("φ", PaletteInsert::Named('φ', "phi")),
+            ("χ", PaletteInsert::Named('χ', "chi")),
+            ("ψ", PaletteInsert::Named('ψ', "psi")),
+            ("ω", PaletteInsert::Named('ω', "omega")),
+        ],
+    ),
+    (
+        "大写字母",
+        &[
+            ("Γ", PaletteInsert::Named('Γ', "Gamma")),
+            ("Δ", PaletteInsert::Named('Δ', "Delta")),
+            ("Θ", PaletteInsert::Named('Θ', "Theta")),
+            ("Λ", PaletteInsert::Named('Λ', "Lambda")),
+            ("Ξ", PaletteInsert::Named('Ξ', "Xi")),
+            ("Π", PaletteInsert::Named('Π', "Pi")),
+            ("Σ", PaletteInsert::Named('Σ', "Sigma")),
+            ("Υ", PaletteInsert::Named('Υ', "Upsilon")),
+            ("Φ", PaletteInsert::Named('Φ', "Phi")),
+            ("Ψ", PaletteInsert::Named('Ψ', "Psi")),
+            ("Ω", PaletteInsert::Named('Ω', "Omega")),
+        ],
+    ),
+];
+
 const PALETTE_GROUPS: &[(&str, PaletteItems)] = &[
     ("常用符号", &[]),
     ("表达式", &[]),
+    ("希腊字母", &[]),
     (
         "初等函数",
         &[
@@ -359,7 +412,10 @@ const PALETTE_GROUPS: &[(&str, PaletteItems)] = &[
     ),
 ];
 
-const PALETTE_HEADER_COUNT: usize = PALETTE_GROUPS.len() + COMMON_SYMBOL_GROUPS.len() + EXPRESSION_GROUPS.len();
+const PALETTE_HEADER_COUNT: usize = PALETTE_GROUPS.len()
+    + COMMON_SYMBOL_GROUPS.len()
+    + EXPRESSION_GROUPS.len()
+    + GREEK_GROUPS.len();
 
 const HELP_ITEMS: &[(&str, &str)] = &[
     ("2D 输入", "/ 分式，^ 上标，_ 下标，sqrt(...) 根号，( ) 分组，Space 跳出脚本/分式"),
@@ -622,6 +678,18 @@ impl WorksheetApp {
                                         let idx = PALETTE_GROUPS.len() + COMMON_SYMBOL_GROUPS.len() + sub_idx;
                                         let sub_header = egui::CollapsingHeader::new(*sub_title)
                                             .id_salt(("palette_sub_expr", sub_idx))
+                                            .open(Some(open[idx]))
+                                            .show(ui, |ui| { show_palette_items(ui, sub_items, self); });
+                                        if sub_header.header_response.clicked() { open[idx] = !open[idx]; }
+                                    }
+                                } else if group_idx == 2 {
+                                    for (sub_idx, (sub_title, sub_items)) in GREEK_GROUPS.iter().enumerate() {
+                                        let idx = PALETTE_GROUPS.len()
+                                            + COMMON_SYMBOL_GROUPS.len()
+                                            + EXPRESSION_GROUPS.len()
+                                            + sub_idx;
+                                        let sub_header = egui::CollapsingHeader::new(*sub_title)
+                                            .id_salt(("palette_sub_greek", sub_idx))
                                             .open(Some(open[idx]))
                                             .show(ui, |ui| { show_palette_items(ui, sub_items, self); });
                                         if sub_header.header_response.clicked() { open[idx] = !open[idx]; }
@@ -990,6 +1058,7 @@ impl WorksheetApp {
         match insert {
             PaletteInsert::Maple(text) => self.insert_text(text),
             PaletteInsert::Literal(c) => self.insert_literal(c),
+            PaletteInsert::Named(c, name) => self.insert_named(c, name),
             PaletteInsert::Upright(text) => self.insert_upright(text),
             PaletteInsert::Template(kind) => self.insert_template(kind),
         }
@@ -1014,6 +1083,27 @@ impl WorksheetApp {
         }
         self.request_focus(idx);
         self.status = format!("Inserted `{text}` into cell {}", idx + 1);
+    }
+
+    /// Insert a named symbol: glyph in 2D mode, engine-safe English name in Linear mode.
+    fn insert_named(&mut self, glyph: char, maple_name: &str) {
+        let target = self
+            .focused_cell
+            .filter(|&i| i < self.cells.len() && self.cells[i].kind == CellKind::Math)
+            .or_else(|| self.cells.iter().rposition(|c| c.kind == CellKind::Math));
+        let idx = match target {
+            Some(i) => i,
+            None => self.append_math(""),
+        };
+        let mode = self.cells[idx].mode.unwrap_or(self.input_mode);
+        if mode == InputMode::TwoD {
+            self.cells[idx].doc.insert_literal_char(glyph);
+            self.cells[idx].sync_source_from_doc();
+        } else {
+            self.cells[idx].source.push_str(maple_name);
+        }
+        self.request_focus(idx);
+        self.status = format!("Inserted `{maple_name}` into cell {}", idx + 1);
     }
 
     fn insert_upright(&mut self, text: &str) {
@@ -1447,11 +1537,17 @@ mod layout_tests {
 
         assert_eq!(PALETTE_GROUPS[0].0, "常用符号");
         assert_eq!(PALETTE_GROUPS[1].0, "表达式");
+        assert_eq!(PALETTE_GROUPS[2].0, "希腊字母");
         assert_eq!(COMMON_SYMBOL_GROUPS.len(), 9);
         assert_eq!(EXPRESSION_GROUPS.len(), 9);
-        assert_eq!(PALETTE_HEADER_COUNT, PALETTE_GROUPS.len() + COMMON_SYMBOL_GROUPS.len() + EXPRESSION_GROUPS.len());
+        assert_eq!(GREEK_GROUPS.len(), 2);
+        assert_eq!(
+            PALETTE_HEADER_COUNT,
+            PALETTE_GROUPS.len() + COMMON_SYMBOL_GROUPS.len() + EXPRESSION_GROUPS.len() + GREEK_GROUPS.len()
+        );
         assert!(PALETTE_GROUPS[0].1.is_empty());
         assert!(PALETTE_GROUPS[1].1.is_empty());
+        assert!(PALETTE_GROUPS[2].1.is_empty());
 
         // Expression sub-groups contain the 30 requested templates.
         let expr_items: Vec<_> = EXPRESSION_GROUPS.iter().flat_map(|(_, items)| *items).copied().collect();
@@ -1493,6 +1589,100 @@ mod layout_tests {
         app.request_focus(idx);
         app.insert_palette(PaletteInsert::Literal('/'));
         assert!(matches!(app.cells[idx].doc.row.first(), Some(crate::mathdoc::MathNode::Ch('/'))));
+    }
+
+    /// The Greek letter panel shows English hover hints (alpha, beta, ...) and
+    /// inserts either the glyph (2D) or its engine-safe Maple name (Linear).
+    #[test]
+    fn greek_panel_english_hints_and_insertion() {
+        let ctx = Context::default();
+        setup_fonts(&ctx);
+        setup_visuals(&ctx);
+        let mut app = WorksheetApp::new(&ctx);
+        assert_eq!(app.palette_open.len(), PALETTE_HEADER_COUNT);
+
+        let greek_items: Vec<_> = GREEK_GROUPS.iter().flat_map(|(_, items)| *items).copied().collect();
+        assert_eq!(greek_items.len(), 35);
+        assert_eq!(GREEK_GROUPS[0].1.len(), 24);
+        assert_eq!(GREEK_GROUPS[1].1.len(), 11);
+        for (label, insert) in &greek_items {
+            let PaletteInsert::Named(glyph, hint) = insert else {
+                panic!("Greek button {label} must be a Named symbol");
+            };
+            assert_eq!(label.len(), glyph.len_utf8(), "button shows glyph {glyph}");
+            assert_eq!(insert.label(), *hint, "hover text for {glyph}");
+            assert_eq!(
+                crate::mathdoc::greek_char_to_maple_name(*glyph),
+                Some(*hint),
+                "English hint for {glyph}"
+            );
+            assert_eq!(crate::mathdoc::greek_name_to_char(hint), Some(*glyph));
+        }
+        assert_eq!(
+            GREEK_GROUPS[0].1[0],
+            ("α", PaletteInsert::Named('α', "alpha"))
+        );
+        assert_eq!(
+            GREEK_GROUPS[0].1[1],
+            ("β", PaletteInsert::Named('β', "beta"))
+        );
+
+        // 2D insertion keeps the glyph and serializes to its Maple name.
+        let idx = app.append_math("");
+        app.request_focus(idx);
+        app.insert_palette(GREEK_GROUPS[0].1[0].1);
+        app.insert_palette(GREEK_GROUPS[0].1[1].1);
+        assert_eq!(app.cells[idx].source, "alpha*beta");
+        assert!(matches!(
+            app.cells[idx].doc.row.first(),
+            Some(crate::mathdoc::MathNode::Ch('α'))
+        ));
+
+        // Linear insertion writes the English Maple name directly.
+        let idx = app.append_math("");
+        app.cells[idx].mode = Some(InputMode::Linear);
+        app.request_focus(idx);
+        app.insert_palette(GREEK_GROUPS[0].1[1].1);
+        assert_eq!(app.cells[idx].source, "beta");
+    }
+
+    /// Hovering a Greek letter button shows its English name as a tooltip.
+    #[test]
+    fn greek_button_hover_tooltip() {
+        let ctx = Context::default();
+        setup_fonts(&ctx);
+        setup_visuals(&ctx);
+        let mut app = WorksheetApp::new(&ctx);
+
+        let mut input = frame_input();
+        input.time = Some(1.0);
+        let output = ctx.run(input, |ctx| app.draw_ui(ctx));
+        let alpha_pos = output
+            .shapes
+            .iter()
+            .find_map(|clipped| match &clipped.shape {
+                egui::Shape::Text(text) if text.galley.text() == "α" => {
+                    Some(text.pos + text.galley.rect.center().to_vec2())
+                }
+                _ => None,
+            })
+            .expect("alpha button text not found in palette");
+
+        // Egui shows hover tooltips after the hover delay; advance simulated time.
+        for t in [1.1, 1.7, 2.3, 3.0] {
+            let mut input = frame_input();
+            input.time = Some(t);
+            input.events.push(eframe::egui::Event::PointerMoved(alpha_pos));
+            let output = ctx.run(input, |ctx| app.draw_ui(ctx));
+            let has_tooltip = output.shapes.iter().any(|clipped| match &clipped.shape {
+                egui::Shape::Text(text) => text.galley.text() == "alpha",
+                _ => false,
+            });
+            if has_tooltip {
+                return;
+            }
+        }
+        panic!("hovering alpha did not show the English tooltip");
     }
 
     /// With both Palettes and Help open, worksheet inputs and outputs must fit in the
