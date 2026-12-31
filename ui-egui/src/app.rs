@@ -134,118 +134,120 @@ impl PaletteInsert {
     }
 }
 
-type PaletteItems = &'static [(&'static str, PaletteInsert)];
+/// `(button_label, hover_hint, insert)`. When `hover_hint` is empty, the
+/// insert's default label is shown as the tooltip.
+type PaletteItems = &'static [(&'static str, &'static str, PaletteInsert)];
 
 /// Sub-groups inside the "常用符号" panel (Maple-style symbol categories).
 const COMMON_SYMBOL_GROUPS: &[(&str, PaletteItems)] = &[
     (
         "常数与虚数单位",
         &[
-            ("π", PaletteInsert::Literal('π')),
-            ("e", PaletteInsert::Maple("e")),
-            ("i", PaletteInsert::Maple("I")),
-            ("j", PaletteInsert::Maple("I")),
-            ("I", PaletteInsert::Maple("I")),
+            ("π", "pi", PaletteInsert::Literal('π')),
+            ("e", "Euler's number e", PaletteInsert::Maple("e")),
+            ("i", "imaginary unit i (I)", PaletteInsert::Maple("I")),
+            ("j", "imaginary unit j (I)", PaletteInsert::Maple("I")),
+            ("I", "imaginary unit I", PaletteInsert::Maple("I")),
         ],
     ),
     (
         "大运算符",
         &[
-            ("∑", PaletteInsert::Literal('∑')),
-            ("∏", PaletteInsert::Literal('∏')),
-            ("∫", PaletteInsert::Literal('∫')),
-            ("d", PaletteInsert::Upright("d")),
+            ("∑", "sum", PaletteInsert::Literal('∑')),
+            ("∏", "product", PaletteInsert::Literal('∏')),
+            ("∫", "integral", PaletteInsert::Literal('∫')),
+            ("d", "differential d", PaletteInsert::Upright("d")),
         ],
     ),
     (
         "关系与比较",
         &[
-            ("=", PaletteInsert::Literal('=')),
-            ("≠", PaletteInsert::Literal('≠')),
-            ("≡", PaletteInsert::Literal('≡')),
-            ("≢", PaletteInsert::Literal('≢')),
-            ("≈", PaletteInsert::Literal('≈')),
-            ("∼", PaletteInsert::Literal('∼')),
-            ("≥", PaletteInsert::Literal('≥')),
-            (">", PaletteInsert::Literal('>')),
-            ("≤", PaletteInsert::Literal('≤')),
-            ("<", PaletteInsert::Literal('<')),
-            ("≯", PaletteInsert::Literal('≯')),
-            ("≮", PaletteInsert::Literal('≮')),
-            ("≰", PaletteInsert::Literal('≰')),
-            ("≱", PaletteInsert::Literal('≱')),
+            ("=", "equals", PaletteInsert::Literal('=')),
+            ("≠", "not equal", PaletteInsert::Literal('≠')),
+            ("≡", "equivalent / identical to", PaletteInsert::Literal('≡')),
+            ("≢", "not equivalent", PaletteInsert::Literal('≢')),
+            ("≈", "approximately equal", PaletteInsert::Literal('≈')),
+            ("∼", "similar / tilde", PaletteInsert::Literal('∼')),
+            ("≥", "greater than or equal", PaletteInsert::Literal('≥')),
+            (">", "greater than", PaletteInsert::Literal('>')),
+            ("≤", "less than or equal", PaletteInsert::Literal('≤')),
+            ("<", "less than", PaletteInsert::Literal('<')),
+            ("≯", "not greater than", PaletteInsert::Literal('≯')),
+            ("≮", "not less than", PaletteInsert::Literal('≮')),
+            ("≰", "not less than or equal", PaletteInsert::Literal('≰')),
+            ("≱", "not greater than or equal", PaletteInsert::Literal('≱')),
         ],
     ),
     (
         "集合",
         &[
-            ("∩", PaletteInsert::Literal('∩')),
-            ("∪", PaletteInsert::Literal('∪')),
-            ("\\", PaletteInsert::Literal('∖')),
-            ("∅", PaletteInsert::Literal('∅')),
-            ("∈", PaletteInsert::Literal('∈')),
-            ("∉", PaletteInsert::Literal('∉')),
-            ("⊆", PaletteInsert::Literal('⊆')),
+            ("∩", "intersection", PaletteInsert::Literal('∩')),
+            ("∪", "union", PaletteInsert::Literal('∪')),
+            ("\\", "set minus", PaletteInsert::Literal('∖')),
+            ("∅", "empty set", PaletteInsert::Literal('∅')),
+            ("∈", "element of", PaletteInsert::Literal('∈')),
+            ("∉", "not an element of", PaletteInsert::Literal('∉')),
+            ("⊆", "subset or equal", PaletteInsert::Literal('⊆')),
         ],
     ),
     (
         "逻辑",
         &[
-            ("¬", PaletteInsert::Literal('¬')),
-            ("∧", PaletteInsert::Literal('∧')),
-            ("∨", PaletteInsert::Literal('∨')),
-            ("⊽", PaletteInsert::Literal('⊽')),
-            ("⇒", PaletteInsert::Literal('⇒')),
-            ("∃", PaletteInsert::Literal('∃')),
-            ("∀", PaletteInsert::Literal('∀')),
+            ("¬", "not / negation", PaletteInsert::Literal('¬')),
+            ("∧", "and / logical conjunction", PaletteInsert::Literal('∧')),
+            ("∨", "or / logical disjunction", PaletteInsert::Literal('∨')),
+            ("⊽", "nor", PaletteInsert::Literal('⊽')),
+            ("⇒", "implies", PaletteInsert::Literal('⇒')),
+            ("∃", "there exists", PaletteInsert::Literal('∃')),
+            ("∀", "for all", PaletteInsert::Literal('∀')),
         ],
     ),
     (
         "数系与实虚部",
         &[
-            ("ℂ", PaletteInsert::Literal('ℂ')),
-            ("ℝ", PaletteInsert::Literal('ℝ')),
-            ("ℕ", PaletteInsert::Literal('ℕ')),
-            ("ℚ", PaletteInsert::Literal('ℚ')),
-            ("ℤ", PaletteInsert::Literal('ℤ')),
-            ("ℜ", PaletteInsert::Literal('ℜ')),
-            ("ℑ", PaletteInsert::Literal('ℑ')),
+            ("ℂ", "complex numbers (C)", PaletteInsert::Literal('ℂ')),
+            ("ℝ", "real numbers (R)", PaletteInsert::Literal('ℝ')),
+            ("ℕ", "natural numbers (N)", PaletteInsert::Literal('ℕ')),
+            ("ℚ", "rational numbers (Q)", PaletteInsert::Literal('ℚ')),
+            ("ℤ", "integers (Z)", PaletteInsert::Literal('ℤ')),
+            ("ℜ", "real part (Re)", PaletteInsert::Literal('ℜ')),
+            ("ℑ", "imaginary part (Im)", PaletteInsert::Literal('ℑ')),
         ],
     ),
     (
         "赋值与线性代数类",
         &[
-            (":=", PaletteInsert::Maple(":=")),
-            ("∥", PaletteInsert::Literal('∥')),
-            ("⊥", PaletteInsert::Literal('⊥')),
+            (":=", "assignment", PaletteInsert::Maple(":=")),
+            ("∥", "parallel / norm", PaletteInsert::Literal('∥')),
+            ("⊥", "perpendicular", PaletteInsert::Literal('⊥')),
         ],
     ),
     (
         "算术与排版杂项",
         &[
-            ("+", PaletteInsert::Literal('+')),
-            ("−", PaletteInsert::Literal('−')),
-            ("×", PaletteInsert::Literal('×')),
-            ("/", PaletteInsert::Literal('/')),
-            ("±", PaletteInsert::Literal('±')),
-            ("∓", PaletteInsert::Literal('∓')),
-            ("∘", PaletteInsert::Literal('∘')),
-            ("∗", PaletteInsert::Literal('∗')),
-            ("∙", PaletteInsert::Literal('∙')),
-            ("⋅", PaletteInsert::Literal('⋅')),
-            ("∇", PaletteInsert::Literal('∇')),
-            ("′", PaletteInsert::Literal('′')),
-            ("!", PaletteInsert::Literal('!')),
-            ("∠", PaletteInsert::Literal('∠')),
+            ("+", "plus", PaletteInsert::Literal('+')),
+            ("−", "minus", PaletteInsert::Literal('−')),
+            ("×", "times / multiplication", PaletteInsert::Literal('×')),
+            ("/", "division slash", PaletteInsert::Literal('/')),
+            ("±", "plus-minus", PaletteInsert::Literal('±')),
+            ("∓", "minus-plus", PaletteInsert::Literal('∓')),
+            ("∘", "composition", PaletteInsert::Literal('∘')),
+            ("∗", "asterisk / star", PaletteInsert::Literal('∗')),
+            ("∙", "bullet operator", PaletteInsert::Literal('∙')),
+            ("⋅", "dot / multiplication", PaletteInsert::Literal('⋅')),
+            ("∇", "nabla / del", PaletteInsert::Literal('∇')),
+            ("′", "prime", PaletteInsert::Literal('′')),
+            ("!", "factorial", PaletteInsert::Literal('!')),
+            ("∠", "angle", PaletteInsert::Literal('∠')),
         ],
     ),
     (
         "特殊字母",
         &[
-            ("α", PaletteInsert::Named('α', "alpha")),
-            ("ℵ", PaletteInsert::Literal('ℵ')),
-            ("ℏ", PaletteInsert::Literal('ℏ')),
-            ("ℓ", PaletteInsert::Literal('ℓ')),
+            ("α", "alpha", PaletteInsert::Named('α', "alpha")),
+            ("ℵ", "aleph", PaletteInsert::Literal('ℵ')),
+            ("ℏ", "hbar / Planck constant", PaletteInsert::Literal('ℏ')),
+            ("ℓ", "script l / ell", PaletteInsert::Literal('ℓ')),
         ],
     ),
 ];
@@ -257,76 +259,76 @@ const EXPRESSION_GROUPS: &[(&str, PaletteItems)] = &[
     (
         "基本运算",
         &[
-            ("a+b", PaletteInsert::Template(TemplateKind::Add)),
-            ("a-b", PaletteInsert::Template(TemplateKind::Sub)),
-            ("a⋅b", PaletteInsert::Template(TemplateKind::MulDot)),
-            ("a/b", PaletteInsert::Template(TemplateKind::Frac)),
-            ("aᵇ", PaletteInsert::Template(TemplateKind::Pow)),
-            ("√a", PaletteInsert::Template(TemplateKind::Sqrt)),
+            ("a+b", "", PaletteInsert::Template(TemplateKind::Add)),
+            ("a-b", "", PaletteInsert::Template(TemplateKind::Sub)),
+            ("a⋅b", "", PaletteInsert::Template(TemplateKind::MulDot)),
+            ("a/b", "", PaletteInsert::Template(TemplateKind::Frac)),
+            ("aᵇ", "", PaletteInsert::Template(TemplateKind::Pow)),
+            ("√a", "", PaletteInsert::Template(TemplateKind::Sqrt)),
         ],
     ),
     (
         "根式与绝对值",
         &[
-            ("ⁿ√a", PaletteInsert::Template(TemplateKind::NthRoot)),
-            ("a!", PaletteInsert::Template(TemplateKind::Fact)),
-            ("|a|", PaletteInsert::Template(TemplateKind::Abs)),
+            ("ⁿ√a", "", PaletteInsert::Template(TemplateKind::NthRoot)),
+            ("a!", "", PaletteInsert::Template(TemplateKind::Fact)),
+            ("|a|", "", PaletteInsert::Template(TemplateKind::Abs)),
         ],
     ),
     (
         "指数与对数",
         &[
-            ("eᵃ", PaletteInsert::Template(TemplateKind::ExpE)),
-            ("ln(a)", PaletteInsert::Template(TemplateKind::Ln)),
-            ("log₁₀(a)", PaletteInsert::Template(TemplateKind::Log10)),
-            ("log_b(a)", PaletteInsert::Template(TemplateKind::LogBase)),
+            ("eᵃ", "", PaletteInsert::Template(TemplateKind::ExpE)),
+            ("ln(a)", "", PaletteInsert::Template(TemplateKind::Ln)),
+            ("log₁₀(a)", "", PaletteInsert::Template(TemplateKind::Log10)),
+            ("log_b(a)", "", PaletteInsert::Template(TemplateKind::LogBase)),
         ],
     ),
     (
         "三角函数",
         &[
-            ("sin(a)", PaletteInsert::Template(TemplateKind::Sin)),
-            ("cos(a)", PaletteInsert::Template(TemplateKind::Cos)),
-            ("tan(a)", PaletteInsert::Template(TemplateKind::Tan)),
+            ("sin(a)", "", PaletteInsert::Template(TemplateKind::Sin)),
+            ("cos(a)", "", PaletteInsert::Template(TemplateKind::Cos)),
+            ("tan(a)", "", PaletteInsert::Template(TemplateKind::Tan)),
         ],
     ),
     (
         "组合数与下标",
         &[
-            ("C(a,b)", PaletteInsert::Template(TemplateKind::Binom)),
-            ("a_{_n}", PaletteInsert::Template(TemplateKind::SubLiteral)),
-            ("a_{n}", PaletteInsert::Template(TemplateKind::SubIndex)),
+            ("C(a,b)", "", PaletteInsert::Template(TemplateKind::Binom)),
+            ("a_{_n}", "", PaletteInsert::Template(TemplateKind::SubLiteral)),
+            ("a_{n}", "", PaletteInsert::Template(TemplateKind::SubIndex)),
         ],
     ),
     (
         "函数调用",
         &[
-            ("f(a)", PaletteInsert::Template(TemplateKind::Func1)),
-            ("f(a,b)", PaletteInsert::Template(TemplateKind::Func2)),
+            ("f(a)", "", PaletteInsert::Template(TemplateKind::Func1)),
+            ("f(a,b)", "", PaletteInsert::Template(TemplateKind::Func2)),
         ],
     ),
     (
         "函数定义与在一点求值",
         &[
-            ("f:=a→y", PaletteInsert::Template(TemplateKind::Arrow1)),
-            ("f:=(a,b)→z", PaletteInsert::Template(TemplateKind::Arrow2)),
-            ("f(x)|x=a", PaletteInsert::Template(TemplateKind::EvalAt)),
+            ("f:=a→y", "", PaletteInsert::Template(TemplateKind::Arrow1)),
+            ("f:=(a,b)→z", "", PaletteInsert::Template(TemplateKind::Arrow2)),
+            ("f(x)|x=a", "", PaletteInsert::Template(TemplateKind::EvalAt)),
         ],
     ),
     (
         "分段函数",
         &[
-            ("cases", PaletteInsert::Template(TemplateKind::Piecewise2)),
+            ("cases", "", PaletteInsert::Template(TemplateKind::Piecewise2)),
         ],
     ),
     (
         "大运算符",
         &[
-            ("∑", PaletteInsert::Template(TemplateKind::Sum)),
-            ("∏", PaletteInsert::Template(TemplateKind::Product)),
-            ("d/dx", PaletteInsert::Template(TemplateKind::Diff)),
-            ("∫f dx", PaletteInsert::Template(TemplateKind::IntIndef)),
-            ("∫ₐᵇ", PaletteInsert::Template(TemplateKind::IntDef)),
+            ("∑", "", PaletteInsert::Template(TemplateKind::Sum)),
+            ("∏", "", PaletteInsert::Template(TemplateKind::Product)),
+            ("d/dx", "", PaletteInsert::Template(TemplateKind::Diff)),
+            ("∫f dx", "", PaletteInsert::Template(TemplateKind::IntIndef)),
+            ("∫ₐᵇ", "", PaletteInsert::Template(TemplateKind::IntDef)),
         ],
     ),
 ];
@@ -336,46 +338,46 @@ const GREEK_GROUPS: &[(&str, PaletteItems)] = &[
     (
         "小写字母",
         &[
-            ("α", PaletteInsert::Named('α', "alpha")),
-            ("β", PaletteInsert::Named('β', "beta")),
-            ("γ", PaletteInsert::Named('γ', "gamma")),
-            ("δ", PaletteInsert::Named('δ', "delta")),
-            ("ε", PaletteInsert::Named('ε', "epsilon")),
-            ("ζ", PaletteInsert::Named('ζ', "zeta")),
-            ("η", PaletteInsert::Named('η', "eta")),
-            ("θ", PaletteInsert::Named('θ', "theta")),
-            ("ι", PaletteInsert::Named('ι', "iota")),
-            ("κ", PaletteInsert::Named('κ', "kappa")),
-            ("λ", PaletteInsert::Named('λ', "lambda")),
-            ("μ", PaletteInsert::Named('μ', "mu")),
-            ("ν", PaletteInsert::Named('ν', "nu")),
-            ("ξ", PaletteInsert::Named('ξ', "xi")),
-            ("ο", PaletteInsert::Named('ο', "omicron")),
-            ("π", PaletteInsert::Named('π', "pi")),
-            ("ρ", PaletteInsert::Named('ρ', "rho")),
-            ("σ", PaletteInsert::Named('σ', "sigma")),
-            ("τ", PaletteInsert::Named('τ', "tau")),
-            ("υ", PaletteInsert::Named('υ', "upsilon")),
-            ("φ", PaletteInsert::Named('φ', "phi")),
-            ("χ", PaletteInsert::Named('χ', "chi")),
-            ("ψ", PaletteInsert::Named('ψ', "psi")),
-            ("ω", PaletteInsert::Named('ω', "omega")),
+            ("α", "", PaletteInsert::Named('α', "alpha")),
+            ("β", "", PaletteInsert::Named('β', "beta")),
+            ("γ", "", PaletteInsert::Named('γ', "gamma")),
+            ("δ", "", PaletteInsert::Named('δ', "delta")),
+            ("ε", "", PaletteInsert::Named('ε', "epsilon")),
+            ("ζ", "", PaletteInsert::Named('ζ', "zeta")),
+            ("η", "", PaletteInsert::Named('η', "eta")),
+            ("θ", "", PaletteInsert::Named('θ', "theta")),
+            ("ι", "", PaletteInsert::Named('ι', "iota")),
+            ("κ", "", PaletteInsert::Named('κ', "kappa")),
+            ("λ", "", PaletteInsert::Named('λ', "lambda")),
+            ("μ", "", PaletteInsert::Named('μ', "mu")),
+            ("ν", "", PaletteInsert::Named('ν', "nu")),
+            ("ξ", "", PaletteInsert::Named('ξ', "xi")),
+            ("ο", "", PaletteInsert::Named('ο', "omicron")),
+            ("π", "", PaletteInsert::Named('π', "pi")),
+            ("ρ", "", PaletteInsert::Named('ρ', "rho")),
+            ("σ", "", PaletteInsert::Named('σ', "sigma")),
+            ("τ", "", PaletteInsert::Named('τ', "tau")),
+            ("υ", "", PaletteInsert::Named('υ', "upsilon")),
+            ("φ", "", PaletteInsert::Named('φ', "phi")),
+            ("χ", "", PaletteInsert::Named('χ', "chi")),
+            ("ψ", "", PaletteInsert::Named('ψ', "psi")),
+            ("ω", "", PaletteInsert::Named('ω', "omega")),
         ],
     ),
     (
         "大写字母",
         &[
-            ("Γ", PaletteInsert::Named('Γ', "Gamma")),
-            ("Δ", PaletteInsert::Named('Δ', "Delta")),
-            ("Θ", PaletteInsert::Named('Θ', "Theta")),
-            ("Λ", PaletteInsert::Named('Λ', "Lambda")),
-            ("Ξ", PaletteInsert::Named('Ξ', "Xi")),
-            ("Π", PaletteInsert::Named('Π', "Pi")),
-            ("Σ", PaletteInsert::Named('Σ', "Sigma")),
-            ("Υ", PaletteInsert::Named('Υ', "Upsilon")),
-            ("Φ", PaletteInsert::Named('Φ', "Phi")),
-            ("Ψ", PaletteInsert::Named('Ψ', "Psi")),
-            ("Ω", PaletteInsert::Named('Ω', "Omega")),
+            ("Γ", "", PaletteInsert::Named('Γ', "Gamma")),
+            ("Δ", "", PaletteInsert::Named('Δ', "Delta")),
+            ("Θ", "", PaletteInsert::Named('Θ', "Theta")),
+            ("Λ", "", PaletteInsert::Named('Λ', "Lambda")),
+            ("Ξ", "", PaletteInsert::Named('Ξ', "Xi")),
+            ("Π", "", PaletteInsert::Named('Π', "Pi")),
+            ("Σ", "", PaletteInsert::Named('Σ', "Sigma")),
+            ("Υ", "", PaletteInsert::Named('Υ', "Upsilon")),
+            ("Φ", "", PaletteInsert::Named('Φ', "Phi")),
+            ("Ψ", "", PaletteInsert::Named('Ψ', "Psi")),
+            ("Ω", "", PaletteInsert::Named('Ω', "Omega")),
         ],
     ),
 ];
@@ -387,27 +389,27 @@ const PALETTE_GROUPS: &[(&str, PaletteItems)] = &[
     (
         "初等函数",
         &[
-            ("sin", PaletteInsert::Maple("sin(x)")),
-            ("cos", PaletteInsert::Maple("cos(x)")),
-            ("ln", PaletteInsert::Maple("ln(x)")),
-            ("exp", PaletteInsert::Maple("exp(x)")),
+            ("sin", "", PaletteInsert::Maple("sin(x)")),
+            ("cos", "", PaletteInsert::Maple("cos(x)")),
+            ("ln", "", PaletteInsert::Maple("ln(x)")),
+            ("exp", "", PaletteInsert::Maple("exp(x)")),
         ],
     ),
     (
         "微积分",
         &[
-            ("diff", PaletteInsert::Maple("diff(x^2, x)")),
-            ("int", PaletteInsert::Maple("int(x, x=0..1)")),
-            ("sum", PaletteInsert::Maple("sum(k, k=1..n)")),
+            ("diff", "", PaletteInsert::Maple("diff(x^2, x)")),
+            ("int", "", PaletteInsert::Maple("int(x, x=0..1)")),
+            ("sum", "", PaletteInsert::Maple("sum(k, k=1..n)")),
         ],
     ),
     (
         "代数与方程",
         &[
-            ("solve", PaletteInsert::Maple("solve(x^2-4=0, x)")),
-            ("expand", PaletteInsert::Maple("expand((x+1)^2)")),
-            ("factor", PaletteInsert::Maple("factor(x^2-1)")),
-            ("simplify", PaletteInsert::Maple("simplify(sin(x)^2+cos(x)^2)")),
+            ("solve", "", PaletteInsert::Maple("solve(x^2-4=0, x)")),
+            ("expand", "", PaletteInsert::Maple("expand((x+1)^2)")),
+            ("factor", "", PaletteInsert::Maple("factor(x^2-1)")),
+            ("simplify", "", PaletteInsert::Maple("simplify(sin(x)^2+cos(x)^2)")),
         ],
     ),
 ];
@@ -608,8 +610,8 @@ impl WorksheetApp {
 
 fn show_palette_items(ui: &mut Ui, items: PaletteItems, app: &mut WorksheetApp) {
     ui.horizontal_wrapped(|ui| {
-        for (label, insert) in items {
-            let hint = insert.label();
+        for (label, hint, insert) in items {
+            let hint = if hint.is_empty() { insert.label() } else { *hint };
             let response = ui.button(*label);
             let hovered = if hint.is_empty() {
                 response.on_hover_text(*label)
@@ -1552,21 +1554,21 @@ mod layout_tests {
         // Expression sub-groups contain the 30 requested templates.
         let expr_items: Vec<_> = EXPRESSION_GROUPS.iter().flat_map(|(_, items)| *items).copied().collect();
         assert_eq!(expr_items.len(), 30);
-        assert!(expr_items.iter().any(|(label, _)| *label == "a/b"));
-        assert!(expr_items.iter().any(|(label, _)| *label == "aᵇ"));
-        assert!(expr_items.iter().any(|(label, _)| *label == "a⋅b"));
-        assert!(expr_items.iter().any(|(label, _)| *label == "C(a,b)"));
-        assert!(expr_items.iter().any(|(label, _)| *label == "a_{_n}"));
-        assert!(expr_items.iter().any(|(label, _)| *label == "a_{n}"));
-        assert!(expr_items.iter().any(|(label, _)| *label == "f(x)|x=a"));
+        assert!(expr_items.iter().any(|(label, _, _)| *label == "a/b"));
+        assert!(expr_items.iter().any(|(label, _, _)| *label == "aᵇ"));
+        assert!(expr_items.iter().any(|(label, _, _)| *label == "a⋅b"));
+        assert!(expr_items.iter().any(|(label, _, _)| *label == "C(a,b)"));
+        assert!(expr_items.iter().any(|(label, _, _)| *label == "a_{_n}"));
+        assert!(expr_items.iter().any(|(label, _, _)| *label == "a_{n}"));
+        assert!(expr_items.iter().any(|(label, _, _)| *label == "f(x)|x=a"));
         assert!(!COMMON_SYMBOL_GROUPS
             .iter()
             .flat_map(|(_, items)| *items)
-            .any(|(label, _)| *label == "a/b" || *label == "aᵇ"));
+            .any(|(label, _, _)| *label == "a/b" || *label == "aᵇ"));
 
         // All imaginary-unit spellings normalize to uppercase `I`.
         let constants = COMMON_SYMBOL_GROUPS[0].1;
-        for (label, insert) in constants {
+        for (label, _hint, insert) in constants {
             let (PaletteInsert::Literal('π') | PaletteInsert::Maple("I") | PaletteInsert::Maple("e")) = insert else {
                 panic!("unexpected constant {label}");
             };
@@ -1577,7 +1579,7 @@ mod layout_tests {
         // Expression templates build real 2D fraction and superscript boxes.
         let idx = app.append_math("");
         app.request_focus(idx);
-        for (label, insert) in &expr_items {
+        for (label, _hint, insert) in &expr_items {
             if *label == "a/b" || *label == "aᵇ" {
                 app.insert_palette(*insert);
             }
@@ -1605,7 +1607,7 @@ mod layout_tests {
         assert_eq!(greek_items.len(), 35);
         assert_eq!(GREEK_GROUPS[0].1.len(), 24);
         assert_eq!(GREEK_GROUPS[1].1.len(), 11);
-        for (label, insert) in &greek_items {
+        for (label, _hint, insert) in &greek_items {
             let PaletteInsert::Named(glyph, hint) = insert else {
                 panic!("Greek button {label} must be a Named symbol");
             };
@@ -1620,18 +1622,18 @@ mod layout_tests {
         }
         assert_eq!(
             GREEK_GROUPS[0].1[0],
-            ("α", PaletteInsert::Named('α', "alpha"))
+            ("α", "", PaletteInsert::Named('α', "alpha"))
         );
         assert_eq!(
             GREEK_GROUPS[0].1[1],
-            ("β", PaletteInsert::Named('β', "beta"))
+            ("β", "", PaletteInsert::Named('β', "beta"))
         );
 
         // 2D insertion keeps the glyph and serializes to its Maple name.
         let idx = app.append_math("");
         app.request_focus(idx);
-        app.insert_palette(GREEK_GROUPS[0].1[0].1);
-        app.insert_palette(GREEK_GROUPS[0].1[1].1);
+        app.insert_palette(GREEK_GROUPS[0].1[0].2);
+        app.insert_palette(GREEK_GROUPS[0].1[1].2);
         assert_eq!(app.cells[idx].source, "alpha*beta");
         assert!(matches!(
             app.cells[idx].doc.row.first(),
@@ -1642,8 +1644,59 @@ mod layout_tests {
         let idx = app.append_math("");
         app.cells[idx].mode = Some(InputMode::Linear);
         app.request_focus(idx);
-        app.insert_palette(GREEK_GROUPS[0].1[1].1);
+        app.insert_palette(GREEK_GROUPS[0].1[1].2);
         assert_eq!(app.cells[idx].source, "beta");
+    }
+
+    /// Every symbol in the "常用符号" panel has a descriptive hover tooltip.
+    #[test]
+    fn common_symbols_hover_tooltips() {
+        let ctx = Context::default();
+        setup_fonts(&ctx);
+        setup_visuals(&ctx);
+        let mut app = WorksheetApp::new(&ctx);
+
+        let items: Vec<_> = COMMON_SYMBOL_GROUPS
+            .iter()
+            .flat_map(|(_, items)| *items)
+            .copied()
+            .collect();
+        assert_eq!(items.len(), 65);
+        for (label, hint, insert) in &items {
+            let text = if hint.is_empty() { insert.label() } else { *hint };
+            assert!(!text.is_empty(), "missing hover hint for {label}");
+            assert_ne!(text, *label, "hover hint should describe {label}");
+        }
+
+        // Hovering the first "π" button paints its English tooltip.
+        let mut input = frame_input();
+        input.time = Some(1.0);
+        let output = ctx.run(input, |ctx| app.draw_ui(ctx));
+        let pi_pos = output
+            .shapes
+            .iter()
+            .find_map(|clipped| match &clipped.shape {
+                egui::Shape::Text(text) if text.galley.text() == "π" => {
+                    Some(text.pos + text.galley.rect.center().to_vec2())
+                }
+                _ => None,
+            })
+            .expect("pi button text not found in palette");
+
+        for t in [1.1, 1.7, 2.3, 3.0] {
+            let mut input = frame_input();
+            input.time = Some(t);
+            input.events.push(eframe::egui::Event::PointerMoved(pi_pos));
+            let output = ctx.run(input, |ctx| app.draw_ui(ctx));
+            let has_tooltip = output.shapes.iter().any(|clipped| match &clipped.shape {
+                egui::Shape::Text(text) => text.galley.text() == "pi",
+                _ => false,
+            });
+            if has_tooltip {
+                return;
+            }
+        }
+        panic!("hovering pi did not show the English tooltip");
     }
 
     /// Hovering a Greek letter button shows its English name as a tooltip.
