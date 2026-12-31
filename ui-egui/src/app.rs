@@ -608,11 +608,18 @@ impl WorksheetApp {
     }
 }
 
+/// Font size for the symbol/template buttons in the Palettes sidebar.
+const PALETTE_SYMBOL_FONT_SIZE: f32 = 20.0;
+
 fn show_palette_items(ui: &mut Ui, items: PaletteItems, app: &mut WorksheetApp) {
     ui.horizontal_wrapped(|ui| {
         for (label, hint, insert) in items {
             let hint = if hint.is_empty() { insert.label() } else { *hint };
-            let response = ui.button(*label);
+            let button = egui::Button::new(
+                egui::RichText::new(*label).size(PALETTE_SYMBOL_FONT_SIZE),
+            )
+            .min_size(egui::vec2(30.0, 28.0));
+            let response = ui.add(button);
             let hovered = if hint.is_empty() {
                 response.on_hover_text(*label)
             } else {
@@ -1677,6 +1684,11 @@ mod layout_tests {
             .iter()
             .find_map(|clipped| match &clipped.shape {
                 egui::Shape::Text(text) if text.galley.text() == "π" => {
+                    assert!(
+                        text.galley.rect.height() >= PALETTE_SYMBOL_FONT_SIZE - 2.0,
+                        "palette symbol font too small: {:?}",
+                        text.galley.rect
+                    );
                     Some(text.pos + text.galley.rect.center().to_vec2())
                 }
                 _ => None,
@@ -1706,6 +1718,10 @@ mod layout_tests {
         setup_fonts(&ctx);
         setup_visuals(&ctx);
         let mut app = WorksheetApp::new(&ctx);
+        // Show only the Greek panel so its buttons are inside the visible scroll area.
+        app.palette_open.fill(false);
+        app.palette_open[2] = true;
+        app.palette_open[PALETTE_GROUPS.len() + COMMON_SYMBOL_GROUPS.len() + EXPRESSION_GROUPS.len()] = true;
 
         let mut input = frame_input();
         input.time = Some(1.0);
