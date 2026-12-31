@@ -352,7 +352,7 @@ fn layout_node(fonts: &Fonts, node: &MathNode, font: &FontId, small: &FontId, co
             BoxLayout { width: w, ascent, descent }
         }
         MathNode::Sup { base, sup } => layout_script(fonts, base, None, Some(sup), font, small, color),
-        MathNode::Sub { base, sub } => layout_script(fonts, base, Some(sub), None, font, small, color),
+        MathNode::Sub { base, sub } | MathNode::Index { base, index: sub } => layout_script(fonts, base, Some(sub), None, font, small, color),
         MathNode::SubSup { base, sub, sup } => layout_script(fonts, base, Some(sub), Some(sup), font, small, color),
         MathNode::Func { name, sub, args } => {
             let mut items: Vec<(f32, f32, BoxLayout)> = Vec::new();
@@ -379,6 +379,92 @@ fn layout_node(fonts: &Fonts, node: &MathNode, font: &FontId, small: &FontId, co
             items.push((0.0, 0.0, inner.clone()));
             items.push((inner.width, 0.0, bang.clone()));
             BoxLayout::hbox(items)
+        }
+        MathNode::Binom { n, k } => {
+            let nbox = layout_row(fonts, n, &[], font, small, color);
+            let kbox = layout_row(fonts, k, &[], font, small, color);
+            let inner_w = nbox.width.max(kbox.width).max(10.0) + 6.0;
+            let inner = BoxLayout { width: inner_w, ascent: nbox.ascent + nbox.descent + 4.0, descent: kbox.ascent + kbox.descent + 4.0 };
+            layout_paren_like(fonts, inner, '(', ')', font, color)
+        }
+        MathNode::Abs(body) => {
+            let inner = layout_row(fonts, body, &[], font, small, color);
+            layout_paren_like(fonts, inner, '|', '|', font, color)
+        }
+        MathNode::Piecewise { rows } => {
+            let mut max_w = 0.0f32;
+            let mut total_h = 0.0f32;
+            for (cond, val) in rows {
+                let c = layout_row(fonts, cond, &[], font, small, color);
+                let v = layout_row(fonts, val, &[], font, small, color);
+                max_w = max_w.max(c.width + v.width + 20.0);
+                total_h += (c.height().max(v.height())).max(font.size) + 4.0;
+            }
+            let brace = BoxLayout::glyph("{", FontId::new((total_h.max(font.size)*0.9).min(font.size*2.2), FontFamily::Name("stix-math".into())), color, fonts);
+            let w = brace.width + max_w + 6.0;
+            let h = total_h.max(brace.height());
+            BoxLayout { width: w, ascent: h * 0.55, descent: h * 0.45 }
+        }
+        MathNode::SumProd { op, var, lower, upper, body } => {
+            let sym = match op { mathdoc::BigOp::Sum => "∑", mathdoc::BigOp::Product => "∏" };
+            let sym_b = BoxLayout::glyph(sym.to_owned(), FontId::new(font.size * 1.6, FontFamily::Name("stix-math".into())), color, fonts);
+            let lo = layout_row(fonts, lower, &[], small, small, color);
+            let up = layout_row(fonts, upper, &[], small, small, color);
+            let v = layout_row(fonts, var, &[], small, small, color);
+            let eq = BoxLayout::glyph("=", small.clone(), color, fonts);
+            let body_b = layout_row(fonts, body, &[], font, small, color);
+            let lower_row_w = v.width + eq.width + lo.width;
+            let top_w = up.width;
+            let mid_w = sym_b.width.max(lower_row_w).max(top_w);
+            let w = mid_w + 4.0 + body_b.width;
+            let ascent = up.height() + sym_b.ascent + 2.0;
+            let descent = lo.height() + sym_b.descent + 2.0;
+            BoxLayout { width: w, ascent: ascent.max(body_b.ascent), descent: descent.max(body_b.descent) }
+        }
+        MathNode::Integral { lower, upper, body, var } => {
+            let sym_b = BoxLayout::glyph("∫".to_owned(), FontId::new(font.size * 1.8, FontFamily::Name("stix-math".into())), color, fonts);
+            let body_b = layout_row(fonts, body, &[], font, small, color);
+            let v = layout_row(fonts, var, &[], font, small, color);
+            let d = BoxLayout::glyph("d", font.clone(), color, fonts);
+            let (lo_b, up_b) = (lower.as_ref().map(|r| layout_row(fonts, r, &[], small, small, color)), upper.as_ref().map(|r| layout_row(fonts, r, &[], small, small, color)));
+            let limits_w = lo_b.as_ref().map_or(0.0, |b| b.width).max(up_b.as_ref().map_or(0.0, |b| b.width));
+            let w = sym_b.width.max(limits_w) + 4.0 + body_b.width + 4.0 + d.width + v.width + 2.0;
+            let ascent = sym_b.ascent + up_b.as_ref().map_or(0.0, |b| b.height()*0.6);
+            let descent = sym_b.descent + lo_b.as_ref().map_or(0.0, |b| b.height()*0.6);
+            BoxLayout { width: w, ascent: ascent.max(body_b.ascent), descent: descent.max(body_b.descent) }
+        }
+        MathNode::Derivative { var, body } => {
+            let d1 = BoxLayout::glyph("d", font.clone(), color, fonts);
+            let d2 = BoxLayout::glyph("d", font.clone(), color, fonts);
+            let _vtop = layout_row(fonts, var, &[], font, small, color);
+            let vbot = layout_row(fonts, var, &[], font, small, color);
+            let num = BoxLayout { width: d1.width + 2.0, ascent: d1.ascent, descent: d1.descent };
+            let den = BoxLayout { width: d2.width + vbot.width, ascent: d2.ascent.max(vbot.ascent), descent: d2.descent.max(vbot.descent) };
+            let frac_w = num.width.max(den.width) + 6.0;
+            let axis = font_size_of(font) * 0.28;
+            let gap = font_size_of(font) * 0.08;
+            let ascent = axis + gap + num.ascent + num.descent;
+            let descent = -axis + gap + den.ascent + den.descent;
+            let body_b = layout_row(fonts, body, &[], font, small, color);
+            BoxLayout { width: frac_w + 4.0 + body_b.width, ascent: ascent.max(body_b.ascent), descent: descent.max(body_b.descent) }
+        }
+        MathNode::EvalAt { body, var, value } => {
+            let b = layout_row(fonts, body, &[], font, small, color);
+            let bar = BoxLayout::glyph("|", font.clone(), color, fonts);
+            let v = layout_row(fonts, var, &[], small, small, color);
+            let eq = BoxLayout::glyph("=", small.clone(), color, fonts);
+            let val = layout_row(fonts, value, &[], small, small, color);
+            let sub_w = v.width + eq.width + val.width;
+            let w = b.width + bar.width + sub_w + 2.0;
+            let descent = b.descent.max(v.height() * 0.6);
+            BoxLayout { width: w, ascent: b.ascent.max(bar.ascent), descent }
+        }
+        MathNode::ArrowFunc { params, body } => {
+            let params_row = join_arg_rows(params);
+            let p = if params.len() == 1 { layout_row(fonts, &params_row, &[], font, small, color) } else { layout_paren_like(fonts, layout_row(fonts, &params_row, &[], font, small, color), '(', ')', font, color) };
+            let arrow = BoxLayout::glyph(" → ", font.clone(), color, fonts);
+            let b = layout_row(fonts, body, &[], font, small, color);
+            BoxLayout { width: p.width + arrow.width + b.width, ascent: p.ascent.max(arrow.ascent).max(b.ascent), descent: p.descent.max(arrow.descent).max(b.descent) }
         }
     }
 }
@@ -528,7 +614,7 @@ fn paint_node(fonts: &Fonts, shapes: &mut Vec<Shape>, node: &MathNode, node_path
             let y = -font_size_of(font) * 0.42;
             paint_row(fonts, shapes, sup, &sp, Pos2::new(origin.x + base_b.width, origin.y + y), small, small, color);
         }
-        MathNode::Sub { base, sub } => {
+        MathNode::Sub { base, sub } | MathNode::Index { base, index: sub } => {
             let base_b = layout_row(fonts, base, &[], font, small, color);
             let mut bp = node_path.to_vec(); bp.push(0);
             paint_row(fonts, shapes, base, &bp, origin, font, small, color);
@@ -592,6 +678,199 @@ fn paint_node(fonts: &Fonts, shapes: &mut Vec<Shape>, node: &MathNode, node_path
             let by = bang.rows.first().and_then(|r| r.glyphs.first()).map(|g| g.pos.y).unwrap_or(inner.ascent);
             shapes.push(Shape::galley(Pos2::new(origin.x + inner.width, origin.y - by), bang, color));
         }
+        MathNode::Binom { n, k } => {
+            let nbox = layout_row(fonts, n, &[], font, small, color);
+            let kbox = layout_row(fonts, k, &[], font, small, color);
+            let inner_w = nbox.width.max(kbox.width).max(10.0) + 6.0;
+            let inner = BoxLayout { width: inner_w, ascent: nbox.ascent + nbox.descent + 4.0, descent: kbox.ascent + kbox.descent + 4.0 };
+            let p = layout_paren_like(fonts, inner.clone(), '(', ')', font, color);
+            // draw parens
+            let target_h = (inner.ascent + inner.descent).max(fonts.row_height(font));
+            let size = (target_h * 1.05).clamp(font_size_of(font), font_size_of(font) * 3.0);
+            let pfont = FontId::new(size, FontFamily::Name("stix-math".into()));
+            let og = fonts.layout_no_wrap("(".to_string(), pfont.clone(), color);
+            let cg = fonts.layout_no_wrap(")".to_string(), pfont, color);
+            let ogy = og.rows.first().and_then(|r| r.glyphs.first()).map(|g| g.pos.y).unwrap_or(og.rect.height() * 0.8);
+            let cgy = cg.rows.first().and_then(|r| r.glyphs.first()).map(|g| g.pos.y).unwrap_or(cg.rect.height() * 0.8);
+            shapes.push(Shape::galley(Pos2::new(origin.x, origin.y - ogy), og.clone(), color));
+            let mut np = node_path.to_vec(); np.push(0);
+            let mut kp = node_path.to_vec(); kp.push(1);
+            let cx = origin.x + og.rect.width() + (inner_w - nbox.width) * 0.5;
+            let cy = origin.y;
+            paint_row(fonts, shapes, n, &np, Pos2::new(cx, cy - (nbox.descent + 2.0)), font, small, color);
+            paint_row(fonts, shapes, k, &kp, Pos2::new(origin.x + og.rect.width() + (inner_w - kbox.width) * 0.5, cy + (kbox.ascent + 2.0)), font, small, color);
+            shapes.push(Shape::galley(Pos2::new(origin.x + og.rect.width() + inner_w, origin.y - cgy), cg, color));
+            let _ = p;
+        }
+        MathNode::Abs(body) => {
+            let inner = layout_row(fonts, body, &[], font, small, color);
+            let target_h = (inner.ascent + inner.descent).max(fonts.row_height(font));
+            let size = (target_h * 1.05).clamp(font_size_of(font), font_size_of(font) * 3.0);
+            let pfont = FontId::new(size, FontFamily::Name("stix-math".into()));
+            let og = fonts.layout_no_wrap("|".to_string(), pfont.clone(), color);
+            let cg = fonts.layout_no_wrap("|".to_string(), pfont, color);
+            let ogy = og.rows.first().and_then(|r| r.glyphs.first()).map(|g| g.pos.y).unwrap_or(og.rect.height() * 0.8);
+            let cgy = cg.rows.first().and_then(|r| r.glyphs.first()).map(|g| g.pos.y).unwrap_or(cg.rect.height() * 0.8);
+            shapes.push(Shape::galley(Pos2::new(origin.x, origin.y - ogy), og.clone(), color));
+            let mut bp = node_path.to_vec(); bp.push(0);
+            paint_row(fonts, shapes, body, &bp, Pos2::new(origin.x + og.rect.width(), origin.y), font, small, color);
+            shapes.push(Shape::galley(Pos2::new(origin.x + og.rect.width() + inner.width, origin.y - cgy), cg, color));
+        }
+        MathNode::Piecewise { rows } => {
+            let mut max_w = 0.0f32;
+            let mut row_hs = Vec::new();
+            for (cond, val) in rows {
+                let c = layout_row(fonts, cond, &[], font, small, color);
+                let v = layout_row(fonts, val, &[], font, small, color);
+                max_w = max_w.max(c.width + v.width + 24.0);
+                row_hs.push((c.height().max(v.height())).max(font.size) + 4.0);
+            }
+            let total_h: f32 = row_hs.iter().sum::<f32>().max(font.size);
+            let brace = fonts.layout_no_wrap("{".to_string(), FontId::new((total_h*0.9).min(font.size*2.2), FontFamily::Name("stix-math".into())), color);
+            let by = brace.rows.first().and_then(|r| r.glyphs.first()).map(|g| g.pos.y).unwrap_or(brace.rect.height()*0.8);
+            shapes.push(Shape::galley(Pos2::new(origin.x, origin.y - by + total_h*0.1), brace.clone(), color));
+            let mut y = origin.y - total_h * 0.35;
+            for (i, (cond, val)) in rows.iter().enumerate() {
+                let mut cp = node_path.to_vec(); cp.push(i*2);
+                let mut vp = node_path.to_vec(); vp.push(i*2+1);
+                let vbox = layout_row(fonts, val, &[], font, small, color);
+                paint_row(fonts, shapes, val, &vp, Pos2::new(origin.x + brace.rect.width() + 4.0, y), font, small, color);
+                let comma = fonts.layout_no_wrap(",".to_owned(), font.clone(), color);
+                let comma_y = comma.rows.first().and_then(|r| r.glyphs.first()).map(|g| g.pos.y).unwrap_or(vbox.ascent);
+                shapes.push(Shape::galley(Pos2::new(origin.x + brace.rect.width() + 4.0 + vbox.width + 4.0, y - comma_y), comma.clone(), color));
+                paint_row(fonts, shapes, cond, &cp, Pos2::new(origin.x + brace.rect.width() + 4.0 + vbox.width + 12.0, y), font, small, color);
+                y += row_hs[i];
+            }
+        }
+        MathNode::SumProd { op, var, lower, upper, body } => {
+            let sym = match op { mathdoc::BigOp::Sum => "∑", mathdoc::BigOp::Product => "∏" };
+            let sym_g = fonts.layout_no_wrap(sym.to_owned(), FontId::new(font.size * 1.6, FontFamily::Name("stix-math".into())), color);
+            let sy = sym_g.rows.first().and_then(|r| r.glyphs.first()).map(|g| g.pos.y).unwrap_or(sym_g.rect.height()*0.8);
+            let x0 = origin.x;
+            let up = layout_row(fonts, upper, &[], small, small, color);
+            let lo = layout_row(fonts, lower, &[], small, small, color);
+            let v = layout_row(fonts, var, &[], small, small, color);
+            let eq = fonts.layout_no_wrap("=".to_owned(), small.clone(), color);
+            let eqy = eq.rows.first().and_then(|r| r.glyphs.first()).map(|g| g.pos.y).unwrap_or(eq.rect.height()*0.8);
+            let sym_w = sym_g.rect.width();
+            let lower_w = v.width + eq.rect.width() + lo.width;
+            let mid_w = sym_w.max(lower_w).max(up.width);
+            let sym_x = x0 + (mid_w - sym_w) * 0.5;
+            shapes.push(Shape::galley(Pos2::new(sym_x, origin.y - sy), sym_g.clone(), color));
+            let mut up_p = node_path.to_vec(); up_p.push(2);
+            let mut lo_p = node_path.to_vec(); lo_p.push(1);
+            let mut v_p = node_path.to_vec(); v_p.push(0);
+            let mut b_p = node_path.to_vec(); b_p.push(3);
+            paint_row(fonts, shapes, upper, &up_p, Pos2::new(x0 + (mid_w - up.width)*0.5, origin.y - sym_g.rect.height()*0.6), small, small, color);
+            let lower_y = origin.y + sym_g.rect.height()*0.35;
+            let lower_x = x0 + (mid_w - lower_w)*0.5;
+            paint_row(fonts, shapes, var, &v_p, Pos2::new(lower_x, lower_y), small, small, color);
+            shapes.push(Shape::galley(Pos2::new(lower_x + v.width, lower_y - eqy), eq.clone(), color));
+            paint_row(fonts, shapes, lower, &lo_p, Pos2::new(lower_x + v.width + eq.rect.width(), lower_y), small, small, color);
+            paint_row(fonts, shapes, body, &b_p, Pos2::new(x0 + mid_w + 4.0, origin.y), font, small, color);
+        }
+        MathNode::Integral { lower, upper, body, var } => {
+            let sym_g = fonts.layout_no_wrap("∫".to_owned(), FontId::new(font.size * 1.8, FontFamily::Name("stix-math".into())), color);
+            let sy = sym_g.rows.first().and_then(|r| r.glyphs.first()).map(|g| g.pos.y).unwrap_or(sym_g.rect.height()*0.8);
+            shapes.push(Shape::galley(Pos2::new(origin.x, origin.y - sy), sym_g.clone(), color));
+            let mut x = origin.x + sym_g.rect.width();
+            if let (Some(lo), Some(hi)) = (lower, upper) {
+                let mut lo_p = node_path.to_vec(); lo_p.push(0);
+                let mut hi_p = node_path.to_vec(); hi_p.push(1);
+                paint_row(fonts, shapes, hi, &hi_p, Pos2::new(origin.x + sym_g.rect.width()*0.4, origin.y - sym_g.rect.height()*0.45), small, small, color);
+                paint_row(fonts, shapes, lo, &lo_p, Pos2::new(origin.x + sym_g.rect.width()*0.4, origin.y + sym_g.rect.height()*0.25), small, small, color);
+                let up_w = layout_row(fonts, hi, &[], small, small, color).width;
+                let lo_w = layout_row(fonts, lo, &[], small, small, color).width;
+                x = origin.x + sym_g.rect.width().max(up_w + sym_g.rect.width()*0.4).max(lo_w + sym_g.rect.width()*0.4) + 2.0;
+            }
+            let mut b_p = node_path.to_vec(); b_p.push(2);
+            let mut v_p = node_path.to_vec(); v_p.push(3);
+            paint_row(fonts, shapes, body, &b_p, Pos2::new(x + 2.0, origin.y), font, small, color);
+            let bw = layout_row(fonts, body, &[], font, small, color).width;
+            let d_g = fonts.layout_no_wrap(" d".to_owned(), font.clone(), color);
+            let dy = d_g.rows.first().and_then(|r| r.glyphs.first()).map(|g| g.pos.y).unwrap_or(layout_row(fonts, body, &[], font, small, color).ascent);
+            shapes.push(Shape::galley(Pos2::new(x + 2.0 + bw, origin.y - dy), d_g.clone(), color));
+            paint_row(fonts, shapes, var, &v_p, Pos2::new(x + 2.0 + bw + d_g.rect.width(), origin.y), font, small, color);
+        }
+        MathNode::Derivative { var, body } => {
+            let d = BoxLayout::glyph("d", font.clone(), color, fonts);
+            let _vtop = layout_row(fonts, var, &[], font, small, color);
+            let vbot = layout_row(fonts, var, &[], font, small, color);
+            let num_w = d.width + 2.0;
+            let den_w = d.width + vbot.width;
+            let frac_w = num_w.max(den_w) + 6.0;
+            let axis = font_size_of(font) * 0.28;
+            let gap = font_size_of(font) * 0.08;
+            let d_g = fonts.layout_no_wrap("d".to_owned(), font.clone(), color);
+            let dy = d_g.rows.first().and_then(|r| r.glyphs.first()).map(|g| g.pos.y).unwrap_or(d.ascent);
+            shapes.push(Shape::galley(Pos2::new(origin.x + (frac_w - d.width) * 0.5, origin.y - axis - gap - d.descent - dy), d_g.clone(), color));
+            let d2_g = fonts.layout_no_wrap("d".to_owned(), font.clone(), color);
+            shapes.push(Shape::galley(Pos2::new(origin.x + (frac_w - den_w) * 0.5, origin.y + axis + gap + d2_g.rect.height()*0.2 - dy), d2_g, color));
+            let mut vp = node_path.to_vec(); vp.push(0);
+            let mut bp = node_path.to_vec(); bp.push(1);
+            paint_row(fonts, shapes, var, &vp, Pos2::new(origin.x + (frac_w - den_w) * 0.5 + d.width, origin.y + axis + gap + vbot.ascent), font, small, color);
+            let y = origin.y - axis;
+            shapes.push(Shape::line_segment([Pos2::new(origin.x, y), Pos2::new(origin.x + frac_w, y)], Stroke::new(1.0_f32, color)));
+            paint_row(fonts, shapes, body, &bp, Pos2::new(origin.x + frac_w + 4.0, origin.y), font, small, color);
+        }
+        MathNode::EvalAt { body, var, value } => {
+            let b = layout_row(fonts, body, &[], font, small, color);
+            let mut bp = node_path.to_vec(); bp.push(0);
+            let mut vp = node_path.to_vec(); vp.push(1);
+            let mut valp = node_path.to_vec(); valp.push(2);
+            paint_row(fonts, shapes, body, &bp, origin, font, small, color);
+            let bar = fonts.layout_no_wrap("|".to_owned(), font.clone(), color);
+            let by = bar.rows.first().and_then(|r| r.glyphs.first()).map(|g| g.pos.y).unwrap_or(b.ascent);
+            let bx = origin.x + b.width;
+            shapes.push(Shape::galley(Pos2::new(bx, origin.y - by), bar.clone(), color));
+            let sub_x = bx + bar.rect.width() + 2.0;
+            let sub_y = origin.y + b.descent * 0.5;
+            paint_row(fonts, shapes, var, &vp, Pos2::new(sub_x, sub_y), small, small, color);
+            let vw = layout_row(fonts, var, &[], small, small, color).width;
+            let eq = fonts.layout_no_wrap("=".to_owned(), small.clone(), color);
+            let eqy = eq.rows.first().and_then(|r| r.glyphs.first()).map(|g| g.pos.y).unwrap_or(vw);
+            shapes.push(Shape::galley(Pos2::new(sub_x + vw, sub_y - eqy), eq.clone(), color));
+            paint_row(fonts, shapes, value, &valp, Pos2::new(sub_x + vw + eq.rect.width(), sub_y), small, small, color);
+        }
+        MathNode::ArrowFunc { params, body } => {
+            let mut x = origin.x;
+            if params.len() == 1 {
+                let mut p0 = node_path.to_vec(); p0.push(0);
+                paint_row(fonts, shapes, &params[0], &p0, Pos2::new(x, origin.y), font, small, color);
+                x += layout_row(fonts, &params[0], &[], font, small, color).width;
+            } else {
+                let joined = join_arg_rows(params);
+                let inner = layout_row(fonts, &joined, &[], font, small, color);
+                let target_h = (inner.ascent + inner.descent).max(fonts.row_height(font));
+                let size = (target_h * 1.05).clamp(font_size_of(font), font_size_of(font) * 3.0);
+                let pfont = FontId::new(size, FontFamily::Name("stix-math".into()));
+                let og = fonts.layout_no_wrap("(".to_string(), pfont.clone(), color);
+                let cg = fonts.layout_no_wrap(")".to_string(), pfont, color);
+                let ogy = og.rows.first().and_then(|r| r.glyphs.first()).map(|g| g.pos.y).unwrap_or(og.rect.height() * 0.8);
+                let cgy = cg.rows.first().and_then(|r| r.glyphs.first()).map(|g| g.pos.y).unwrap_or(cg.rect.height() * 0.8);
+                shapes.push(Shape::galley(Pos2::new(x, origin.y - ogy), og.clone(), color));
+                let mut ax = x + og.rect.width();
+                for (ai, arg) in params.iter().enumerate() {
+                    if ai > 0 {
+                        let comma = fonts.layout_no_wrap(",".to_string(), font.clone(), color);
+                        let com_y = comma.rows.first().and_then(|r| r.glyphs.first()).map(|g| g.pos.y).unwrap_or(inner.ascent);
+                        shapes.push(Shape::galley(Pos2::new(ax, origin.y - com_y), comma.clone(), color));
+                        ax += comma.rect.width();
+                    }
+                    let mut ap = node_path.to_vec(); ap.push(ai);
+                    paint_row(fonts, shapes, arg, &ap, Pos2::new(ax, origin.y), font, small, color);
+                    ax += layout_row(fonts, arg, &[], font, small, color).width;
+                }
+                shapes.push(Shape::galley(Pos2::new(x + og.rect.width() + inner.width, origin.y - cgy), cg.clone(), color));
+                x += og.rect.width() + inner.width + cg.rect.width();
+            }
+            let arrow = fonts.layout_no_wrap(" → ".to_owned(), font.clone(), color);
+            let ay = arrow.rows.first().and_then(|r| r.glyphs.first()).map(|g| g.pos.y).unwrap_or(font.size*0.8);
+            shapes.push(Shape::galley(Pos2::new(x, origin.y - ay), arrow.clone(), color));
+            x += arrow.rect.width();
+            let mut bp = node_path.to_vec(); bp.push(params.len());
+            paint_row(fonts, shapes, body, &bp, Pos2::new(x, origin.y), font, small, color);
+        }
     }
 }
 
@@ -621,38 +900,51 @@ fn collect_slots(fonts: &Fonts, row: &Row, path: &[usize], origin: Pos2, font: &
 fn collect_node_slots(fonts: &Fonts, node: &MathNode, node_path: &[usize], origin: Pos2, font: &FontId, small: &FontId, color: Color32, slots: &mut HashMap<Pos, Rect>) {
     match node {
         MathNode::Ch(_) | MathNode::Sym(_) => {}
-        MathNode::Paren { body, .. } | MathNode::Bracket { body, .. } | MathNode::Fact(body) => {
+        MathNode::Paren { body, .. } | MathNode::Bracket { body, .. } | MathNode::Fact(body) | MathNode::Abs(body) => {
             let inner = layout_row(fonts, body, &[], font, small, color);
             let (open, _close) = match node {
                 MathNode::Paren { open, close, .. } | MathNode::Bracket { open, close, .. } => (*open, *close),
                 MathNode::Fact(_) => (' ', '!'),
+                MathNode::Abs(_) => ('|', '|'),
                 _ => ('(', ')'),
             };
-            let (og_w, body_origin) = if matches!(node, MathNode::Fact(_)) {
-                (0.0, origin)
+            let body_origin = if matches!(node, MathNode::Fact(_)) {
+                origin
             } else {
                 let target_h = (inner.ascent + inner.descent).max(fonts.row_height(font));
                 let size = (target_h * 1.05).clamp(font_size_of(font), font_size_of(font) * 3.0);
                 let pfont = FontId::new(size, FontFamily::Name("stix-math".into()));
                 let og = fonts.layout_no_wrap(open.to_string(), pfont, color);
-                (og.rect.width(), Pos2::new(origin.x + og.rect.width(), origin.y))
+                Pos2::new(origin.x + og.rect.width(), origin.y)
             };
             let mut cp = node_path.to_vec(); cp.push(0);
             collect_slots(fonts, body, &cp, body_origin, font, small, color, slots);
-            let _ = og_w;
         }
-        MathNode::Frac { num, den } => {
-            let n = layout_row(fonts, num, &[], small, small, color);
-            let d = layout_row(fonts, den, &[], small, small, color);
+        MathNode::Frac { num, den } | MathNode::Binom { n: num, k: den } => {
+            let n = layout_row(fonts, num, &[], if matches!(node, MathNode::Frac {..}) { small } else { font }, small, color);
+            let d = layout_row(fonts, den, &[], if matches!(node, MathNode::Frac {..}) { small } else { font }, small, color);
             let w = n.width.max(d.width).max(10.0) + 6.0;
             let axis = font_size_of(font) * 0.28;
             let gap = font_size_of(font) * 0.08;
-            let num_y = -(axis + gap + n.descent);
-            let den_y = axis + gap + d.ascent;
+            let (num_y, den_y) = if matches!(node, MathNode::Frac {..}) {
+                (-(axis + gap + n.descent), axis + gap + d.ascent)
+            } else {
+                (-(n.descent + 2.0), d.ascent + 2.0)
+            };
             let mut np = node_path.to_vec(); np.push(0);
             let mut dp = node_path.to_vec(); dp.push(1);
-            collect_slots(fonts, num, &np, Pos2::new(origin.x + (w - n.width) * 0.5, origin.y + num_y), small, small, color, slots);
-            collect_slots(fonts, den, &dp, Pos2::new(origin.x + (w - d.width) * 0.5, origin.y + den_y), small, small, color, slots);
+            let (og_w, use_small) = if matches!(node, MathNode::Frac {..}) { (0.0, true) } else {
+                let inner = BoxLayout { width: w, ascent: n.ascent + n.descent + 4.0, descent: d.ascent + d.descent + 4.0 };
+                let target_h = (inner.ascent + inner.descent).max(fonts.row_height(font));
+                let size = (target_h * 1.05).clamp(font_size_of(font), font_size_of(font) * 3.0);
+                let pfont = FontId::new(size, FontFamily::Name("stix-math".into()));
+                let og = fonts.layout_no_wrap("(".to_string(), pfont, color);
+                (og.rect.width(), false)
+            };
+            let base_x = origin.x + og_w;
+            let nf = if use_small { small } else { font };
+            collect_slots(fonts, num, &np, Pos2::new(base_x + (w - n.width) * 0.5, origin.y + num_y), nf, small, color, slots);
+            collect_slots(fonts, den, &dp, Pos2::new(base_x + (w - d.width) * 0.5, origin.y + den_y), nf, small, color, slots);
         }
         MathNode::Rad { index, radicand } => {
             let inner = layout_row(fonts, radicand, &[], font, small, color);
@@ -672,7 +964,7 @@ fn collect_node_slots(fonts: &Fonts, node: &MathNode, node_path: &[usize], origi
             let mut bp = node_path.to_vec(); bp.push(0); collect_slots(fonts, base, &bp, origin, font, small, color, slots);
             let mut sp = node_path.to_vec(); sp.push(1); collect_slots(fonts, sup, &sp, Pos2::new(origin.x + base_b.width, origin.y - font_size_of(font) * 0.42), small, small, color, slots);
         }
-        MathNode::Sub { base, sub } => {
+        MathNode::Sub { base, sub } | MathNode::Index { base, index: sub } => {
             let base_b = layout_row(fonts, base, &[], font, small, color);
             let mut bp = node_path.to_vec(); bp.push(0); collect_slots(fonts, base, &bp, origin, font, small, color, slots);
             let mut sp = node_path.to_vec(); sp.push(1); collect_slots(fonts, sub, &sp, Pos2::new(origin.x + base_b.width, origin.y + font_size_of(font) * 0.25), small, small, color, slots);
@@ -708,6 +1000,119 @@ fn collect_node_slots(fonts: &Fonts, node: &MathNode, node_path: &[usize], origi
                 collect_slots(fonts, arg, &ap, Pos2::new(ax, origin.y), font, small, color, slots);
                 ax += layout_row(fonts, arg, &[], font, small, color).width;
             }
+        }
+        MathNode::SumProd { op, var, lower, upper, body } => {
+            let sym = match op { mathdoc::BigOp::Sum => "∑", mathdoc::BigOp::Product => "∏" };
+            let sym_g = fonts.layout_no_wrap(sym.to_owned(), FontId::new(font.size * 1.6, FontFamily::Name("stix-math".into())), color);
+            let sym_w = sym_g.rect.width();
+            let up = layout_row(fonts, upper, &[], small, small, color);
+            let lo = layout_row(fonts, lower, &[], small, small, color);
+            let v = layout_row(fonts, var, &[], small, small, color);
+            let eq = fonts.layout_no_wrap("=".to_owned(), small.clone(), color);
+            let lower_w = v.width + eq.rect.width() + lo.width;
+            let mid_w = sym_w.max(lower_w).max(up.width);
+            let mut up_p = node_path.to_vec(); up_p.push(2);
+            let mut lo_p = node_path.to_vec(); lo_p.push(1);
+            let mut v_p = node_path.to_vec(); v_p.push(0);
+            let mut b_p = node_path.to_vec(); b_p.push(3);
+            collect_slots(fonts, upper, &up_p, Pos2::new(origin.x + (mid_w - up.width)*0.5, origin.y - sym_g.rect.height()*0.6), small, small, color, slots);
+            let lower_y = origin.y + sym_g.rect.height()*0.35;
+            let lower_x = origin.x + (mid_w - lower_w)*0.5;
+            collect_slots(fonts, var, &v_p, Pos2::new(lower_x, lower_y), small, small, color, slots);
+            collect_slots(fonts, lower, &lo_p, Pos2::new(lower_x + v.width + eq.rect.width(), lower_y), small, small, color, slots);
+            collect_slots(fonts, body, &b_p, Pos2::new(origin.x + mid_w + 4.0, origin.y), font, small, color, slots);
+        }
+        MathNode::Integral { lower, upper, body, var } => {
+            let sym_g = fonts.layout_no_wrap("∫".to_owned(), FontId::new(font.size * 1.8, FontFamily::Name("stix-math".into())), color);
+            let mut x = origin.x + sym_g.rect.width();
+            if let (Some(lo), Some(hi)) = (lower, upper) {
+                let mut lo_p = node_path.to_vec(); lo_p.push(0);
+                let mut hi_p = node_path.to_vec(); hi_p.push(1);
+                collect_slots(fonts, hi, &hi_p, Pos2::new(origin.x + sym_g.rect.width()*0.4, origin.y - sym_g.rect.height()*0.45), small, small, color, slots);
+                collect_slots(fonts, lo, &lo_p, Pos2::new(origin.x + sym_g.rect.width()*0.4, origin.y + sym_g.rect.height()*0.25), small, small, color, slots);
+                let up_w = layout_row(fonts, hi, &[], small, small, color).width;
+                let lo_w = layout_row(fonts, lo, &[], small, small, color).width;
+                x = origin.x + sym_g.rect.width().max(up_w + sym_g.rect.width()*0.4).max(lo_w + sym_g.rect.width()*0.4) + 2.0;
+            }
+            let mut b_p = node_path.to_vec(); b_p.push(2);
+            let mut v_p = node_path.to_vec(); v_p.push(3);
+            collect_slots(fonts, body, &b_p, Pos2::new(x + 2.0, origin.y), font, small, color, slots);
+            let bw = layout_row(fonts, body, &[], font, small, color).width;
+            let d_g = fonts.layout_no_wrap(" d".to_owned(), font.clone(), color);
+            collect_slots(fonts, var, &v_p, Pos2::new(x + 2.0 + bw + d_g.rect.width(), origin.y), font, small, color, slots);
+        }
+        MathNode::Derivative { var, body } => {
+            let d = BoxLayout::glyph("d", font.clone(), color, fonts);
+            let vbot = layout_row(fonts, var, &[], font, small, color);
+            let den_w = d.width + vbot.width;
+            let frac_w = (d.width + 2.0).max(den_w) + 6.0;
+            let axis = font_size_of(font) * 0.28;
+            let gap = font_size_of(font) * 0.08;
+            let mut vp = node_path.to_vec(); vp.push(0);
+            let mut bp = node_path.to_vec(); bp.push(1);
+            collect_slots(fonts, var, &vp, Pos2::new(origin.x + (frac_w - den_w) * 0.5 + d.width, origin.y + axis + gap + vbot.ascent), font, small, color, slots);
+            collect_slots(fonts, body, &bp, Pos2::new(origin.x + frac_w + 4.0, origin.y), font, small, color, slots);
+        }
+        MathNode::EvalAt { body, var, value } => {
+            let b = layout_row(fonts, body, &[], font, small, color);
+            let mut bp = node_path.to_vec(); bp.push(0);
+            let mut vp = node_path.to_vec(); vp.push(1);
+            let mut valp = node_path.to_vec(); valp.push(2);
+            collect_slots(fonts, body, &bp, origin, font, small, color, slots);
+            let bar = fonts.layout_no_wrap("|".to_owned(), font.clone(), color);
+            let sub_x = origin.x + b.width + bar.rect.width() + 2.0;
+            let sub_y = origin.y + b.descent * 0.5;
+            collect_slots(fonts, var, &vp, Pos2::new(sub_x, sub_y), small, small, color, slots);
+            let vw = layout_row(fonts, var, &[], small, small, color).width;
+            let eq = fonts.layout_no_wrap("=".to_owned(), small.clone(), color);
+            collect_slots(fonts, value, &valp, Pos2::new(sub_x + vw + eq.rect.width(), sub_y), small, small, color, slots);
+        }
+        MathNode::Piecewise { rows } => {
+            let mut row_hs = Vec::new();
+            for (cond, val) in rows {
+                let c = layout_row(fonts, cond, &[], font, small, color);
+                let v = layout_row(fonts, val, &[], font, small, color);
+                row_hs.push((c.height().max(v.height())).max(font.size) + 4.0);
+            }
+            let total_h: f32 = row_hs.iter().sum::<f32>().max(font.size);
+            let brace = fonts.layout_no_wrap("{".to_string(), FontId::new((total_h*0.9).min(font.size*2.2), FontFamily::Name("stix-math".into())), color);
+            let mut y = origin.y - total_h * 0.35;
+            for (i, (cond, val)) in rows.iter().enumerate() {
+                let mut cp = node_path.to_vec(); cp.push(i*2);
+                let mut vp = node_path.to_vec(); vp.push(i*2+1);
+                let vbox = layout_row(fonts, val, &[], font, small, color);
+                collect_slots(fonts, val, &vp, Pos2::new(origin.x + brace.rect.width() + 4.0, y), font, small, color, slots);
+                collect_slots(fonts, cond, &cp, Pos2::new(origin.x + brace.rect.width() + 4.0 + vbox.width + 12.0, y), font, small, color, slots);
+                y += row_hs[i];
+            }
+        }
+        MathNode::ArrowFunc { params, body } => {
+            let mut x = origin.x;
+            if params.len() == 1 {
+                let mut p0 = node_path.to_vec(); p0.push(0);
+                collect_slots(fonts, &params[0], &p0, Pos2::new(x, origin.y), font, small, color, slots);
+                x += layout_row(fonts, &params[0], &[], font, small, color).width;
+            } else {
+                let joined = join_arg_rows(params);
+                let inner = layout_row(fonts, &joined, &[], font, small, color);
+                let target_h = (inner.ascent + inner.descent).max(fonts.row_height(font));
+                let size = (target_h * 1.05).clamp(font_size_of(font), font_size_of(font) * 3.0);
+                let pfont = FontId::new(size, FontFamily::Name("stix-math".into()));
+                let og = fonts.layout_no_wrap("(".to_string(), pfont, color);
+                let mut ax = x + og.rect.width();
+                for (ai, arg) in params.iter().enumerate() {
+                    if ai > 0 { let comma = fonts.layout_no_wrap(",".to_string(), font.clone(), color); ax += comma.rect.width(); }
+                    let mut ap = node_path.to_vec(); ap.push(ai);
+                    collect_slots(fonts, arg, &ap, Pos2::new(ax, origin.y), font, small, color, slots);
+                    ax += layout_row(fonts, arg, &[], font, small, color).width;
+                }
+                let cg = fonts.layout_no_wrap(")".to_string(), FontId::new(size, FontFamily::Name("stix-math".into())), color);
+                x += og.rect.width() + inner.width + cg.rect.width();
+            }
+            let arrow = fonts.layout_no_wrap(" → ".to_owned(), font.clone(), color);
+            x += arrow.rect.width();
+            let mut bp = node_path.to_vec(); bp.push(params.len());
+            collect_slots(fonts, body, &bp, Pos2::new(x, origin.y), font, small, color, slots);
         }
     }
 }

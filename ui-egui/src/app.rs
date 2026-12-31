@@ -104,12 +104,17 @@ enum PaletteInsert {
     Literal(char),
     /// An upright `Sym` node, e.g. the differential `d`.
     Upright(&'static str),
+    /// A structured 2D template (tooltip comes from `TemplateKind::tip`).
+    Template(TemplateKind),
 }
+
+use crate::mathdoc::TemplateKind;
 
 impl PaletteInsert {
     fn label(self) -> &'static str {
         match self {
             Self::Maple(s) | Self::Upright(s) => s,
+            Self::Template(kind) => kind.tip(),
             Self::Literal(c) => {
                 match c {
                     '∖' => "\\",
@@ -244,17 +249,88 @@ const COMMON_SYMBOL_GROUPS: &[(&str, PaletteItems)] = &[
 
 /// Top-level palette panels. The first ("常用符号") expands into the
 /// symbol sub-groups above; the rest hold expression/command templates.
-const PALETTE_GROUPS: &[(&str, PaletteItems)] = &[
-    ("常用符号", &[]),
+/// Sub-groups inside the "表达式" panel (30 templates, Maple 2022-style).
+const EXPRESSION_GROUPS: &[(&str, PaletteItems)] = &[
     (
-        "表达式",
+        "基本运算",
         &[
-            ("a/b", PaletteInsert::Maple("(a)/(b)")),
-            ("x^n", PaletteInsert::Maple("x^n")),
-            ("x_i", PaletteInsert::Maple("x__i")),
-            ("√", PaletteInsert::Maple("sqrt(x)")),
+            ("a+b", PaletteInsert::Template(TemplateKind::Add)),
+            ("a-b", PaletteInsert::Template(TemplateKind::Sub)),
+            ("a⋅b", PaletteInsert::Template(TemplateKind::MulDot)),
+            ("a/b", PaletteInsert::Template(TemplateKind::Frac)),
+            ("aᵇ", PaletteInsert::Template(TemplateKind::Pow)),
+            ("√a", PaletteInsert::Template(TemplateKind::Sqrt)),
         ],
     ),
+    (
+        "根式与绝对值",
+        &[
+            ("ⁿ√a", PaletteInsert::Template(TemplateKind::NthRoot)),
+            ("a!", PaletteInsert::Template(TemplateKind::Fact)),
+            ("|a|", PaletteInsert::Template(TemplateKind::Abs)),
+        ],
+    ),
+    (
+        "指数与对数",
+        &[
+            ("eᵃ", PaletteInsert::Template(TemplateKind::ExpE)),
+            ("ln(a)", PaletteInsert::Template(TemplateKind::Ln)),
+            ("log₁₀(a)", PaletteInsert::Template(TemplateKind::Log10)),
+            ("log_b(a)", PaletteInsert::Template(TemplateKind::LogBase)),
+        ],
+    ),
+    (
+        "三角函数",
+        &[
+            ("sin(a)", PaletteInsert::Template(TemplateKind::Sin)),
+            ("cos(a)", PaletteInsert::Template(TemplateKind::Cos)),
+            ("tan(a)", PaletteInsert::Template(TemplateKind::Tan)),
+        ],
+    ),
+    (
+        "组合数与下标",
+        &[
+            ("C(a,b)", PaletteInsert::Template(TemplateKind::Binom)),
+            ("a_{_n}", PaletteInsert::Template(TemplateKind::SubLiteral)),
+            ("a_{n}", PaletteInsert::Template(TemplateKind::SubIndex)),
+        ],
+    ),
+    (
+        "函数调用",
+        &[
+            ("f(a)", PaletteInsert::Template(TemplateKind::Func1)),
+            ("f(a,b)", PaletteInsert::Template(TemplateKind::Func2)),
+        ],
+    ),
+    (
+        "函数定义与在一点求值",
+        &[
+            ("f:=a→y", PaletteInsert::Template(TemplateKind::Arrow1)),
+            ("f:=(a,b)→z", PaletteInsert::Template(TemplateKind::Arrow2)),
+            ("f(x)|x=a", PaletteInsert::Template(TemplateKind::EvalAt)),
+        ],
+    ),
+    (
+        "分段函数",
+        &[
+            ("cases", PaletteInsert::Template(TemplateKind::Piecewise2)),
+        ],
+    ),
+    (
+        "大运算符",
+        &[
+            ("∑", PaletteInsert::Template(TemplateKind::Sum)),
+            ("∏", PaletteInsert::Template(TemplateKind::Product)),
+            ("d/dx", PaletteInsert::Template(TemplateKind::Diff)),
+            ("∫f dx", PaletteInsert::Template(TemplateKind::IntIndef)),
+            ("∫ₐᵇ", PaletteInsert::Template(TemplateKind::IntDef)),
+        ],
+    ),
+];
+
+const PALETTE_GROUPS: &[(&str, PaletteItems)] = &[
+    ("常用符号", &[]),
+    ("表达式", &[]),
     (
         "初等函数",
         &[
@@ -283,7 +359,7 @@ const PALETTE_GROUPS: &[(&str, PaletteItems)] = &[
     ),
 ];
 
-const PALETTE_HEADER_COUNT: usize = PALETTE_GROUPS.len() + COMMON_SYMBOL_GROUPS.len();
+const PALETTE_HEADER_COUNT: usize = PALETTE_GROUPS.len() + COMMON_SYMBOL_GROUPS.len() + EXPRESSION_GROUPS.len();
 
 const HELP_ITEMS: &[(&str, &str)] = &[
     ("2D 输入", "/ 分式，^ 上标，_ 下标，sqrt(...) 根号，( ) 分组，Space 跳出脚本/分式"),
@@ -533,20 +609,22 @@ impl WorksheetApp {
                             .open(Some(open[group_idx]))
                             .show(ui, |ui| {
                                 if group_idx == 0 {
-                                    // "常用符号" contains the Maple-style symbol sub-groups.
-                                    for (sub_idx, (sub_title, sub_items)) in
-                                        COMMON_SYMBOL_GROUPS.iter().enumerate()
-                                    {
+                                    for (sub_idx, (sub_title, sub_items)) in COMMON_SYMBOL_GROUPS.iter().enumerate() {
                                         let idx = PALETTE_GROUPS.len() + sub_idx;
                                         let sub_header = egui::CollapsingHeader::new(*sub_title)
-                                            .id_salt(("palette_sub", sub_idx))
+                                            .id_salt(("palette_sub_common", sub_idx))
                                             .open(Some(open[idx]))
-                                            .show(ui, |ui| {
-                                                show_palette_items(ui, sub_items, self);
-                                            });
-                                        if sub_header.header_response.clicked() {
-                                            open[idx] = !open[idx];
-                                        }
+                                            .show(ui, |ui| { show_palette_items(ui, sub_items, self); });
+                                        if sub_header.header_response.clicked() { open[idx] = !open[idx]; }
+                                    }
+                                } else if group_idx == 1 {
+                                    for (sub_idx, (sub_title, sub_items)) in EXPRESSION_GROUPS.iter().enumerate() {
+                                        let idx = PALETTE_GROUPS.len() + COMMON_SYMBOL_GROUPS.len() + sub_idx;
+                                        let sub_header = egui::CollapsingHeader::new(*sub_title)
+                                            .id_salt(("palette_sub_expr", sub_idx))
+                                            .open(Some(open[idx]))
+                                            .show(ui, |ui| { show_palette_items(ui, sub_items, self); });
+                                        if sub_header.header_response.clicked() { open[idx] = !open[idx]; }
                                     }
                                 } else {
                                     show_palette_items(ui, items, self);
@@ -913,6 +991,7 @@ impl WorksheetApp {
             PaletteInsert::Maple(text) => self.insert_text(text),
             PaletteInsert::Literal(c) => self.insert_literal(c),
             PaletteInsert::Upright(text) => self.insert_upright(text),
+            PaletteInsert::Template(kind) => self.insert_template(kind),
         }
     }
 
@@ -955,6 +1034,59 @@ impl WorksheetApp {
         }
         self.request_focus(idx);
         self.status = format!("Inserted `{text}` into cell {}", idx + 1);
+    }
+
+    fn insert_template(&mut self, kind: TemplateKind) {
+        let target = self
+            .focused_cell
+            .filter(|&i| i < self.cells.len() && self.cells[i].kind == CellKind::Math)
+            .or_else(|| self.cells.iter().rposition(|c| c.kind == CellKind::Math));
+        let idx = match target {
+            Some(i) => i,
+            None => self.append_math(""),
+        };
+        let mode = self.cells[idx].mode.unwrap_or(self.input_mode);
+        if mode == InputMode::TwoD {
+            self.cells[idx].doc.insert_template(kind);
+            self.cells[idx].sync_source_from_doc();
+        } else {
+            // Linear fallback: insert a readable Maple-ish snippet.
+            let text = match kind {
+                TemplateKind::Add => "a+b",
+                TemplateKind::Sub => "a-b",
+                TemplateKind::MulDot => "a⋅b",
+                TemplateKind::Frac => "(a)/(b)",
+                TemplateKind::Pow => "a^b",
+                TemplateKind::Sqrt => "sqrt(a)",
+                TemplateKind::Fact => "a!",
+                TemplateKind::Binom => "binomial(a, b)",
+                TemplateKind::Abs => "abs(a)",
+                TemplateKind::NthRoot => "root(a, n)",
+                TemplateKind::ExpE => "exp(a)",
+                TemplateKind::Ln => "ln(a)",
+                TemplateKind::Log10 => "log(10, a)",
+                TemplateKind::LogBase => "log(b, a)",
+                TemplateKind::Sin => "sin(a)",
+                TemplateKind::Cos => "cos(a)",
+                TemplateKind::Tan => "tan(a)",
+                TemplateKind::Sum => "sum(f, i=k..n)",
+                TemplateKind::Product => "product(f, i=k..n)",
+                TemplateKind::Diff => "diff(f, x)",
+                TemplateKind::IntIndef => "int(f, x)",
+                TemplateKind::IntDef => "int(f, x=a..b)",
+                TemplateKind::Piecewise2 => "piecewise(x<a, -x, x>=a, x)",
+                TemplateKind::EvalAt => "eval(f(x), x=a)",
+                TemplateKind::Arrow1 => "f := (a) -> y",
+                TemplateKind::Arrow2 => "f := (a,b) -> z",
+                TemplateKind::Func1 => "f(a)",
+                TemplateKind::Func2 => "f(a,b)",
+                TemplateKind::SubLiteral => "a__n",
+                TemplateKind::SubIndex => "a[n]",
+            };
+            self.cells[idx].source.push_str(text);
+        }
+        self.request_focus(idx);
+        self.status = format!("Inserted `{}` into cell {}", kind.tip(), idx + 1);
     }
 
     fn insert_text(&mut self, text: &str) {
@@ -1316,16 +1448,25 @@ mod layout_tests {
         assert_eq!(PALETTE_GROUPS[0].0, "常用符号");
         assert_eq!(PALETTE_GROUPS[1].0, "表达式");
         assert_eq!(COMMON_SYMBOL_GROUPS.len(), 9);
-        assert_eq!(PALETTE_HEADER_COUNT, PALETTE_GROUPS.len() + COMMON_SYMBOL_GROUPS.len());
+        assert_eq!(EXPRESSION_GROUPS.len(), 9);
+        assert_eq!(PALETTE_HEADER_COUNT, PALETTE_GROUPS.len() + COMMON_SYMBOL_GROUPS.len() + EXPRESSION_GROUPS.len());
         assert!(PALETTE_GROUPS[0].1.is_empty());
+        assert!(PALETTE_GROUPS[1].1.is_empty());
 
-        let expr = PALETTE_GROUPS[1].1;
-        assert!(expr.iter().any(|(label, _)| *label == "a/b"));
-        assert!(expr.iter().any(|(label, _)| *label == "x^n"));
+        // Expression sub-groups contain the 30 requested templates.
+        let expr_items: Vec<_> = EXPRESSION_GROUPS.iter().flat_map(|(_, items)| *items).copied().collect();
+        assert_eq!(expr_items.len(), 30);
+        assert!(expr_items.iter().any(|(label, _)| *label == "a/b"));
+        assert!(expr_items.iter().any(|(label, _)| *label == "aᵇ"));
+        assert!(expr_items.iter().any(|(label, _)| *label == "a⋅b"));
+        assert!(expr_items.iter().any(|(label, _)| *label == "C(a,b)"));
+        assert!(expr_items.iter().any(|(label, _)| *label == "a_{_n}"));
+        assert!(expr_items.iter().any(|(label, _)| *label == "a_{n}"));
+        assert!(expr_items.iter().any(|(label, _)| *label == "f(x)|x=a"));
         assert!(!COMMON_SYMBOL_GROUPS
             .iter()
             .flat_map(|(_, items)| *items)
-            .any(|(label, _)| *label == "a/b" || *label == "x^n"));
+            .any(|(label, _)| *label == "a/b" || *label == "aᵇ"));
 
         // All imaginary-unit spellings normalize to uppercase `I`.
         let constants = COMMON_SYMBOL_GROUPS[0].1;
@@ -1340,8 +1481,8 @@ mod layout_tests {
         // Expression templates build real 2D fraction and superscript boxes.
         let idx = app.append_math("");
         app.request_focus(idx);
-        for (label, insert) in expr {
-            if *label == "a/b" || *label == "x^n" {
+        for (label, insert) in &expr_items {
+            if *label == "a/b" || *label == "aᵇ" {
                 app.insert_palette(*insert);
             }
         }

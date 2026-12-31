@@ -27,12 +27,109 @@ pub enum MathNode {
     Sup { base: Row, sup: Row },
     /// Subscript (`base__sub` or `__sub(base, sub)`).
     Sub { base: Row, sub: Row },
+    /// Indexed subscript (`base[index]`, e.g. sequence/vector element).
+    Index { base: Row, index: Row },
     /// Combined sub- and superscript.
     SubSup { base: Row, sub: Row, sup: Row },
     /// Function or command call with optional index (`log[b](x)`).
     Func { name: String, sub: Option<Box<Row>>, args: Vec<Row> },
     /// Postfix factorial (`fact(body)`).
     Fact(Row),
+    /// Binomial coefficient / choose (`binomial(n, k)`).
+    Binom { n: Row, k: Row },
+    /// Absolute value (`abs(body)`).
+    Abs(Row),
+    /// Piecewise / cases: rows of (condition, value). Last row may have empty condition (otherwise).
+    Piecewise { rows: Vec<(Row, Row)> },
+    /// Large operator with limits: sum/product.
+    SumProd { op: BigOp, var: Row, lower: Row, upper: Row, body: Row },
+    /// Integral (definite when lower/upper Some, otherwise indefinite).
+    Integral { lower: Option<Row>, upper: Option<Row>, body: Row, var: Row },
+    /// Derivative d/dx body.
+    Derivative { var: Row, body: Row },
+    /// Evaluation-at bar: body |_{var=value}
+    EvalAt { body: Row, var: Row, value: Row },
+    /// Arrow function mapping: (params) -> body
+    ArrowFunc { params: Vec<Row>, body: Row },
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum BigOp {
+    Sum,
+    Product,
+}
+
+/// The 30 expression templates in the "表达式" panel.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TemplateKind {
+    Add,
+    Sub,
+    MulDot,
+    Frac,
+    Pow,
+    Sqrt,
+    NthRoot,
+    Fact,
+    Abs,
+    ExpE,
+    Ln,
+    Log10,
+    LogBase,
+    Sin,
+    Cos,
+    Tan,
+    Binom,
+    SubLiteral, // a__n
+    SubIndex,   // a[n]
+    Func1,
+    Func2,
+    Arrow1,
+    Arrow2,
+    EvalAt,
+    Piecewise2,
+    Sum,
+    Product,
+    Diff,
+    IntIndef,
+    IntDef,
+}
+
+impl TemplateKind {
+    /// Tooltip shown on the palette button.
+    pub fn tip(self) -> &'static str {
+        match self {
+            Self::Add => "a+b",
+            Self::Sub => "a-b",
+            Self::MulDot => "a⋅b",
+            Self::Frac => "\\dfrac{a}{b}",
+            Self::Pow => "a^{b}",
+            Self::Sqrt => "\\sqrt{a}",
+            Self::NthRoot => "\\sqrt[n]{a}",
+            Self::Fact => "a!",
+            Self::Abs => "|a|",
+            Self::ExpE => "\\mathrm{e}^{a}",
+            Self::Ln => "\\ln(a)",
+            Self::Log10 => "\\log_{10}(a)",
+            Self::LogBase => "\\log_{b}(a)",
+            Self::Sin => "\\sin(a)",
+            Self::Cos => "\\cos(a)",
+            Self::Tan => "\\tan(a)",
+            Self::Binom => "\\dbinom{a}{b}",
+            Self::SubLiteral => "a__n",
+            Self::SubIndex => "a[n]",
+            Self::Func1 => "f(a)",
+            Self::Func2 => "f(a,b)",
+            Self::Arrow1 => "f := a \\rightarrow y",
+            Self::Arrow2 => "f := (a,b)\\rightarrow z",
+            Self::EvalAt => "f(x)\\big|_{x=a}",
+            Self::Piecewise2 => "\\begin{cases}-x & x<a\\\\ x & x\\ge a\\end{cases}",
+            Self::Sum => "\\sum_{i=k}^{n} f",
+            Self::Product => "\\prod_{i=k}^{n} f",
+            Self::Diff => "\\dfrac{\\mathrm{d}}{\\mathrm{d}x}f",
+            Self::IntIndef => "\\int f\\,\\mathrm{d}x",
+            Self::IntDef => "\\int_{a}^{b} f\\,\\mathrm{d}x",
+        }
+    }
 }
 
 /// Cursor position: a `Row` addressed by `path` and a gap `index` in `0..=row.len()`.
@@ -77,10 +174,10 @@ impl MathNode {
     pub fn child_row(&self, slot: usize) -> Option<&Row> {
         match self {
             Self::Ch(_) | Self::Sym(_) => None,
-            Self::Paren { body, .. } | Self::Bracket { body, .. } | Self::Fact(body) => {
+            Self::Paren { body, .. } | Self::Bracket { body, .. } | Self::Fact(body) | Self::Abs(body) => {
                 (slot == 0).then_some(body)
             }
-            Self::Frac { num, den } => match slot {
+            Self::Frac { num, den } | Self::Binom { n: num, k: den } => match slot {
                 0 => Some(num),
                 1 => Some(den),
                 _ => None,
@@ -95,7 +192,7 @@ impl MathNode {
                 1 => Some(sup),
                 _ => None,
             },
-            Self::Sub { base, sub } => match slot {
+            Self::Sub { base, sub } | Self::Index { base, index: sub } => match slot {
                 0 => Some(base),
                 1 => Some(sub),
                 _ => None,
@@ -112,16 +209,49 @@ impl MathNode {
                 }
                 args.get(slot)
             }
+            Self::SumProd { var, lower, upper, body, .. } => match slot {
+                0 => Some(var),
+                1 => Some(lower),
+                2 => Some(upper),
+                3 => Some(body),
+                _ => None,
+            },
+            Self::Integral { lower, upper, body, var } => match slot {
+                0 => lower.as_ref(),
+                1 => upper.as_ref(),
+                2 => Some(body),
+                3 => Some(var),
+                _ => None,
+            },
+            Self::Derivative { var, body } => match slot {
+                0 => Some(var),
+                1 => Some(body),
+                _ => None,
+            },
+            Self::EvalAt { body, var, value } => match slot {
+                0 => Some(body),
+                1 => Some(var),
+                2 => Some(value),
+                _ => None,
+            },
+            Self::Piecewise { rows } => {
+                let i = slot / 2;
+                let j = slot % 2;
+                rows.get(i).and_then(|(c, v)| if j == 0 { Some(c) } else { Some(v) })
+            }
+            Self::ArrowFunc { params, body } => {
+                if slot < params.len() { params.get(slot) } else if slot == params.len() { Some(body) } else { None }
+            }
         }
     }
 
     pub fn child_row_mut(&mut self, slot: usize) -> Option<&mut Row> {
         match self {
             Self::Ch(_) | Self::Sym(_) => None,
-            Self::Paren { body, .. } | Self::Bracket { body, .. } | Self::Fact(body) => {
+            Self::Paren { body, .. } | Self::Bracket { body, .. } | Self::Fact(body) | Self::Abs(body) => {
                 (slot == 0).then_some(body)
             }
-            Self::Frac { num, den } => match slot {
+            Self::Frac { num, den } | Self::Binom { n: num, k: den } => match slot {
                 0 => Some(num),
                 1 => Some(den),
                 _ => None,
@@ -136,7 +266,7 @@ impl MathNode {
                 1 => Some(sup),
                 _ => None,
             },
-            Self::Sub { base, sub } => match slot {
+            Self::Sub { base, sub } | Self::Index { base, index: sub } => match slot {
                 0 => Some(base),
                 1 => Some(sub),
                 _ => None,
@@ -153,6 +283,39 @@ impl MathNode {
                 }
                 args.get_mut(slot)
             }
+            Self::SumProd { var, lower, upper, body, .. } => match slot {
+                0 => Some(var),
+                1 => Some(lower),
+                2 => Some(upper),
+                3 => Some(body),
+                _ => None,
+            },
+            Self::Integral { lower, upper, body, var } => match slot {
+                0 => lower.as_mut(),
+                1 => upper.as_mut(),
+                2 => Some(body),
+                3 => Some(var),
+                _ => None,
+            },
+            Self::Derivative { var, body } => match slot {
+                0 => Some(var),
+                1 => Some(body),
+                _ => None,
+            },
+            Self::EvalAt { body, var, value } => match slot {
+                0 => Some(body),
+                1 => Some(var),
+                2 => Some(value),
+                _ => None,
+            },
+            Self::Piecewise { rows } => {
+                let i = slot / 2;
+                let j = slot % 2;
+                rows.get_mut(i).and_then(|(c, v)| if j == 0 { Some(c) } else { Some(v) })
+            }
+            Self::ArrowFunc { params, body } => {
+                if slot < params.len() { params.get_mut(slot) } else if slot == params.len() { Some(body) } else { None }
+            }
         }
     }
 
@@ -160,8 +323,8 @@ impl MathNode {
     pub fn visual_slots(&self) -> Vec<usize> {
         match self {
             Self::Ch(_) | Self::Sym(_) => Vec::new(),
-            Self::Paren { .. } | Self::Bracket { .. } | Self::Fact(_) => vec![0],
-            Self::Frac { .. } => vec![0, 1],
+            Self::Paren { .. } | Self::Bracket { .. } | Self::Fact(_) | Self::Abs(_) => vec![0],
+            Self::Frac { .. } | Self::Binom { .. } => vec![0, 1],
             Self::Rad { index, .. } => {
                 if index.is_some() {
                     vec![1, 0]
@@ -169,7 +332,7 @@ impl MathNode {
                     vec![0]
                 }
             }
-            Self::Sup { .. } | Self::Sub { .. } => vec![0, 1],
+            Self::Sup { .. } | Self::Sub { .. } | Self::Index { .. } => vec![0, 1],
             Self::SubSup { .. } => vec![0, 1, 2],
             Self::Func { sub, args, .. } => {
                 let mut v: Vec<usize> = (0..args.len()).collect();
@@ -178,6 +341,14 @@ impl MathNode {
                 }
                 v
             }
+            Self::SumProd { .. } => vec![0, 1, 2, 3],
+            Self::Integral { lower, upper, .. } => {
+                if lower.is_some() && upper.is_some() { vec![0, 1, 2, 3] } else { vec![2, 3] }
+            }
+            Self::Derivative { .. } => vec![0, 1],
+            Self::EvalAt { .. } => vec![0, 1, 2],
+            Self::Piecewise { rows } => (0..rows.len() * 2).collect(),
+            Self::ArrowFunc { params, .. } => (0..=params.len()).collect(),
         }
     }
 }
@@ -520,7 +691,8 @@ fn serialize_node(node: &MathNode) -> (Tag, Tag, String) {
             let low = s.to_ascii_lowercase();
             (Tag::WordOp, Tag::WordOp, low)
         }
-        MathNode::Sym(s) if s == ":=" || s == "::" || s == ".." || s == "&^" => {
+        MathNode::Sym(s) if s == ".." => (Tag::Op, Tag::Op, s.clone()),
+        MathNode::Sym(s) if s == ":=" || s == "::" || s == "&^" => {
             (Tag::SpaceOp, Tag::SpaceOp, s.clone())
         }
         MathNode::Sym(s) => {
@@ -560,6 +732,11 @@ fn serialize_node(node: &MathNode) -> (Tag, Tag, String) {
         }
         MathNode::Sup { base, sup } => (Tag::Ident, Tag::Ident, sup_text(base, sup)),
         MathNode::Sub { base, sub } => (Tag::Ident, Tag::Ident, sub_text(base, sub)),
+        MathNode::Index { base, index } => {
+            let b = to_maple(base);
+            let bp = if !b.is_empty() && needs_script_base_parens(base) { format!("({b})") } else { b };
+            (Tag::Ident, Tag::Close, format!("{bp}[{}]", to_maple(index)))
+        }
         MathNode::SubSup { base, sub, sup } => (
             Tag::Ident,
             Tag::Ident,
@@ -568,6 +745,12 @@ fn serialize_node(node: &MathNode) -> (Tag, Tag, String) {
         MathNode::Func { name, sub, args } => {
             let args_s = args.iter().map(to_maple).collect::<Vec<_>>().join(", ");
             match sub {
+                // Display `log_b(a)` but serialize engine-safe `log(b, a)`.
+                Some(s) if name == "log" && args.len() == 1 => (
+                    Tag::Ident,
+                    Tag::Close,
+                    format!("log({}, {args_s})", to_maple(s)),
+                ),
                 Some(s) => (
                     Tag::Ident,
                     Tag::Close,
@@ -581,6 +764,62 @@ fn serialize_node(node: &MathNode) -> (Tag, Tag, String) {
             }
         }
         MathNode::Fact(body) => (Tag::Ident, Tag::Close, format!("fact({})", to_maple(body))),
+        MathNode::Binom { n, k } => (
+            Tag::Ident,
+            Tag::Close,
+            format!("binomial({}, {})", to_maple(n), to_maple(k)),
+        ),
+        MathNode::Abs(body) => (Tag::Ident, Tag::Close, format!("abs({})", to_maple(body))),
+        MathNode::Piecewise { rows } => {
+            let mut parts = Vec::new();
+            for (cond, val) in rows {
+                let c = to_maple(cond);
+                let v = to_maple(val);
+                if c.trim().is_empty() {
+                    parts.push(v);
+                } else {
+                    parts.push(c);
+                    parts.push(v);
+                }
+            }
+            (Tag::Ident, Tag::Close, format!("piecewise({})", parts.join(", ")))
+        }
+        MathNode::SumProd { op, var, lower, upper, body } => {
+            let name = match op { BigOp::Sum => "sum", BigOp::Product => "product" };
+            let v = to_maple(var);
+            let lo = to_maple(lower);
+            let hi = to_maple(upper);
+            let b = to_maple(body);
+            (Tag::Ident, Tag::Close, format!("{name}({b}, {v}={lo}..{hi})"))
+        }
+        MathNode::Integral { lower, upper, body, var } => {
+            let b = to_maple(body);
+            let v = to_maple(var);
+            match (lower, upper) {
+                (Some(lo), Some(hi)) if !to_maple(lo).trim().is_empty() || !to_maple(hi).trim().is_empty() => {
+                    (Tag::Ident, Tag::Close, format!("int({b}, {v}={}..{})", to_maple(lo), to_maple(hi)))
+                }
+                _ => (Tag::Ident, Tag::Close, format!("int({b}, {v})")),
+            }
+        }
+        MathNode::Derivative { var, body } => {
+            (Tag::Ident, Tag::Close, format!("diff({}, {})", to_maple(body), to_maple(var)))
+        }
+        MathNode::EvalAt { body, var, value } => {
+            let b = to_maple(body);
+            let v = to_maple(var);
+            let val = to_maple(value);
+            // engine-safe: eval(expr, var=value)
+            (Tag::Ident, Tag::Close, format!("eval({b}, {v}={val})"))
+        }
+        MathNode::ArrowFunc { params, body } => {
+            // No arrow syntax in parser; serialize as a readable Maple-like form.
+            // Use proc-like textual form isn't parsed either; keep as `(<params>) -> body` for display/roundtrip only.
+            // But better use `__arrow(params..., body)`? No. Instead emit `(<p>) -> body` and handle parsing specially.
+            let ps = if params.len() == 1 { to_maple(&params[0]) } else { format!("({})", params.iter().map(to_maple).collect::<Vec<_>>().join(", ")) };
+            let b = to_maple(body);
+            (Tag::SpaceOp, Tag::SpaceOp, format!("{ps} -> {b}"))
+        }
     }
 }
 
@@ -653,8 +892,18 @@ fn is_simple_atom_row(row: &Row) -> bool {
     match &row[0] {
         MathNode::Ch(c) if c.is_alphanumeric() || *c == 'π' || *c == '∞' => true,
         MathNode::Sym(s) => !is_word_op_name(s),
-        MathNode::Paren { .. } | MathNode::Bracket { .. } | MathNode::Func { .. } => true,
-        MathNode::Fact(_) | MathNode::Rad { .. } => true,
+        MathNode::Paren { .. }
+        | MathNode::Bracket { .. }
+        | MathNode::Func { .. }
+        | MathNode::Fact(_)
+        | MathNode::Rad { .. }
+        | MathNode::Binom { .. }
+        | MathNode::Abs(_)
+        | MathNode::Piecewise { .. }
+        | MathNode::SumProd { .. }
+        | MathNode::Integral { .. }
+        | MathNode::Derivative { .. }
+        | MathNode::EvalAt { .. } => true,
         _ => false,
     }
 }
@@ -721,7 +970,8 @@ fn node_min_prec(node: &MathNode) -> u8 {
             _ => 9,
         },
         MathNode::Sym(s) if is_word_op_name(s) => word_op_prec(s),
-        MathNode::Sub { .. } => 9,
+        MathNode::Sub { .. } | MathNode::Index { .. } => 9,
+        MathNode::ArrowFunc { .. } => 0,
         _ => 9,
     }
 }
@@ -748,6 +998,7 @@ enum Tok {
     Assign,
     Range,
     DoubleColon,
+    Arrow,
     Root(char),
 }
 
@@ -877,6 +1128,10 @@ fn lex_maple(src: &str) -> Vec<Tok> {
             ';' => {
                 toks.push(Tok::Semi);
                 i += 1;
+            }
+            '-' if chars.get(i + 1) == Some(&'>') => {
+                toks.push(Tok::Arrow);
+                i += 2;
             }
             ':' if chars.get(i + 1) == Some(&'=') => {
                 toks.push(Tok::Assign);
@@ -1087,6 +1342,23 @@ impl MapleParser {
                 continue;
             }
 
+            if matches!(tok, Tok::Arrow) {
+                self.next();
+                let lhs_row = lower_pexpr(lhs);
+                let params = arrow_params(lhs_row);
+                match self.parse_expr(1) {
+                    Some(rhs) => {
+                        lhs = PExpr::Nodes(vec![MathNode::ArrowFunc { params, body: lower_pexpr(rhs) }]);
+                    }
+                    None => {
+                        let mut row = params.into_iter().flatten().collect::<Row>();
+                        row.push(MathNode::Sym("->".to_owned()));
+                        return Some(PExpr::Nodes(row));
+                    }
+                }
+                continue;
+            }
+
             let bin: Option<(String, u8, bool)> = match tok {
                 Tok::Assign => Some((":=".to_owned(), 0, false)),
                 Tok::Range => Some(("..".to_owned(), 4, false)),
@@ -1292,9 +1564,9 @@ impl MapleParser {
             }
         }
 
-        if let Some(sub) = sub_row {
+        if let Some(index) = sub_row {
             let base = ident_row(&name);
-            return PExpr::Nodes(vec![MathNode::make_sub(base, sub)]);
+            return PExpr::Nodes(vec![MathNode::Index { base, index }]);
         }
 
         // Bare function-like name that normally takes an argument (e.g. user pasted `sin` alone):
@@ -1419,6 +1691,29 @@ fn push_tok_literal(row: &mut Row, t: &Tok) {
             }
         }
     }
+}
+
+fn arrow_params(row: Row) -> Vec<Row> {
+    if row.len() == 1 {
+        let inner = match &row[0] {
+            MathNode::Paren { body, .. } | MathNode::Bracket { open: '[', body, .. } => Some(body),
+            _ => None,
+        };
+        if let Some(body) = inner {
+            let mut out = Vec::new();
+            let mut cur = Vec::new();
+            for node in body {
+                if matches!(node, MathNode::Ch(',')) {
+                    out.push(std::mem::take(&mut cur));
+                } else {
+                    cur.push(node.clone());
+                }
+            }
+            out.push(cur);
+            return out;
+        }
+    }
+    vec![row]
 }
 
 fn join_rows(rows: Vec<Row>, sep: char) -> Row {
@@ -1707,6 +2002,71 @@ impl MathDoc {
         self.insert_nodes(vec![MathNode::Sym(text.to_owned())]);
     }
 
+    fn ch(c: char) -> Row { vec![MathNode::Ch(c)] }
+
+    pub fn insert_template(&mut self, kind: TemplateKind) {
+        self.delete_selection();
+        let node = match kind {
+            TemplateKind::Add => {
+                self.insert_nodes(vec![MathNode::Ch('a'), MathNode::Ch('+'), MathNode::Ch('b')]);
+                return;
+            }
+            TemplateKind::Sub => {
+                self.insert_nodes(vec![MathNode::Ch('a'), MathNode::Ch('-'), MathNode::Ch('b')]);
+                return;
+            }
+            TemplateKind::MulDot => {
+                self.insert_nodes(vec![MathNode::Ch('a'), MathNode::Ch('⋅'), MathNode::Ch('b')]);
+                return;
+            }
+            TemplateKind::Frac => MathNode::Frac { num: Self::ch('a'), den: Self::ch('b') },
+            TemplateKind::Pow => MathNode::Sup { base: Self::ch('a'), sup: Self::ch('b') },
+            TemplateKind::Sqrt => MathNode::Rad { index: None, radicand: Self::ch('a') },
+            TemplateKind::Fact => MathNode::Fact(Self::ch('a')),
+            TemplateKind::Binom => MathNode::Binom { n: Self::ch('a'), k: Self::ch('b') },
+            TemplateKind::Abs => MathNode::Abs(vec![MathNode::Ch('a')]),
+            TemplateKind::NthRoot => MathNode::Rad { index: Some(vec![MathNode::Ch('n')]), radicand: vec![MathNode::Ch('a')] },
+            TemplateKind::ExpE => MathNode::Sup { base: vec![MathNode::Sym("e".to_owned())], sup: vec![MathNode::Ch('a')] },
+            TemplateKind::Ln => MathNode::Func { name: "ln".to_owned(), sub: None, args: vec![vec![MathNode::Ch('a')]] },
+            TemplateKind::Log10 => MathNode::Func { name: "log".to_owned(), sub: Some(Box::new(vec![MathNode::Ch('1'), MathNode::Ch('0')])), args: vec![Self::ch('a')] },
+            TemplateKind::LogBase => MathNode::Func { name: "log".to_owned(), sub: Some(Box::new(Self::ch('b'))), args: vec![Self::ch('a')] },
+            TemplateKind::Sin => MathNode::Func { name: "sin".to_owned(), sub: None, args: vec![vec![MathNode::Ch('a')]] },
+            TemplateKind::Cos => MathNode::Func { name: "cos".to_owned(), sub: None, args: vec![vec![MathNode::Ch('a')]] },
+            TemplateKind::Tan => MathNode::Func { name: "tan".to_owned(), sub: None, args: vec![vec![MathNode::Ch('a')]] },
+            TemplateKind::Sum => MathNode::SumProd { op: BigOp::Sum, var: vec![MathNode::Ch('i')], lower: vec![MathNode::Ch('k')], upper: vec![MathNode::Ch('n')], body: vec![MathNode::Ch('f')] },
+            TemplateKind::Product => MathNode::SumProd { op: BigOp::Product, var: vec![MathNode::Ch('i')], lower: vec![MathNode::Ch('k')], upper: vec![MathNode::Ch('n')], body: vec![MathNode::Ch('f')] },
+            TemplateKind::Diff => MathNode::Derivative { var: vec![MathNode::Ch('x')], body: vec![MathNode::Ch('f')] },
+            TemplateKind::IntIndef => MathNode::Integral { lower: None, upper: None, body: vec![MathNode::Ch('f')], var: vec![MathNode::Ch('x')] },
+            TemplateKind::IntDef => MathNode::Integral { lower: Some(vec![MathNode::Ch('a')]), upper: Some(vec![MathNode::Ch('b')]), body: vec![MathNode::Ch('f')], var: vec![MathNode::Ch('x')] },
+            TemplateKind::Piecewise2 => MathNode::Piecewise { rows: vec![
+                (vec![MathNode::Ch('x'), MathNode::Ch('<'), MathNode::Ch('a')], vec![MathNode::Ch('-'), MathNode::Ch('x')]),
+                (vec![MathNode::Ch('x'), MathNode::Ch('≥'), MathNode::Ch('a')], vec![MathNode::Ch('x')]),
+            ] },
+            TemplateKind::EvalAt => MathNode::EvalAt { body: vec![MathNode::Func { name: "f".to_owned(), sub: None, args: vec![vec![MathNode::Ch('x')]] }], var: vec![MathNode::Ch('x')], value: vec![MathNode::Ch('a')] },
+            TemplateKind::Arrow1 => {
+                self.insert_nodes(vec![
+                    MathNode::Ch('f'),
+                    MathNode::Sym(":=".to_owned()),
+                    MathNode::ArrowFunc { params: vec![Self::ch('a')], body: Self::ch('y') },
+                ]);
+                return;
+            }
+            TemplateKind::Arrow2 => {
+                self.insert_nodes(vec![
+                    MathNode::Ch('f'),
+                    MathNode::Sym(":=".to_owned()),
+                    MathNode::ArrowFunc { params: vec![Self::ch('a'), Self::ch('b')], body: Self::ch('z') },
+                ]);
+                return;
+            }
+            TemplateKind::Func1 => MathNode::Func { name: "f".to_owned(), sub: None, args: vec![vec![MathNode::Ch('a')]] },
+            TemplateKind::Func2 => MathNode::Func { name: "f".to_owned(), sub: None, args: vec![vec![MathNode::Ch('a')], vec![MathNode::Ch('b')]] },
+            TemplateKind::SubLiteral => MathNode::Sub { base: vec![MathNode::Ch('a')], sub: vec![MathNode::Ch('n')] },
+            TemplateKind::SubIndex => MathNode::Index { base: Self::ch('a'), index: Self::ch('n') },
+        };
+        self.insert_nodes(vec![node]);
+    }
+
     fn insert_nodes(&mut self, nodes: Vec<MathNode>) {
         let path = self.cursor.path.clone();
         let idx = self.cursor.index;
@@ -1780,6 +2140,7 @@ impl MathDoc {
                     | MathNode::Bracket { .. }
                     | MathNode::Sup { .. }
                     | MathNode::Sub { .. }
+                    | MathNode::Index { .. }
                     | MathNode::SubSup { .. }
                     | MathNode::Func { .. }
                     | MathNode::Fact(_)
@@ -1931,7 +2292,7 @@ impl MathDoc {
             // If previous node is a structural box, enter/unwrap it rather than deleting blindly.
             let node = row_at(&self.row, &path).and_then(|r| r.get(idx)).cloned();
             match node {
-                Some(MathNode::Sup { base, .. }) | Some(MathNode::Sub { base, .. }) | Some(MathNode::SubSup { base, .. }) => {
+                Some(MathNode::Sup { base, .. }) | Some(MathNode::Sub { base, .. }) | Some(MathNode::Index { base, .. }) | Some(MathNode::SubSup { base, .. }) => {
                     if let Some(row) = row_at_mut(&mut self.row, &path) {
                         row.remove(idx);
                         let n = base.len();
@@ -1979,8 +2340,46 @@ impl MathDoc {
                     return;
                 }
                 Some(MathNode::Func { name: _, sub: _, mut args }) => {
-                    // unwrap first arg or remove function.
                     let body = args.pop().unwrap_or_default();
+                    if let Some(row) = row_at_mut(&mut self.row, &path) {
+                        row.remove(idx);
+                        let n = body.len();
+                        row.splice(idx..idx, body);
+                        self.cursor.index = idx + n;
+                    }
+                    return;
+                }
+                Some(MathNode::Binom { n, k }) => {
+                    if let Some(row) = row_at_mut(&mut self.row, &path) {
+                        row.remove(idx);
+                        let mut merged = n; merged.extend(k);
+                        let nlen = merged.len();
+                        row.splice(idx..idx, merged);
+                        self.cursor.index = idx + nlen;
+                    }
+                    return;
+                }
+                Some(MathNode::Abs(body)) => {
+                    if let Some(row) = row_at_mut(&mut self.row, &path) {
+                        row.remove(idx);
+                        let n = body.len();
+                        row.splice(idx..idx, body);
+                        self.cursor.index = idx + n;
+                    }
+                    return;
+                }
+                Some(MathNode::Piecewise { rows }) => {
+                    let mut merged = Vec::new();
+                    for (c, v) in rows { merged.extend(c); merged.extend(v); }
+                    if let Some(row) = row_at_mut(&mut self.row, &path) {
+                        row.remove(idx);
+                        let n = merged.len();
+                        row.splice(idx..idx, merged);
+                        self.cursor.index = idx + n;
+                    }
+                    return;
+                }
+                Some(MathNode::SumProd { body, .. }) | Some(MathNode::Derivative { body, .. }) | Some(MathNode::Integral { body, .. }) | Some(MathNode::EvalAt { body, .. }) | Some(MathNode::ArrowFunc { body, .. }) => {
                     if let Some(row) = row_at_mut(&mut self.row, &path) {
                         row.remove(idx);
                         let n = body.len();
@@ -2012,7 +2411,7 @@ impl MathDoc {
                 if current_empty {
                     let replacement: Option<Row> = match node {
                         MathNode::Sup { base, sup } => if slot == 1 { Some(base) } else if sup.is_empty() { Some(base) } else { None },
-                        MathNode::Sub { base, sub } => if slot == 1 { Some(base) } else if sub.is_empty() { Some(base) } else { None },
+                        MathNode::Sub { base, sub } | MathNode::Index { base, index: sub } => if slot == 1 { Some(base) } else if sub.is_empty() { Some(base) } else { None },
                         MathNode::SubSup { base, sub, sup } => {
                             match slot {
                                 1 if sup.is_empty() => Some(base),
@@ -2181,7 +2580,7 @@ impl MathDoc {
                             if !extend { self.anchor = None; }
                             return;
                         }
-                        MathNode::Sup { .. } | MathNode::Sub { .. } | MathNode::SubSup { .. } | MathNode::Rad { .. } => {
+                        MathNode::Sup { .. } | MathNode::Sub { .. } | MathNode::Index { .. } | MathNode::SubSup { .. } | MathNode::Rad { .. } => {
                             self.cursor = Pos { path: parent, index: node_idx };
                             if !extend { self.anchor = None; }
                             return;
@@ -2220,7 +2619,7 @@ impl MathDoc {
                             if !extend { self.anchor = None; }
                             return;
                         }
-                        MathNode::Sup { .. } | MathNode::Sub { .. } | MathNode::SubSup { .. } => {
+                        MathNode::Sup { .. } | MathNode::Sub { .. } | MathNode::Index { .. } | MathNode::SubSup { .. } => {
                             self.cursor = Pos { path: parent, index: node_idx + 1 };
                             if !extend { self.anchor = None; }
                             return;
@@ -2263,6 +2662,52 @@ mod tests {
         let row = from_maple("__sub(x, i+1)");
         assert!(to_maple(&row).contains("__sub(x,"));
         assert!(!to_maple(&row).contains("x__("));
+    }
+
+    #[test]
+    fn expression_templates_structure_and_maple() {
+        let cases: &[(TemplateKind, &str, &str)] = &[
+            (TemplateKind::Add, "a+b", "a+b"),
+            (TemplateKind::Sub, "a-b", "a-b"),
+            (TemplateKind::MulDot, "a⋅b", "a*b"),
+            (TemplateKind::Frac, "\\dfrac{a}{b}", "a/b"),
+            (TemplateKind::Pow, "a^{b}", "a^b"),
+            (TemplateKind::Sqrt, "\\sqrt{a}", "sqrt(a)"),
+            (TemplateKind::NthRoot, "\\sqrt[n]{a}", "root(a, n)"),
+            (TemplateKind::Fact, "a!", "fact(a)"),
+            (TemplateKind::Abs, "|a|", "abs(a)"),
+            (TemplateKind::ExpE, "\\mathrm{e}^{a}", "e^a"),
+            (TemplateKind::Ln, "\\ln(a)", "ln(a)"),
+            (TemplateKind::Log10, "\\log_{10}(a)", "log(10, a)"),
+            (TemplateKind::LogBase, "\\log_{b}(a)", "log(b, a)"),
+            (TemplateKind::Sin, "\\sin(a)", "sin(a)"),
+            (TemplateKind::Cos, "\\cos(a)", "cos(a)"),
+            (TemplateKind::Tan, "\\tan(a)", "tan(a)"),
+            (TemplateKind::Binom, "\\dbinom{a}{b}", "binomial(a, b)"),
+            (TemplateKind::SubLiteral, "a__n", "a__n"),
+            (TemplateKind::SubIndex, "a[n]", "a[n]"),
+            (TemplateKind::Func1, "f(a)", "f(a)"),
+            (TemplateKind::Func2, "f(a,b)", "f(a, b)"),
+            (TemplateKind::Arrow1, "f := a \\rightarrow y", "f := a -> y"),
+            (TemplateKind::Arrow2, "f := (a,b)\\rightarrow z", "f := (a, b) -> z"),
+            (TemplateKind::EvalAt, "f(x)\\big|_{x=a}", "eval(f(x), x=a)"),
+            (TemplateKind::Piecewise2, "\\begin{cases}-x & x<a\\\\ x & x\\ge a\\end{cases}", "piecewise(x<a, -x, x>=a, x)"),
+            (TemplateKind::Sum, "\\sum_{i=k}^{n} f", "sum(f, i=k..n)"),
+            (TemplateKind::Product, "\\prod_{i=k}^{n} f", "product(f, i=k..n)"),
+            (TemplateKind::Diff, "\\dfrac{\\mathrm{d}}{\\mathrm{d}x}f", "diff(f, x)"),
+            (TemplateKind::IntIndef, "\\int f\\,\\mathrm{d}x", "int(f, x)"),
+            (TemplateKind::IntDef, "\\int_{a}^{b} f\\,\\mathrm{d}x", "int(f, x=a..b)"),
+        ];
+        assert_eq!(cases.len(), 30);
+        for (kind, expected_tip, expected_maple) in cases {
+            assert_eq!(kind.tip(), *expected_tip, "tooltip for {kind:?}");
+            let mut doc = MathDoc::new();
+            doc.insert_template(*kind);
+            assert_eq!(doc.to_maple(), *expected_maple, "maple for {kind:?}");
+            // Re-parsing the emitted Maple source must be stable.
+            let round = to_maple(&from_maple(&doc.to_maple()));
+            assert_eq!(round, *expected_maple, "round trip for {kind:?}");
+        }
     }
 
     #[test]
