@@ -263,7 +263,7 @@ const EXPRESSION_GROUPS: &[(&str, PaletteItems)] = &[
             ("a-b", "", PaletteInsert::Template(TemplateKind::Sub)),
             ("a⋅b", "", PaletteInsert::Template(TemplateKind::MulDot)),
             ("a/b", "", PaletteInsert::Template(TemplateKind::Frac)),
-            ("aᵇ", "", PaletteInsert::Template(TemplateKind::Pow)),
+            ("a^b", "", PaletteInsert::Template(TemplateKind::Pow)),
             ("√a", "", PaletteInsert::Template(TemplateKind::Sqrt)),
         ],
     ),
@@ -278,7 +278,7 @@ const EXPRESSION_GROUPS: &[(&str, PaletteItems)] = &[
     (
         "指数与对数",
         &[
-            ("eᵃ", "", PaletteInsert::Template(TemplateKind::ExpE)),
+            ("e^a", "", PaletteInsert::Template(TemplateKind::ExpE)),
             ("ln(a)", "", PaletteInsert::Template(TemplateKind::Ln)),
             ("log₁₀(a)", "", PaletteInsert::Template(TemplateKind::Log10)),
             ("log_b(a)", "", PaletteInsert::Template(TemplateKind::LogBase)),
@@ -328,7 +328,7 @@ const EXPRESSION_GROUPS: &[(&str, PaletteItems)] = &[
             ("∏", "", PaletteInsert::Template(TemplateKind::Product)),
             ("d/dx", "", PaletteInsert::Template(TemplateKind::Diff)),
             ("∫f dx", "", PaletteInsert::Template(TemplateKind::IntIndef)),
-            ("∫ₐᵇ", "", PaletteInsert::Template(TemplateKind::IntDef)),
+            ("∫_a^b", "", PaletteInsert::Template(TemplateKind::IntDef)),
         ],
     ),
 ];
@@ -1390,6 +1390,17 @@ fn setup_fonts(ctx: &Context) {
         }
     }
 
+    // Fall back to STIX Two Math for mathematical symbols missing from the CJK
+    // and default UI fonts, so palette glyphs never show as tofu squares.
+    for family in [egui::FontFamily::Proportional, egui::FontFamily::Monospace] {
+        let chain = fonts.families.entry(family).or_default();
+        let pos = chain
+            .iter()
+            .position(|name| name == "cjk")
+            .map_or(0, |i| i + 1);
+        chain.insert(pos, "stix-math".to_owned());
+    }
+
     ctx.set_fonts(fonts);
 }
 
@@ -1562,7 +1573,7 @@ mod layout_tests {
         let expr_items: Vec<_> = EXPRESSION_GROUPS.iter().flat_map(|(_, items)| *items).copied().collect();
         assert_eq!(expr_items.len(), 30);
         assert!(expr_items.iter().any(|(label, _, _)| *label == "a/b"));
-        assert!(expr_items.iter().any(|(label, _, _)| *label == "aᵇ"));
+        assert!(expr_items.iter().any(|(label, _, _)| *label == "a^b"));
         assert!(expr_items.iter().any(|(label, _, _)| *label == "a⋅b"));
         assert!(expr_items.iter().any(|(label, _, _)| *label == "C(a,b)"));
         assert!(expr_items.iter().any(|(label, _, _)| *label == "a_{_n}"));
@@ -1571,7 +1582,7 @@ mod layout_tests {
         assert!(!COMMON_SYMBOL_GROUPS
             .iter()
             .flat_map(|(_, items)| *items)
-            .any(|(label, _, _)| *label == "a/b" || *label == "aᵇ"));
+            .any(|(label, _, _)| *label == "a/b" || *label == "a^b"));
 
         // All imaginary-unit spellings normalize to uppercase `I`.
         let constants = COMMON_SYMBOL_GROUPS[0].1;
@@ -1587,7 +1598,7 @@ mod layout_tests {
         let idx = app.append_math("");
         app.request_focus(idx);
         for (label, _hint, insert) in &expr_items {
-            if *label == "a/b" || *label == "aᵇ" {
+            if *label == "a/b" || *label == "a^b" {
                 app.insert_palette(*insert);
             }
         }
@@ -1653,6 +1664,40 @@ mod layout_tests {
         app.request_focus(idx);
         app.insert_palette(GREEK_GROUPS[0].1[1].2);
         assert_eq!(app.cells[idx].source, "beta");
+    }
+
+    /// Every palette button glyph must be covered by the configured font fallback
+    /// chain (CJK + STIX Two Math + default), otherwise it renders as a tofu box.
+    #[test]
+    fn palette_symbols_have_font_glyphs() {
+        let ctx = Context::default();
+        setup_fonts(&ctx);
+        let font = egui::FontId::new(PALETTE_SYMBOL_FONT_SIZE, egui::FontFamily::Proportional);
+        let all_groups: Vec<PaletteItems> = COMMON_SYMBOL_GROUPS
+            .iter()
+            .chain(EXPRESSION_GROUPS.iter())
+            .chain(GREEK_GROUPS.iter())
+            .chain(PALETTE_GROUPS.iter())
+            .map(|(_, items)| *items)
+            .collect();
+        let _ = ctx.run(frame_input(), |ctx| {
+            ctx.fonts(|fonts| {
+                let mut missing = Vec::new();
+                let mut texts: Vec<&str> = all_groups
+                    .iter()
+                    .flat_map(|items| items.iter().map(|(label, _, _)| *label))
+                    .collect();
+                texts.extend(["Palettes", "点击插入到当前输入单元", "▶", "◀"]);
+                for text in texts {
+                    for ch in text.chars() {
+                        if !fonts.has_glyph(&font, ch) {
+                            missing.push(format!("{text:?} -> U+{:04X} '{ch}'", ch as u32));
+                        }
+                    }
+                }
+                assert!(missing.is_empty(), "missing palette glyphs:\n{}", missing.join("\n"));
+            });
+        });
     }
 
     /// Every symbol in the "常用符号" panel has a descriptive hover tooltip.
