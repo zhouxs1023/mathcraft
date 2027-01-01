@@ -135,17 +135,38 @@ impl MathEditor {
                             }
                         }
                     }
+                    Event::Copy => {
+                        let text = doc.copy_maple();
+                        if !text.is_empty() {
+                            ui.ctx().copy_text(text);
+                        }
+                    }
+                    Event::Cut => {
+                        let text = doc.cut_maple();
+                        if !text.is_empty() {
+                            ui.ctx().copy_text(text);
+                            changed = true;
+                        }
+                    }
                     Event::Key { key, pressed: true, modifiers, .. } => {
                         if modifiers.command {
                             match key {
                                 Key::A => { doc.select_all(); }
-                                Key::C => { ui.ctx().copy_text(doc.copy_maple()); }
+                                Key::C => {
+                                    let text = doc.copy_maple();
+                                    if !text.is_empty() {
+                                        ui.ctx().copy_text(text);
+                                    }
+                                }
                                 Key::X => {
-                                    let t = doc.cut_maple();
-                                    if !t.is_empty() { ui.ctx().copy_text(t); changed = true; }
+                                    let text = doc.cut_maple();
+                                    if !text.is_empty() {
+                                        ui.ctx().copy_text(text);
+                                        changed = true;
+                                    }
                                 }
                                 Key::V => {
-                                    // clipboard text paste is also delivered as Event::Paste on many platforms.
+                                    // Clipboard text is delivered as Event::Paste.
                                 }
                                 _ => {}
                             }
@@ -171,7 +192,7 @@ impl MathEditor {
                         }
                     }
                     Event::Paste(text) => {
-                        if !text.trim().is_empty() {
+                        if !text.is_empty() {
                             doc.paste_maple(&text);
                             changed = true;
                         }
