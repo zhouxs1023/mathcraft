@@ -2,6 +2,7 @@ mod app;
 mod latex;
 mod mathdoc;
 mod mathedit;
+mod plot;
 mod render;
 mod session;
 

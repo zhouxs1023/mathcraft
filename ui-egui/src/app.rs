@@ -55,6 +55,8 @@ struct Cell {
     exec_count: Option<usize>,
     show_source: bool,
     mode: Option<InputMode>,
+    /// Persistent zoom/rotation state for plot outputs, aligned with `outputs`.
+    plot_views: Vec<crate::plot::PlotView>,
 }
 
 impl Cell {
@@ -69,6 +71,7 @@ impl Cell {
             exec_count: None,
             show_source: false,
             mode: None,
+            plot_views: Vec::new(),
         }
     }
 
@@ -83,6 +86,7 @@ impl Cell {
             exec_count: None,
             show_source: false,
             mode: None,
+            plot_views: Vec::new(),
         }
     }
 
@@ -867,7 +871,19 @@ impl WorksheetApp {
             InputMode::Linear => em_size_for_input_font(input_font_size(ui)),
         };
 
-        for line in &outputs {
+        // Keep one interactive view state per output line (plots only use theirs).
+        if self.cells[idx].plot_views.len() < outputs.len() {
+            self.cells[idx]
+                .plot_views
+                .resize_with(outputs.len(), crate::plot::PlotView::default);
+        }
+
+        for (line_idx, line) in outputs.iter().enumerate() {
+            if let Some(plot) = &line.plot {
+                let plot_view = &mut self.cells[idx].plot_views[line_idx];
+                crate::plot::show(ui, ctx, plot, plot_view, idx, line_idx);
+                continue;
+            }
             match view {
                 FormulaView::Svg if !error && !line.latex.is_empty() => {
                     match self.renderer.texture(ctx, &line.latex, OUTPUT_COLOR, formula_em_size) {
@@ -925,7 +941,8 @@ impl WorksheetApp {
             }
         }
 
-        if !error {
+        let has_formula_output = outputs.iter().any(|line| !line.latex.is_empty());
+        if !error && has_formula_output {
             ui.horizontal(|ui| {
                 if ui.small_button("TeX").clicked() {
                     self.cells[idx].show_source = !show_source;
@@ -1001,6 +1018,7 @@ impl WorksheetApp {
         let src = self.cells[idx].source.trim().to_owned();
         if src.is_empty() {
             self.cells[idx].outputs.clear();
+            self.cells[idx].plot_views.clear();
             self.cells[idx].error = false;
             return;
         }
@@ -1015,6 +1033,19 @@ impl WorksheetApp {
         match result {
             Ok(outputs) => {
                 cell.outputs = outputs;
+                // Fresh evaluation resets interactive plot zoom/rotation.
+                cell.plot_views = cell
+                    .outputs
+                    .iter()
+                    .map(|line| match &line.plot {
+                        Some(crate::plot::PlotData::ThreeD(p)) => crate::plot::PlotView {
+                            yaw: p.orientation[0],
+                            pitch: p.orientation[1],
+                            ..crate::plot::PlotView::default()
+                        },
+                        _ => crate::plot::PlotView::default(),
+                    })
+                    .collect();
                 cell.error = false;
                 self.status = format!("Execution [{}] finished", self.next_exec);
             }
@@ -1022,7 +1053,9 @@ impl WorksheetApp {
                 cell.outputs = vec![OutputLine {
                     text: format!("Error: {err}"),
                     latex: String::new(),
+                    plot: None,
                 }];
+                cell.plot_views = vec![crate::plot::PlotView::default()];
                 cell.error = true;
                 self.status = format!("Execution [{}] failed", self.next_exec);
             }
@@ -1057,6 +1090,7 @@ impl WorksheetApp {
     fn clear_outputs(&mut self) {
         for cell in &mut self.cells {
             cell.outputs.clear();
+            cell.plot_views.clear();
             cell.error = false;
             cell.exec_count = None;
         }

@@ -17,6 +17,8 @@ const DEFAULT_DIGITS: usize = bigfloat::DEFAULT_DIGITS;
 pub struct OutputLine {
     pub text: String,
     pub latex: String,
+    /// Interactive plot payload when the line is a `plot`/`plot2d`/`plot3d` call.
+    pub plot: Option<crate::plot::PlotData>,
 }
 
 /// Session state for linear Maple-style evaluation.
@@ -80,10 +82,24 @@ impl Session {
     }
 
     fn display(&self, term: &Term) -> Result<OutputLine, String> {
+        // Plot descriptors carry their original call; sample them numerically
+        // and hand interactive geometry to the UI instead of typesetting text.
+        if let Some(plot) = crate::plot::plot_from_term(term, &self.vars) {
+            let text = match plot {
+                crate::plot::PlotData::TwoD(_) => "PLOT(...)".to_owned(),
+                crate::plot::PlotData::ThreeD(_) => "PLOT3D(...)".to_owned(),
+            };
+            return Ok(OutputLine {
+                text,
+                latex: String::new(),
+                plot: Some(plot),
+            });
+        }
         if let Some(text) = bigfloat::render(term, self.digits) {
             return Ok(OutputLine {
                 latex: text_to_latex(&text),
                 text,
+                plot: None,
             });
         }
         match collapse(term) {
@@ -92,11 +108,13 @@ impl Session {
                 Ok(OutputLine {
                     latex: value_to_latex(value, digits),
                     text: format_value(&value, digits),
+                    plot: None,
                 })
             }
             Ok(None) => Ok(OutputLine {
                 latex: term_to_latex(term, self.digits),
                 text: render(term, self.digits),
+                plot: None,
             }),
             Err(msg) => Err(msg),
         }
@@ -161,6 +179,7 @@ impl Session {
                             outputs.push(OutputLine {
                                 latex: format!("\\mathrm{{Digits}}:={value_text}"),
                                 text,
+                                plot: None,
                             });
                         }
                         continue;
@@ -336,5 +355,39 @@ mod tests {
         assert_eq!(s.eval("a := 3; b := 4; a^2+b^2").unwrap(), "3\n4\n25");
         assert_eq!(s.eval("a := 9:").unwrap(), "");
         assert_eq!(s.eval("a+1").unwrap(), "10");
+    }
+
+    #[test]
+    fn plot_commands_return_interactive_payloads() {
+        let mut s = Session::new();
+        let lines = s.eval_lines("plot2d(sin(x), x=0..2*Pi)").unwrap();
+        assert_eq!(lines.len(), 1);
+        assert!(
+            matches!(lines[0].plot, Some(crate::plot::PlotData::TwoD(_))),
+            "plot2d should carry 2D geometry"
+        );
+
+        let lines = s.eval_lines("plot3d(x*y, x=0..1, y=0..1)").unwrap();
+        assert_eq!(lines.len(), 1);
+        assert!(
+            matches!(lines[0].plot, Some(crate::plot::PlotData::ThreeD(_))),
+            "plot3d should carry 3D geometry"
+        );
+
+        // Session variables are substituted into the plotted expression.
+        let lines = s.eval_lines("a := 2; plot2d(a*x, x=0..1)").unwrap();
+        let plot = lines.last().and_then(|l| l.plot.as_ref());
+        match plot {
+            Some(crate::plot::PlotData::TwoD(p)) => {
+                let y_max = p
+                    .series
+                    .iter()
+                    .flat_map(|c| c.segments.iter().flatten())
+                    .map(|pt| pt[1])
+                    .fold(f64::NEG_INFINITY, f64::max);
+                assert!(y_max > 1.9, "expected a*x with a=2, got max {y_max}");
+            }
+            other => panic!("expected 2D plot after assignment, got {other:?}"),
+        }
     }
 }

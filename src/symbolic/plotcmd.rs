@@ -70,6 +70,7 @@ fn contains_3d_plot(term: &Term) -> bool {
 pub fn command(name: &str, children: &[Term]) -> Option<Term> {
     match name {
         "plot" => cmd_plot(children),
+        "plot2d" => cmd_plot2d(children),
         "plot3d" => cmd_plot3d(children),
         "display" => cmd_display(children),
         "animate" => cmd_animate(children),
@@ -123,6 +124,15 @@ fn cmd_plot(children: &[Term]) -> Option<Term> {
         return None;
     }
     Some(plot2d("plot", children))
+}
+
+/// `plot2d` is the explicit 2D alias of Maple's `plot`; the UI samples the
+/// preserved call into an interactive curve.
+fn cmd_plot2d(children: &[Term]) -> Option<Term> {
+    if children.is_empty() {
+        return None;
+    }
+    Some(plot2d("plot2d", children))
 }
 
 fn cmd_plot3d(children: &[Term]) -> Option<Term> {
