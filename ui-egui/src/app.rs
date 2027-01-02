@@ -54,6 +54,8 @@ struct Cell {
     error: bool,
     exec_count: Option<usize>,
     show_source: bool,
+    /// Whether the optional native linear Maple input line is visible in 2D mode.
+    show_linear_input: bool,
     mode: Option<InputMode>,
     /// Persistent zoom/rotation state for plot outputs, aligned with `outputs`.
     plot_views: Vec<crate::plot::PlotView>,
@@ -70,6 +72,7 @@ impl Cell {
             error: false,
             exec_count: None,
             show_source: false,
+            show_linear_input: false,
             mode: None,
             plot_views: Vec::new(),
         }
@@ -85,6 +88,7 @@ impl Cell {
             error: false,
             exec_count: None,
             show_source: false,
+            show_linear_input: false,
             mode: None,
             plot_views: Vec::new(),
         }
@@ -790,6 +794,11 @@ impl WorksheetApp {
                                     }
                                 }
                                 ui.label(RichText::new("  / 分式  ^ 上标  _ 下标  sqrt 根号  Space 跳出").small().color(Color32::from_gray(120)));
+                                if effective_mode == InputMode::TwoD
+                                    && ui.small_button("Maple 源码").clicked()
+                                {
+                                    self.cells[idx].show_linear_input = !self.cells[idx].show_linear_input;
+                                }
                             });
 
                             let (gained_focus, has_focus, enter_pressed) = {
@@ -802,21 +811,29 @@ impl WorksheetApp {
                                         if changed {
                                             cell.sync_source_from_doc();
                                         }
-                                        // Native egui TextEdit for the linear Maple text: gives
-                                        // reliable OS selection/copy/cut/paste alongside the 2D editor.
-                                        let source_id = Id::new(("cell_source", idx));
-                                        let edit = egui::TextEdit::singleline(&mut cell.source)
-                                            .id(source_id)
-                                            .font(egui::TextStyle::Monospace)
-                                            .return_key(KeyboardShortcut::new(Modifiers::SHIFT, Key::Enter))
-                                            .desired_width(f32::INFINITY)
-                                            .hint_text("Maple 公式（可选中、复制、粘贴）")
-                                            .show(ui);
-                                        if edit.response.changed() {
-                                            cell.sync_doc_from_source();
-                                        }
-                                        let gained = response.gained_focus() || edit.response.gained_focus();
-                                        let focused = response.has_focus() || edit.response.has_focus();
+                                        // Optional native egui TextEdit for the linear Maple text,
+                                        // revealed only on demand so 2D mode has a single input box.
+                                        let show_linear = cell.show_linear_input;
+                                        let edit_focus = if show_linear {
+                                            let source_id = Id::new(("cell_source", idx));
+                                            let edit = egui::TextEdit::singleline(&mut cell.source)
+                                                .id(source_id)
+                                                .font(egui::TextStyle::Monospace)
+                                                .return_key(KeyboardShortcut::new(Modifiers::SHIFT, Key::Enter))
+                                                .desired_width(f32::INFINITY)
+                                                .hint_text("Maple 公式（可选中、复制、粘贴）")
+                                                .show(ui);
+                                            if edit.response.changed() {
+                                                cell.sync_doc_from_source();
+                                            }
+                                            Some(edit.response)
+                                        } else {
+                                            None
+                                        };
+                                        let gained = response.gained_focus()
+                                            || edit_focus.as_ref().is_some_and(|r| r.gained_focus());
+                                        let focused = response.has_focus()
+                                            || edit_focus.as_ref().is_some_and(|r| r.has_focus());
                                         (gained, focused, enter_pressed)
                                     }
                                     InputMode::Linear => {
@@ -1372,9 +1389,10 @@ fn plain_enter_pressed(ctx: &Context) -> bool {
 fn seed_cells() -> Vec<Cell> {
     vec![
         Cell::text(
-            "Mathcraft Worksheet — 第三阶段：2D WYSIWYG 公式编辑\n\
+            "Mathcraft Worksheet — 2D WYSIWYG 公式编辑与交互绘图\n\
               输入支持 / 分式、^ 上标、_ 下标、sqrt 根号（可继续输入，Space 可跳出脚本/分式）。\n\
-              Enter 计算；结果以 Maple → LaTeX → SVG（STIX Two Math）渲染，可切换 SVG/LaTeX/Plain。",
+              Enter 计算；结果以 Maple → LaTeX → SVG（STIX Two Math）渲染，可切换 SVG/LaTeX/Plain。\n\
+              绘图示例：plot2d / plot3d 输出可缩放、拖动旋转的交互图形。",
         ),
         Cell::math("2+3*4"),
         Cell::math("1/3 + 1/6"),
@@ -1385,6 +1403,9 @@ fn seed_cells() -> Vec<Cell> {
         Cell::math("diff(x*sin(x), x)"),
         Cell::math("sum(k, k=1..n)"),
         Cell::math("solve(x^2 - 4 = 0, x)"),
+        Cell::math("plot2d(sin(x), x=0..2*Pi)"),
+        Cell::math("plot2d([sin(x), cos(x)], x=0..2*Pi)"),
+        Cell::math("plot3d(sin(x)*cos(y), x=-2..2, y=-2..2)"),
         Cell::math(""),
     ]
 }
@@ -1514,6 +1535,78 @@ mod layout_tests {
     }
 
     #[test]
+    fn seed_cells_include_interactive_plot2d_and_plot3d_examples() {
+        use crate::plot::PlotData;
+        let ctx = Context::default();
+        setup_fonts(&ctx);
+        let app = WorksheetApp::new(&ctx);
+        let examples: Vec<&str> = app
+            .cells
+            .iter()
+            .filter(|c| {
+                c.kind == CellKind::Math
+                    && (c.source.starts_with("plot2d(") || c.source.starts_with("plot3d("))
+            })
+            .map(|c| c.source.as_str())
+            .collect();
+        assert!(examples.contains(&"plot2d(sin(x), x=0..2*Pi)"));
+        assert!(examples.contains(&"plot3d(sin(x)*cos(y), x=-2..2, y=-2..2)"));
+        let mut session = Session::new();
+        let mut two_d = 0;
+        let mut three_d = 0;
+        for src in examples {
+            let outputs = session.eval_lines(src).expect("plot example evaluates");
+            assert_eq!(outputs.len(), 1);
+            match outputs[0].plot.as_ref().expect("interactive plot payload") {
+                PlotData::TwoD(_) => two_d += 1,
+                PlotData::ThreeD(_) => three_d += 1,
+            }
+        }
+        assert!(two_d >= 2 && three_d >= 1);
+    }
+
+    #[test]
+    fn two_d_mode_shows_one_input_until_source_line_toggled() {
+        let ctx = Context::default();
+        setup_fonts(&ctx);
+        setup_visuals(&ctx);
+        let mut app = WorksheetApp::new(&ctx);
+        app.show_palette = false;
+        assert!(app.cells.iter().all(|c| !c.show_linear_input));
+
+        let out = ctx.run(frame_input(), |ctx| app.draw_ui(ctx));
+        // Locate the "Maple 源码" toggle in cell 1's Input toolbar.
+        let label = out.shapes.iter().find_map(|cs| match &cs.shape {
+            egui::Shape::Text(t) if t.galley.text() == "Maple 源码" => Some(t.pos),
+            _ => None,
+        });
+        let pos = egui::pos2(label.expect("source-line toggle").x + 10.0, label.unwrap().y + 8.0);
+        click_at_separate_frames(&ctx, &mut app, pos, 1.0);
+        assert!(app.cells[1].show_linear_input);
+
+        // When revealed, the native linear Maple input supports OS copy/paste.
+        ctx.memory_mut(|m| m.request_focus(Id::new(("cell_source", 1))));
+        let mut input = frame_input();
+        input.time = Some(2.0);
+        input.events.push(egui::Event::Key {
+            key: Key::A, pressed: true, repeat: false,
+            modifiers: Modifiers::COMMAND, physical_key: None,
+        });
+        let _ = ctx.run(input, |ctx| app.draw_ui(ctx));
+        let mut input = frame_input();
+        input.time = Some(2.1);
+        input.events.push(egui::Event::Copy);
+        let out = ctx.run(input, |ctx| app.draw_ui(ctx));
+        assert!(
+            out.platform_output.commands.iter().any(
+                |c| matches!(c, egui::OutputCommand::CopyText(t) if t == "2+3*4")
+            ),
+            "linear Maple input should copy `2+3*4`, got {:?}",
+            out.platform_output.commands
+        );
+    }
+
+    #[test]
     fn full_app_clipboard_round_trip() {
         use eframe::egui::{Event, Key, Modifiers, PointerButton, pos2};
         let ctx = Context::default();
@@ -1540,21 +1633,27 @@ mod layout_tests {
             None
         }).filter(|r| r.min.y > 100.0 && r.max.y < 758.0).collect();
         input_rects.sort_by(|a, b| a.min.y.partial_cmp(&b.min.y).unwrap());
-        // First visible math input holds `2+3*4`.
-        let rect = input_rects[1];
-        let y = rect.center().y;
-        let start = pos2(rect.min.x + 5.0, y);
-        let end = pos2(rect.min.x + 90.0, y);
+        // Find the visible input rect belonging to cell 1 (`2+3*4`) and drag across it.
+        let mut selected = false;
+        for rect in input_rects {
+            let y = rect.center().y;
+            let start = pos2(rect.min.x + 5.0, y);
+            let end = pos2(rect.min.x + 90.0, y);
 
-        run(&ctx, &mut app, vec![Event::PointerMoved(start)]);
-        run(&ctx, &mut app, vec![Event::PointerButton {
-            pos: start, button: PointerButton::Primary, pressed: true, modifiers: Default::default(),
-        }]);
-        run(&ctx, &mut app, vec![Event::PointerMoved(end)]);
-        run(&ctx, &mut app, vec![Event::PointerButton {
-            pos: end, button: PointerButton::Primary, pressed: false, modifiers: Default::default(),
-        }]);
-        assert_eq!(app.cells[1].doc.copy_maple(), "2+3*4");
+            run(&ctx, &mut app, vec![Event::PointerMoved(start)]);
+            run(&ctx, &mut app, vec![Event::PointerButton {
+                pos: start, button: PointerButton::Primary, pressed: true, modifiers: Default::default(),
+            }]);
+            run(&ctx, &mut app, vec![Event::PointerMoved(end)]);
+            run(&ctx, &mut app, vec![Event::PointerButton {
+                pos: end, button: PointerButton::Primary, pressed: false, modifiers: Default::default(),
+            }]);
+            if app.cells[1].doc.copy_maple() == "2+3*4" && app.cells[1].doc.has_selection() {
+                selected = true;
+                break;
+            }
+        }
+        assert!(selected, "mouse drag should select `2+3*4` in cell 1");
         let out = run(&ctx, &mut app, vec![Event::Copy]);
         assert!(
             out.platform_output.commands.iter().any(
