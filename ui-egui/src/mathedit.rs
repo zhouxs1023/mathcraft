@@ -516,10 +516,14 @@ fn join_arg_rows(args: &[Row]) -> Row {
     out
 }
 
+/// Delimiters in the 2D input stay at the same height as ordinary text rather
+/// than stretching to the height of the enclosed expression.
+fn delimiter_font(_inner: &BoxLayout, font: &FontId) -> FontId {
+    font.clone()
+}
+
 fn layout_paren_like(fonts: &Fonts, inner: BoxLayout, open: char, close: char, font: &FontId, color: Color32) -> BoxLayout {
-    let target_h = (inner.ascent + inner.descent).max(fonts.row_height(font));
-    let size = (target_h * 1.05).clamp(font_size_of(font), font_size_of(font) * 3.0);
-    let pfont = FontId::new(size, FontFamily::Name("stix-math".into()));
+    let pfont = delimiter_font(&inner, font);
     let open_g = BoxLayout::glyph(open.to_string(), pfont.clone(), color, fonts);
     let close_g = BoxLayout::glyph(close.to_string(), pfont, color, fonts);
     let mut items = Vec::new();
@@ -598,9 +602,7 @@ fn paint_node(fonts: &Fonts, shapes: &mut Vec<Shape>, node: &MathNode, node_path
                 MathNode::Paren { open, close, .. } | MathNode::Bracket { open, close, .. } => (*open, *close),
                 _ => ('(', ')'),
             };
-            let target_h = (inner.ascent + inner.descent).max(fonts.row_height(font));
-            let size = (target_h * 1.05).clamp(font_size_of(font), font_size_of(font) * 3.0);
-            let pfont = FontId::new(size, FontFamily::Name("stix-math".into()));
+            let pfont = delimiter_font(&inner, font);
             let og = fonts.layout_no_wrap(open.to_string(), pfont.clone(), color);
             let cg = fonts.layout_no_wrap(close.to_string(), pfont, color);
             let ogy = og.rows.first().and_then(|r| r.glyphs.first()).map(|g| g.pos.y).unwrap_or(og.rect.height() * 0.8);
@@ -685,9 +687,7 @@ fn paint_node(fonts: &Fonts, shapes: &mut Vec<Shape>, node: &MathNode, node_path
             let joined = join_arg_rows(args);
             let inner = layout_row(fonts, &joined, &[], font, small, color);
             let (open, close) = ('(', ')');
-            let target_h = (inner.ascent + inner.descent).max(fonts.row_height(font));
-            let size = (target_h * 1.05).clamp(font_size_of(font), font_size_of(font) * 3.0);
-            let pfont = FontId::new(size, FontFamily::Name("stix-math".into()));
+            let pfont = delimiter_font(&inner, font);
             let og = fonts.layout_no_wrap(open.to_string(), pfont.clone(), color);
             let cg = fonts.layout_no_wrap(close.to_string(), pfont, color);
             let ogy = og.rows.first().and_then(|r| r.glyphs.first()).map(|g| g.pos.y).unwrap_or(og.rect.height() * 0.8);
@@ -723,9 +723,7 @@ fn paint_node(fonts: &Fonts, shapes: &mut Vec<Shape>, node: &MathNode, node_path
             let inner = BoxLayout { width: inner_w, ascent: nbox.ascent + nbox.descent + 4.0, descent: kbox.ascent + kbox.descent + 4.0 };
             let p = layout_paren_like(fonts, inner.clone(), '(', ')', font, color);
             // draw parens
-            let target_h = (inner.ascent + inner.descent).max(fonts.row_height(font));
-            let size = (target_h * 1.05).clamp(font_size_of(font), font_size_of(font) * 3.0);
-            let pfont = FontId::new(size, FontFamily::Name("stix-math".into()));
+            let pfont = delimiter_font(&inner, font);
             let og = fonts.layout_no_wrap("(".to_string(), pfont.clone(), color);
             let cg = fonts.layout_no_wrap(")".to_string(), pfont, color);
             let ogy = og.rows.first().and_then(|r| r.glyphs.first()).map(|g| g.pos.y).unwrap_or(og.rect.height() * 0.8);
@@ -742,9 +740,7 @@ fn paint_node(fonts: &Fonts, shapes: &mut Vec<Shape>, node: &MathNode, node_path
         }
         MathNode::Abs(body) => {
             let inner = layout_row(fonts, body, &[], font, small, color);
-            let target_h = (inner.ascent + inner.descent).max(fonts.row_height(font));
-            let size = (target_h * 1.05).clamp(font_size_of(font), font_size_of(font) * 3.0);
-            let pfont = FontId::new(size, FontFamily::Name("stix-math".into()));
+            let pfont = delimiter_font(&inner, font);
             let og = fonts.layout_no_wrap("|".to_string(), pfont.clone(), color);
             let cg = fonts.layout_no_wrap("|".to_string(), pfont, color);
             let ogy = og.rows.first().and_then(|r| r.glyphs.first()).map(|g| g.pos.y).unwrap_or(og.rect.height() * 0.8);
@@ -879,9 +875,7 @@ fn paint_node(fonts: &Fonts, shapes: &mut Vec<Shape>, node: &MathNode, node_path
             } else {
                 let joined = join_arg_rows(params);
                 let inner = layout_row(fonts, &joined, &[], font, small, color);
-                let target_h = (inner.ascent + inner.descent).max(fonts.row_height(font));
-                let size = (target_h * 1.05).clamp(font_size_of(font), font_size_of(font) * 3.0);
-                let pfont = FontId::new(size, FontFamily::Name("stix-math".into()));
+                let pfont = delimiter_font(&inner, font);
                 let og = fonts.layout_no_wrap("(".to_string(), pfont.clone(), color);
                 let cg = fonts.layout_no_wrap(")".to_string(), pfont, color);
                 let ogy = og.rows.first().and_then(|r| r.glyphs.first()).map(|g| g.pos.y).unwrap_or(og.rect.height() * 0.8);
@@ -949,9 +943,7 @@ fn collect_node_slots(fonts: &Fonts, node: &MathNode, node_path: &[usize], origi
             let body_origin = if matches!(node, MathNode::Fact(_)) {
                 origin
             } else {
-                let target_h = (inner.ascent + inner.descent).max(fonts.row_height(font));
-                let size = (target_h * 1.05).clamp(font_size_of(font), font_size_of(font) * 3.0);
-                let pfont = FontId::new(size, FontFamily::Name("stix-math".into()));
+                let pfont = delimiter_font(&inner, font);
                 let og = fonts.layout_no_wrap(open.to_string(), pfont, color);
                 Pos2::new(origin.x + og.rect.width(), origin.y)
             };
@@ -973,9 +965,7 @@ fn collect_node_slots(fonts: &Fonts, node: &MathNode, node_path: &[usize], origi
             let mut dp = node_path.to_vec(); dp.push(1);
             let (og_w, use_small) = if matches!(node, MathNode::Frac {..}) { (0.0, true) } else {
                 let inner = BoxLayout { width: w, ascent: n.ascent + n.descent + 4.0, descent: d.ascent + d.descent + 4.0 };
-                let target_h = (inner.ascent + inner.descent).max(fonts.row_height(font));
-                let size = (target_h * 1.05).clamp(font_size_of(font), font_size_of(font) * 3.0);
-                let pfont = FontId::new(size, FontFamily::Name("stix-math".into()));
+                let pfont = delimiter_font(&inner, font);
                 let og = fonts.layout_no_wrap("(".to_string(), pfont, color);
                 (og.rect.width(), false)
             };
@@ -1024,9 +1014,7 @@ fn collect_node_slots(fonts: &Fonts, node: &MathNode, node_path: &[usize], origi
             }
             let joined = join_arg_rows(args);
             let inner = layout_row(fonts, &joined, &[], font, small, color);
-            let target_h = (inner.ascent + inner.descent).max(fonts.row_height(font));
-            let size = (target_h * 1.05).clamp(font_size_of(font), font_size_of(font) * 3.0);
-            let pfont = FontId::new(size, FontFamily::Name("stix-math".into()));
+            let pfont = delimiter_font(&inner, font);
             let og = fonts.layout_no_wrap("(".to_string(), pfont, color);
             let mut ax = x + og.rect.width();
             for (ai, arg) in args.iter().enumerate() {
@@ -1133,10 +1121,8 @@ fn collect_node_slots(fonts: &Fonts, node: &MathNode, node_path: &[usize], origi
             } else {
                 let joined = join_arg_rows(params);
                 let inner = layout_row(fonts, &joined, &[], font, small, color);
-                let target_h = (inner.ascent + inner.descent).max(fonts.row_height(font));
-                let size = (target_h * 1.05).clamp(font_size_of(font), font_size_of(font) * 3.0);
-                let pfont = FontId::new(size, FontFamily::Name("stix-math".into()));
-                let og = fonts.layout_no_wrap("(".to_string(), pfont, color);
+                let pfont = delimiter_font(&inner, font);
+                let og = fonts.layout_no_wrap("(".to_string(), pfont.clone(), color);
                 let mut ax = x + og.rect.width();
                 for (ai, arg) in params.iter().enumerate() {
                     if ai > 0 { let comma = fonts.layout_no_wrap(",".to_string(), font.clone(), color); ax += comma.rect.width(); }
@@ -1144,7 +1130,7 @@ fn collect_node_slots(fonts: &Fonts, node: &MathNode, node_path: &[usize], origi
                     collect_slots(fonts, arg, &ap, Pos2::new(ax, origin.y), font, small, color, slots);
                     ax += layout_row(fonts, arg, &[], font, small, color).width;
                 }
-                let cg = fonts.layout_no_wrap(")".to_string(), FontId::new(size, FontFamily::Name("stix-math".into())), color);
+                let cg = fonts.layout_no_wrap(")".to_string(), pfont, color);
                 x += og.rect.width() + inner.width + cg.rect.width();
             }
             let arrow = fonts.layout_no_wrap(" → ".to_owned(), font.clone(), color);
@@ -1314,5 +1300,12 @@ mod clip_tests {
             "expected whole formula copy without a selection, got {:?}",
             out.platform_output.commands
         );
+    }
+
+    #[test]
+    fn parentheses_and_brackets_stay_at_text_height() {
+        let font = FontId::new(20.0, FontFamily::Name("stix-math".into()));
+        let tall_inner = BoxLayout { width: 80.0, ascent: 60.0, descent: 40.0 };
+        assert_eq!(delimiter_font(&tall_inner, &font).size, font.size);
     }
 }

@@ -603,7 +603,7 @@ pub fn show(
     let response = ui.interact(plot_rect, canvas_id, Sense::drag());
     match data {
         PlotData::TwoD(plot) => show_2d(ui, ctx, plot, view, frame, plot_rect, &response),
-        PlotData::ThreeD(plot) => show_3d(ui, ctx, plot, view, frame, plot_rect, &response),
+        PlotData::ThreeD(plot) => show_3d(ui, ctx, plot, view, frame, plot_rect, &response, cell, line),
     }
 
     // Dedicated resize strip in flow, with a corner-style grip at its right end.
@@ -929,6 +929,97 @@ fn surface_color(z_norm: f32, shade: f32) -> Color32 {
     )
 }
 
+/// A tiny CPU rasterizer with a per-pixel depth buffer.
+///
+/// Depth sorting whole surface quads (painter's algorithm) breaks down as soon
+/// as the surface is rotated to a grazing angle: intersecting or steeply folded
+/// quads paint over nearer ones, exposing mesh edges as stray straight lines
+/// across the plot.  Rasterizing triangles with interpolated depth gives exact
+/// hidden-surface removal from every viewing angle.
+struct DepthBuffer {
+    width: usize,
+    height: usize,
+    pixels: Vec<Color32>,
+    depth: Vec<f32>,
+}
+
+#[derive(Clone, Copy)]
+struct SurfaceVertex {
+    x: f32,
+    y: f32,
+    d: f32,
+    rgb: [f32; 3],
+}
+
+impl DepthBuffer {
+    fn new(width: usize, height: usize, background: Color32) -> Self {
+        Self {
+            width,
+            height,
+            pixels: vec![background; width * height],
+            depth: vec![f32::NEG_INFINITY; width * height],
+        }
+    }
+
+    fn line(
+        &mut self,
+        a: (f32, f32, f32),
+        b: (f32, f32, f32),
+        color: Color32,
+        bias: f32,
+    ) {
+        let steps = (a.0 - b.0).abs().max((a.1 - b.1).abs()).ceil() as i32;
+        for s in 0..=steps {
+            let t = if steps == 0 { 0.0 } else { s as f32 / steps as f32 };
+            let x = (a.0 + (b.0 - a.0) * t).round() as i32;
+            let y = (a.1 + (b.1 - a.1) * t).round() as i32;
+            if x < 0 || y < 0 || x >= self.width as i32 || y >= self.height as i32 {
+                continue;
+            }
+            let d = a.2 + (b.2 - a.2) * t + bias;
+            let idx = (y as usize) * self.width + (x as usize);
+            if d > self.depth[idx] {
+                self.depth[idx] = d;
+                self.pixels[idx] = color;
+            }
+        }
+    }
+
+    fn triangle(&mut self, a: SurfaceVertex, b: SurfaceVertex, c: SurfaceVertex) {
+        let area = (b.x - a.x) * (c.y - a.y) - (c.x - a.x) * (b.y - a.y);
+        if area.abs() < 1e-5 {
+            return;
+        }
+        let inv = 1.0 / area;
+        let min_x = (a.x.min(b.x).min(c.x).floor() as i32).max(0);
+        let max_x = (a.x.max(b.x).max(c.x).ceil() as i32).min(self.width as i32 - 1);
+        let min_y = (a.y.min(b.y).min(c.y).floor() as i32).max(0);
+        let max_y = (a.y.max(b.y).max(c.y).ceil() as i32).min(self.height as i32 - 1);
+        for py in min_y..=max_y {
+            let cy = py as f32 + 0.5;
+            for px in min_x..=max_x {
+                let cx = px as f32 + 0.5;
+                let wb = ((cx - a.x) * (c.y - a.y) - (c.x - a.x) * (cy - a.y)) * inv;
+                let wc = ((b.x - a.x) * (cy - a.y) - (b.y - a.y) * (cx - a.x)) * inv;
+                let wa = 1.0 - wb - wc;
+                if wa < -1e-4 || wb < -1e-4 || wc < -1e-4 {
+                    continue;
+                }
+                let d = wa * a.d + wb * b.d + wc * c.d;
+                let idx = (py as usize) * self.width + px as usize;
+                if d > self.depth[idx] {
+                    self.depth[idx] = d;
+                    self.pixels[idx] = Color32::from_rgb(
+                        (wa * a.rgb[0] + wb * b.rgb[0] + wc * c.rgb[0]).clamp(0.0, 255.0) as u8,
+                        (wa * a.rgb[1] + wb * b.rgb[1] + wc * c.rgb[1]).clamp(0.0, 255.0) as u8,
+                        (wa * a.rgb[2] + wb * b.rgb[2] + wc * c.rgb[2]).clamp(0.0, 255.0) as u8,
+                    );
+                }
+            }
+        }
+    }
+}
+
 fn show_3d(
     ui: &mut Ui,
     ctx: &Context,
@@ -937,6 +1028,8 @@ fn show_3d(
     frame: Rect,
     rect: Rect,
     response: &egui::Response,
+    cell: usize,
+    line: usize,
 ) {
     if response.hovered() {
         let scroll = ctx.input(|i| i.raw_scroll_delta.y);
@@ -958,65 +1051,40 @@ fn show_3d(
     }
 
     let wireframe = view.wireframe;
+    let background = Color32::from_rgb(252, 252, 250);
+    let desired_w = (rect.width().round() as usize).clamp(32, 512);
+    let desired_h = (rect.height().round() as usize).clamp(32, 420);
+    let shrink = ((desired_w * desired_h) as f32 / 150_000.0).sqrt().max(1.0);
+    let bw = ((desired_w as f32 / shrink).round() as usize).max(32);
+    let bh = ((desired_h as f32 / shrink).round() as usize).max(32);
+    let px_per_unit_x = bw as f32 / rect.width();
+    let px_per_unit_y = bh as f32 / rect.height();
+    let mut buffer = DepthBuffer::new(bw, bh, background);
 
     let painter = ui.painter_at(frame);
     let center = rect.center() + view.pan_3d;
     let scale = rect.width().min(rect.height()) * 0.38 * view.zoom;
     let norm = |x: f64, r: [f64; 2]| ((x - r[0]) / (r[1] - r[0]) * 2.0 - 1.0) as f32;
-    let map = |x: f64, y: f64, z: f64| -> Pos2 {
-        let (sx, sy, _) = project(
+    let map = |x: f64, y: f64, z: f64| -> (f32, f32, f32) {
+        let (sx, sy, d) = project(
             norm(x, plot.x_range) as f64,
             norm(y, plot.y_range) as f64,
             norm(z, plot.z_range) as f64,
             view.yaw,
             view.pitch,
         );
-        Pos2::new(center.x + sx * scale, center.y + sy * scale)
+        (
+            (center.x + sx * scale - rect.min.x) * px_per_unit_x,
+            (center.y + sy * scale - rect.min.y) * px_per_unit_y,
+            d,
+        )
     };
 
-    // Axis bounding box, drawn first so the surface sits inside it.
-    let corners = [
-        (plot.x_range[0], plot.y_range[0], plot.z_range[0]),
-        (plot.x_range[1], plot.y_range[0], plot.z_range[0]),
-        (plot.x_range[1], plot.y_range[1], plot.z_range[0]),
-        (plot.x_range[0], plot.y_range[1], plot.z_range[0]),
-        (plot.x_range[0], plot.y_range[0], plot.z_range[1]),
-        (plot.x_range[1], plot.y_range[0], plot.z_range[1]),
-        (plot.x_range[1], plot.y_range[1], plot.z_range[1]),
-        (plot.x_range[0], plot.y_range[1], plot.z_range[1]),
-    ];
-    let edges = [
-        (0, 1), (1, 2), (2, 3), (3, 0),
-        (4, 5), (5, 6), (6, 7), (7, 4),
-        (0, 4), (1, 5), (2, 6), (3, 7),
-    ];
-    let edge_stroke = Stroke::new(1.0, Color32::from_rgb(140, 146, 156));
-    for (a, b) in edges {
-        let (ax, ay, _) = corners[a];
-        let (bx, by, _) = corners[b];
-        painter.line_segment(
-            [map(ax, ay, corners[a].2), map(bx, by, corners[b].2)],
-            edge_stroke,
-        );
-    }
-    let label_font = egui::FontId::proportional(9.0);
-    let label_color = Color32::from_gray(70);
-    for (idx, name) in [(1, &plot.x_label), (3, &plot.y_label), (7, &plot.z_label)] {
-        let (x, y, z) = corners[idx];
-        painter.text(map(x, y, z) + Vec2::new(4.0, -4.0), egui::Align2::LEFT_BOTTOM, name, label_font.clone(), label_color);
-    }
-
-    // Collect quads and depth-sort back-to-front (painter's algorithm).
+    // Sample and rasterize the surface with per-pixel depth testing.
     let dx = (plot.x_range[1] - plot.x_range[0]) / (plot.nx - 1) as f64;
     let dy = (plot.y_range[1] - plot.y_range[0]) / (plot.ny - 1) as f64;
-    let z_span = (plot.z_range[1] - plot.z_range[0]) as f32;
-    struct Quad {
-        points: [Pos2; 4],
-        depth: f32,
-        z_norm: f32,
-        shade: f32,
-    }
-    let mut quads: Vec<Quad> = Vec::with_capacity((plot.nx - 1) * (plot.ny - 1));
+    let z_span = (plot.z_range[1] - plot.z_range[0]).max(1e-9);
+    let wire_color = Color32::from_rgb(30, 80, 200);
     for j in 0..plot.ny - 1 {
         for i in 0..plot.nx - 1 {
             let x0 = plot.x_range[0] + i as f64 * dx;
@@ -1030,58 +1098,85 @@ fn show_3d(
             if !z00.is_finite() || !z10.is_finite() || !z11.is_finite() || !z01.is_finite() {
                 continue;
             }
-            let raw = [
-                (x0, y0, z00),
-                (x1, y0, z10),
-                (x1, y1, z11),
-                (x0, y1, z01),
-            ];
-            let mut points = [Pos2::ZERO; 4];
-            let mut depth = 0.0;
-            for (k, &(x, y, z)) in raw.iter().enumerate() {
-                let (sx, sy, d) = project(
-                    norm(x, plot.x_range) as f64,
-                    norm(y, plot.y_range) as f64,
-                    norm(z, plot.z_range) as f64,
-                    view.yaw,
-                    view.pitch,
-                );
-                points[k] = Pos2::new(center.x + sx * scale, center.y + sy * scale);
-                depth += d;
-            }
-            let z_avg = ((z00 + z10 + z11 + z01) * 0.25 - plot.z_range[0]) as f32 / z_span.max(1e-9);
-            // Simple diffuse shading from the local surface slope in view space.
+            // Diffuse shading from the local surface slope.
             let dzdx = ((z10 + z11) - (z00 + z01)) * 0.5;
             let dzdy = ((z01 + z11) - (z00 + z10)) * 0.5;
-            let shade = (0.88 - 0.18 * dzdx - 0.12 * dzdy)
-                .clamp(0.5, 1.15) as f32;
-            quads.push(Quad {
-                points,
-                depth: depth * 0.25,
-                z_norm: z_avg,
-                shade,
-            });
+            let shade = (0.88 - 0.18 * dzdx - 0.12 * dzdy).clamp(0.5, 1.15) as f32;
+            let projected: [(f32, f32, f32); 4] = [
+                map(x0, y0, z00),
+                map(x1, y0, z10),
+                map(x1, y1, z11),
+                map(x0, y1, z01),
+            ];
+            if wireframe {
+                for k in 0..4 {
+                    buffer.line(projected[k], projected[(k + 1) % 4], wire_color, 0.003);
+                }
+            } else {
+                let vertex = |k: usize, z: f64| SurfaceVertex {
+                    x: projected[k].0,
+                    y: projected[k].1,
+                    d: projected[k].2,
+                    rgb: {
+                        let c = surface_color(((z - plot.z_range[0]) / z_span) as f32, shade);
+                        [c.r() as f32, c.g() as f32, c.b() as f32]
+                    },
+                };
+                let v = [
+                    vertex(0, z00),
+                    vertex(1, z10),
+                    vertex(2, z11),
+                    vertex(3, z01),
+                ];
+                buffer.triangle(v[0], v[1], v[2]);
+                buffer.triangle(v[0], v[2], v[3]);
+            }
         }
     }
-    quads.sort_by(|a, b| a.depth.total_cmp(&b.depth));
-    let mesh_stroke = Stroke::new(
-        0.5,
-        if wireframe {
-            Color32::from_rgb(30, 80, 200)
-        } else {
-            Color32::from_rgba_premultiplied(40, 55, 90, 70)
-        },
+
+    // Axis bounding box with depth so hidden edges never show through.
+    let corners = [
+        (plot.x_range[0], plot.y_range[0], plot.z_range[0]),
+        (plot.x_range[1], plot.y_range[0], plot.z_range[0]),
+        (plot.x_range[1], plot.y_range[1], plot.z_range[0]),
+        (plot.x_range[0], plot.y_range[1], plot.z_range[0]),
+        (plot.x_range[0], plot.y_range[0], plot.z_range[1]),
+        (plot.x_range[1], plot.y_range[0], plot.z_range[1]),
+        (plot.x_range[1], plot.y_range[1], plot.z_range[1]),
+        (plot.x_range[0], plot.y_range[1], plot.z_range[1]),
+    ];
+    let projected_corners: [(f32, f32, f32); 8] =
+        std::array::from_fn(|k| map(corners[k].0, corners[k].1, corners[k].2));
+    let edge_color = Color32::from_rgb(140, 146, 156);
+    for (a, b) in [
+        (0, 1), (1, 2), (2, 3), (3, 0),
+        (4, 5), (5, 6), (6, 7), (7, 4),
+        (0, 4), (1, 5), (2, 6), (3, 7),
+    ] {
+        buffer.line(projected_corners[a], projected_corners[b], edge_color, 0.0);
+    }
+
+    let image = egui::ColorImage::new([bw, bh], background);
+    let mut image = image;
+    image.pixels = buffer.pixels;
+    let texture = ctx.load_texture(
+        format!("mathcraft_plot3d_{cell}_{line}"),
+        image,
+        egui::TextureOptions::LINEAR,
     );
-    for quad in quads {
-        if wireframe {
-            painter.add(Shape::closed_line(quad.points.to_vec(), mesh_stroke));
-        } else {
-            painter.add(Shape::convex_polygon(
-                quad.points.to_vec(),
-                surface_color(quad.z_norm, quad.shade),
-                mesh_stroke,
-            ));
-        }
+    painter.image(
+        texture.id(),
+        rect,
+        Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0)),
+        Color32::WHITE,
+    );
+
+    let label_font = egui::FontId::proportional(9.0);
+    let label_color = Color32::from_gray(70);
+    for (idx, name) in [(1, &plot.x_label), (3, &plot.y_label), (7, &plot.z_label)] {
+        let (bx, by, _) = projected_corners[idx];
+        let pos = Pos2::new(rect.min.x + bx / px_per_unit_x, rect.min.y + by / px_per_unit_y);
+        painter.text(pos + Vec2::new(4.0, -4.0), egui::Align2::LEFT_BOTTOM, name, label_font.clone(), label_color);
     }
 
     painter.text(
@@ -1179,5 +1274,50 @@ mod tests {
                 show(ui, ctx, &data3, &mut view, 0, 1);
             });
         });
+    }
+
+    #[test]
+    fn depth_buffer_hides_occluded_geometry_regardless_of_draw_order() {
+        let near = SurfaceVertex { x: 4.0, y: 4.0, d: 0.9, rgb: [255.0, 0.0, 0.0] };
+        let far = SurfaceVertex { x: 4.0, y: 4.0, d: 0.1, rgb: [0.0, 0.0, 255.0] };
+        let tri = |v: SurfaceVertex| [
+            SurfaceVertex { x: 1.0, y: 1.0, ..v },
+            SurfaceVertex { x: 8.0, y: 1.0, ..v },
+            SurfaceVertex { x: 4.0, y: 8.0, ..v },
+        ];
+        let red = Color32::from_rgb(255, 0, 0);
+        for (first, second) in [(near, far), (far, near)] {
+            let mut buffer = DepthBuffer::new(10, 10, Color32::WHITE);
+            let a = tri(first);
+            let b = tri(second);
+            buffer.triangle(a[0], a[1], a[2]);
+            buffer.triangle(b[0], b[1], b[2]);
+            assert_eq!(buffer.pixels[4 * 10 + 4], red);
+        }
+
+        let mut buffer = DepthBuffer::new(10, 10, Color32::WHITE);
+        let a = tri(near);
+        buffer.triangle(a[0], a[1], a[2]);
+        buffer.line((1.0, 4.0, 0.2), (8.0, 4.0, 0.2), Color32::from_rgb(0, 0, 255), 0.0);
+        assert_eq!(buffer.pixels[4 * 10 + 4], red, "line behind surface must be hidden");
+        buffer.line((1.0, 4.0, 0.95), (8.0, 4.0, 0.95), Color32::from_rgb(0, 255, 0), 0.0);
+        assert_eq!(buffer.pixels[4 * 10 + 4], Color32::from_rgb(0, 255, 0));
+    }
+
+    #[test]
+    fn rotated_plot3d_renders_shaded_and_wireframe() {
+        let ctx = Context::default();
+        let data = plot_from_source("plot3d(sin(x)*cos(y), x=-2..2, y=-2..2)").expect("3d");
+        let mut view = PlotView::default();
+        for (yaw, pitch) in [(-45.0, 28.0), (0.0, 0.0), (90.0, -60.0), (215.0, 75.0)] {
+            view.yaw = yaw;
+            view.pitch = pitch;
+            view.wireframe = pitch == 0.0;
+            let _ = ctx.run(egui::RawInput::default(), |ctx| {
+                egui::CentralPanel::default().show(ctx, |ui| {
+                    show(ui, ctx, &data, &mut view, 0, 2);
+                });
+            });
+        }
     }
 }

@@ -1608,7 +1608,7 @@ mod layout_tests {
 
     #[test]
     fn full_app_clipboard_round_trip() {
-        use eframe::egui::{Event, Key, Modifiers, PointerButton, pos2};
+        use eframe::egui::{Event, PointerButton, pos2};
         let ctx = Context::default();
         setup_fonts(&ctx);
         setup_visuals(&ctx);
