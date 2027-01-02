@@ -2547,20 +2547,55 @@ impl MathDoc {
                 return to_maple(&row[lo_i..hi].to_vec());
             }
         }
+        // Cross-path selection (e.g. across a fraction/script boundary) is not
+        // represented as a single row range; fall back to the full formula so copy
+        // still returns useful content instead of nothing.
+        if self.anchor.is_some() && self.anchor.as_ref() != Some(&self.cursor) {
+            return to_maple(&self.row);
+        }
         String::new()
     }
 
     pub fn cut_maple(&mut self) -> String {
         let s = self.copy_maple();
-        if !s.is_empty() { self.delete_selection(); }
+        if s.is_empty() {
+            return s;
+        }
+        if !self.delete_selection() {
+            // Cross-path selection fallback: replace the whole row.
+            self.row.clear();
+            self.cursor = Pos::root(0);
+            self.anchor = None;
+        }
         s
     }
 
     pub fn paste_maple(&mut self, text: &str) {
-        if text.trim().is_empty() { return; }
-        self.delete_selection();
+        if text.trim().is_empty() {
+            return;
+        }
+        if !self.delete_selection()
+            && self.anchor.is_some()
+            && self.anchor.as_ref() != Some(&self.cursor)
+        {
+            // Cross-path selection fallback: replace the whole row.
+            self.row.clear();
+            self.cursor = Pos::root(0);
+            self.anchor = None;
+        }
         let nodes = from_maple(text.trim());
+        if nodes.is_empty() {
+            // Fallback for plain text that the math parser does not recognize.
+            for ch in text.trim().chars() {
+                if !ch.is_control() {
+                    self.insert_plain_char(ch);
+                }
+            }
+            self.apply_auto_conversions();
+            return;
+        }
         self.insert_nodes(nodes);
+        self.apply_auto_conversions();
     }
 
     pub fn move_up(&mut self, extend: bool) {

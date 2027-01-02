@@ -64,7 +64,7 @@ fn galley_metrics(galley: &egui::Galley, fonts: &Fonts, font: &FontId) -> (f32, 
 pub struct MathEditor;
 
 impl MathEditor {
-    pub fn show(ui: &mut Ui, _id: Id, doc: &mut MathDoc, font_size: f32, min_width: f32) -> MathEditResponse {
+    pub fn show(ui: &mut Ui, id: Id, doc: &mut MathDoc, font_size: f32, min_width: f32) -> MathEditResponse {
         let color = ui.visuals().text_color();
         let font = FontId::new(font_size, FontFamily::Name("stix-math".into()));
         let small_font = FontId::new(font_size * 0.72, FontFamily::Name("stix-math".into()));
@@ -72,7 +72,8 @@ impl MathEditor {
         let layout = ui.fonts(|fonts| layout_row(fonts, &doc.row, &[], &font, &small_font, color));
         let desired_width = (layout.width.max(min_width).max(120.0) + 12.0).min(ui.available_width());
         let desired = Vec2::new(desired_width, layout.height().max(font_size * 1.6) + 10.0);
-        let (rect, mut response) = ui.allocate_exact_size(desired, Sense::click_and_drag());
+        let (_, rect) = ui.allocate_space(desired);
+        let mut response = ui.interact(rect, id, Sense::click_and_drag());
         let painter = ui.painter_at(rect.expand(1.0));
         let baseline = rect.min.y + 5.0 + layout.ascent;
         let origin = Pos2::new(rect.min.x + 6.0, baseline);
@@ -108,6 +109,9 @@ impl MathEditor {
         let has_focus = response.has_focus();
         if has_focus {
             let filter = EventFilter { tab: false, horizontal_arrows: true, vertical_arrows: true, escape: false };
+            // Keep focus while moving the cursor or selecting with arrow keys;
+            // otherwise egui transfers focus away and Ctrl+C / Ctrl+V stop working.
+            ui.memory_mut(|mem| mem.set_focus_lock_filter(id, filter));
             let mut events = ui.input(|i| i.filtered_events(&filter));
             let had_ime_commit = events.iter().any(|e| matches!(e, Event::Ime(ImeEvent::Commit(_))));
             let has_ime = events.iter().any(|e| matches!(e, Event::Ime(_)));
@@ -1135,5 +1139,87 @@ fn collect_node_slots(fonts: &Fonts, node: &MathNode, node_path: &[usize], origi
             let mut bp = node_path.to_vec(); bp.push(params.len());
             collect_slots(fonts, body, &bp, Pos2::new(x, origin.y), font, small, color, slots);
         }
+    }
+}
+
+#[cfg(test)]
+mod clip_tests {
+    use super::*;
+    use eframe::egui::{CentralPanel, Context, FullOutput, Modifiers, PointerButton, RawInput, Vec2, pos2};
+
+    fn frame(ctx: &Context, doc: &mut MathDoc, input: RawInput) -> FullOutput {
+        ctx.run(input, |ctx| {
+            CentralPanel::default().show(ctx, |ui| {
+                ui.horizontal(|ui| {
+                    MathEditor::show(ui, Id::new(("cell_input", 0)), doc, 20.0, 300.0);
+                    // A neighboring focusable widget, like the real app's sidebar,
+                    // which arrow keys would otherwise move focus to.
+                    let _ = ui.button("other focusable widget");
+                });
+            });
+        })
+    }
+
+    fn raw(events: Vec<Event>) -> RawInput {
+        RawInput {
+            screen_rect: Some(Rect::from_min_size(pos2(0.0, 0.0), Vec2::new(800.0, 600.0))),
+            events,
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn simulate_copy_paste() {
+        let ctx = Context::default();
+        let mut fonts = egui::FontDefinitions::default();
+        fonts.font_data.insert(
+            "stix-math".to_owned(),
+            std::sync::Arc::new(egui::FontData::from_static(latex_rust::STIX_TWO_MATH_OTF)),
+        );
+        fonts.families.insert(
+            FontFamily::Name("stix-math".into()),
+            vec!["stix-math".to_owned()],
+        );
+        ctx.set_fonts(fonts);
+        let mut doc = MathDoc::from_text("a+b+c");
+
+        // Warm up egui's previous-pass widget hit test before pressing the pointer.
+        frame(&ctx, &mut doc, raw(vec![]));
+        frame(&ctx, &mut doc, raw(vec![]));
+
+        let inp = raw(vec![
+            Event::PointerMoved(pos2(20.0, 20.0)),
+            Event::PointerButton { pos: pos2(20.0, 20.0), button: PointerButton::Primary, pressed: true, modifiers: Modifiers::NONE },
+        ]);
+        frame(&ctx, &mut doc, inp);
+
+        let inp = raw(vec![
+            Event::PointerButton { pos: pos2(20.0, 20.0), button: PointerButton::Primary, pressed: false, modifiers: Modifiers::NONE },
+        ]);
+        frame(&ctx, &mut doc, inp);
+
+        // Move to start, then select with Shift+Right (desktop clipboard shortcuts
+        // arrive as Event::Copy / Event::Paste, not Event::Key with modifiers.command).
+        frame(&ctx, &mut doc, raw(vec![Event::Key {
+            key: Key::Home, pressed: true, repeat: false, modifiers: Modifiers::NONE, physical_key: None,
+        }]));
+        for _ in 0..3 {
+            frame(&ctx, &mut doc, raw(vec![Event::Key {
+                key: Key::ArrowRight, pressed: true, repeat: false,
+                modifiers: Modifiers::SHIFT, physical_key: None,
+            }]));
+        }
+
+        let out = frame(&ctx, &mut doc, raw(vec![Event::Copy]));
+        assert!(
+            out.platform_output.commands.iter().any(
+                |c| matches!(c, egui::OutputCommand::CopyText(t) if t == "a+b")
+            ),
+            "expected copied selection `a+b`, got {:?}",
+            out.platform_output.commands
+        );
+
+        frame(&ctx, &mut doc, raw(vec![Event::Paste("x*y".to_owned())]));
+        assert_eq!(doc.to_maple(), "x*y+c");
     }
 }
