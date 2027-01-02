@@ -2547,13 +2547,11 @@ impl MathDoc {
                 return to_maple(&row[lo_i..hi].to_vec());
             }
         }
-        // Cross-path selection (e.g. across a fraction/script boundary) is not
-        // represented as a single row range; fall back to the full formula so copy
-        // still returns useful content instead of nothing.
-        if self.anchor.is_some() && self.anchor.as_ref() != Some(&self.cursor) {
-            return to_maple(&self.row);
-        }
-        String::new()
+        // With no selection (or a cross-path selection that is not a single row
+        // range) copy the whole formula as Maple text. This matches the linear
+        // input's clipboard behaviour and avoids leaving stale clipboard content
+        // behind when the user presses Ctrl+C before highlighting.
+        to_maple(&self.row)
     }
 
     pub fn cut_maple(&mut self) -> String {
@@ -2562,7 +2560,7 @@ impl MathDoc {
             return s;
         }
         if !self.delete_selection() {
-            // Cross-path selection fallback: replace the whole row.
+            // No selection or cross-path selection: cut the whole formula.
             self.row.clear();
             self.cursor = Pos::root(0);
             self.anchor = None;

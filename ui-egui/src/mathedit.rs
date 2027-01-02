@@ -85,24 +85,35 @@ impl MathEditor {
         // Handle pointer.
         let mut changed = false;
         let mut enter_pressed = false;
-        if response.clicked() || response.drag_started() {
+        if response.clicked() {
             response.request_focus();
             if let Some(pointer) = response.interact_pointer_pos() {
-                let nearest = nearest_pos(&slots, pointer, &doc.cursor);
-                if response.drag_started() {
-                    doc.anchor = Some(nearest.clone());
-                    doc.cursor = nearest;
-                } else {
-                    doc.cursor = nearest;
-                    doc.anchor = None;
-                }
+                doc.cursor = nearest_pos(&slots, pointer, &doc.cursor);
+                doc.anchor = None;
                 changed = true;
             }
         }
-        if response.dragged() {
+        if response.drag_started() {
+            response.request_focus();
+            // Anchor at the mouse-down position, not where the drag threshold was
+            // crossed, otherwise fast drags select nothing and short drags skip
+            // leading characters.
+            let press_origin = ui
+                .ctx()
+                .input(|i| i.pointer.press_origin())
+                .or_else(|| response.interact_pointer_pos());
+            doc.anchor = Some(if let Some(origin) = press_origin {
+                nearest_pos(&slots, origin, &doc.cursor)
+            } else {
+                doc.cursor.clone()
+            });
+            changed = true;
+        }
+        if response.drag_started() || response.dragged() {
             if let Some(pointer) = ui.ctx().pointer_interact_pos() {
                 if doc.anchor.is_none() { doc.anchor = Some(doc.cursor.clone()); }
                 doc.cursor = nearest_pos(&slots, pointer, &doc.cursor);
+                changed = true;
             }
         }
 
@@ -204,10 +215,12 @@ impl MathEditor {
                     _ => {}
                 }
             }
-            // Consume handled navigation/edit keys so global handlers don't double-act.
+            // Consume handled navigation, editing and clipboard events so global
+            // handlers or egui's label text selection don't double-act.
             ui.input_mut(|i| {
                 i.events.retain(|e| !matches!(e,
-                    Event::Key { key: Key::Enter | Key::Backspace | Key::Delete | Key::ArrowLeft | Key::ArrowRight | Key::ArrowUp | Key::ArrowDown | Key::Home | Key::End | Key::Space, pressed: true, .. }
+                    Event::Copy | Event::Cut | Event::Paste(_)
+                    | Event::Key { key: Key::Enter | Key::Backspace | Key::Delete | Key::ArrowLeft | Key::ArrowRight | Key::ArrowUp | Key::ArrowDown | Key::Home | Key::End | Key::Space, pressed: true, .. }
                 ));
             });
 
@@ -1221,5 +1234,85 @@ mod clip_tests {
 
         frame(&ctx, &mut doc, raw(vec![Event::Paste("x*y".to_owned())]));
         assert_eq!(doc.to_maple(), "x*y+c");
+    }
+
+    #[test]
+    fn drag_select_copy_paste_new_cell() {
+        let ctx = Context::default();
+        let mut fonts = egui::FontDefinitions::default();
+        fonts.font_data.insert(
+            "stix-math".to_owned(),
+            std::sync::Arc::new(egui::FontData::from_static(latex_rust::STIX_TWO_MATH_OTF)),
+        );
+        fonts.families.insert(
+            FontFamily::Name("stix-math".into()),
+            vec!["stix-math".to_owned()],
+        );
+        ctx.set_fonts(fonts);
+        let mut doc = MathDoc::from_text("2+3*4");
+
+        frame(&ctx, &mut doc, raw(vec![]));
+        frame(&ctx, &mut doc, raw(vec![]));
+
+        // Press at the start of the formula.
+        frame(&ctx, &mut doc, raw(vec![
+            Event::PointerMoved(pos2(10.0, 20.0)),
+            Event::PointerButton { pos: pos2(10.0, 20.0), button: PointerButton::Primary, pressed: true, modifiers: Modifiers::NONE },
+        ]));
+        // Drag across the whole formula and release.
+        frame(&ctx, &mut doc, raw(vec![
+            Event::PointerMoved(pos2(90.0, 20.0)),
+        ]));
+        frame(&ctx, &mut doc, raw(vec![
+            Event::PointerButton { pos: pos2(90.0, 20.0), button: PointerButton::Primary, pressed: false, modifiers: Modifiers::NONE },
+        ]));
+        let out = frame(&ctx, &mut doc, raw(vec![Event::Copy]));
+        assert!(
+            out.platform_output.commands.iter().any(
+                |c| matches!(c, egui::OutputCommand::CopyText(t) if t == "2+3*4")
+            ),
+            "expected copied selection `2+3*4`, got {:?}",
+            out.platform_output.commands
+        );
+
+        // Paste the copied text into a fresh input box.
+        let mut fresh = MathDoc::new();
+        frame(&ctx, &mut fresh, raw(vec![]));
+        frame(&ctx, &mut fresh, raw(vec![Event::Paste("2+3*4".to_owned())]));
+        assert_eq!(fresh.to_maple(), "2+3*4");
+    }
+
+    #[test]
+    fn copy_without_selection_exports_whole_formula() {
+        let ctx = Context::default();
+        let mut fonts = egui::FontDefinitions::default();
+        fonts.font_data.insert(
+            "stix-math".to_owned(),
+            std::sync::Arc::new(egui::FontData::from_static(latex_rust::STIX_TWO_MATH_OTF)),
+        );
+        fonts.families.insert(
+            FontFamily::Name("stix-math".into()),
+            vec!["stix-math".to_owned()],
+        );
+        ctx.set_fonts(fonts);
+        let mut doc = MathDoc::from_text("2+3*4");
+
+        frame(&ctx, &mut doc, raw(vec![]));
+        frame(&ctx, &mut doc, raw(vec![]));
+        frame(&ctx, &mut doc, raw(vec![
+            Event::PointerMoved(pos2(20.0, 20.0)),
+            Event::PointerButton { pos: pos2(20.0, 20.0), button: PointerButton::Primary, pressed: true, modifiers: Modifiers::NONE },
+        ]));
+        frame(&ctx, &mut doc, raw(vec![
+            Event::PointerButton { pos: pos2(20.0, 20.0), button: PointerButton::Primary, pressed: false, modifiers: Modifiers::NONE },
+        ]));
+        let out = frame(&ctx, &mut doc, raw(vec![Event::Copy]));
+        assert!(
+            out.platform_output.commands.iter().any(
+                |c| matches!(c, egui::OutputCommand::CopyText(t) if t == "2+3*4")
+            ),
+            "expected whole formula copy without a selection, got {:?}",
+            out.platform_output.commands
+        );
     }
 }

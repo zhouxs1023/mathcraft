@@ -802,7 +802,22 @@ impl WorksheetApp {
                                         if changed {
                                             cell.sync_source_from_doc();
                                         }
-                                        (response.gained_focus(), response.has_focus(), enter_pressed)
+                                        // Native egui TextEdit for the linear Maple text: gives
+                                        // reliable OS selection/copy/cut/paste alongside the 2D editor.
+                                        let source_id = Id::new(("cell_source", idx));
+                                        let edit = egui::TextEdit::singleline(&mut cell.source)
+                                            .id(source_id)
+                                            .font(egui::TextStyle::Monospace)
+                                            .return_key(KeyboardShortcut::new(Modifiers::SHIFT, Key::Enter))
+                                            .desired_width(f32::INFINITY)
+                                            .hint_text("Maple 公式（可选中、复制、粘贴）")
+                                            .show(ui);
+                                        if edit.response.changed() {
+                                            cell.sync_doc_from_source();
+                                        }
+                                        let gained = response.gained_focus() || edit.response.gained_focus();
+                                        let focused = response.has_focus() || edit.response.has_focus();
+                                        (gained, focused, enter_pressed)
                                     }
                                     InputMode::Linear => {
                                         let r = TextEditBuilder::new(&mut cell.source, idx)
@@ -817,19 +832,15 @@ impl WorksheetApp {
                             if gained_focus {
                                 self.focused_cell = Some(idx);
                             }
-                            if effective_mode == InputMode::Linear && has_focus && plain_enter_pressed(ctx) {
+                            if (effective_mode == InputMode::Linear || effective_mode == InputMode::TwoD)
+                                && has_focus
+                                && plain_enter_pressed(ctx)
+                            {
                                 self.pending_run = Some(idx);
                             }
                             if effective_mode == InputMode::TwoD && enter_pressed {
                                 self.pending_run = Some(idx);
                             }
-
-                            ui.label(
-                                RichText::new(format!("Maple: {}", self.cells[idx].source))
-                                    .small()
-                                    .monospace()
-                                    .color(Color32::from_gray(130)),
-                            );
                         }
                         CellKind::Text => {
                             let edit = TextEditBuilder::new(&mut self.cells[idx].source, idx)
@@ -1500,6 +1511,78 @@ mod layout_tests {
             modifiers: Default::default(),
         });
         let _ = ctx.run(input, |ctx| app.draw_ui(ctx));
+    }
+
+    #[test]
+    fn full_app_clipboard_round_trip() {
+        use eframe::egui::{Event, Key, Modifiers, PointerButton, pos2};
+        let ctx = Context::default();
+        setup_fonts(&ctx);
+        setup_visuals(&ctx);
+        let mut app = WorksheetApp::new(&ctx);
+        app.show_palette = false;
+
+        fn run(ctx: &Context, app: &mut WorksheetApp, events: Vec<Event>) -> egui::FullOutput {
+            let mut input = frame_input();
+            input.time = Some(1.0);
+            input.events = events;
+            ctx.run(input, |ctx| app.draw_ui(ctx))
+        }
+
+        let out = run(&ctx, &mut app, vec![]);
+        let inactive = egui::Visuals::light().widgets.inactive.bg_stroke.color;
+        let mut input_rects: Vec<egui::Rect> = out.shapes.iter().filter_map(|cs| {
+            if let egui::Shape::Rect(r) = &cs.shape {
+                if r.stroke.color == inactive && r.rect.height() < 60.0 && r.rect.width() > 100.0 {
+                    return Some(r.rect);
+                }
+            }
+            None
+        }).filter(|r| r.min.y > 100.0 && r.max.y < 758.0).collect();
+        input_rects.sort_by(|a, b| a.min.y.partial_cmp(&b.min.y).unwrap());
+        // First visible math input holds `2+3*4`.
+        let rect = input_rects[1];
+        let y = rect.center().y;
+        let start = pos2(rect.min.x + 5.0, y);
+        let end = pos2(rect.min.x + 90.0, y);
+
+        run(&ctx, &mut app, vec![Event::PointerMoved(start)]);
+        run(&ctx, &mut app, vec![Event::PointerButton {
+            pos: start, button: PointerButton::Primary, pressed: true, modifiers: Default::default(),
+        }]);
+        run(&ctx, &mut app, vec![Event::PointerMoved(end)]);
+        run(&ctx, &mut app, vec![Event::PointerButton {
+            pos: end, button: PointerButton::Primary, pressed: false, modifiers: Default::default(),
+        }]);
+        assert_eq!(app.cells[1].doc.copy_maple(), "2+3*4");
+        let out = run(&ctx, &mut app, vec![Event::Copy]);
+        assert!(
+            out.platform_output.commands.iter().any(
+                |c| matches!(c, egui::OutputCommand::CopyText(t) if t == "2+3*4")
+            ),
+            "expected copied `2+3*4`, got {:?}",
+            out.platform_output.commands
+        );
+
+        // Paste into a brand-new 2D math cell.
+        let new_idx = app.append_math("");
+        app.request_focus(new_idx);
+        run(&ctx, &mut app, vec![]);
+        run(&ctx, &mut app, vec![Event::Paste("2+3*4".to_owned())]);
+        assert_eq!(app.cells[new_idx].doc.to_maple(), "2+3*4");
+        assert_eq!(app.cells[new_idx].source, "2+3*4");
+
+        // Copy without an explicit selection in the 2D editor still exports the formula.
+        app.request_focus(1);
+        run(&ctx, &mut app, vec![]);
+        let out = run(&ctx, &mut app, vec![Event::Copy]);
+        assert!(
+            out.platform_output.commands.iter().any(
+                |c| matches!(c, egui::OutputCommand::CopyText(t) if t == "2+3*4")
+            ),
+            "expected whole-formula copy, got {:?}",
+            out.platform_output.commands
+        );
     }
 
     /// Palette categories collapse/expand on label click, and the top-left arrow
